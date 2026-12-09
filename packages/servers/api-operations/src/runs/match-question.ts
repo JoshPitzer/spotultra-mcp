@@ -1,6 +1,5 @@
+import { goalReason, listLabel, valueKinds, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { KEYS, interleave, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { listLabel, valueKinds, type PlanStep, type Question } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { kinComplete, shownRecords } from "./match.js";
@@ -64,7 +63,7 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
   const client = shortened ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
   const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
   const ask = interleave(candidateCount === 0 ? texts.zero_match : candidateCount === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read));
-  const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
+  const why = needing === undefined ? interleave(texts.why_step, [step.key]) : goalReason(needing.operation, needing.name);
   return {
     ref, kind: valueKinds.identity, ask, why,
     answer_forms: { id: true, token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)) },

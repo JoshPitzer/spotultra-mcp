@@ -1,3 +1,4 @@
+import { planRequestMembers, runReadMembers, bindings, conditionForms, isChildRow, ownListRef, requestAnswers, roles, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
@@ -8,20 +9,18 @@ import { usedMembers } from "./target-evidence.js";
 import { outcomeOf } from "./progress.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { KEYS, catalogConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionForms, isChildRow, ownListRef, requestAnswers, roles, type PlanStep } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
 import { runsConfig } from "./config.js";
 import { conditionSays } from "./condition-sentences.js";
 import { recordIdentity, recordNaming } from "./match.js";
 import type { ListRead, RunState, Selection } from "./types.js";
 
 const { codes, limits, members, texts } = runsConfig;
-const requestNames = planningConfig.answers.request;
+const requestNames = planRequestMembers;
 const statuses = codes.statuses;
 const phases = codes.phases;
 const effects = catalogConfig.effects;
 const sections = members.sections;
-const readNames = planningConfig.arguments.read;
+const readNames = runReadMembers;
 
 const unnamedSummaries = new WeakMap<Selection, JsonObject>();
 

@@ -1,6 +1,5 @@
+import { planRequestMembers, runRequestMembers, roles } from "../planning/execution-contract.js";
 import { ApiOperationsError, executionConfig, interleave, resolveSelect, type InvocationContext, type JsonObject } from "@spotultra/server-core";
-import { roles } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -10,8 +9,8 @@ import type { createRunPersistence } from "./persistence.js";
 
 const { errors, texts } = runsConfig;
 const argumentNames = executionConfig.arguments;
-const requestNames = planningConfig.answers.request;
-const toolArguments = planningConfig.arguments;
+const requestNames = planRequestMembers;
+const toolArguments = runRequestMembers;
 const projectionKeys: readonly string[] = [argumentNames.select, argumentNames.max_items, argumentNames.max_bytes];
 
 type StartWork = ReturnType<typeof createRunFactory> & Pick<ReturnType<typeof createRunPersistence>, "startedRun"> & {

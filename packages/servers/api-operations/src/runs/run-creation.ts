@@ -1,13 +1,12 @@
+import { planRequestMembers, buildPlan, parsePlanRequest, type Plan } from "../planning/execution-contract.js";
 import type { JsonObject } from "@spotultra/server-core";
-import { buildPlan, parsePlanRequest, type Plan } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { RunState } from "./types.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
 const { codes } = runsConfig;
 const statuses = codes.statuses;
-const requestNames = planningConfig.answers.request;
+const requestNames = planRequestMembers;
 
 export function createRunFactory(deps: RunnerDependencies) {
   async function plan(request: JsonObject): Promise<{ readonly plan: Plan; readonly request: ReturnType<typeof parsePlanRequest> }> {

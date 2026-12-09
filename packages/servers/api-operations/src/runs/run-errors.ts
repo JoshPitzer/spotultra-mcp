@@ -1,5 +1,5 @@
 import { ApiOperationsError, type InvocationOutcome, type JsonObject } from "@spotultra/server-core";
-import type { Question } from "../planning/index.js";
+import type { Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 
 const { codes, limits } = runsConfig;

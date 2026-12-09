@@ -1,14 +1,13 @@
+import { itemReference, bindings, states, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, RunCapability, StageProgress } from "./state.js";
 import { appliesToItem, resultItem, progressPlace, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { KEYS, catalogConfig, executionConfig, interleave, isObject, readPath, resolveSelect, selectedRecord, shared, sourcesConfig, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonValue, type Sleep } from "@spotultra/server-core";
-import { bindings, states, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { carried, kinComplete } from "./match.js";
 import type { ListRead, OwnRead, PendingWrite, Returned, ReviewedStage } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { handable, RunTokens } from "./tokens.js";
 import type { RunReview } from "./review.js";
@@ -30,7 +29,6 @@ const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 const argumentNames = executionConfig.arguments;
 const headerNames = shared.http.headers;
-const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
 const passable: readonly string[] = [invoked.failed, invoked.refused];
 const ending: readonly string[] = [invoked.accepted];
@@ -70,7 +68,7 @@ export class RunDispatch {
         }
         const current = item.steps.get(goal.key);
         if (current?.outcome === invoked.completed || current?.outcome === invoked.accepted) continue;
-        const key = goal.key + refSeparator + String(item.index);
+        const key = itemReference(goal.key, item.index);
         if (stage?.phase === phases.review && stage.approved.has(key)) continue;
         if (executionPassed(this.run, current)) break;
         const earlier = goals.slice(0, position).map((step) => executionHeld(this.run, item, step.key));
@@ -233,7 +231,7 @@ export class RunDispatch {
       const item = items[0]!;
       const goals = allGoals.filter((step) => appliesToItem(step, item) || runsOnce(this.run, step.key));
       const rehearsals = goals.flatMap((goal) => {
-        const write = runsOnce(this.run, goal.key) === (item === once) ? stage.approved.get(goal.key + refSeparator + String(item.index)) : undefined;
+        const write = runsOnce(this.run, goal.key) === (item === once) ? stage.approved.get(itemReference(goal.key, item.index)) : undefined;
         return write === undefined ? [] : [write];
       });
       if (rehearsals.length) await this.inputs.rehearse(goals, items, rehearsals);
@@ -364,7 +362,7 @@ export class RunDispatch {
     this.release(note, item);
     const stage = this.run.fileRun ?? this.run.recordRun;
     if (stage?.phase === phases.send) {
-      for (const goal of executionGoals(this.run)) if (runsOnce(this.run, goal.key) === (item === this.run.once)) this.review.dropApproved(stage, goal.key + refSeparator + String(item.index));
+      for (const goal of executionGoals(this.run)) if (runsOnce(this.run, goal.key) === (item === this.run.once)) this.review.dropApproved(stage, itemReference(goal.key, item.index));
     }
     for (const later of executionGoals(this.run)) if (appliesToItem(later, item) && !runsOnce(this.run, later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: outcomes.not_sent, note });
   }

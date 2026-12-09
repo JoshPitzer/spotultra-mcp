@@ -1,6 +1,5 @@
 import { KEYS, canonicalJson, executionConfig, interleave, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import type { Plan, PlanStep, SetCondition } from "../planning/index.js";
-import { normalized } from "../planning/index.js";
+import { type Plan, type PlanStep, type SetCondition, normalized } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import { executionWorkBudget } from "./execution-facts.js";
 import { RunStop } from "./run-errors.js";

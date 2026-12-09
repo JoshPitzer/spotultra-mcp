@@ -1,6 +1,5 @@
 import { KEYS, interleave, isObject, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { listLabel, type PlanStep, type Question } from "../planning/index.js";
-import { likelyValues } from "../planning/words.js";
+import { listLabel, type PlanStep, type Question, likelyValues } from "../planning/execution-contract.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { matchQuestion } from "./match-question.js";

@@ -1,6 +1,6 @@
+import { runReadMembers } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { ApiOperationsError, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { planningConfig } from "../planning/config.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
@@ -9,7 +9,7 @@ import { bytePage, itemView, json, origin, pageBytes, pendingItem, repeatedSteps
 
 const { errors, limits, members, texts } = runsConfig;
 const sections = members.sections;
-const readNames = planningConfig.arguments.read;
+const readNames = runReadMembers;
 
 function page(read: JsonObject): { offset: number; limit: number } {
   const offset = Number.isSafeInteger(read[readNames.offset]) && (read[readNames.offset] as number) >= 0 ? read[readNames.offset] as number : 0;

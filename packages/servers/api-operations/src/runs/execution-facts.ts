@@ -2,7 +2,7 @@ import type { RunView, RunCapability, RunItemView, SelectionItem } from "./state
 import { inputOf, resultItem, runsOnce } from "./run-facts.js";
 import { RunStop, Cancelled } from "./run-errors.js";
 import { KEYS, catalogConfig, executionConfig, interleave, isObject, pattern, type FileSet, type InvocationOutcome, type JsonObject, type RecordRequirement } from "@spotultra/server-core";
-import { bindings, roles, type PlanSet, type PlanInput, type PlanStep } from "../planning/index.js";
+import { bindings, roles, type PlanSet, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import { memberValue } from "./match.js";
 import type { Selection, StepResult } from "./types.js";

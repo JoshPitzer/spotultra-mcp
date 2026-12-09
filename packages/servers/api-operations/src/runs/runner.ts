@@ -1,13 +1,12 @@
+import { runRequestMembers, repeatsPerRecord, type Answer } from "../planning/execution-contract.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, ownerKey, type InvocationContext, type JsonObject } from "@spotultra/server-core";
-import { repeatsPerRecord, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
 import { goalResults, runView } from "./view.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies, Runner } from "./runner-types.js";
 import { Execution } from "./execution.js";
 import { createRunFactory } from "./run-creation.js";
@@ -18,7 +17,7 @@ import { createExistingRunHandler } from "./existing-run-request.js";
 const { codes, errors, limits, texts } = runsConfig;
 const statuses = codes.statuses;
 const invoked = executionConfig.invoke.statuses;
-const toolArguments = planningConfig.arguments;
+const toolArguments = runRequestMembers;
 const running = limits.running_status;
 const followed = invoked.in_progress;
 

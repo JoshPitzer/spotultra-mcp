@@ -1,8 +1,7 @@
+import { itemReference, repeatsPerRecord, type Question } from "../planning/execution-contract.js";
 import type { ComposedInvocation } from "@spotultra/server-core";
 import { executionConfig } from "@spotultra/server-core";
-import { repeatsPerRecord, type Question } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import { planningConfig } from "../planning/config.js";
 import { ended } from "./codes.js";
 import { clearStage, clearFileStage } from "./review.js";
 import type { RunStop } from "./run-errors.js";
@@ -19,7 +18,6 @@ const phases = codes.phases;
 const running = limits.running_status;
 const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
 const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
-const refSeparator = planningConfig.refs.separator;
 type Release = (composed: ComposedInvocation) => void;
 type Computed = Awaited<ReturnType<ReturnType<typeof createRunFactory>["plan"]>>;
 
@@ -148,7 +146,7 @@ export class RunLifecycle {
         this.run.fileRun.fileSample.length = 0;
       }
     }
-    for (const write of confirmation.writes) this.run.confirmed.set(write.step + refSeparator + String(write.item), write);
+    for (const write of confirmation.writes) this.run.confirmed.set(itemReference(write.step, write.item), write);
     delete this.run.confirmation;
   }
 

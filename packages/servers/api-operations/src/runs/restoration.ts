@@ -1,7 +1,6 @@
+import { planRequestMembers, requestAnswers, roles, type Answer } from "../planning/execution-contract.js";
 import { RunLifecycle } from "./lifecycle.js";
 import type { InvocationContext, Sleep } from "@spotultra/server-core";
-import { requestAnswers, roles, type Answer } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
 import { runsConfig } from "./config.js";
 import { ended } from "./codes.js";
 import type { RunRecord, SavedRun } from "./persistence-contracts.js";
@@ -14,7 +13,7 @@ import type { RunState } from "./types.js";
 
 const { codes, errors } = runsConfig;
 const statuses = codes.statuses;
-const requestNames = planningConfig.answers.request;
+const requestNames = planRequestMembers;
 
 export function createRunRestoration(deps: RunnerDependencies, now: () => number, sleep: Sleep, { plan, fresh }: ReturnType<typeof createRunFactory>, adoptRestored: (run: RunState, record: RunRecord) => Promise<RunState>) {
   async function restore(record: RunRecord, tokens: SavedRun["tokens"], reads: SavedRun["reads"], replayed: Replayed, context: InvocationContext, signal = new AbortController().signal): Promise<RunState> {

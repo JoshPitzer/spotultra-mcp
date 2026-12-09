@@ -1,10 +1,9 @@
 import { RunLifecycle } from "./lifecycle.js";
 import { RunStateOwner } from "./state.js";
 import { choiceItem, planStep } from "./run-facts.js";
-import { selectSpec } from "../planning/identity-inputs.js";
+import { selectSpec, bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
 import { KEYS, catalogConfig, isIdentitySource, type InvocationContext, type Sleep } from "@spotultra/server-core";
-import { bindings, type Answer, type Question, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Replayed } from "./replay.js";
 import type { RunState } from "./types.js";

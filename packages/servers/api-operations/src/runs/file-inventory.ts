@@ -1,7 +1,7 @@
 import type { RunItemView, RunProgressState, RunView, StageProgress } from "./state.js";
 import { RunStop } from "./run-errors.js";
 import { ApiOperationsError, catalogConfig, shared, type FileSet, type OperationInvoker } from "@spotultra/server-core";
-import type { PlanStep } from "../planning/index.js";
+import type { PlanStep } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { FileRun, RunItem, Selection } from "./types.js";
 

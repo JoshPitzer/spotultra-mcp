@@ -1,7 +1,6 @@
 import type { RunView } from "./state.js";
 import { KEYS, shortMember, type JsonObject } from "@spotultra/server-core";
-import { bindings } from "../planning/codes.js";
-import type { PlanStep } from "../planning/types.js";
+import { bindings, type PlanStep } from "../planning/execution-contract.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { shownRecords } from "./match.js";
 import { inputOf } from "./run-facts.js";

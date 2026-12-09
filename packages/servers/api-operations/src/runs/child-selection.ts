@@ -1,7 +1,5 @@
-import { planningConfig } from "../planning/config.js";
+import { boundedAfter, countRange, type SetCondition, readable, orderedReading } from "../planning/execution-contract.js";
 import { canonicalJson, sameNameKey, compareModes } from "@spotultra/server-core";
-import { countRange, type SetCondition } from "../planning/index.js";
-import { readable, orderedReading } from "../planning/where.js";
 import { memberValue, satisfies, type SelectionTruth } from "./match.js";
 
 export interface ChildEvaluation {
@@ -72,6 +70,5 @@ function windowCovered(condition: SetCondition, records: readonly unknown[]): bo
   const dates = records.map((record) => orderedReading(compareModes.date, memberValue(record, child.records, member)));
   if (dates.some((value) => value === undefined)) return false;
   const oldest = dates.reduce<number>((oldest, value) => Math.min(oldest, value!), Number.POSITIVE_INFINITY);
-  const bounded = (conditions: readonly SetCondition[]): boolean => conditions.some((entry) => entry.branches !== undefined ? entry.branches.every(bounded) : entry.member === member && (entry.tests ?? []).some((test) => planningConfig.where.operators[test.operator as keyof typeof planningConfig.where.operators]?.primitive === "greater" && typeof test.operand === "string" && (orderedReading(compareModes.date, test.operand) ?? Number.NEGATIVE_INFINITY) >= oldest));
-  return bounded(child.where);
+  return boundedAfter(child.where, member, oldest);
 }

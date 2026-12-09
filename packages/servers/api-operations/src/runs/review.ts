@@ -2,7 +2,7 @@ import type { RunLifecycle } from "./lifecycle.js";
 import type { ReviewCapability, StateView, StageProgress, RunItemView } from "./state.js";
 import { RecordProgress } from "./progress.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { bindings } from "../planning/index.js";
+import { bindings } from "../planning/execution-contract.js";
 import { RunStop } from "./run-errors.js";
 import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";

@@ -2,7 +2,7 @@ import { cacheDigestIndex } from "./state.js";
 import type { RunView, RunCapability, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
+import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { DigestIndex, GoneParent, OuterRecord, RecordOrigin } from "./types.js";
 import { hasIdentity } from "./match.js";

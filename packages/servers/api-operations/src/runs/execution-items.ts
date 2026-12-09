@@ -3,7 +3,7 @@ import { jointCollectionItems } from "./joint-collections.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, shared } from "@spotultra/server-core";
 import { appliesToItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { bindings, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/index.js";
+import { bindings, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { OuterRecord, RunItem, Selection, Withheld } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";

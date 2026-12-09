@@ -1,6 +1,5 @@
 import { KEYS, compareModes, shortMember, type IdentitySource } from "@spotultra/server-core";
-import { excludesValues, fragmentSays, normalized, type PlanStep, type SetCondition } from "../planning/index.js";
-import { conditionLeaves } from "../planning/where.js";
+import { excludesValues, fragmentSays, normalized, type PlanStep, type SetCondition, conditionLeaves } from "../planning/execution-contract.js";
 import { carried, satisfies, memberValues } from "./match.js";
 import type { ListRead, Selection, UnverifiedLookup } from "./types.js";
 

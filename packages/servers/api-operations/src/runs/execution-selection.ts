@@ -1,12 +1,10 @@
 import type { RunCapability, RunSelectionState, RunItemView } from "./state.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { evaluateChildren } from "./child-selection.js";
-import { conditionLeaves, conditionMembers } from "../planning/where.js";
+import { conditionLeaves, conditionMembers, absentOnly, bindings, roles, goalsBefore, readable, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
 import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, isObject, shortMember, type IdentitySource, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { appliesToItem, choiceItem, choiceScope, goneBefore, markGone, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import "../planning/words.js";
 import { RunStop } from "./run-errors.js";
-import { absentOnly, bindings, roles, goalsBefore, readable, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/index.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { recordShow, suppliedMember, selectionTruth, kinComplete, lookupCandidates, memberValues, recordIdentity, recordName, sentIdentity } from "./match.js";

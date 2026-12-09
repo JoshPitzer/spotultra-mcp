@@ -1,6 +1,6 @@
 import type { RunView, RunItemView } from "./state.js";
 import type { FileEvidence } from "./file-evidence.js";
-import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/index.js";
+import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/execution-contract.js";
 import type { runsConfig } from "./config.js";
 import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
 

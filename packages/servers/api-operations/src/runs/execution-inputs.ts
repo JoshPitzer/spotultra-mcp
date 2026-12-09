@@ -1,14 +1,13 @@
+import { inputReference, parentPathParameter, bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, RunCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, pattern, readPath, requestAddress, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { convertedSays, memberValue, memberValues, recordName } from "./match.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
@@ -24,7 +23,6 @@ const effects = catalogConfig.effects;
 const unfitted: readonly string[] = [bindings.value, bindings.file, bindings.files];
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
 const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
-const refSeparator = planningConfig.refs.separator;
 
 function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
   const [head, ...rest] = path;
@@ -271,7 +269,7 @@ export class RunInputs {
 
   sharedCount(stepKey: string, many: ManyInput, item?: RunItemView): number {
     return (many[KEYS.max_items_shared_with] ?? []).reduce((count, other) => {
-      const otherInput = executionInput(this.run, stepKey + refSeparator + other);
+      const otherInput = executionInput(this.run, inputReference(stepKey, other));
       if (otherInput === undefined || otherInput.binding?.kind === bindings.each && !this.run.selections.has(otherInput.ref)) return count;
       const value = this.resolveBinding(otherInput, otherInput.binding, item);
       return count + (Array.isArray(value) ? value.length : value === undefined ? 0 : 1);
@@ -298,8 +296,8 @@ export class RunInputs {
       for (const context of source[KEYS.context] ?? []) {
         const from = context[KEYS.from];
         if (from === undefined) continue;
-        const used = executionInput(this.run, original.ref + refSeparator + context[KEYS.input]);
-        const requested = executionInput(this.run, goal.key + refSeparator + from);
+        const used = executionInput(this.run, inputReference(original.ref, context[KEYS.input]));
+        const requested = executionInput(this.run, inputReference(goal.key, from));
         if (!used || !requested) continue;
         const earlier = this.resolveBinding(used, used.binding, producer);
         const current = this.resolveBinding(requested, requested.binding, item);
@@ -337,20 +335,10 @@ export class RunInputs {
     return undefined;
   }
 
-  private parentOnly(path: string, member: string): boolean {
-    const readers = planningConfig.readers;
-    const address = requestAddress(member);
-    if (address === undefined || member.slice(0, member.indexOf(addresses.separator)) !== readers.path_section) return false;
-    const segments = path.split(readers.path_separator);
-    const at = segments.indexOf(readers.placeholder_open + address.path + readers.placeholder_close);
-    const parameter = pattern(readers.parameter_segment);
-    return at >= 0 && segments.slice(at + 1).some((segment) => parameter.test(segment));
-  }
-
   unlistedTarget(goal: PlanStep, item: RunItemView): void {
     const path = this.deps.corpus.operation(goal.operation)?.path ?? "";
     for (const input of this.run.plan.inputs) {
-      if (input.step !== goal.key || input.kind !== valueKinds.identity || this.parentOnly(path, input.member)) continue;
+      if (input.step !== goal.key || input.kind !== valueKinds.identity || parentPathParameter(path, input.member)) continue;
       const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
       for (const record of this.anchorRecords(ref, item)?.records ?? []) {
         const report = record !== null && typeof record === "object" ? this.run.unlisted.get(record) : undefined;

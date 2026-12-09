@@ -1,12 +1,11 @@
+import { itemReference, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, RunCapability, StateView, StageProgress } from "./state.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, shared, type FileSet } from "@spotultra/server-core";
-import type { PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, ReviewedStage } from "./types.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { RunReview } from "./review.js";
 import { inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
@@ -22,7 +21,6 @@ const phases = codes.phases;
 const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const refSeparator = planningConfig.refs.separator;
 const ending: readonly string[] = [invoked.accepted];
 
 export class RunBatches {
@@ -196,7 +194,7 @@ export class RunBatches {
 
   private assertStageConsumed(files: StateView<ReviewedStage>, item: ProgressItem, goals: readonly PlanStep[], once: boolean): void {
     for (const goal of goals) {
-      if (runsOnce(this.run, goal.key) === once && files.approved.has(goal.key + refSeparator + String(item.index))) throw this.review.changedReview(goal.key, item);
+      if (runsOnce(this.run, goal.key) === once && files.approved.has(itemReference(goal.key, item.index))) throw this.review.changedReview(goal.key, item);
     }
   }
 

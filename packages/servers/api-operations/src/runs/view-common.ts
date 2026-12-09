@@ -2,7 +2,7 @@ import type { RunView, RunItemView, StateView } from "./state.js";
 import { conditionSays, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
 import { KEYS, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, excludesValues, testReadings, type SetCondition } from "../planning/index.js";
+import { bindings, excludesValues, testReadings, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs, sourceRef, runsOnce, inputOf, planStep, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";

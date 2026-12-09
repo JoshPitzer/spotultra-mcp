@@ -9,7 +9,7 @@ const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 
 export function inputReason(context: StepContext): string {
-  if (context.consumer === undefined) return interleave(texts.why_goal, [context.operation.id, context.operation.name]);
+  if (context.consumer === undefined) return goalReason(context.operation.id, context.operation.name);
   return interleave(texts.why_supplier, [context.operation.id, context.operation.name, context.consumer]);
 }
 
@@ -72,4 +72,8 @@ export function checkValue(context: StepContext, member: ValueMember, key: strin
   const credential = context.form.credential?.(member[KEYS.member]) !== undefined;
   if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy);
   formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy, { violations: violations.map((violation) => ({ ref: key, code: violation.code })) });
+}
+
+export function goalReason(operation: string, name: string): string {
+  return interleave(texts.why_goal, [operation, name]);
 }

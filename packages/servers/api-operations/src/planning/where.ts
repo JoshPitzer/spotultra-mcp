@@ -323,3 +323,7 @@ export function absentValue(compare: CompareMode, value: unknown): boolean {
 export function expressionBranches(conditions: readonly SetCondition[]): number {
   return conditions.reduce((count, condition) => count * (condition.branches === undefined ? 1 : condition.branches.reduce((sum, branch) => sum + expressionBranches(branch), 0)), 1);
 }
+
+export function boundedAfter(conditions: readonly SetCondition[], member: string, oldest: number): boolean {
+  return conditions.some((entry) => entry.branches !== undefined ? entry.branches.every((branch) => boundedAfter(branch, member, oldest)) : entry.member === member && (entry.tests ?? []).some((test) => operators[test.operator]?.primitive === "greater" && typeof test.operand === "string" && (orderedReading(compareModes.date, test.operand) ?? Number.NEGATIVE_INFINITY) >= oldest));
+}

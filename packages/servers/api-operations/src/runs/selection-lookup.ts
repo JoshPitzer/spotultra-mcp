@@ -1,6 +1,5 @@
-import { KEYS, compareModes, recordMemberPath, requestAddress, type IdentitySource } from "@spotultra/server-core";
-import { bindings, readerKinds, typedMatch, type PlanStep } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
+import { inputReference, pathParameter, bindings, readerKinds, typedMatch, type PlanStep } from "../planning/execution-contract.js";
+import { KEYS, compareModes, recordMemberPath, type IdentitySource } from "@spotultra/server-core";
 import { duplicatesExplanation } from "./selection-explanation.js";
 import { runsConfig } from "./config.js";
 import { executionInput } from "./execution-facts.js";
@@ -19,7 +18,6 @@ import { assemble, type MemberValue } from "./values.js";
 
 const { codes } = runsConfig;
 const stops = codes.stop_reasons;
-const refSeparator = planningConfig.refs.separator;
 
 export class RunSelectionLookup {
   private readonly probes: RunUnlistedProbe;
@@ -60,7 +58,7 @@ export class RunSelectionLookup {
     const consumer = step.serves === undefined ? undefined : executionInput(this.run, step.serves)?.step;
     if (consumer === undefined) return [];
     return (source[KEYS.match] ?? []).map((entry) => {
-      const target = executionInput(this.run, consumer + refSeparator + entry[KEYS.equals]);
+      const target = executionInput(this.run, inputReference(consumer, entry[KEYS.equals]));
       return { member: entry[KEYS.record_member], value: target === undefined ? undefined : this.inputs.resolveBinding(target, target.binding, item) };
     });
   }
@@ -94,7 +92,7 @@ export class RunSelectionLookup {
   }
 
   async probe(step: PlanStep, source: IdentitySource, read: ListRead, id: string, item?: RunItemView): Promise<{ readonly record: object; readonly report: OutsideList } | { readonly tried: readonly ProbeRead[] }> {
-    const parents = this.inputs.memberValues(step.key, item).filter((entry) => requestAddress(entry.member)?.section === planningConfig.readers.path_section);
+    const parents = this.inputs.memberValues(step.key, item).filter((entry) => pathParameter(entry.member));
     const tried: ProbeRead[] = [];
     for (const probe of step.if_unlisted ?? []) {
       const entries = [...parents.filter((entry) => entry.member !== probe.input), { member: probe.input, value: id }];

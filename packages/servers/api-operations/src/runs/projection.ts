@@ -1,6 +1,6 @@
 import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { roles } from "../planning/index.js";
+import { roles } from "../planning/execution-contract.js";
 import { readOnly, repeatedSteps } from "./run-facts.js";
 import { runsConfig } from "./config.js";
 

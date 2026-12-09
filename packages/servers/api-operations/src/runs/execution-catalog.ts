@@ -1,7 +1,7 @@
 import type { RunCapability } from "./state.js";
 import { planStep } from "./run-facts.js";
 import { KEYS, isIdentitySource, isLoaded, type ListEntry } from "@spotultra/server-core";
-import type { PlanInput, PlanningForm } from "../planning/index.js";
+import type { PlanInput, PlanningForm } from "../planning/execution-contract.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
 export class RunCatalog {

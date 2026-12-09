@@ -1,11 +1,10 @@
+import { inputReference, bindings, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunTokenState, RunItemView } from "./state.js";
 import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { KEYS, addressValue, addressValues, interleave, listAddress, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { RecordToken, Selection, StepResult } from "./types.js";
-import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
 const { codes, limits, texts } = runsConfig;
@@ -13,7 +12,6 @@ const { addresses } = sourcesConfig;
 const placeholder = pattern(limits.placeholder);
 const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
-const refSeparator = planningConfig.refs.separator;
 const pathSeparator = shared.paths.separator;
 
 export function chosen(token: RecordToken): Selection {
@@ -134,7 +132,7 @@ export class RunTokens {
         const value = section === addresses.response_section ? readPath(result.body, path.split(addresses.member_separator))
           : section === addresses.header_section ? this.headerValue(result.headers, path, followUp.result_operation, binding[KEYS.input]) : undefined;
         if (value === undefined || value === null) continue;
-        tokens[followUp.result_operation + refSeparator + binding[KEYS.input]] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
+        tokens[inputReference(followUp.result_operation, binding[KEYS.input])] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }
     }
     if (Object.keys(tokens).length) this.state.handed(result, tokens);

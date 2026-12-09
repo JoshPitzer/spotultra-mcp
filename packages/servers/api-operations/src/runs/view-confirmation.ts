@@ -1,7 +1,6 @@
+import { runReadMembers, bindings, roles, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, roles, type PlanStep } from "../planning/index.js";
-import { planningConfig } from "../planning/config.js";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, skipSays, withheldView, writeRequest, type Targets } from "./view-common.js";
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
@@ -14,7 +13,7 @@ import type { PendingWrite, ReviewedWrite, Selection } from "./types.js";
 const { limits, members, texts } = runsConfig;
 const effects = catalogConfig.effects;
 const sections = members.sections;
-const readNames = planningConfig.arguments.read;
+const readNames = runReadMembers;
 
 interface WriteGroup {
   count: number;

@@ -1,5 +1,5 @@
 import type { InvocationContext, JsonObject, OperationInvoker, Sleep } from "@spotultra/server-core";
-import type { PlanningCorpus, PlanningOperation } from "../planning/index.js";
+import type { PlanningCorpus, PlanningOperation } from "../planning/execution-contract.js";
 import type { RunStore } from "./store.js";
 import type { RunDisk } from "./persistence-contracts.js";
 

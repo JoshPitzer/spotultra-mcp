@@ -1,5 +1,5 @@
 import { KEYS, compareModes, interleave, isArrayMember, shortMember, type JsonObject } from "@spotultra/server-core";
-import { bindings, excludesValues, fragmentAlso, fragmentSays, ownListRef, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/index.js";
+import { bindings, excludesValues, fragmentAlso, fragmentSays, ownListRef, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { Selection } from "./types.js";
 

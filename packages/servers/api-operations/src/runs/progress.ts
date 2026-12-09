@@ -1,6 +1,6 @@
 import type { RunView, RunItemView, RunCapability } from "./state.js";
 import { executionConfig, type JsonObject } from "@spotultra/server-core";
-import { roles } from "../planning/index.js";
+import { roles } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import type { RecordProgressSnapshot, RecordProgressTracker } from "./types.js";

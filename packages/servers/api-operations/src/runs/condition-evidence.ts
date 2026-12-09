@@ -1,6 +1,5 @@
 import { shortMember, type JsonValue, type JsonObject } from "@spotultra/server-core";
-import { conditionLeaves, conditionMembers } from "../planning/where.js";
-import type { SetCondition } from "../planning/index.js";
+import { conditionLeaves, conditionMembers, type SetCondition } from "../planning/execution-contract.js";
 import { suppliedMember, memberValue } from "./match.js";
 
 export function evidenceMembers(conditions: readonly SetCondition[]): string[] {
