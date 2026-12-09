@@ -1,15 +1,14 @@
-import { itemReference, bindings, states, type PlanStep } from "../planning/execution-contract.js";
+import { itemReference, states, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, RunCapability, StageProgress } from "./state.js";
-import { appliesToItem, resultItem, progressPlace, recordOrigin, runsOnce } from "./run-facts.js";
+import { appliesToItem, resultItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, catalogConfig, executionConfig, interleave, isObject, resolveSelect, selectedRecord, shared, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JsonValue, type Sleep } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { carried, kinComplete } from "./match.js";
-import type { ListRead, OwnRead, PendingWrite, Returned, ReviewedStage } from "./types.js";
+import type { PendingWrite, ReviewedStage } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { handable, RunTokens } from "./tokens.js";
+import type { RunTokens } from "./tokens.js";
 import type { RunReview } from "./review.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import { type RunInputs, Waiting } from "./execution-inputs.js";
@@ -17,42 +16,36 @@ import type { RunLists } from "./execution-lists.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunTransport } from "./execution-transport.js";
 import { RunTrackedReads } from "./execution-tracked-reads.js";
-import { executionHeld, executionGoals, executionPassed, executionInterrupted, executionUnsigned, executionSignInPause } from "./execution-facts.js";
+import { executionHeld, executionGoals, executionPassed, executionUnsigned, executionSignInPause } from "./execution-facts.js";
+import { RunReadStep } from "./execution-read-step.js";
+import { RunWriteStep } from "./execution-write-step.js";
+import { RunStepResults, TraversalOutcome, type PassOverStep } from "./execution-step-results.js";
 
-const { codes, disk, limits, members, texts } = runsConfig;
+const { codes, texts } = runsConfig;
 const statuses = codes.statuses;
 const outcomes = codes.outcomes;
 const stops = codes.stop_reasons;
 const phases = codes.phases;
-const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const argumentNames = executionConfig.arguments;
-const headerNames = shared.http.headers;
-const uncertainMessage = executionConfig.invoke.uncertain_message;
 const passable: readonly string[] = [invoked.failed, invoked.refused];
 const ending: readonly string[] = [invoked.accepted];
 
-enum ResumeDisposition { Continue, Break, Return }
-
 export class RunDispatch {
   private readonly trackedReads: RunTrackedReads;
-  nextWriteAt = 0;
+  private readonly readStep: RunReadStep;
+  private readonly writeStep: RunWriteStep;
+  private readonly results: RunStepResults;
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: RunCapability<"ownReads" | "origins" | "notes">, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly lists: RunLists, private readonly selection: RunSelection, private readonly transport: RunTransport, private readonly tokens: RunTokens, private readonly review: RunReview) {
+  get nextWriteAt(): number { return this.writeStep.nextWriteAt; }
+  set nextWriteAt(value: number) { this.writeStep.nextWriteAt = value; }
+
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: RunCapability<"ownReads" | "origins" | "notes">, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, private readonly selection: RunSelection, transport: RunTransport, tokens: RunTokens, private readonly review: RunReview) {
     this.trackedReads = new RunTrackedReads(run, progress, inputs, catalog, transport, tokens, sleep, signal);
-  }
-
-  private async settle(item: ProgressItem, goal: PlanStep): Promise<void> {
-    await this.tokens.written();
-    const result = item.steps.get(goal.key);
-    if (this.deps.disk === undefined || result === undefined) return;
-    const { continuation: _continuation, ...kept } = result;
-    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: kept });
-  }
-
-  private reviewKey(key: string): string {
-    return JSON.stringify([this.run.id, key]);
+    this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens);
+    const passOver: PassOverStep = (item, goal, outcome) => this.passOver(item, goal, outcome);
+    this.readStep = new RunReadStep(run, progress, catalog, lists, selection, this.trackedReads, this.results, passOver);
+    this.writeStep = new RunWriteStep(deps.invoker, deps.disk, run, progress, context, signal, now, sleep, catalog, inputs, transport, tokens, review, this.trackedReads, this.results, passOver);
   }
 
   async walkRange(allGoals: readonly PlanStep[], items: readonly ProgressItem[], once: ProgressItem | undefined, stage?: StageProgress<ReviewedStage>, only?: PlanStep): Promise<boolean | undefined> {
@@ -82,8 +75,8 @@ export class RunDispatch {
         const waitsOn = goals.slice(0, position).filter((_, index) => earlier[index]?.outcome === outcomes.awaiting_confirmation).map((step) => step.key);
         if (current?.outcome === invoked.in_progress && current.continuation !== undefined) {
           const disposition = await this.resume(item, goal, current.continuation);
-          if (disposition === ResumeDisposition.Break) break;
-          if (disposition === ResumeDisposition.Return) return;
+          if (disposition === TraversalOutcome.Break) break;
+          if (disposition === TraversalOutcome.Return) return;
           continue;
         }
         if (records && goal.effect === effects.write && stage?.phase === phases.send && !stage.approved.has(key)) {
@@ -104,125 +97,12 @@ export class RunDispatch {
         if (misplaced.length) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [[...new Set(misplaced)].join(texts.list_separator), goal.operation]));
         this.inputs.verifyReusedScopes(goal, item);
         if (item.steps.get(goal.key) === undefined) this.inputs.takenRecords(goal, item);
-        if (goal.effect === effects.read) {
-          if (waitsOn.length) { stalled = true; break; }
-          const list = this.trackedReads.tracked(goal) ? undefined : this.catalog.ownList(goal.operation);
-          let read: ListRead | undefined;
-          this.progress.flight(item, goal.key);
-          try { read = list === undefined ? undefined : await this.lists.readList(goal.operation, list[KEYS.records], list[KEYS.paging], values, entries); }
-          catch (error) {
-            this.progress.clearFlight();
-            if (error instanceof RunStop && error.outcome !== undefined) {
-              this.record(item, goal, error.outcome);
-              await this.settle(item, goal);
-            }
-            throw error;
-          }
-          const whole = read?.records.length;
-          if (read !== undefined && goal.own !== undefined && goal.own.where.length > 0) {
-            const matched = await this.selection.matching(goal, goal.own.source, read, goal.own.where, item.index);
-            const gathered = this.run.ownReads.get(goal.key) ?? new Map<number, OwnRead>();
-            gathered.set(item.index, { parent: { name: item.name, id: item.identity ?? null }, read, records: matched.records, undecided: matched.undecided, ...(matched.excluded === undefined ? {} : { excluded: matched.excluded }) });
-            this.run.ownReads.set(goal.key, gathered);
-            read = { ...read, records: [...matched.records] };
-          }
-          const shown = read === undefined ? undefined : read.records.map((record) => {
-            const view = selectedRecord(record, list![KEYS.records], this.selected(goal));
-            const origin = recordOrigin(this.run, record);
-            if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
-            return view;
-          });
-          let outcome: InvocationOutcome;
-          try { outcome = read === undefined ? await this.trackedReads.read(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined); }
-          finally { this.progress.clearFlight(); }
-          this.record(item, goal, outcome);
-          if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; if (this.selection.holds(goal)) result.held = [...read.records]; }
-          await this.settle(item, goal);
-          if (outcome.status !== invoked.completed) { if (this.passOver(item, goal, outcome)) break; return; }
-          continue;
-        }
-        const confirmed = this.run.confirmed.get(key);
-        const approved = stage?.phase === phases.send ? stage.approved.get(key) : undefined;
-        if (stage?.phase === phases.send && approved === undefined) {
-          if (current?.outcome === outcomes.awaiting_confirmation) throw this.review.changedReview(goal.key, item);
-          stalled = true;
-          break;
-        }
-        if (confirmed !== undefined || approved !== undefined) {
-          if (waitsOn.length) { stalled = true; break; }
-          if (records) {
-            this.inputs.unlistedTarget(goal, item);
-            if (this.inputs.targetOrigin(goal, item) !== undefined) throw this.review.changedReview(goal.key, item);
-          }
-          await this.throttle();
-          const composed = confirmed?.composed ?? await this.transport.compose(goal.operation, values, item.name, this.reviewKey(key), item.localFile);
-          if (approved !== undefined) {
-            if ((records ? composed.review_sha256 ?? composed.sha256 : composed.review_sha256) !== approved.review_sha256 || composed.sha256 !== approved.sha256 || records && this.review.requestTargetProof(goal.key, item) !== approved.targetProof) {
-              this.deps.invoker.release(composed);
-              throw this.review.changedReview(goal.key, item);
-            }
-            if (this.deps.invoker.uncertain(composed, this.context)) {
-              this.deps.invoker.release(composed);
-              throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.deps.invoker.uncertainDecision?.(composed, this.context));
-            }
-            if (this.signal.aborted) {
-              this.deps.invoker.release(composed);
-              throw executionInterrupted(this.signal);
-            }
-          }
-          const sentBefore = this.run.sent;
-          if (approved !== undefined) {
-            this.review.dropApproved(stage!, key);
-            this.progress.sent(true);
-          }
-          let outcome: InvocationOutcome;
-          await this.tokens.written();
-          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, ...progressPlace(this.run, item, goal.key), sha256: composed.sha256 });
-          this.progress.flight(item, goal.key);
-          try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
-          catch (error) {
-            if (approved === undefined) throw error;
-            outcome = { status: invoked.uncertain as InvocationStatus, sent: true, error: { [errorMembers.detail]: texts.uncertain } };
-          } finally { this.progress.clearFlight(); }
-          if (executionUnsigned(outcome)) {
-            if (approved !== undefined) this.review.restoreApproved(stage!, key, approved);
-            this.progress.sent(sentBefore);
-            await this.deps.disk?.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: { outcome: outcomes.not_sent, note: texts.sign_in_not_sent } });
-            throw executionSignInPause(outcome);
-          }
-          this.progress.sent(true);
-          this.review.forgetConfirmed(key);
-          if (outcome.continuation === undefined) this.deps.invoker.release(composed);
-          if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + outcome.retry_after_ms;
-          this.record(item, goal, outcome);
-          await this.settle(item, goal);
-          if (outcome.status === invoked.accepted && this.trackedReads.trackedBy(goal) !== undefined || this.ends(goal, outcome)) continue;
-          if (outcome.status !== invoked.completed) { if (this.passOver(item, goal, outcome)) break; return; }
-          continue;
-        }
-        this.inputs.unlistedTarget(goal, item);
-        const foreign = this.inputs.targetOrigin(goal, item);
-        if (foreign !== undefined) {
-          const reason = interleave(texts.withheld, [foreign.operation, goal.operation]);
-          this.progress.withheld([{ name: item.name.length ? item.name : String(foreign.key), id: foreign.key, found_through: foreign.operation, reason }]);
-          item.steps.set(goal.key, { outcome: outcomes.withheld, note: reason });
-          throw new RunStop(stops.in_kind_only, reason);
-        }
-        const composed = await this.transport.compose(goal.operation, values, item.name, this.reviewKey(key), item.localFile);
-        if (this.deps.invoker.uncertain(composed, this.context)) {
-          this.deps.invoker.release(composed);
-          throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.deps.invoker.uncertainDecision?.(composed, this.context));
-        }
-        const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(waitsOn.length ? { after: waitsOn } : {}), ...(this.catalog.preparedForm(goal.operation)?.accepted_only === true && this.trackedReads.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
-        if (stage === undefined) pending.push(write);
-        else {
-          try {
-            const reviewed = this.review.reviewWrite(write, item, records);
-            this.review.addReview(stage, key, reviewed);
-
-          } finally { this.deps.invoker.release(composed); }
-        }
-        item.steps.set(goal.key, { outcome: outcomes.awaiting_confirmation });
+        const outcome = goal.effect === effects.read
+          ? await this.readStep.execute(item, goal, values, entries, waitsOn)
+          : await this.writeStep.execute(item, goal, values, waitsOn, pending, records, current, stage);
+        if (outcome === TraversalOutcome.Stall) { stalled = true; break; }
+        if (outcome === TraversalOutcome.Break) break;
+        if (outcome === TraversalOutcome.Return) return;
       }
     }
     if (records && stage?.phase === phases.review) {
@@ -243,77 +123,18 @@ export class RunDispatch {
     return stalled;
   }
 
-  private async resume(item: ProgressItem, goal: PlanStep, continuation: InvocationContinuation): Promise<ResumeDisposition> {
+  private async resume(item: ProgressItem, goal: PlanStep, continuation: InvocationContinuation): Promise<TraversalOutcome> {
     this.progress.flight(item, goal.key);
     let outcome: InvocationOutcome;
     try { outcome = await this.deps.invoker.resume(continuation, this.context, this.signal, { project: this.run.projection }); }
     finally { this.progress.clearFlight(); }
     if (executionUnsigned(outcome)) throw executionSignInPause(outcome);
-    this.record(item, goal, outcome);
-    await this.settle(item, goal);
+    this.results.record(item, goal, outcome);
+    await this.results.settle(item, goal);
     if (outcome.continuation === undefined) this.deps.invoker.release(continuation.composed);
-    if (this.ends(goal, outcome)) return ResumeDisposition.Continue;
-    if (outcome.status !== invoked.completed) return this.passOver(item, goal, outcome) ? ResumeDisposition.Break : ResumeDisposition.Return;
-    return ResumeDisposition.Continue;
-  }
-
-  private selected(goal: PlanStep): readonly string[] {
-    const select = this.run.projection[argumentNames.select];
-    const stated = Array.isArray(select) ? select.filter((path): path is string => typeof path === "string") : [];
-    const selectable = this.catalog.preparedForm(goal.operation)?.selectable;
-    return selectable === undefined ? stated : resolveSelect(selectable, stated).paths;
-  }
-
-  private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
-    const asked = this.run.projection[argumentNames.max_items];
-    const shown = typeof asked === "number" ? asked : limits.read_default_limit;
-    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, ...(read.beside === undefined ? {} : { body: read.beside }), result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
-  }
-
-  private async throttle(): Promise<void> {
-    const wait = this.nextWriteAt - this.now();
-    if (wait <= 0) return;
-    if (this.run.fileRun === undefined && this.run.recordRun === undefined || this.run.notes.length < limits.max_names) this.run.notes.push(interleave(texts.throttled_pause, [String(wait)]));
-    try { await this.sleep(wait, this.signal); }
-    catch (error) {
-      if ((this.run.fileRun !== undefined || this.run.recordRun !== undefined) && this.signal.aborted) throw executionInterrupted(this.signal);
-      throw error;
-    }
-  }
-
-  private record(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): void {
-    const reader = outcome.status === invoked.accepted ? this.deps.acceptedReads?.readOnPath(goal.operation) : undefined;
-    const location = outcome.headers?.[headerNames.location];
-    const located = outcome.status === invoked.accepted && location !== undefined ? this.deps.acceptedReads?.readAt(location) : undefined;
-    const reads = located !== undefined ? interleave(texts.accepted_read_at, [located.operation.id, located.operation.name, Object.entries(located.values).map(([name, value]) => interleave(texts.accepted_read_value, [name, value])).join(texts.list_separator)]) : reader === undefined ? "" : interleave(texts.accepted_read_from, [reader.id, reader.name]);
-    const note = outcome.status === invoked.uncertain ? texts.uncertain : outcome.status === invoked.accepted ? texts.accepted + reads : undefined;
-    const carried = this.run.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
-    item.steps.set(goal.key, {
-      outcome: outcome.status,
-      ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }),
-      ...(outcome.body === undefined ? {} : { body: outcome.body }),
-      ...(outcome.headers === undefined ? {} : { headers: outcome.headers }),
-      ...(outcome.result === undefined || carried ? {} : { result: outcome.result }),
-      ...(outcome.error === undefined ? {} : { error: outcome.error }),
-      ...(outcome.continuation === undefined ? {} : { continuation: outcome.continuation }),
-      ...(note === undefined ? {} : { note }),
-    });
-    if (outcome.status === invoked.accepted) this.tokens.handleTokens(item, goal);
-    if (outcome.status === invoked.completed) this.returned(item, goal);
-  }
-
-  private returned(item: ProgressItem, goal: PlanStep): void {
-    const result = item.steps.get(goal.key);
-    if (result === undefined) return;
-    const values: Returned[] = [];
-    for (const input of this.run.plan.inputs) {
-      if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
-      try {
-        const value = this.tokens.extract(input, goal.key, input.binding.returns, result);
-        if (handable(value)) values.push({ ref: input.ref, value });
-      } catch { continue; }
-    }
-    if (values.length) result.returned = values;
+    if (this.ends(goal, outcome)) return TraversalOutcome.Continue;
+    if (outcome.status !== invoked.completed) return this.passOver(item, goal, outcome) ? TraversalOutcome.Break : TraversalOutcome.Return;
+    return TraversalOutcome.Continue;
   }
 
   private ends(goal: PlanStep, outcome: InvocationOutcome): boolean {
