@@ -1,38 +1,20 @@
-import { timingSafeEqual } from "node:crypto";
 import { Writable } from "node:stream";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
+import { admitPrivateRequest, headerCount, type HostWire, type Refusal } from "./private-admission.js";
+
+export type { HostWire } from "./private-admission.js";
 
 const { errors, http } = hostingConfig;
 const refusals = errors.refusals;
 const statuses = http.statuses;
 const abortEvent = contractsConfig.platform.events.abort;
 
-interface Refusal {
-  readonly code: string;
-  readonly message: string;
-}
-
 function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
-}
-
-function sameCredential(value: string | undefined, expected: string): boolean {
-  if (value === undefined || value.length !== expected.length) return false;
-  const supplied = Buffer.from(value);
-  const required = Buffer.from(expected);
-  return supplied.byteLength === required.byteLength && timingSafeEqual(supplied, required);
-}
-
-function headerCount(request: IncomingMessage, name: string): number {
-  let count = 0;
-  for (let index = 0; index < request.rawHeaders.length; index += http.raw_header_step) {
-    if (request.rawHeaders[index]?.toLowerCase() === name) count += 1;
-  }
-  return count;
 }
 
 function refuse(response: ServerResponse, status: number, refusal: Refusal): void {
@@ -62,13 +44,6 @@ async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   }
 }
 
-export interface HostWire {
-  readonly admitted_hosts: readonly string[];
-  readonly endpoint: string;
-  readonly authorization_header: string;
-  readonly authorization_prefix: string;
-}
-
 export function createPrivateRequestHandler(input: {
   readonly credential: string;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
@@ -90,17 +65,10 @@ export function createPrivateRequestHandler(input: {
     const abortRequest = (): void => { if (!request.complete) request.destroy(); };
     signal.addEventListener(abortEvent, abortRequest, { once: true });
     void (async () => {
-      const url = new URL(host.endpoint());
-      const supplied = request.headers[wire.authorization_header];
-      if (request.headers.host !== url.host || headerCount(request, http.headers.host) !== 1 || request.url !== settings.path
-        || request.headers.origin !== undefined || headerCount(request, wire.authorization_header) !== 1
-        || !sameCredential(typeof supplied === "string" ? supplied : undefined, wire.authorization_prefix + input.credential)) {
-        refuse(response, statuses.denied, refusals.denied);
-        return;
-      }
-      if (request.method !== http.method) {
-        response.setHeader(http.headers.allow, http.method);
-        refuse(response, statuses.method_not_allowed, refusals.method_not_allowed);
+      const rejection = admitPrivateRequest(request, input, host.endpoint(), settings, wire);
+      if (rejection !== undefined) {
+        for (const [name, value] of Object.entries(rejection.headers ?? {})) response.setHeader(name, value);
+        refuse(response, rejection.status, rejection.refusal);
         return;
       }
       const chunks: Buffer[] = [];

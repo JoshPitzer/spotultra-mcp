@@ -58,6 +58,28 @@ test("admission precedes method and readiness; readiness precedes body parsing a
   assert.equal(calls, 0);
 });
 
+test("admission rejects duplicate headers and compares credentials exactly with unchanged rejection headers", async (t) => {
+  let ready = 0;
+  const result = await host(t, { async ready() { ready += 1; } });
+  const hostname = new URL(result.endpoint).host;
+  for (const headers of [
+    ["Host", hostname, "hOsT", hostname, "Authorization", authorization.authorization],
+    { Authorization: [authorization.authorization, authorization.authorization] },
+    { authorization: "bearer secret" },
+    { authorization: "Bearer secreu" },
+    { authorization: "Bearer sécret" },
+  ]) {
+    const response = await request(result.endpoint, { method: "GET", headers });
+    assert.equal(response.status, 403);
+    assert.deepEqual(JSON.parse(response.body), { error: errors.refusals.denied });
+    assert.equal(response.headers.allow, undefined);
+    assert.equal(response.headers["content-type"], "application/json");
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.equal(response.headers.connection, "close");
+  }
+  assert.equal(ready, 0);
+});
+
 test("dispatch receives the parsed body and sanitized headers; request listeners are cleaned up", async (t) => {
   let incoming;
   let outgoing;

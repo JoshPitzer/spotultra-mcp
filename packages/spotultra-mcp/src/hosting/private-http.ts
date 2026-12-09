@@ -5,9 +5,10 @@ import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
-import { createPrivateRequestHandler, type HostWire } from "./private-request.js";
+import { createPrivateRequestHandler } from "./private-request.js";
+import type { HostWire } from "./private-admission.js";
 
-export type { HostWire } from "./private-request.js";
+export type { HostWire } from "./private-admission.js";
 
 const { errors, http } = hostingConfig;
 
