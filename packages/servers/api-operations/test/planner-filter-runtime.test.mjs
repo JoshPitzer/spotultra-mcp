@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 import { settledRun } from "./support/runs.mjs";
 
 const groupId = guid(1);

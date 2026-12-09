@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 const count = 18000;
 const description = "x".repeat(4096);

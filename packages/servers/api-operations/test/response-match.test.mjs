@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("the public matcher can verify a report beyond record 1,000 and distinguishes partial searches", async (t) => {
   let body;

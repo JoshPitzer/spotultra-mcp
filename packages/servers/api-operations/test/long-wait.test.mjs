@@ -3,7 +3,7 @@ import test from "node:test";
 import { executorSettings } from "@spotultra/server-core";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("a single Fabric getDefinition call returns the result when check 1801 succeeds", async (t) => {
   t.mock.property(executorSettings.lifecycle, "default_delay_ms", 0);

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 async function tools(t, fetch, extra = {}) {
   const api = await corpusRuntime(t, fetch, extra);

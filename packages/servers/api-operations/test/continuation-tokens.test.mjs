@@ -4,7 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("direct and planned Fabric catalog searches send only the service token after the first page", async (t) => {
   const first = { filter: "Type eq 'Report'", search: "Sales", pageSize: 1 };

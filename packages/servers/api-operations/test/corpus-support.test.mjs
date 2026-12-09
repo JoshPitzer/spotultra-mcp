@@ -51,3 +51,20 @@ test("neutral fixtures import without a corpus or runtime dependency", async (t)
   const output = execFileSync(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "-e", script], { env: { ...process.env, [settings.corpus_environment_variable]: root }, encoding: "utf8" });
   assert.equal(output.trim(), '{"ok":true}');
 });
+
+test("neutral builders share the original generator's exports", async () => {
+  const builders = await import("./support/builders.mjs");
+  const generate = await import("./support/generate.mjs");
+  assert.deepEqual(Object.keys(builders).sort(), ["guid", "recordWith", "sample", "setDotted", "shortMember"]);
+  assert.deepEqual(Object.keys(generate).sort(), ["allLists", "conditionCase", "consumersOf", "contractOf", "enumOf", "enumValues", "guid", "liveOperations", "recordWith", "sample", "setDotted", "shortMember", "valueSourceOf"]);
+  for (const key of Object.keys(builders)) assert.equal(builders[key], generate[key]);
+});
+
+test("neutral builders import without a corpus or runtime dependency", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "neutral-builder-corpus-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const url = new URL("./support/builders.mjs", import.meta.url).href;
+  const script = `import assert from "node:assert/strict"; import { mock } from "node:test"; mock.module(${JSON.stringify(new URL("../dist/src/index.js", import.meta.url).href)}, { namedExports: {} }); const { guid, recordWith, sample, setDotted, shortMember } = await import(${JSON.stringify(url)}); assert.equal(guid(77), "00000000-0000-4000-8000-000000000077"); assert.equal(shortMember("value", "value.items[].id"), "items[].id"); assert.deepEqual(recordWith("items[].id", "chosen", "decoy").items, [{ id: "decoy" }, { id: "chosen" }]); const record = {}; setDotted(record, "nested.id", guid(5)); assert.deepEqual(sample({ type: "object", members: [{ required: true, name: "nested.id", type: "string", format: "uuid" }] }), record); console.log("ok");`;
+  const output = execFileSync(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "-e", script], { env: { ...process.env, [settings.corpus_environment_variable]: root }, encoding: "utf8" });
+  assert.equal(output.trim(), "ok");
+});

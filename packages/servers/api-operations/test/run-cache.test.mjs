@@ -6,7 +6,7 @@ import test from "node:test";
 import { createRunDisk } from "../dist/src/runs/index.js";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("a saved Power BI review survives 32 later Fabric inventories and rechecks targets before a write", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "capacity-review-"));

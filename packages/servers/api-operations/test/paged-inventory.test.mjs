@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("one ordinary direct call collects and saves every workspace across record and page boundaries with a small preview", async (t) => {
   let pageSizes;

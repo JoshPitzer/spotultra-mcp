@@ -1,5 +1,5 @@
 import { operationHandlers } from "../../dist/src/server/operations.js";
-import { guid, sample } from "./generate.mjs";
+import { guid, sample } from "./builders.mjs";
 import { optionalEntries, stepEntries } from "./plan-groups.mjs";
 
 const forms = new Map();

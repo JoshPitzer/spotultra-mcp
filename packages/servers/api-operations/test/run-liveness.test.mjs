@@ -8,7 +8,7 @@ import { executorSettings } from "@spotultra/server-core";
 import { createRunDisk } from "../dist/src/runs/index.js";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 test("forty notebook runs finish under their original IDs when pending Fabric operations succeed", { timeout: 30000 }, async (t) => {
   t.mock.property(executorSettings.lifecycle, "default_delay_ms", 0);

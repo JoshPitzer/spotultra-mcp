@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
-import { guid } from "./support/generate.mjs";
+import { guid } from "./support/builders.mjs";
 
 async function connect(t, runtime) {
   const client = await connectApiOperations(t, runtime, { name: "saved-result-test", version: "0.0.0" });
