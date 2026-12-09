@@ -13,7 +13,7 @@ import { findLongPathRisk, longPathWarning } from "../data/long-paths.js";
 import { findSyncFolder, syncFolderAllowed, syncFolderRefusal, syncFolderWarning } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
 import { programFor } from "../instructions/pages.js";
-import { errorResult } from "../server/create-server.js";
+import { errorResult } from "../presentation/error-result.js";
 import type { Arguments } from "./arguments.js";
 
 const corpusStates = dataConfig.corpus.states;

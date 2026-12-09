@@ -60,9 +60,12 @@ test("broker preserves typed gateway error and does not publish raw unexpected e
   });
   const typed = await client.callTool({ name: tool.name, arguments: { mode: "search", query: "typed" } }, { toolDefinition: tool });
   assert.equal(typed.isError, true);
-  assert.deepEqual(JSON.parse(typed.content[0].text), { error: { code: "synthetic_error", message: "Safe error", details: { safe: true } } });
+  assert.equal(typed.content[0].type, "text");
+  assert.equal(typed.content[0].text, '{"error":{"code":"synthetic_error","message":"Safe error","details":{"safe":true}}}');
   const unknown = await client.callTool({ name: tool.name, arguments: { mode: "search" } }, { toolDefinition: tool });
   assert.equal(unknown.isError, true);
+  assert.equal(unknown.content[0].type, "text");
+  assert.equal(unknown.content[0].text, '{"error":{"code":"gateway_unavailable","message":"The gateway could not complete the request."}}');
   assert.equal(JSON.stringify(unknown).includes("synthetic-private-diagnostic"), false);
 });
 

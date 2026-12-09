@@ -3,7 +3,10 @@ import { contractsConfig, GatewayError, isObject, type Gateway, type GatewayRequ
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
+import { errorResult } from "../presentation/error-result.js";
 import { cliGuidance, type RegisteredCli } from "../data/cli-discovery.js";
+
+export { errorResult } from "../presentation/error-result.js";
 
 const { errors, format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
@@ -18,13 +21,6 @@ export interface ServerServices {
   readonly registeredCli?: RegisteredCli;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
-}
-
-export function errorResult(error: unknown): JsonObject {
-  if (error instanceof GatewayError) {
-    return { error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } };
-  }
-  return { error: { code: errors.unavailable.code, message: errors.unavailable.message } };
 }
 
 function topicSchema(configuration: ApplicationConfiguration, added: readonly string[]): JsonObject {

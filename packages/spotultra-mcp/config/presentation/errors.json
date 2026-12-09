@@ -1,0 +1,3 @@
+{
+  "unavailable": { "code": "gateway_unavailable", "message": "The gateway could not complete the request." }
+}

@@ -4,8 +4,9 @@ import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
 import { sweepSpool } from "../../data/spool-directory.js";
 import type { Spool } from "../../data/spool.js";
-import { createGatewayServer, errorResult, type CallServices } from "../../server/create-server.js";
-import { serverConfig } from "../../server/config.js";
+import { createGatewayServer, type CallServices } from "../../server/create-server.js";
+import { errorResult } from "../../presentation/error-result.js";
+import { presentationConfig } from "../../presentation/config.js";
 import { stdioConfig } from "./config.js";
 import { SpoolingStdioTransport } from "./transport.js";
 
@@ -44,7 +45,7 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
   }, {
     transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
-    onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}${serverConfig.format.line_end}`),
+    onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}${presentationConfig.format.line_end}`),
   });
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {

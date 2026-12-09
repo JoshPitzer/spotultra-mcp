@@ -21,12 +21,12 @@ import { appConsent } from "../onboarding/consent.js";
 import { appCheck, appCheckCommand, readAppDefinition } from "../onboarding/app-check.js";
 import { selftest } from "../onboarding/selftest.js";
 import { selftestConfig } from "../onboarding/config.js";
-import { errorResult } from "../server/create-server.js";
-import { serverConfig } from "../server/config.js";
+import { errorResult } from "../presentation/error-result.js";
+import { presentationConfig } from "../presentation/config.js";
 import { dataConfig } from "../data/config.js";
 import { serveApplication } from "../transports/stdio/serve.js";
 
-const { indent, line_end: lineEnd } = serverConfig.format;
+const { indent, line_end: lineEnd } = presentationConfig.format;
 const corpusStates = dataConfig.corpus.states;
 
 let loginCommand = false;
