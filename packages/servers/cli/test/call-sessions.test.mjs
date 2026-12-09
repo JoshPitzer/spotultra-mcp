@@ -74,6 +74,7 @@ test("runtime sessions preserve per-call assembly, identity timing, injected obj
     assert.equal(await withCall(cli.environment, filesRoot, async (call) => {
       state.events.push("work");
       assert.equal(call.executor, state.executors.at(-1));
+      assert.equal(call.artifacts, cli.environment.artifacts);
       assert.equal(call.identities, cli.environment.identities);
       assert.equal(call.redact, redact);
       assert.equal(call.sleep, sleep);
@@ -123,12 +124,13 @@ test("session failure paths retain cleanup ordering and error precedence", async
 test("withCall accepts an operation session without concrete assembly ingredients", async () => {
   const session = { executor: {}, context, sleep };
   const identities = new Map();
-  const environment = { identities, redact, sessions: { async withSession(filesRoot, work) {
+  const artifacts = { bytes: async () => undefined, body: async () => undefined };
+  const environment = { artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
     assert.equal(filesRoot, "/files");
     return work(session);
   } } };
   await withCall(environment, "/files", async (call) => {
-    assert.deepEqual(call, { ...session, identities, redact });
+    assert.deepEqual(call, { ...session, artifacts, identities, redact });
   });
 });
 

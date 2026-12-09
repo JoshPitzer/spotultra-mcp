@@ -75,7 +75,7 @@ async function awaitRun(step: StepContext, call: Call, on: Target, personal: boo
     await call.sleep(lifecycleDelay());
     const answer = await read(call, operation, slotValues(operation, { ...on, top: settings.history_top }));
     if (!answer.ok) return { final: endOf(answer) };
-    const own = ownRefresh(await list(answer), requestId, after);
+    const own = ownRefresh(await list(call, answer), requestId, after);
     if (own === undefined) continue;
     await fileRun(step, on, own);
     if (ended(own)) return { entry: own };
@@ -131,7 +131,7 @@ async function afterPlain(step: StepContext, call: Call, on: Target, personal: b
 async function newestRefresh(call: Call, on: Target, personal: boolean): Promise<unknown> {
   const latest = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.latest_top }));
   if (!latest.ok) failure(latest);
-  const newest = (await list(latest)).find(isObject);
+  const newest = (await list(call, latest)).find(isObject);
   return newest === undefined ? null : idOf(newest) ?? null;
 }
 
@@ -171,7 +171,7 @@ export async function settleRefresh(step: StepContext, ends: Ends): Promise<Fina
           return "final" in ending ? ending.final : settled(again, resumed, ending.entry);
         }),
     };
-    const own = ownRefresh(await list(answer), requestId, after);
+    const own = ownRefresh(await list(call, answer), requestId, after);
     if (own === undefined) return ends.unseen({}, wait);
     await fileRun(step, on, own);
     if (!ended(own)) return wait;

@@ -31,7 +31,7 @@ export async function isPersonal(call: Call, workspace: string): Promise<boolean
   const operation = operationFor(operations.read_workspace, false);
   const answer = await read(call, operation, slotValues(operation, { workspace }));
   if (!answer.ok) failure(answer);
-  const value = await body(answer);
+  const value = await body(call, answer);
   return isObject(value) && value[operationsConfig.personal.member] === operationsConfig.personal.value;
 }
 
@@ -39,7 +39,7 @@ export async function refreshable(call: Call, on: Target, personal: boolean): Pr
   const operation = operationFor(operations.read_model, personal);
   const answer = await read(call, operation, slotValues(operation, on));
   if (!answer.ok) failure(answer);
-  const model = await body(answer);
+  const model = await body(call, answer);
   const refused = toolsConfig.refresh.not_refreshable;
   return !(isObject(model) && model[refused.member] === refused.value);
 }

@@ -1,4 +1,6 @@
 import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep, WorkRegistry } from "@spotultra/server-core";
+import { createPayloadReader } from "./layout/payload-files.js";
+import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
 import { checkOperations } from "./operations/table.js";
@@ -42,6 +44,8 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const downloads = createReplacingWriter(input.downloads_root);
   const environment: CliRuntimeEnvironment = {
     corpus,
+    payloads: createPayloadReader(),
+    artifacts: createDownloadedArtifactReader(),
     identities,
     ...(input.uncertain_root === undefined ? {} : { uncertain_root: input.uncertain_root }),
     credentials: input.credentials,

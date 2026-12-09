@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { isObject } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { places } from "../layout/paths.js";
 import { notFoundReply, read, withCall, write, type Call, type Reply } from "../operations/call.js";
@@ -10,7 +7,7 @@ import { errors, stepError } from "../shared/errors.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { fileFailure, fileItem, target, type Target } from "./common.js";
 import { endOf } from "./ends.js";
-import { payloadFiles, payloadPath, plainPath } from "./payloads.js";
+import { payloadPath, plainPath } from "./payloads.js";
 
 const names = operationsConfig.arguments;
 const encoding = layoutConfig.encoding as BufferEncoding;
@@ -25,8 +22,8 @@ function uploadOf(step: StepContext): Upload {
   return { on: target(step), path: plainPath(step.args, names.path), folder: payloadPath(step.environment.catalog, requireSubject(step), step.args) };
 }
 
-async function onlyFile(folder: string): Promise<string | undefined> {
-  const files = await payloadFiles(folder);
+async function onlyFile(step: StepContext, folder: string): Promise<string | undefined> {
+  const files = await step.environment.payloads.parts(folder);
   return files.length === 1 ? files[0]!.file : undefined;
 }
 
@@ -35,14 +32,9 @@ async function readFrom(call: Call, on: Target, path: string): Promise<Reply> {
   return read(call, operation, slotValues(operation, { ...on, path }));
 }
 
-async function downloaded(answer: Reply): Promise<Buffer | undefined> {
-  const download = answer.document.download;
-  return isObject(download) && typeof download.path === "string" ? readFile(download.path) : undefined;
-}
-
 export async function writeOneLakeFile(step: StepContext): Promise<Final> {
   const upload = uploadOf(step);
-  const file = await onlyFile(upload.folder);
+  const file = await onlyFile(step, upload.folder);
   if (file === undefined) return failed(stepError(errors.payload_invalid, upload.folder));
   return withCall(step.environment, upload.folder, async (call) => {
     const operation = operationFor(operations.upload_file, false);
@@ -55,14 +47,14 @@ export async function writeOneLakeFile(step: StepContext): Promise<Final> {
 
 export async function settleWrite(step: StepContext, ends: Ends): Promise<Final> {
   const upload = uploadOf(step);
-  const file = await onlyFile(upload.folder);
+  const file = await onlyFile(step, upload.folder);
   if (file === undefined) return uncertain(ends.unknown);
   return withCall(step.environment, undefined, async (call) => {
     const answer = await readFrom(call, upload.on, upload.path);
     if (!answer.ok) return notFoundReply(answer) ? failed(ends.not_made) : uncertain(ends.unknown);
-    const written = await downloaded(answer);
+    const written = await call.artifacts.bytes(answer.document);
     if (written === undefined) return uncertain(ends.unknown);
-    return written.equals(await readFile(join(upload.folder, file))) ? completed({ path: upload.path }) : failed(ends.not_made);
+    return written.equals(await step.environment.payloads.bytes(upload.folder, file)) ? completed({ path: upload.path }) : failed(ends.not_made);
   });
 }
 
@@ -77,7 +69,7 @@ export async function readOneLakeFile(step: StepContext): Promise<Final> {
   return withCall(step.environment, undefined, async (call) => {
     const answer = await readFrom(call, on, path);
     if (!answer.ok) return fileFailure(step, on, places.file, answer);
-    const content = await downloaded(answer);
+    const content = await call.artifacts.bytes(answer.document);
     if (content === undefined) return failed(stepError(errors.operation_failed));
     await fileItem(step, on, places.file, { answer: parsed(content.toString(encoding)) });
     return completed({ path });

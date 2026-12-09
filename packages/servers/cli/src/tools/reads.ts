@@ -21,7 +21,7 @@ export async function readWorkspace(step: StepContext): Promise<Final> {
       await fileAnswer(step, inStep, place, { error: error.message });
       return failed(error);
     }
-    await fileAnswer(step, inStep, place, { answer: await body(answer) });
+    await fileAnswer(step, inStep, place, { answer: await body(call, answer) });
     return completed();
   });
 }
@@ -37,7 +37,7 @@ export async function readConnections(step: StepContext): Promise<Final> {
       await fileAnswer(step, inStep, place, { error: error.message });
       return failed(error);
     }
-    await fileAnswer(step, inStep, place, { answer: await list(answer) });
+    await fileAnswer(step, inStep, place, { answer: await list(call, answer) });
     return completed();
   });
 }
@@ -49,7 +49,7 @@ function itemRead(columns: (step: StepContext) => Columns, place: readonly strin
     return withCall(step.environment, undefined, async (call) => {
       const answer = await readFor(call, chosen, on, extra() as JsonObject);
       if (!answer.ok) return fileFailure(step, on, place, answer);
-      await fileItem(step, on, place, { answer: listed ? await list(answer) : await body(answer) });
+      await fileItem(step, on, place, { answer: listed ? await list(call, answer) : await body(call, answer) });
       return completed();
     });
   };
@@ -59,11 +59,11 @@ export async function readDataSources(step: StepContext): Promise<Final> {
   const on = target(step);
   return withCall(step.environment, undefined, async (call) => {
     const sources = await readFor(call, operations.data_sources, on);
-    await fileItem(step, on, places.data_sources, sources.ok ? { answer: await list(sources) } : { error: failureOf(sources).message });
+    await fileItem(step, on, places.data_sources, sources.ok ? { answer: await list(call, sources) } : { error: failureOf(sources).message });
     const operation = operationFor(operations.item_connections, false);
     const connections = await read(call, operation, slotValues(operation, on));
     if (!connections.ok) return fileFailure(step, on, places.item_connections, connections);
-    await fileItem(step, on, places.item_connections, { answer: await list(connections) });
+    await fileItem(step, on, places.item_connections, { answer: await list(call, connections) });
     return completed();
   });
 }

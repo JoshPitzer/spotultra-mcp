@@ -51,7 +51,7 @@ async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, 
     const text = typeof answer.failure.error_text === "string" ? answer.failure.error_text : JSON.stringify(answer.failure);
     return { answer: daxFailure(text, text), seconds: elapsed(started) };
   }
-  const value = await body(answer);
+  const value = await body(call, answer);
   const results = isObject(value) ? value[settings.results_member] : undefined;
   const result = Array.isArray(results) ? results[0] : undefined;
   if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message, error_code: null }, seconds: elapsed(started) };

@@ -35,7 +35,7 @@ async function listed(step: StepContext, call: Call, fileRefusal: boolean, colum
     if (fileRefusal) await fileAnswer(step, inStep, place, { error: failureOf(answer).message });
     return { refused: answer };
   }
-  const records = await list(answer);
+  const records = await list(call, answer);
   await fileAnswer(step, inStep, place, { answer: records });
   return { records };
 }
@@ -79,7 +79,7 @@ export async function createWorkspace(step: StepContext): Promise<Final> {
     }
     const answer = await sent(call, { display_name: displayName, capacity });
     if (answer !== undefined && answer.ok && !answer.uncertain) {
-      const created = await body(answer);
+      const created = await body(call, answer);
       const id = isObject(created) ? created[idMember] : undefined;
       if (isObject(created) && typeof id === "string") {
         await fileAnswer(step, workspacePlace(id).slice(-1), workspacePlace(id), { answer: created });

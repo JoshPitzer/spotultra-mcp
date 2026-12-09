@@ -71,7 +71,7 @@ async function awaitJob(step: StepContext, call: Call, on: Target, job: string, 
   for (;;) {
     const answer = await read(call, operation, slotValues(operation, { ...on, job }));
     if (!answer.ok) return endOf(answer);
-    const instance = await body(answer);
+    const instance = await body(call, answer);
     if (!isObject(instance)) return uncertain(stepError(errors.uncertain));
     if (!pending(instance)) return settled(step, on, instance, adopted);
     await call.sleep(lifecycleDelay());
@@ -82,7 +82,7 @@ async function running(call: Call, on: Target): Promise<JsonObject[] | undefined
   const operation = operationFor(operations.job_instances, false);
   const answer = await read(call, operation, slotValues(operation, on));
   if (!answer.ok) return undefined;
-  const value = await body(answer);
+  const value = await body(call, answer);
   const found = isObject(value) ? value[operationsConfig.collection_member] : undefined;
   return Array.isArray(found) ? found.filter(isObject).filter(pending) : undefined;
 }
@@ -105,7 +105,7 @@ export async function runItemJob(step: StepContext): Promise<Final> {
     await step.record({ after: new Date().toISOString() } satisfies JobHandle);
     const operation = operationFor(operations.run_job, false);
     const answer = await write(call, operation, slotValues(operation, { ...job.on, job_type: job.jobType, execution: job.execution }));
-    const instance = await body(answer);
+    const instance = await body(call, answer);
     if (!isObject(instance) || instance[settings.status_member] === undefined) return answer.ok ? uncertain(stepError(errors.uncertain)) : endOf(answer);
     await step.record({ job: instance[settings.id_member] ?? null } satisfies JobHandle);
     return settled(step, job.on, instance);
@@ -129,7 +129,7 @@ export async function settleJob(step: StepContext, ends: Ends): Promise<Final | 
       const answer = await read(call, operation, slotValues(operation, job.on));
       if (!answer.ok) return uncertain(ends.unknown);
       const sent = Date.parse(after);
-      const listed = (await list(answer)).filter(isObject);
+      const listed = (await list(call, answer)).filter(isObject);
       const found = listed.filter((instance) => startOf(instance) >= sent);
       const unclear = listed.filter((instance) => {
         const start = startOf(instance);

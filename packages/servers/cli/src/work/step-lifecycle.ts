@@ -1,4 +1,5 @@
 import { ApiOperationsError, isObject, type JsonObject, type ReplacingWriter, type WorkRegistry } from "@spotultra/server-core";
+import type { PayloadReader } from "../layout/payloads.js";
 import { subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { type Final } from "./wire.js";
@@ -11,6 +12,7 @@ const statuses = outcomesConfig.statuses;
 export interface Environment extends CallEnvironment {
   readonly downloads: ReplacingWriter;
   readonly catalog: string;
+  readonly payloads: PayloadReader;
   readonly locks: SubjectLocks;
   readonly registry: WorkRegistry;
 }

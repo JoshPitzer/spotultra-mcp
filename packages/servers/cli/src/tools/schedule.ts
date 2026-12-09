@@ -51,7 +51,7 @@ export async function readRefreshSchedule(step: StepContext): Promise<Final> {
     const operation = operationFor(rolesFor(kind).read, personal);
     const answer = await read(call, operation, slotValues(operation, on));
     if (!answer.ok) return fileFailure(step, on, places.schedule, answer);
-    await fileItem(step, on, places.schedule, { answer: await body(answer) });
+    await fileItem(step, on, places.schedule, { answer: await body(call, answer) });
     return completed({ schedule: kind } satisfies ScheduleValues);
   });
 }
@@ -91,7 +91,7 @@ export async function configureSchedule(step: StepContext): Promise<Final> {
     const readBack = operationFor(roles.read, personal);
     const current = await read(call, readBack, slotValues(readBack, on));
     if (!current.ok) return fileFailure(step, on, places.schedule, current);
-    return verifySchedule(step, on, kind, asked, await body(current), errors.schedule_mismatch);
+    return verifySchedule(step, on, kind, asked, await body(call, current), errors.schedule_mismatch);
   });
 }
 
@@ -105,6 +105,6 @@ export async function settleSchedule(step: StepContext, ends: Ends): Promise<Fin
   return withCall(step.environment, undefined, async (call) => {
     const current = await readFor(call, roles.read, on);
     if (!current.ok) return uncertain(ends.unknown);
-    return verifySchedule(step, on, kind, asked, await body(current), ends.not_made);
+    return verifySchedule(step, on, kind, asked, await body(call, current), ends.not_made);
   });
 }

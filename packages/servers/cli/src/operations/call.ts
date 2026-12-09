@@ -1,13 +1,10 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { executorSettings, isObject, type InvocationContext, type JsonObject, type OperationExecutor, type Sleep } from "@spotultra/server-core";
-import { layoutConfig } from "../layout/config.js";
+import type { DownloadedArtifactReader } from "./artifacts.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from "./table.js";
 
 const { executor: outcomes, item_not_found: notFound, collection_member: collection, failure_details: failureDetails } = operationsConfig;
-const encoding = layoutConfig.encoding as BufferEncoding;
 
 export interface CallSession {
   readonly executor: OperationExecutor;
@@ -21,11 +18,13 @@ export interface CallSessionFactory {
 
 export interface CallEnvironment {
   readonly sessions: CallSessionFactory;
+  readonly artifacts: DownloadedArtifactReader;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
 export interface Call extends CallSession {
+  readonly artifacts: DownloadedArtifactReader;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
 }
@@ -45,7 +44,7 @@ export class ReplyUnread extends Error {
 }
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
-  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, identities: environment.identities, redact: environment.redact }));
+  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, artifacts: environment.artifacts, identities: environment.identities, redact: environment.redact }));
 }
 
 function target(call: Call, operation: ConfiguredOperation): OperationIdentity {
@@ -103,31 +102,12 @@ export async function waitOperation(call: Call, operation: ConfiguredOperation, 
   }
 }
 
-async function json(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, encoding));
+export async function body(call: Pick<Call, "artifacts">, answer: Reply): Promise<unknown> {
+  return call.artifacts.body(answer.document);
 }
 
-export async function body(answer: Reply): Promise<unknown> {
-  const download = answer.document.download;
-  const response = answer.document.response;
-  if (isObject(download) && typeof download.path === "string") {
-    const pages = download[outcomes.download_files];
-    if (Array.isArray(pages)) {
-      const items: unknown[] = [];
-      for (const page of pages) {
-        if (typeof page !== "string") continue;
-        const value = await json(join(download.path, page));
-        if (isObject(value) && Array.isArray(value[collection])) items.push(...value[collection] as unknown[]);
-      }
-      return { [collection]: items };
-    }
-    return json(download.path);
-  }
-  return isObject(response) ? response.data : undefined;
-}
-
-export async function list(answer: Reply): Promise<readonly unknown[]> {
-  const value = await body(answer);
+export async function list(call: Pick<Call, "artifacts">, answer: Reply): Promise<readonly unknown[]> {
+  const value = await body(call, answer);
   return isObject(value) && Array.isArray(value[collection]) ? value[collection] as unknown[] : [];
 }
 

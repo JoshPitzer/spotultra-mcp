@@ -9,7 +9,7 @@ import { completed, failed, requireSubject, uncertain, type Ends, type Final, ty
 import { fileItem, guidArgument, readFor } from "./common.js";
 import { endOf } from "./ends.js";
 import { lroPolicy } from "../operations/call.js";
-import { payloadFiles, payloadName, payloadPath } from "./payloads.js";
+import { payloadName, payloadPath } from "./payloads.js";
 
 const names = operationsConfig.arguments;
 const part = operationsConfig.part;
@@ -68,7 +68,7 @@ async function deployed(step: StepContext, call: Call, deploy: Deploy, result: u
   let url: unknown;
   if (deploy.type === operationsConfig.report_type) {
     const report = await readFor(call, operations.read_report, on);
-    const value = report.ok ? await body(report) : undefined;
+    const value = report.ok ? await body(call, report) : undefined;
     url = isObject(value) ? value[operationsConfig.report_url_member] : undefined;
   }
   const created = deploy.item === undefined;
@@ -79,7 +79,7 @@ async function deployed(step: StepContext, call: Call, deploy: Deploy, result: u
 
 async function settled(step: StepContext, call: Call, deploy: Deploy, finished: Reply): Promise<Final> {
   if (!finished.ok) return endOf(finished);
-  return deployed(step, call, deploy, await body(finished));
+  return deployed(step, call, deploy, await body(call, finished));
 }
 
 export async function deployItem(step: StepContext): Promise<Final> {
@@ -87,7 +87,7 @@ export async function deployItem(step: StepContext): Promise<Final> {
   const deploy = deployOf(step);
   const defined = definitionOf(deploy.operation);
   const folder = defined ? payloadPath(step.environment.catalog, subject, step.args) : undefined;
-  const files = folder === undefined ? [] : await payloadFiles(folder);
+  const files = folder === undefined ? [] : await step.environment.payloads.parts(folder);
   if (folder !== undefined && !files.length) return failed(stepError(errors.payload_invalid, folder));
   const displayName = deploy.item === undefined ? textOf(step.args[names.display_name], names.display_name) : undefined;
   return withCall(step.environment, folder, async (call) => {
@@ -112,7 +112,7 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
     const stateOperation = operationFor(operations.operation_state, false);
     const state = await read(call, stateOperation, slotValues(stateOperation, { operation: operationId }));
     if (!state.ok) return uncertain(ends.unknown);
-    const value = await body(state);
+    const value = await body(call, state);
     const current = isObject(value) ? value[policy.state_path] : undefined;
     if (policy.pending_values.some((pending) => pending === current)) {
       return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => settled(resumed, again, deploy, await waitOperation(again, deploy.operation, operationId))) };
@@ -128,6 +128,6 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
     const resultOperation = operationFor(operations.operation_result, false);
     const result = await read(call, resultOperation, slotValues(resultOperation, { operation: operationId }));
     if (!result.ok) return uncertain(ends.unknown);
-    return deployed(step, call, deploy, await body(result));
+    return deployed(step, call, deploy, await body(call, result));
   });
 }
