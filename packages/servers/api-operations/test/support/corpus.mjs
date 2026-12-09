@@ -5,23 +5,20 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApiOperationsRuntime } from "../../dist/src/index.js";
 
+import { context, json, sleep } from "./fixtures.mjs";
+
+export { context, json, signal, sleep } from "./fixtures.mjs";
+
 const settings = JSON.parse(readFileSync(new URL("./settings.json", import.meta.url), "utf8"));
 
 export const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, import.meta.url));
 
 if (!existsSync(join(corpusRoot, "index.json"))) throw new Error(settings.missing.replace("{path}", corpusRoot).replace("{variable}", settings.corpus_environment_variable));
 
-export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
-export const signal = new AbortController().signal;
 export const corpusSweep = { timeout: settings.corpus_sweep_timeout_ms };
-export const sleep = async () => {};
 
 export function readCorpusJson(...names) {
   return JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
-}
-
-export function json(body, status = 200, headers = {}) {
-  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers } });
 }
 
 export async function corpusRuntime(t, fetch, extra = {}) {

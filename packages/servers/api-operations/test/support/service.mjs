@@ -1,5 +1,5 @@
 import { contractOf, enumOf, guid, liveOperations, setDotted } from "./generate.mjs";
-import { json } from "./corpus.mjs";
+import { json } from "./fixtures.mjs";
 
 const routes = liveOperations.map((id) => {
   const contract = contractOf(id);
