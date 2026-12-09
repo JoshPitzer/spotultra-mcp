@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
@@ -14,10 +14,7 @@ function setup(handlers) {
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, wait: async () => {} }));
-  async function start(goal, answers) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
-  }
+  const start = createRunStarter(corpus, runner, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, start, call, sleeps };
 }

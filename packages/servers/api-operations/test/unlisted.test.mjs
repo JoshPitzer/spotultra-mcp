@@ -5,6 +5,7 @@ import { planningConfig } from "../dist/src/planning/config.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 
 const signal = new AbortController().signal;
@@ -33,10 +34,7 @@ function setup(overrides) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers(overrides));
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
-  async function start(goal, answers) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
-  }
+  const start = createRunStarter(corpus, runner, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { corpus, invoker, start, call };
 }
