@@ -1,5 +1,6 @@
 import { dataConfig } from "./config.js";
-import { localFolderSuggestion, localSystem, syncFolderFor, type SyncFolder, type SyncSystem } from "./sync-folders.js";
+import { localFolderSuggestion, syncFolderFor, type SyncFolder } from "./sync-folders.js";
+import { localSystem, type System } from "./system.js";
 
 const settings = dataConfig.sync_folders;
 
@@ -7,7 +8,7 @@ type SyncPolicy = "refuse" | "warn";
 
 export interface SyncInspectionInput {
   readonly data_root: string;
-  readonly system?: SyncSystem;
+  readonly system?: System;
 }
 
 export interface SyncFinding extends SyncFolder {

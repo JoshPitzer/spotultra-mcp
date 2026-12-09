@@ -1,0 +1,8 @@
+{
+  "file_max_bytes": 65536,
+  "text_encoding": "utf8",
+  "command": {
+    "timeout_ms": 5000,
+    "max_buffer_bytes": 1048576
+  }
+}

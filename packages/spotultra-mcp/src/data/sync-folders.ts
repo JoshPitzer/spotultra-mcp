@@ -1,16 +1,14 @@
-import { execFile } from "node:child_process";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { isObject } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { fill } from "../configuration/text.js";
 import { dataConfig } from "./config.js";
+import { localSystem, type System as SyncSystem } from "./system.js";
+
+export { localSystem, type System as SyncSystem } from "./system.js";
 
 const settings = dataConfig.sync_folders;
 const parentSegment = configurationConfig.files.parent_segment;
-const run = promisify(execFile);
 
 type PlatformLists<T> = Readonly<Partial<Record<string, readonly T[]>>>;
 type PathStyle = typeof path.posix;
@@ -38,38 +36,10 @@ interface Provider {
   readonly volume?: PlatformLists<string>;
 }
 
-export interface SyncSystem {
-  readonly platform: string;
-  readonly home: string;
-  readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly realpath: (target: string) => Promise<string>;
-  readonly readText: (target: string) => Promise<string>;
-  readonly run: (command: string, args: readonly string[]) => Promise<string>;
-}
-
 export interface SyncFolder {
   readonly provider: string;
   readonly sync_root: string;
 }
-
-async function boundedText(target: string): Promise<string> {
-  if ((await stat(target)).size > settings.file_max_bytes) return "";
-  return readFile(target, settings.text_encoding as BufferEncoding);
-}
-
-async function command(name: string, args: readonly string[]): Promise<string> {
-  const { stdout } = await run(name, [...args], { encoding: settings.text_encoding as BufferEncoding, timeout: settings.registry_command.timeout_ms, maxBuffer: settings.registry_command.max_buffer_bytes, windowsHide: true });
-  return stdout;
-}
-
-export const localSystem: SyncSystem = {
-  platform: process.platform,
-  home: homedir(),
-  environment: process.env,
-  realpath: (target) => realpath(target),
-  readText: boundedText,
-  run: command,
-};
 
 function styleFor(system: SyncSystem): PathStyle {
   const name = (settings.path_styles as Readonly<Partial<Record<string, StyleName>>>)[system.platform] ?? settings.default_path_style as StyleName;

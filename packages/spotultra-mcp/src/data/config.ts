@@ -9,7 +9,8 @@ import spool from "../../config/data/spool.json" with { type: "json" };
 import relocation from "../../config/data/relocation.json" with { type: "json" };
 import status from "../../config/data/status.json" with { type: "json" };
 import syncFolders from "../../config/data/sync-folders.json" with { type: "json" };
+import system from "../../config/data/system.json" with { type: "json" };
 import tenant from "../../config/data/tenant.json" with { type: "json" };
 import userAccess from "../../config/data/user-access.json" with { type: "json" };
 
-export const dataConfig = { corpus, diagnostics, errors, git, long_paths: longPaths, process: processSettings, relocation, setup, spool, status, sync_folders: syncFolders, tenant, user_access: userAccess };
+export const dataConfig = { corpus, diagnostics, errors, git, long_paths: longPaths, process: processSettings, relocation, setup, spool, status, sync_folders: syncFolders, system, tenant, user_access: userAccess };

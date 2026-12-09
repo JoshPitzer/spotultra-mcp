@@ -1,7 +1,10 @@
 import { syncFolderRefusal, syncFolderWarning } from "../dist/presentation/sync-notice.js";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import test from "node:test";
+import { join } from "node:path";
+import { temporary } from "./corpus-fixture.mjs";
+import { localSystem } from "../dist/data/system.js";
 import { localFolderSuggestion, syncFolderFor } from "../dist/data/sync-folders.js";
 import { findSyncFolder, syncFolderAllowed } from "../dist/data/sync-notice.js";
 
@@ -111,4 +114,16 @@ test("the refusal and the warning are machine-readable and suggest a quoted loca
 test("the shipped policy refuses a sync folder unless the user allows it", () => {
   assert.equal(syncFolderAllowed(true), true);
   assert.equal(syncFolderAllowed(false), syncSettings.policy === "warn");
+});
+
+test("the shared local adapter preserves the text byte limit and missing-file fallback", async (t) => {
+  const settings = JSON.parse(await readFile(new URL("../config/data/system.json", import.meta.url), "utf8"));
+  const root = await temporary(t, "system-text-");
+  const target = join(root, "settings.json");
+  const text = "x".repeat(settings.file_max_bytes);
+  await writeFile(target, text);
+  assert.equal(await localSystem.readText(target), text);
+  await writeFile(target, `${text}x`);
+  assert.equal(await localSystem.readText(target), "");
+  await assert.rejects(localSystem.readText(join(root, "missing.json")), { code: "ENOENT" });
 });

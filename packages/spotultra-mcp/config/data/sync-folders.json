@@ -127,12 +127,8 @@
       "/s",
       "/v",
       "{value}"
-    ],
-    "timeout_ms": 5000,
-    "max_buffer_bytes": 1048576
+    ]
   },
-  "file_max_bytes": 65536,
-  "text_encoding": "utf8",
   "pattern_separator": "/",
   "wildcard": "*",
   "path_styles": {

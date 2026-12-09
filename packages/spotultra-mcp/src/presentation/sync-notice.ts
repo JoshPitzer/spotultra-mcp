@@ -3,7 +3,7 @@ import { fill } from "../configuration/text.js";
 import type { CliSettings } from "../configuration/types.js";
 import { quoteArgument } from "../shared/launcher.js";
 import { dataConfig } from "../data/config.js";
-import { localSystem } from "../data/sync-folders.js";
+import { localSystem } from "../data/system.js";
 import type { SyncFinding, SyncInspectionInput } from "../data/sync-notice.js";
 
 const settings = dataConfig.sync_folders;
@@ -13,7 +13,7 @@ export interface SyncNoticeInput extends SyncInspectionInput {
   readonly flags: CliSettings["flags"];
 }
 
-function values(finding: SyncFinding, input: SyncNoticeInput): Readonly<Record<string, string>> {
+function values(finding: SyncFinding, input: SyncNoticeInput, platform: string | undefined): Readonly<Record<string, string>> {
   return {
     program: input.program,
     provider: finding.provider,
@@ -21,7 +21,7 @@ function values(finding: SyncFinding, input: SyncNoticeInput): Readonly<Record<s
     data_root: finding.data_root,
     allow_flag: input.flags.allow_sync_folder,
     move_flag: input.flags.move_data,
-    ...(finding.suggested_data_home === undefined ? {} : { suggested_argument: quoteArgument(finding.suggested_data_home, (input.system ?? localSystem).platform as NodeJS.Platform) }),
+    ...(finding.suggested_data_home === undefined ? {} : { suggested_argument: quoteArgument(finding.suggested_data_home, (platform ?? (input.system ?? localSystem).platform) as NodeJS.Platform) }),
   };
 }
 
@@ -34,14 +34,14 @@ function details(finding: SyncFinding): JsonObject {
   };
 }
 
-export function syncFolderWarning(finding: SyncFinding, input: SyncNoticeInput): JsonObject {
-  const filled = values(finding, input);
+export function syncFolderWarning(finding: SyncFinding, input: SyncNoticeInput, platform?: string): JsonObject {
+  const filled = values(finding, input, platform);
   const suggestion = fill(finding.suggested_data_home === undefined ? settings.messages.move_without_suggestion : settings.messages.move_suggestion, filled);
   return { code: settings.code, ...details(finding), message: fill(settings.messages.warning, { ...filled, suggestion }) };
 }
 
-export function syncFolderRefusal(finding: SyncFinding, input: SyncNoticeInput): GatewayError {
-  const filled = values(finding, input);
+export function syncFolderRefusal(finding: SyncFinding, input: SyncNoticeInput, platform?: string): GatewayError {
+  const filled = values(finding, input, platform);
   const suggestion = fill(finding.suggested_data_home === undefined ? settings.messages.setup_without_suggestion : settings.messages.setup_suggestion, filled);
   return new GatewayError(settings.code, fill(settings.messages.refused, { ...filled, suggestion }), details(finding));
 }

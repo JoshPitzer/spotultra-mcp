@@ -1,13 +1,15 @@
 import { dataConfig } from "./config.js";
-import { localSystem, type SyncSystem } from "./sync-folders.js";
-import type { SyncInspectionInput } from "./sync-notice.js";
+import { localSystem, type System } from "./system.js";
 
 const settings = dataConfig.long_paths;
 const enabledSetting = new RegExp(settings.enabled_pattern.source, settings.enabled_pattern.flags);
 
 export type LongPathState = keyof typeof settings.states;
 
-export type LongPathInput = SyncInspectionInput;
+export interface LongPathInput {
+  readonly data_root: string;
+  readonly system?: System;
+}
 
 export interface LongPathFinding {
   readonly data_root: string;
@@ -20,7 +22,7 @@ export function dataRootThreshold(): number {
   return settings.windows_path_characters - settings.separator_characters - settings.deepest_relative_characters - settings.margin_characters;
 }
 
-export async function windowsLongPaths(system: SyncSystem = localSystem): Promise<LongPathState | undefined> {
+export async function windowsLongPaths(system: System = localSystem): Promise<LongPathState | undefined> {
   if (system.platform !== settings.platform) return undefined;
   const output = await system.run(settings.registry_command.command, settings.registry_command.arguments).catch(() => undefined);
   if (output === undefined) return settings.states.unknown as LongPathState;
