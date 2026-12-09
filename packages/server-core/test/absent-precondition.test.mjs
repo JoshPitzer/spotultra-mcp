@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { mock } from "node:test";
 import test from "node:test";
+import { resolved } from "./support/resolved.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const errors = await json("../config/lifecycle/errors.json");
@@ -52,10 +53,6 @@ const shapes = [
 
 function contract(id, method, path, concurrency = null, absent = undefined) {
   return { plane: "Fabric", spotultraId: id, method, path, concurrency, responseVariants: [{ status: 200, lifecycle: { kind: "terminal" } }], ...(absent ? { absentResponses: absent } : {}) };
-}
-
-function resolved(value) {
-  return { contract: value, enums: new Map(), entry: { provider: "fabric", reference_id: value.spotultraId, contract_sha256: `sha-${value.spotultraId}` } };
 }
 
 function setup(shape, answer, errorCodes = roleCodes) {

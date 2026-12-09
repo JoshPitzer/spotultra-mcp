@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { mock } from "node:test";
 import test from "node:test";
+import { resolved } from "./support/resolved.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const errors = await json("../config/lifecycle/errors.json");
@@ -51,9 +52,23 @@ function contract(id, method, path, concurrency = null) {
   return { plane: "Fabric", spotultraId: id, method, path, concurrency, responseVariants: [{ status: 200, lifecycle: { kind: "terminal" } }] };
 }
 
-function resolved(value) {
-  return { contract: value, enums: new Map(), entry: { provider: "fabric", reference_id: value.spotultraId, contract_sha256: `sha-${value.spotultraId}` } };
-}
+test("resolved operations preserve the contract and catalog identity with independent enum maps", () => {
+  const value = contract("40", "PUT", "/v1/workspaces/{workspaceId}/policy");
+  const first = resolved(value);
+  const second = resolved(value);
+  const other = resolved(contract("41", "GET", value.path));
+  assert.equal(first.contract, value);
+  assert.equal(second.contract, value);
+  assert.deepEqual(first.entry, { provider: "fabric", reference_id: "40", contract_sha256: "sha-40" });
+  assert.deepEqual(other.entry, { provider: "fabric", reference_id: "41", contract_sha256: "sha-41" });
+  assert.ok(first.enums instanceof Map);
+  assert.ok(second.enums instanceof Map);
+  assert.notEqual(first.enums, second.enums);
+  assert.equal(first.enums.size, 0);
+  assert.equal(second.enums.size, 0);
+  first.enums.set("role", ["reader"]);
+  assert.equal(second.enums.size, 0);
+});
 
 function setup(shape, etag, answer, lifecycle = limits) {
   const policy = { kind: "etag", read: { plane: "Fabric", spotultraId: shape.read.id, bindings: shape.read.bindings, etag }, apply: { location: "header", name: "If-Match" } };
