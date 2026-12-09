@@ -1,11 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiOperationsError, isObject, randomHex, type JsonObject, type WorkRegistry } from "@spotultra/server-core";
-import { parseSubject, runFolder, subjectKey, type Subject } from "../layout/paths.js";
+import { runFolder, subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { workConfig } from "./config.js";
+import { beginRequest, inlineReply, refusal, replyOf, statusRequest, type Final } from "./wire.js";
 import { outcomesConfig } from "../outcomes/config.js";
 import { readOutcome, writeOutcome, type Entry, type Outcome, type SubjectLocks } from "../outcomes/store.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
+
+export { ownArguments, replyOf, type Final } from "./wire.js";
 
 const statuses = outcomesConfig.statuses;
 
@@ -13,12 +16,6 @@ export interface Environment extends CallEnvironment {
   readonly catalog: string;
   readonly locks: SubjectLocks;
   readonly registry: WorkRegistry;
-}
-
-export interface Final {
-  readonly status: string;
-  readonly values?: JsonObject;
-  readonly error?: StepError;
 }
 
 export interface StepContext {
@@ -64,32 +61,6 @@ export class StepFailure extends Error {
   }
 }
 
-const controls = workConfig.controls;
-const controlNames: readonly string[] = Object.values(controls);
-
-export function ownArguments(request: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(request).filter(([key]) => !controlNames.includes(key)));
-}
-
-function stepNumber(value: unknown): number {
-  if (value === undefined) return workConfig.default_step;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < workConfig.default_step) refuse(errors.input_invalid, controls.step);
-  return value;
-}
-
-function holdSeconds(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  const bounds = workConfig.hold_seconds;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < bounds.minimum) refuse(errors.input_invalid, controls.hold_seconds);
-  return value;
-}
-
-function text(value: unknown, name: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length === 0) refuse(errors.input_invalid, name);
-  return value;
-}
-
 export function failed(error: StepError, values: JsonObject = {}): Final {
   return { status: statuses.failed, error, values };
 }
@@ -110,37 +81,6 @@ function errorOf(error: unknown): StepError {
 
 function finalOf(error: unknown): Final {
   return error instanceof StepFailure ? error.final : failed(errorOf(error));
-}
-
-interface StepReply {
-  readonly run_id?: string;
-  readonly step: number;
-  readonly status: string;
-  readonly files: readonly string[];
-  readonly values: JsonObject;
-  readonly handle?: JsonObject;
-  readonly status_tool?: string;
-  readonly wait_seconds?: number;
-  readonly error?: StepError;
-  readonly unread_reply?: JsonObject;
-}
-
-export function replyOf(runId: string, step: number, entry: Omit<Entry, "tool">): JsonObject {
-  return {
-    run_id: runId,
-    step,
-    status: entry.status,
-    files: [...entry.files],
-    values: entry.values,
-    handle: entry.handle,
-    ...(entry.status_tool === undefined ? {} : { status_tool: entry.status_tool, wait_seconds: entry.wait_seconds ?? workConfig.wait_seconds }),
-    ...(entry.error === undefined ? {} : { error: entry.error }),
-    ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
-  } satisfies StepReply;
-}
-
-function refusal(runId: string | undefined, step: number, error: StepError): JsonObject {
-  return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, files: [], values: {}, handle: {}, error } satisfies StepReply;
 }
 
 async function amend(step: StepContext, change: (entry: Entry) => Entry): Promise<void> {
@@ -217,16 +157,12 @@ async function inline(environment: Environment, tool: ToolDefinition, args: Json
   const running = context(environment, undefined, runId, step, tool.key, args, {});
   let final: Final;
   try { final = await work.work(running); } catch (error) { final = finalOf(error); }
-  return { run_id: runId, step, status: final.status, files: [...running.files], values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
+  return inlineReply(runId, step, running.files, final);
 }
 
 export async function begin(environment: Environment, tool: ToolDefinition, request: JsonObject, work: ToolWork, handle: (args: JsonObject) => JsonObject): Promise<JsonObject> {
-  const args = ownArguments(request);
-  const step = stepNumber(request[controls.step]);
-  const runId = text(request[controls.run_id], controls.run_id);
-  const startToken = text(request[controls.start_token], controls.start_token);
-  if (request[controls.subject] === undefined) return inline(environment, tool, args, step, work);
-  const subject = parseSubject(request[controls.subject], controls.subject);
+  const { args, step, runId, startToken, subject } = beginRequest(request);
+  if (subject === undefined) return inline(environment, tool, args, step, work);
   return environment.locks.hold(subject, async () => {
     const current = await readOutcome(environment.downloads, subject);
     let outcome: Outcome;
@@ -286,10 +222,7 @@ async function standing(environment: Environment, subject: Subject, runId: strin
 }
 
 export async function status(environment: Environment, request: JsonObject, reported: ReadonlySet<string>, works: ReadonlyMap<string, ToolWork>, argumentsOf: (entry: Entry) => JsonObject, signal?: AbortSignal): Promise<JsonObject> {
-  const step = stepNumber(request[controls.step]);
-  const runId = text(request[controls.run_id], controls.run_id);
-  const subject = parseSubject(request[controls.subject], controls.subject);
-  const hold = holdSeconds(request[controls.hold_seconds]);
+  const { step, runId, subject, hold } = statusRequest(request);
   const ends = hold === undefined ? undefined : Date.now() + hold * workConfig.second_ms;
   let reply = await standing(environment, subject, runId, step, reported, works, argumentsOf);
   while (ends !== undefined && reply.status === statuses.running && signal?.aborted !== true) {
