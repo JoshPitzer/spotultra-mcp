@@ -24,7 +24,7 @@ mock.module("node:fs/promises", {
   },
 });
 
-const { relocate } = await import("../dist/data/relocation.js");
+const { relocate } = await import("../dist/presentation/relocation.js");
 
 async function source(t) {
   const directory = await temporary(t, "spotultra-relocation-copy-");

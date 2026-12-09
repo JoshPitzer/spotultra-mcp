@@ -3,7 +3,7 @@ import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, InstructionPage, InstructionSet } from "../configuration/types.js";
 import { instructionsConfig } from "./config.js";
-import { launcherFor } from "./launcher.js";
+import { launcherFor } from "../shared/launcher.js";
 
 const separator = configurationConfig.load.topic_separator;
 const { errors, pages: layout } = instructionsConfig;

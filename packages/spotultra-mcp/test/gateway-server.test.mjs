@@ -7,7 +7,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
-import { createDiagnosticStore } from "../dist/data/diagnostics.js";
+import { createDiagnosticStore } from "../dist/presentation/diagnostics.js";
 import { legacyFixture, provider, tool as fixtureTool } from "./upstream-http-fixture.mjs";
 
 const cli = new URL("../dist/cli.mjs", import.meta.url);

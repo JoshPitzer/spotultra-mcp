@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
 import { corpusInstallStep } from "../dist/data/corpus.js";
-import { dataStatus } from "../dist/data/status.js";
+import { dataStatus } from "../dist/presentation/data-status.js";
 import { validator } from "../dist/configuration/files.js";
 import { launcherFor, quoteArgument } from "../dist/instructions/launcher.js";
 

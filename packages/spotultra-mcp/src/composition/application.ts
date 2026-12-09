@@ -5,11 +5,12 @@ import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { spoolFolder } from "../data/setup.js";
-import { createDiagnosticStore } from "../data/diagnostics.js";
+import { createDiagnosticStore } from "../presentation/diagnostics.js";
 import { createSpool, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusCommit } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
-import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
+import { dataLocationState } from "../data/status.js";
+import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { operationalStatus, statusReport } from "../onboarding/state.js";

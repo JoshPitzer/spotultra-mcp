@@ -6,13 +6,15 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { registeredLauncher } from "../data/cli-registration.js";
 import { dataConfig } from "../data/config.js";
 import { setupCorpus } from "../data/corpus.js";
-import { relocate } from "../data/relocation.js";
+import { relocate } from "../presentation/relocation.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataSourceLabel } from "../data/status.js";
-import { findLongPathRisk, longPathWarning } from "../data/long-paths.js";
-import { findSyncFolder, syncFolderAllowed, syncFolderRefusal, syncFolderWarning } from "../data/sync-notice.js";
+import { findLongPathRisk } from "../data/long-paths.js";
+import { findSyncFolder, syncFolderAllowed } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
 import { programFor } from "../instructions/pages.js";
+import { syncFolderRefusal, syncFolderWarning } from "../presentation/sync-notice.js";
+import { longPathWarning } from "../presentation/long-paths.js";
 import { errorResult } from "../presentation/error-result.js";
 import type { Arguments } from "./arguments.js";
 

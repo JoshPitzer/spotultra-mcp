@@ -1,7 +1,8 @@
+import { longPathWarning } from "../dist/presentation/long-paths.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { dataRootThreshold, findLongPathRisk, longPathRisk, longPathWarning, windowsLongPaths } from "../dist/data/long-paths.js";
+import { dataRootThreshold, findLongPathRisk, longPathRisk, windowsLongPaths } from "../dist/data/long-paths.js";
 
 const json = async (url) => JSON.parse(await readFile(new URL(url, import.meta.url), "utf8"));
 const settings = await json("../config/data/long-paths.json");

@@ -1,8 +1,9 @@
+import { syncFolderRefusal, syncFolderWarning } from "../dist/presentation/sync-notice.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { localFolderSuggestion, syncFolderFor } from "../dist/data/sync-folders.js";
-import { findSyncFolder, syncFolderAllowed, syncFolderRefusal, syncFolderWarning } from "../dist/data/sync-notice.js";
+import { findSyncFolder, syncFolderAllowed } from "../dist/data/sync-notice.js";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const syncSettings = JSON.parse(await readFile(new URL("../config/data/sync-folders.json", import.meta.url), "utf8"));

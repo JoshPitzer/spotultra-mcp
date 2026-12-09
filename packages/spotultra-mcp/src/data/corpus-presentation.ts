@@ -1,7 +1,7 @@
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
-import { quoteArgument } from "../instructions/launcher.js";
+import { quoteArgument } from "../shared/launcher.js";
 import { dataConfig } from "./config.js";
 import { CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable, filesystemFailure } from "./corpus-errors.js";
 import type { CorpusOutcome, CorpusSetupInput, CorpusStatusSnapshot, CorpusValues as Values } from "./corpus-types.js";

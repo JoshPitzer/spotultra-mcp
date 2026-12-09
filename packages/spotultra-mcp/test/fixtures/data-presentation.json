@@ -1,0 +1,232 @@
+[
+  {
+    "kind": "status",
+    "location": {
+      "state": "not_set_up",
+      "recorded_in": "/state/data-location.json"
+    },
+    "expected": {
+      "state": "not_set_up",
+      "recorded_in": "/state/data-location.json",
+      "next_step": "spotultra-data is not set up, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home <path> to choose where it lives."
+    },
+    "notice": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: ask the user only where the spotultra-data folder should live (there is no default), then run node /installed/cli.mjs setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+  },
+  {
+    "kind": "status",
+    "location": {
+      "state": "record_invalid",
+      "recorded_in": "/state/data-location.json"
+    },
+    "expected": {
+      "state": "record_invalid",
+      "recorded_in": "/state/data-location.json",
+      "next_step": "The spotultra-data location recorded in /state/data-location.json could not be read, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home <path> again to record a location."
+    },
+    "notice": "Spotultra MCP does not work because the spotultra-data location recorded in /state/data-location.json could not be read. Recording it again is your task, not the user's: ask the user only where the spotultra-data folder should live, then run node /installed/cli.mjs setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+  },
+  {
+    "kind": "status",
+    "location": {
+      "state": "missing",
+      "recorded_in": "/state/data-location.json",
+      "data_root": "/local/spotultra-data",
+      "source": "record"
+    },
+    "expected": {
+      "state": "missing",
+      "data_root": "/local/spotultra-data",
+      "source": "record",
+      "recorded_in": "/state/data-location.json",
+      "next_step": "The recorded spotultra-data folder /local/spotultra-data no longer exists, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home /local/spotultra-data to create it again, or give another path to choose another place."
+    },
+    "notice": "Spotultra MCP does not work because the recorded spotultra-data folder /local/spotultra-data is missing. Restoring it is your task, not the user's: run node /installed/cli.mjs setup --data-home /local/spotultra-data yourself to recreate it, or ask the user for another location, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+  },
+  {
+    "kind": "status",
+    "location": {
+      "state": "not_created",
+      "recorded_in": "/state/data-location.json",
+      "data_root": "/local/spotultra-data",
+      "source": "record"
+    },
+    "expected": {
+      "state": "not_created",
+      "data_root": "/local/spotultra-data",
+      "source": "record",
+      "recorded_in": "/state/data-location.json",
+      "next_step": "The spotultra-data folder /local/spotultra-data named by record does not exist, so Spotultra MCP does not work. Run node /installed/cli.mjs setup with the same record value to create it; setup also records that location for later launches."
+    },
+    "notice": "Spotultra MCP does not work because the spotultra-data folder /local/spotultra-data named by record does not exist. Creating it is your task, not the user's: run node /installed/cli.mjs setup with the same record value yourself, which creates it and records that location for later launches, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+  },
+  {
+    "kind": "status",
+    "location": {
+      "state": "ready",
+      "recorded_in": "/state/data-location.json",
+      "data_root": "/local/spotultra-data",
+      "source": "record",
+      "downloads": "/local/spotultra-data/downloads",
+      "files": "/local/spotultra-data/files"
+    },
+    "expected": {
+      "state": "ready",
+      "data_root": "/local/spotultra-data",
+      "downloads": "/local/spotultra-data/downloads",
+      "files": "/local/spotultra-data/files",
+      "source": "record",
+      "recorded_in": "/state/data-location.json",
+      "next_step": "The body of every answer an API operation returns (a file, or a JSON, XML or text answer) is saved under /local/spotultra-data/downloads. A file to send in a request is read only from /local/spotultra-data/files. To move spotultra-data and its contents, run node /installed/cli.mjs setup --data-home <path> --move-data."
+    },
+    "notice": "An API operation saves the body of its answer under /local/spotultra-data/downloads and returns its path: a file it returns, and also a JSON, XML or text answer; tell the user where a file they asked for was saved. A file to send in a request body is read only from /local/spotultra-data/files: the user puts it there, and it stays until the user removes it."
+  },
+  {
+    "kind": "location_warning",
+    "expected": {
+      "warning": {
+        "code": "data_location_invalid",
+        "message": "The spotultra-data location recorded in /state/data-location.json could not be read, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home <path> again to record a location."
+      }
+    }
+  },
+  {
+    "kind": "sync",
+    "finding": {
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data"
+    },
+    "platform": "darwin",
+    "expected": {
+      "code": "data_root_in_sync_folder",
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
+    },
+    "refusal": {
+      "code": "data_root_in_sync_folder",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
+      "details": {
+        "provider": "OneDrive",
+        "sync_root": "synced folder",
+        "data_root": "synced folder/spotultra-data"
+      }
+    }
+  },
+  {
+    "kind": "sync",
+    "finding": {
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "suggested_data_home": "/Users/Pat O'Neil/SpotUltra"
+    },
+    "platform": "darwin",
+    "expected": {
+      "code": "data_root_in_sync_folder",
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "suggested_data_home": "/Users/Pat O'Neil/SpotUltra",
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra' --move-data."
+    },
+    "refusal": {
+      "code": "data_root_in_sync_folder",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra'. To use this folder anyway, add --allow-sync-folder.",
+      "details": {
+        "provider": "OneDrive",
+        "sync_root": "synced folder",
+        "data_root": "synced folder/spotultra-data",
+        "suggested_data_home": "/Users/Pat O'Neil/SpotUltra"
+      }
+    }
+  },
+  {
+    "kind": "sync",
+    "finding": {
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data"
+    },
+    "platform": "win32",
+    "expected": {
+      "code": "data_root_in_sync_folder",
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
+    },
+    "refusal": {
+      "code": "data_root_in_sync_folder",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
+      "details": {
+        "provider": "OneDrive",
+        "sync_root": "synced folder",
+        "data_root": "synced folder/spotultra-data"
+      }
+    }
+  },
+  {
+    "kind": "sync",
+    "finding": {
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "suggested_data_home": "C:\\Local data"
+    },
+    "platform": "win32",
+    "expected": {
+      "code": "data_root_in_sync_folder",
+      "provider": "OneDrive",
+      "sync_root": "synced folder",
+      "data_root": "synced folder/spotultra-data",
+      "suggested_data_home": "C:\\Local data",
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home \"C:\\Local data\" --move-data."
+    },
+    "refusal": {
+      "code": "data_root_in_sync_folder",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home \"C:\\Local data\". To use this folder anyway, add --allow-sync-folder.",
+      "details": {
+        "provider": "OneDrive",
+        "sync_root": "synced folder",
+        "data_root": "synced folder/spotultra-data",
+        "suggested_data_home": "C:\\Local data"
+      }
+    }
+  },
+  {
+    "kind": "long",
+    "finding": {
+      "data_root": "C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "characters": 93,
+      "threshold": 65,
+      "state": "disabled"
+    },
+    "expected": {
+      "code": "data_root_path_too_long",
+      "data_root": "C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "data_root_characters": 93,
+      "threshold_characters": 65,
+      "windows_long_paths": "disabled",
+      "message": "Windows by default limits a file path to 260 characters. SpotUltra stores its working files up to about 173 characters below spotultra-data, so with spotultra-data at C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (93 characters) some of those file paths would exceed the limit, and Windows would refuse to create or open those files. Long paths are not enabled on this computer. There are two options: choose a shorter folder, for example run node cli.mjs setup --data-home C:\\SpotUltra --move-data; or enable Windows long paths, which needs administrator rights, and then continue with this folder."
+    }
+  },
+  {
+    "kind": "long",
+    "finding": {
+      "data_root": "C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "characters": 93,
+      "threshold": 65,
+      "state": "unknown"
+    },
+    "expected": {
+      "code": "data_root_path_too_long",
+      "data_root": "C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "data_root_characters": 93,
+      "threshold_characters": 65,
+      "windows_long_paths": "unknown",
+      "message": "Windows by default limits a file path to 260 characters. SpotUltra stores its working files up to about 173 characters below spotultra-data, so with spotultra-data at C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (93 characters) some of those file paths would exceed the limit, and Windows would refuse to create or open those files. SpotUltra could not confirm that long paths are enabled on this computer. There are two options: choose a shorter folder, for example run node cli.mjs setup --data-home C:\\SpotUltra --move-data; or enable Windows long paths, which needs administrator rights, and then continue with this folder."
+    }
+  }
+]
