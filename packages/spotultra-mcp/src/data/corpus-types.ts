@@ -138,4 +138,4 @@ export interface CorpusOutcome {
 
 export type CorpusStatusSnapshot =
   | { readonly present: false }
-  | { readonly present: true; readonly inspection: CorpusInspection; readonly repository: Exclude<CorpusRepositoryStatus, { readonly kind: "available" }> | { readonly kind: "unmanaged" } | { readonly kind: "available"; readonly details: CorpusRepositoryDetails; readonly check_due: boolean } };
+  | { readonly present: true; readonly inspection: CorpusInspection; readonly repository: CorpusRepositoryStatus | { readonly kind: "unmanaged" } };

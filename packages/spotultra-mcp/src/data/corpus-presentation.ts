@@ -4,6 +4,7 @@ import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusSta
 import { quoteArgument } from "../shared/launcher.js";
 import { dataConfig } from "./config.js";
 import { CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable, filesystemFailure } from "./corpus-errors.js";
+import { corpusCheckDue } from "./corpus-freshness.js";
 import type { CorpusOutcome, CorpusSetupInput, CorpusStatusSnapshot, CorpusValues as Values } from "./corpus-types.js";
 
 const corpusCodes = dataConfig.corpus;
@@ -128,13 +129,14 @@ function installedDetails(settings: CorpusSettings, repository: Extract<CorpusSt
   if (repository.kind === "unavailable") return undefined;
   if (repository.kind === "unreadable") return { repository: null, ref: null, commit: null, commit_short: null, commit_date: null, local_changes: null };
   const { commit, date, ref, origin, changes, checked, available } = repository.details;
+  const checkDue = corpusCheckDue(settings, checked);
   return {
     repository: origin || null, ref: ref || null, commit, commit_short: short(settings, commit), commit_date: date, local_changes: changes.length > 0,
     update: {
       last_checked: checked || null,
       available_commit: available ?? null,
       update_available: available !== undefined && available !== commit,
-      check_due: repository.check_due,
+      check_due: checkDue,
     },
   };
 }

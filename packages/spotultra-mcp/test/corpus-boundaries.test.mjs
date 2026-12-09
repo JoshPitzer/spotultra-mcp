@@ -199,31 +199,64 @@ test("corpus dependencies remain acyclic including type imports, with concrete a
   for (const file of graph.keys()) visit(file);
 });
 
-test("status freshness is observed after repository access and stays fixed during rendering", async (t) => {
+test("status freshness and next step are reevaluated whenever the same saved snapshot is rendered", async (t) => {
   const root = await temporary(t, "corpus-freshness-");
   const now = Date.parse("2026-01-01T00:00:00Z");
-  const configuration = { corpus_root: root, corpus_source: "installed", settings: { corpus: { ...settings, check_interval_ms: 1 } } };
+  const interval = settings.check_interval_ms;
+  const configuration = { corpus_root: root, corpus_source: "installed", settings: { corpus: { ...settings } } };
   const inspection = { valid: true, operations_usable: true, operations: 2, value_sources: {} };
-  const inspect = { inspect: async () => inspection };
+  const repository = { kind: "available", details: { commit: previous, date: "", ref: "main", origin: "fixture", changes: "", checked: new Date(now).toISOString(), available: previous } };
+  const workflows = createCorpusWorkflows({ installedDetails: async () => repository });
+  t.mock.method(Date, "now", () => now);
+  const snapshot = await workflows.status(configuration, { inspect: async () => inspection });
+  const first = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
+  assert.equal(first.update.check_due, false);
+  Date.now.mock.mockImplementation(() => now + interval);
+  const second = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
+  assert.equal(second.update.check_due, true);
+  assert.notEqual(second.next_step, first.next_step);
+  assert.deepEqual(snapshot, { present: true, inspection, repository });
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot)), snapshot);
+  configuration.settings.corpus.check_interval_ms = interval + 1;
+  const third = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
+  assert.equal(third.update.check_due, false);
+  assert.equal(third.next_step, first.next_step);
+});
+
+test("plain status snapshots preserve timestamp boundaries and render-time configuration", (t) => {
+  const now = Date.parse("2026-01-01T00:00:00Z");
+  const configuration = { corpus_root: "/corpus", corpus_source: "installed", settings: { corpus: settings } };
   t.mock.method(Date, "now", () => now);
   for (const [checked, due] of [
-    ["", true], ["invalid", true],
+    ["", true], [undefined, true], ["invalid", true],
     [new Date(now - settings.check_interval_ms).toISOString(), true],
     [new Date(now - settings.check_interval_ms + 1).toISOString(), false],
     [new Date(now + 1).toISOString(), false],
   ]) {
-    const workflows = createCorpusWorkflows({ installedDetails: async () => {
-      await Promise.resolve();
-      configuration.settings.corpus.check_interval_ms = settings.check_interval_ms;
-      return { kind: "available", details: { commit: previous, date: "", ref: "main", origin: "fixture", changes: "", checked, available: previous } };
-    } });
-    const snapshot = await workflows.status(configuration, inspect);
-    assert.equal(snapshot.repository.check_due, due);
-    const first = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
-    Date.now.mock.mockImplementation(() => now + settings.check_interval_ms * 2);
-    assert.deepEqual(formatCorpusStatus(configuration, "spotultra-mcp", snapshot), first);
-    assert.equal(first.update.check_due, due);
-    Date.now.mock.mockImplementation(() => now);
+    const snapshot = { present: true, inspection: { valid: true, operations_usable: true, operations: 2, value_sources: {} }, repository: { kind: "available", details: { commit: previous, date: "", ref: "main", origin: "fixture", changes: "", checked, available: previous } } };
+    const reply = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
+    assert.equal(reply.update.check_due, due);
+    const values = { program: "spotultra-mcp", path: "/corpus", commit: previous.slice(0, settings.commit_short_length), available: previous.slice(0, settings.commit_short_length), last_checked: checked || settings.messages.never_checked };
+    const expected = settings.messages.status[due ? "check_due" : "current"].replace(/\{(\w+)\}/gu, (_, key) => values[key]);
+    assert.equal(reply.next_step, expected);
+  }
+});
+
+test("status collection and branches without a timestamp do not access the clock", async (t) => {
+  const root = await temporary(t, "corpus-no-clock-");
+  const configuration = { corpus_root: root, corpus_source: "installed", settings: { corpus: settings } };
+  const inspection = { valid: true, operations_usable: true, operations: 2, value_sources: {} };
+  const repository = { kind: "available", details: { commit: previous, date: "", ref: "main", origin: "fixture", changes: "", checked: "2026-01-01T00:00:00Z", available: previous } };
+  t.mock.method(Date, "now", () => { throw new Error("unexpected clock access"); });
+  const workflows = createCorpusWorkflows({ installedDetails: async () => repository });
+  assert.deepEqual(await workflows.status(configuration, { inspect: async () => inspection }), { present: true, inspection, repository });
+  formatCorpusStatus(configuration, "spotultra-mcp", { present: false });
+  for (const kind of ["unmanaged", "unavailable", "unreadable"]) {
+    formatCorpusStatus(configuration, "spotultra-mcp", { present: true, inspection, repository: { kind } });
+  }
+  for (const checked of ["", undefined]) {
+    const reply = formatCorpusStatus(configuration, "spotultra-mcp", { present: true, inspection, repository: { ...repository, details: { ...repository.details, checked } } });
+    assert.equal(reply.update.check_due, true);
   }
 });
 
