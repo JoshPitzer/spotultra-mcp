@@ -643,3 +643,82 @@ test("a catalog search passes the gateway's limit on only when the server declar
   await undeclared.gateway.execute(catalogRequest({ limit: 3 }));
   assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
 });
+
+test("typed call failures keep their code and message even when cancellation coincides", async () => {
+  const controller = new AbortController();
+  const { gateway, requests } = fixture({ callTool: () => {
+    controller.abort();
+    throw new GatewayError("upstream_timeout", "A fixture timeout.", { request_id: "fixture-request", automatic_retry: true, execution_outcome: "completed" });
+  } });
+  const description = await gateway.execute(descriptionRequest());
+  await assert.rejects(gateway.execute(callRequest(description), controller.signal), (error) => {
+    assert.ok(error instanceof GatewayError);
+    assert.equal(error.code, "upstream_timeout");
+    assert.equal(error.message, "A fixture timeout.");
+    assert.deepEqual(error.details, { request_id: "fixture-request", automatic_retry: false, execution_outcome: "not_established" });
+    return true;
+  });
+  assert.equal(requests.calls.length, 1);
+});
+
+test("typed reply-processing failures retain their details and record completion", async () => {
+  const result = {};
+  Object.defineProperty(result, "content", { get() { throw new GatewayError("fixture_processing", "Cannot process reply.", { request_id: "fixture-request" }); } });
+  const { gateway, requests } = fixture({ callTool: () => result });
+  const description = await gateway.execute(descriptionRequest());
+  await rejectsCode(gateway.execute(callRequest(description)), "fixture_processing", { request_id: "fixture-request", upstream_call_completed: true });
+  assert.equal(requests.calls.length, 1);
+});
+
+test("untyped reply-processing failures use the outer gateway boundary without call outcome details", async () => {
+  for (const cancelled of [false, true]) {
+    const controller = new AbortController();
+    const result = {};
+    Object.defineProperty(result, "content", { get() {
+      if (cancelled) controller.abort();
+      throw new Error("Cannot process reply.");
+    } });
+    const { gateway, requests } = fixture({ callTool: () => result });
+    const description = await gateway.execute(descriptionRequest());
+    await assert.rejects(gateway.execute(callRequest(description), controller.signal), (error) => {
+      assert.ok(error instanceof GatewayError);
+      assert.equal(error.code, cancelled ? "request_cancelled" : "upstream_unavailable");
+      assert.equal(error.details, undefined);
+      return true;
+    });
+    assert.equal(requests.calls.length, 1);
+  }
+});
+
+test("a successful call never accesses the diagnostics service", async () => {
+  let reads = 0;
+  const input = {
+    definitions: [defaultDefinition], limits: limitsFixture,
+    upstream: { async listTools() { return [cases.tool]; }, async callTool() { return { accepted: true }; }, async close() {} },
+    get diagnostics() { reads += 1; throw new Error("Diagnostics must not be read on success."); },
+  };
+  const gateway = createGateway(input);
+  const description = await gateway.execute(descriptionRequest());
+  assert.deepEqual((await gateway.execute(callRequest(description))).result, { accepted: true });
+  assert.equal(reads, 0);
+});
+
+test("an in-flight call uses the diagnostics store current when its error result is processed", async () => {
+  const started = Promise.withResolvers();
+  const completed = Promise.withResolvers();
+  const saved = [];
+  const input = {
+    definitions: [defaultDefinition], limits: { ...limitsFixture, diagnostic_inline_bytes: 1 },
+    upstream: { async listTools() { return [cases.tool]; }, async callTool() { started.resolve(); return completed.promise; }, async close() {} },
+    diagnostics: { async save() { saved.push("original"); return "/original.json"; } },
+  };
+  const gateway = createGateway(input);
+  const description = await gateway.execute(descriptionRequest());
+  const pending = gateway.execute(callRequest(description));
+  await started.promise;
+  input.diagnostics = { async save() { saved.push("current"); return "/current.json"; } };
+  completed.resolve({ isError: true, content: [{ type: "text", text: "A fixture failure." }] });
+  const reply = await pending;
+  assert.deepEqual(saved, ["current"]);
+  assert.equal(reply.diagnostic_file, "/current.json");
+});

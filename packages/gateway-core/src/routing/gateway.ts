@@ -6,14 +6,15 @@ import { jsonObject } from "../contracts/json.js";
 import type { DiagnosticStore, Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
-import { diagnosticError, diagnosticReply } from "./diagnostics.js";
+import { diagnosticError } from "./diagnostics.js";
 import { parseRequest } from "./requests.js";
-import { withoutDuplicateText } from "./result.js";
+import "./result.js";
 import { validatedSpooled, type SpooledStrings } from "./spooled.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
+import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds, sources, execution_outcomes: outcomes, hints } = contractsConfig.replies;
+const { kinds, sources, hints } = contractsConfig.replies;
 const { json_kind: jsonKind, catalog_search_member: catalogMember, call_refusals: refusals, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
@@ -87,33 +88,7 @@ export function createGateway(input: GatewayInput): Gateway {
         return finish({ kind: kinds.tool_description, ...origin, ...described(tool), call_sent: false, reason: request.schema_sha256 === undefined ? refusals.schema_required : refusals.schema_changed, hint: hints.call_not_sent });
       }
       if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
-      assertActive(signal);
-      let result: JsonObject;
-      try {
-        result = await input.upstream.callTool(target, tool.name, request.arguments!, signal, tool);
-      } catch (error) {
-        const details: JsonObject = {
-          ...(error instanceof GatewayError ? error.details : undefined),
-          automatic_retry: false,
-          execution_outcome: outcomes.not_established,
-        };
-        if (error instanceof GatewayError) {
-          throw new GatewayError(error.code, error.message, details);
-        }
-        if (signal?.aborted) {
-          throw new GatewayError(shared.request_cancelled, messages.call_interrupted, details);
-        }
-        throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
-      }
-      try {
-        const reply: JsonObject = { kind: kinds.tool_result, ...origin, tool: tool.name, schema_sha256: digest, result: withoutDuplicateText(result) };
-        return finish(result.isError === true ? await diagnosticReply(reply, limits, input.diagnostics) : reply);
-      } catch (error) {
-        if (error instanceof GatewayError) {
-          throw new GatewayError(error.code, error.message, { ...error.details, upstream_call_completed: true });
-        }
-        throw error;
-      }
+      return await callTool({ services: input, target, tool, arguments: request.arguments!, digest, origin, limits, signal, finish });
     } catch (error) {
       if (error instanceof GatewayError) throw error;
       assertActive(signal);
