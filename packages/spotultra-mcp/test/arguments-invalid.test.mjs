@@ -48,8 +48,6 @@ async function publicGateway(t, listed, name = toolName) {
   const tool = (await client.listTools()).tools.find((entry) => entry.name === config.settings.tool.name);
   const identity = { server_id: metadata.id, tool: name };
   const invoke = async (args) => client.callTool({ name: tool.name, arguments: args }, { toolDefinition: tool });
-  const found = JSON.parse((await invoke({ mode: "search", server: metadata.id, tool: name, detail_level: "full" })).content[0].text);
-  const described = found.servers.find((entry) => entry.server_id === metadata.id).tools.find((entry) => entry.tool === name);
   const send = async (args) => {
     const result = await invoke({ mode: "call", ...identity, arguments: args });
     return { result, serialized: JSON.stringify(result), body: JSON.parse(result.content[0].text) };

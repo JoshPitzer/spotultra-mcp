@@ -176,11 +176,11 @@ test("a long value outside the gateway's call arguments reaches the message as i
   await transport.start();
   const long = "t".repeat(100);
   stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_status", arguments: { topics: [long] } } }));
-  stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "search", query: long } } }));
+  stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", tool: long } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", arguments: { value: long } } } }));
   await arrived(3);
   assert.equal(received[0].message.params.arguments.topics[0], long);
-  assert.equal(received[1].message.params.arguments.query, long);
+  assert.equal(received[1].message.params.arguments.tool, long);
   assert.equal(received[0].scope, undefined);
   const path = received[2].message.params.arguments.arguments.value;
   assert.equal(dirname(path), spool.folder);

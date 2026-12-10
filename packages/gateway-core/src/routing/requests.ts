@@ -10,7 +10,6 @@ const separator = requests.list_separator;
 const named = (fields: readonly string[]): readonly string[] => fields.map((field) => names[field as keyof typeof names]);
 
 const KEYS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.modes).map(([mode, value]) => [value, named(requests.accepted[mode as keyof typeof requests.accepted])]));
-const MODES = [...KEYS.keys()];
 const IDENTIFIERS = named(requests.identifiers);
 const REQUIRED: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.required).map(([mode, fields]) => [requests.modes[mode as keyof typeof requests.modes], named(fields)]));
 const ANY_OF: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.any_of).map(([mode, fields]) => [requests.modes[mode as keyof typeof requests.modes], named(fields)]));
@@ -23,18 +22,17 @@ function interleave(parts: readonly string[], values: readonly string[]): string
   return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
 }
 
-function invalid(problem: string, field?: string, mode?: string): never {
-  throw new GatewayError(requests.code, interleave(texts.invalid_request_parts, [problem]), {
-    ...(field === undefined ? {} : { field }),
-    ...(mode === undefined ? { modes: MODES } : { mode, accepted_fields: [...KEYS.get(mode)!] }),
-  });
-}
-
-export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequest {
+export function parseRequest(value: unknown, limits: GatewayLimits, modes: readonly string[]): GatewayRequest {
+  const invalid = (problem: string, field?: string, mode?: string): never => {
+    throw new GatewayError(requests.code, interleave(texts.invalid_request_parts, [problem]), {
+      ...(field === undefined ? {} : { field }),
+      ...(mode === undefined ? { modes: [...modes] } : { mode, accepted_fields: [...KEYS.get(mode)!] }),
+    });
+  };
   assertJson(value, undefined, limits.json_max_depth, requests.json_kind);
   if (!isObject(value)) return invalid(texts.not_object);
-  const mode = folded(value[names.mode], MODES);
-  if (mode === undefined) return invalid(interleave(texts.mode_parts, [MODES.join(separator)]), names.mode);
+  const mode = folded(value[names.mode], modes);
+  if (mode === undefined) return invalid(interleave(texts.mode_parts, [modes.join(separator)]), names.mode);
   const allowed = KEYS.get(mode)!;
   const unknown = Object.keys(value).find((key) => !allowed.includes(key));
   if (unknown !== undefined) return invalid(interleave(texts.not_accepted_parts, [unknown, mode, allowed.join(separator)]), unknown, mode);
@@ -50,8 +48,6 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
   const anyOf = ANY_OF.get(mode) ?? [];
   if (anyOf.length > 0 && !anyOf.some((key) => Object.hasOwn(value, key))) return invalid(interleave(texts.any_of_parts, [mode, anyOf.join(separator)]), anyOf[0], mode);
   if (Object.hasOwn(value, names.query) && (typeof value[names.query] !== "string" || (value[names.query] as string).trim().length === 0)) return invalid(texts.query, names.query, mode);
-  const detail = folded(value[names.detail_level], requests.detail_levels);
-  if (Object.hasOwn(value, names.detail_level) && detail === undefined) return invalid(interleave(texts.detail_level_parts, [requests.detail_levels.join(separator)]), names.detail_level, mode);
   if (Object.hasOwn(value, names.context)) {
     const context = value[names.context];
     if (!isObject(context) || Object.values(context).some((member) => typeof member !== "string")) return invalid(texts.context, names.context, mode);
@@ -63,6 +59,5 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
     if (!isObject(value[names.arguments])) return invalid(texts.call_arguments, names.arguments, mode);
   }
   const request: Record<string, unknown> = { ...structuredClone(value), [names.mode]: mode };
-  if (detail !== undefined) request[names.detail_level] = detail;
   return request as unknown as GatewayRequest;
 }

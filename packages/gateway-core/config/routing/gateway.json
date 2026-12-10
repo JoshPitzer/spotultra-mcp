@@ -24,6 +24,5 @@
     "catalog_search_failed": "The operations search refused the query.",
     "operations_unavailable": "No configured server offers an operations search.",
     "operations_argument_unsupported": "The operations search does not take this field, so nothing was searched."
-  },
-  "detail_default": "names"
+  }
 }

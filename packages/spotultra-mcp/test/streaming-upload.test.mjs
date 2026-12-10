@@ -245,11 +245,10 @@ test("a long string in a gateway member other than the call's arguments reaches 
   const h = await harness(t);
   const query = `${"report ".repeat(12000)}definition`;
   assert.ok(Buffer.byteLength(query) > settings.stdio.spool.threshold_bytes);
-  const servers = await h.gateway({ mode: "search", server: "spotultra/api-operations", tool: query });
-  assert.equal(servers.error, undefined, JSON.stringify(servers.error));
-  assert.deepEqual(servers.servers, []);
-  const plain = await h.gateway({ mode: "search", server: "spotultra/api-operations", tool: "report definition" });
-  assert.equal(servers.kind, plain.kind);
+  const reply = await h.gateway({ mode: "call", server_id: "spotultra/api-operations", tool: query, arguments: {} });
+  assert.equal(reply.error.code, "tool_not_found", JSON.stringify(reply.error).slice(0, 400));
+  assert.ok(query.startsWith(reply.error.details.tool), JSON.stringify(reply.error).slice(0, 400));
+  assert.equal(JSON.stringify(reply).includes(h.spoolAt), false);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
@@ -479,7 +478,7 @@ test("an operation_call whose JSON-RPC id another call reuses while it runs send
   const gate = h.holdPrivate("operation_call");
   const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
-  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "search", server: "spotultra/api-operations", tool: "report" } }, undefined, composing.id);
+  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_search", arguments: { query: "report" } } }, undefined, composing.id);
   const [searched] = await h.answersTo(composing.id, 1);
   assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
   gate.open();

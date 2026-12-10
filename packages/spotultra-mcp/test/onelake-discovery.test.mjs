@@ -3,7 +3,6 @@ import test from "node:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createGateway } from "@spotultra/gateway-core";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createEndpointDiscovery } from "../dist/composition/discovery.js";
 
@@ -115,17 +114,4 @@ test("a profile server cannot name a discovery setting", async (t) => {
   const config = await configuration(t);
   const { source, ...raw } = onelake(config);
   await assert.rejects(configuration(t, { additional_servers: [{ ...raw, id: "microsoft/onelake-copy" }] }), { code: "upstream_definition_invalid" });
-});
-
-test("server search finds OneLake and Learn by like match and lists every server by default", async (t) => {
-  const config = await configuration(t);
-  const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream: { listTools: async () => [], callTool: async () => ({}), close: async () => {} } });
-  const ids = (result) => result.servers.map((entry) => entry.server_id);
-  assert.ok(ids(await gateway.execute({ mode: "search", server: "OneLake" })).includes("microsoft/onelake"));
-  assert.ok(ids(await gateway.execute({ mode: "search", server: "learn" })).includes("microsoft/learn"));
-  const all = await gateway.execute({ mode: "search" });
-  assert.deepEqual(ids(all), config.definitions.map((entry) => entry.id));
-  assert.equal(Object.hasOwn(all, "next_offset"), false);
-  const empty = await gateway.execute({ mode: "search", server: "zzzz-no-such-server" });
-  assert.deepEqual(empty.servers, []);
 });

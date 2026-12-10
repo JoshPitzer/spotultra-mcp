@@ -3,7 +3,7 @@ import { contractsConfig, isObject, type Gateway, type GatewayRequest, type Json
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
-import { serverInstructions } from "./instructions.js";
+import { searchTool } from "./instructions.js";
 
 export { errorResult } from "../presentation/error-result.js";
 
@@ -41,14 +41,14 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });
-  const instructions = serverInstructions(configuration);
+  const search = searchTool(configuration, gateway);
   server.registerTool(settings.tools.instructions.name, {
     description: settings.tools.instructions.description,
     inputSchema: fromJsonSchema<JsonObject>(settings.tools.instructions.input_schema),
     annotations: settings.tools.instructions.annotations,
-  }, async (request) => {
+  }, async (request, context) => {
     try {
-      return { content: [{ type: format.content_type as "text", text: JSON.stringify(await instructions(request)) }] };
+      return { content: [{ type: format.content_type as "text", text: JSON.stringify(await search(request, context.mcpReq.signal)) }] };
     } catch (error) {
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }

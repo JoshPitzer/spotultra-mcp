@@ -9,7 +9,6 @@
     "upstream_transport",
     "upstream_limits",
     "profile_max_bytes",
-    "server_directory",
     "instructions_files",
     "default_auth_mode",
     "environment",
@@ -390,6 +389,7 @@
         "tool_file",
         "extension",
         "encoding",
+        "modes",
         "arguments",
         "reply",
         "errors"
@@ -433,15 +433,38 @@
           "type": "string",
           "minLength": 1
         },
+        "modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "servers",
+            "operations"
+          ],
+          "properties": {
+            "servers": {
+              "type": "string",
+              "minLength": 1
+            },
+            "operations": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
         "arguments": {
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "mode",
             "server_id",
             "tool",
             "parameter"
           ],
           "properties": {
+            "mode": {
+              "type": "string",
+              "minLength": 1
+            },
             "server_id": {
               "type": "string",
               "minLength": 1
@@ -467,7 +490,10 @@
             "tools",
             "servers",
             "not_available",
-            "available"
+            "available",
+            "modes",
+            "field",
+            "accepted_fields"
           ],
           "properties": {
             "server_id": {
@@ -501,6 +527,18 @@
             "available": {
               "type": "string",
               "minLength": 1
+            },
+            "modes": {
+              "type": "string",
+              "minLength": 1
+            },
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "accepted_fields": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },
@@ -508,11 +546,49 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "mode_invalid",
+            "not_accepted",
             "server_unknown",
             "tool_unknown",
             "instructions_unavailable"
           ],
           "properties": {
+            "mode_invalid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "not_accepted": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
             "server_unknown": {
               "type": "object",
               "additionalProperties": false,
@@ -567,30 +643,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "server_directory": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "corpus",
-        "package"
-      ],
-      "properties": {
-        "corpus": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "package": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
           }
         }
       }

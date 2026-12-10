@@ -223,27 +223,10 @@ test("an unreadable data-location record leaves the product working with one war
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 
-test("real stdio client discovers one broker, like-matches servers and lists an item-bound server without context as an error", async (t) => {
-  const { client, tool, home } = await clientFor(t);
-  assert.equal(Object.hasOwn(settings.gateway_limits, "input_max_bytes"), false);
-  const found = await client.callTool({ name: tool.name, arguments: { mode: "search", server: "ＷＡＲＥＨＯＵＳＥ_ITEM", detail_level: "summary" } }, { toolDefinition: tool });
-  assert.equal(found.isError, false);
-  const reply = JSON.parse(found.content[0].text);
-  assert.deepEqual(reply.servers.map((entry) => entry.server_id), ["microsoft/warehouse-item"]);
-  assert.equal(reply.servers[0].source, "shipped");
-  assert.equal(reply.servers[0].error.code, "context_required");
-  assert.equal(["total", "offset", "limit", "next_offset"].some((key) => Object.hasOwn(reply, key)), false);
-  assert.deepEqual(await readdir(home), []);
-});
-
-test("stdio pages search results and rejects a call without context before touching an upstream", async (t) => {
+test("stdio rejects a call without context before touching an upstream", async (t) => {
   const { client, tool, home } = await clientFor(t);
   const bound = catalog.upstreams.filter((entry) => entry.context.length > 0 && entry.id.endsWith("-item"));
-  assert.ok(bound.length >= 2);
-  const paged = JSON.parse((await client.callTool({ name: tool.name, arguments: { mode: "search", server: "-item", limit: 1 } }, { toolDefinition: tool })).content[0].text);
-  assert.deepEqual([paged.servers.length, paged.offset, paged.limit, paged.next_offset, paged.total], [1, 0, 1, 1, bound.length]);
-  const next = JSON.parse((await client.callTool({ name: tool.name, arguments: { mode: "search", server: "-item", offset: paged.next_offset, limit: 1 } }, { toolDefinition: tool })).content[0].text);
-  assert.notEqual(next.servers[0].server_id, paged.servers[0].server_id);
+  assert.ok(bound.length >= 1);
   const missing = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: bound[0].id, tool: "any", arguments: {} } }, { toolDefinition: tool });
   assert.equal(missing.isError, true);
   assert.equal(JSON.parse(missing.content[0].text).error.code, "context_required");

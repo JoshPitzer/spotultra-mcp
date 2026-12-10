@@ -2,15 +2,12 @@
   "json_kind": "request",
   "code": "invalid_request",
   "modes": {
-    "search": "search",
     "call": "call",
     "operations": "operations"
   },
   "arguments": {
     "mode": "mode",
-    "server": "server",
     "tool": "tool",
-    "detail_level": "detail_level",
     "query": "query",
     "server_id": "server_id",
     "arguments": "arguments",
@@ -22,11 +19,10 @@
     "method": "method"
   },
   "accepted": {
-    "search": ["mode", "server", "tool", "detail_level", "context", "offset", "limit"],
     "call": ["mode", "server_id", "tool", "arguments", "context"],
     "operations": ["mode", "query", "path", "domain", "method", "offset", "limit"]
   },
-  "identifiers": ["server", "server_id", "tool", "path", "domain", "method"],
+  "identifiers": ["server_id", "tool", "path", "domain", "method"],
   "required": {
     "call": ["server_id", "tool"]
   },
@@ -34,7 +30,6 @@
     "operations": ["query", "path", "domain", "method"]
   },
   "operations_filters": ["path", "domain", "method"],
-  "detail_levels": ["names", "summary", "full"],
   "list_separator": ", ",
   "messages": {
     "invalid_request_parts": ["The gateway request does not match the selected mode: ", ""],
@@ -43,7 +38,6 @@
     "not_accepted_parts": ["", " is not accepted in ", " mode. Accepted fields: ", "."],
     "non_empty_parts": ["", " must be a non-empty string."],
     "query": "query must be a non-empty string.",
-    "detail_level_parts": ["detail_level must be one of ", "."],
     "context": "context must be an object whose values are strings.",
     "context_server": "context needs server_id.",
     "offset": "offset must be an integer of 0 or more.",

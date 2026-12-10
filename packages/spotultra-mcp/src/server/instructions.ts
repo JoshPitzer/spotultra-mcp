@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { GatewayError, isObject, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, isObject, type Gateway, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 
 async function serverFolders(configuration: ApplicationConfiguration): Promise<Map<string, string>> {
@@ -53,5 +53,23 @@ export function serverInstructions(configuration: ApplicationConfiguration): (re
       [reply.parameters]: Object.fromEntries(texts),
       ...(missing.length === 0 ? {} : { [reply.not_available]: missing, [reply.available]: known }),
     };
+  };
+}
+
+export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations">): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {
+  const settings = configuration.settings.instructions_files;
+  const { modes, arguments: names, reply, errors } = settings;
+  const choices = Object.values(modes);
+  const accepted = [names.mode, names.server_id, names.tool, names.parameter];
+  const instructions = serverInstructions(configuration);
+  return async (request, signal) => {
+    const given = request[names.mode];
+    const mode = typeof given === "string" ? choices.find((choice) => choice.toLowerCase() === given.toLowerCase()) : undefined;
+    if (mode === undefined) throw new GatewayError(errors.mode_invalid.code, errors.mode_invalid.message, { [reply.field]: names.mode, [reply.modes]: choices });
+    const { [names.mode]: _mode, ...fields } = request;
+    if (mode === modes.operations) return gateway.operations(fields, signal);
+    const unknown = Object.keys(request).find((key) => !accepted.includes(key));
+    if (unknown !== undefined) throw new GatewayError(errors.not_accepted.code, errors.not_accepted.message, { [reply.field]: unknown, [reply.accepted_fields]: accepted });
+    return instructions(fields);
   };
 }

@@ -29,8 +29,6 @@ function fixture(properties, contents, required = []) {
   };
   const gateway = createGateway({ definitions: [definition], limits: limitsFixture, upstream, spooled });
   const call = async (args) => {
-    const found = await gateway.execute({ mode: "search", server: definition.id, tool: tool.name, detail_level: "full" });
-    const described = found.servers[0].tools.find((entry) => entry.tool === tool.name);
     return gateway.execute({ mode: "call", server_id: definition.id, tool: tool.name, arguments: args });
   };
   return { call, calls };

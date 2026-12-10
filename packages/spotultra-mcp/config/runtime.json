@@ -3,7 +3,7 @@
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_gateway",
-    "description": "Search or Call Microsoft's MCP tools and REST Operations: Fabric, Power-BI, OneLake, more. {\"mode\":\"search\"} returns every server with its tool names and when to use it.\nMCP tools:\n{\"mode\":\"search\",\"server\":\"fabric-core\",\"tool\":\"items\",\"detail_level\":\"summary\"}\n{\"mode\":\"call\",\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\",\"arguments\":{}}\nREST Operations:\n{\"mode\":\"operations\",\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}\n{\"mode\":\"call\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
+    "description": "Search or Call Microsoft's MCP tools and REST Operations: Fabric, Power-BI, OneLake, more.\nMCP tools:\n{\"mode\":\"call\",\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\",\"arguments\":{}}\nREST Operations (find them with spotultra_search {\"mode\":\"operations\"}):\n{\"mode\":\"call\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
@@ -28,8 +28,8 @@
       }
     },
     "instructions": {
-      "name": "spotultra_instructions",
-      "description": "Retrieve instructions for a server reached through spotultra_gateway.\nReturns every server and its tools summary: spotultra_gateway {\"mode\":\"search\"}.\nServer details: {\"server_id\":\"microsoft/powerbi\"}\nA specific server tool examples: {\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\"}\nServer tool parameter details: {\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\",\"parameter\":[\"daxQueries\"]}\nWhen you already know the tool and its arguments, skip this and call it with spotultra_gateway.\nCommon servers: microsoft/fabric-core, microsoft/powerbi, microsoft/powerbi-authoring, microsoft/onelake, microsoft/learn.\nUse spotultra/api-operations for REST operations and multi-step requirements.",
+      "name": "spotultra_search",
+      "description": "Search the instructions for servers reached through spotultra_gateway, or the REST operations.\nmode servers:\nServer details: {\"mode\":\"servers\",\"server_id\":\"microsoft/powerbi\"}\nA specific server tool examples: {\"mode\":\"servers\",\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\"}\nServer tool parameter details: {\"mode\":\"servers\",\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\",\"parameter\":[\"daxQueries\"]}\nWhen you already know the tool and its arguments, skip this and call it with spotultra_gateway.\nCommon servers: microsoft/fabric-core, microsoft/powerbi, microsoft/powerbi-authoring, microsoft/onelake, microsoft/learn.\nmode operations:\n{\"mode\":\"operations\",\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}\nUse spotultra/api-operations for REST operations and multi-step requirements.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -40,18 +40,26 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "server_id"
+          "mode"
         ],
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "servers",
+              "operations"
+            ],
+            "description": "servers returns a server's, tool's or parameter's instructions; operations searches the REST operations corpus."
+          },
           "server_id": {
             "type": "string",
             "minLength": 1,
-            "description": "Server, e.g. spotultra/api-operations or microsoft/powerbi."
+            "description": "In mode servers, the server, e.g. spotultra/api-operations or microsoft/powerbi."
           },
           "tool": {
             "type": "string",
             "minLength": 1,
-            "description": "Tool name of that server, e.g. operation_run. Omit for the server's instructions."
+            "description": "In mode servers, a tool name of that server, e.g. operation_run. Omit for the server's instructions."
           },
           "parameter": {
             "type": "array",
@@ -61,7 +69,37 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "Top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
+            "description": "In mode servers, top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In mode operations, words describing the operation, for example list reports. Optional, but operations needs at least one of query, path, domain or method."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In mode operations, an endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names are never compared; case does not matter, and everything else must match."
+          },
+          "domain": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In mode operations, only operations in this product domain, for example semantic-models or reports. Case, spaces and separators do not matter."
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In mode operations, only operations using this HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD. Case does not matter."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "In mode operations, the first operation to return. Leave it out to start at the first."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "In mode operations, the most operations to return. Leave it out to get every result."
           }
         }
       }
@@ -80,7 +118,12 @@
     "tool_file": "tool",
     "extension": ".md",
     "encoding": "utf8",
+    "modes": {
+      "servers": "servers",
+      "operations": "operations"
+    },
     "arguments": {
+      "mode": "mode",
       "server_id": "server_id",
       "tool": "tool",
       "parameter": "parameter"
@@ -93,9 +136,20 @@
       "tools": "tools",
       "servers": "servers",
       "not_available": "not_available",
-      "available": "available"
+      "available": "available",
+      "modes": "modes",
+      "field": "field",
+      "accepted_fields": "accepted_fields"
     },
     "errors": {
+      "mode_invalid": {
+        "code": "invalid_request",
+        "message": "mode must be servers or operations."
+      },
+      "not_accepted": {
+        "code": "invalid_request",
+        "message": "This field is not accepted in servers mode. accepted_fields lists the fields it takes."
+      },
       "server_unknown": {
         "code": "server_unknown",
         "message": "No server by that ID. servers lists the servers."
@@ -142,10 +196,6 @@
     "idle_timeout_ms": 300000
   },
   "profile_max_bytes": 1048576,
-  "server_directory": {
-    "corpus": ["servers/microsoft/servers.json"],
-    "package": ["config/instructions/servers/spotultra/servers.json"]
-  },
   "stdio": {
     "max_subscriptions": 0,
     "spool": {

@@ -20,9 +20,9 @@ async function configuration(t, profile) {
   return loadConfiguration(cli.href, { home, profile: path, auth_mode: "own-app" });
 }
 
-async function pair(t, execute) {
+async function pair(t, execute, operations = async () => ({})) {
   const config = await configuration(t);
-  const server = createGatewayServer(config, { execute });
+  const server = createGatewayServer(config, { execute, operations });
   const client = new Client({ name: "gateway-regression", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -30,7 +30,7 @@ async function pair(t, execute) {
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const tools = await client.listTools();
   assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name]);
-  return { client, tool: tools.tools[0] };
+  return { client, tool: tools.tools[0], search: tools.tools[1] };
 }
 
 function request() {
@@ -55,14 +55,14 @@ test("broker propagates successful tool result with isError false", async (t) =>
 
 test("broker preserves typed gateway error and does not publish raw unexpected errors", async (t) => {
   const { client, tool } = await pair(t, async (input) => {
-    if (input.query === "typed") throw new GatewayError("synthetic_error", "Safe error", { safe: true });
+    if (input.server_id === "typed") throw new GatewayError("synthetic_error", "Safe error", { safe: true });
     throw new Error("synthetic-private-diagnostic");
   });
-  const typed = await client.callTool({ name: tool.name, arguments: { mode: "search", query: "typed" } }, { toolDefinition: tool });
+  const typed = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: "typed", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
   assert.equal(typed.isError, true);
   assert.equal(typed.content[0].type, "text");
   assert.equal(typed.content[0].text, '{"error":{"code":"synthetic_error","message":"Safe error","details":{"safe":true}}}');
-  const unknown = await client.callTool({ name: tool.name, arguments: { mode: "search" } }, { toolDefinition: tool });
+  const unknown = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: "untyped", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
   assert.equal(unknown.isError, true);
   assert.equal(unknown.content[0].type, "text");
   assert.equal(unknown.content[0].text, '{"error":{"code":"gateway_unavailable","message":"The gateway could not complete the request."}}');
@@ -91,9 +91,6 @@ async function upstreamGateway(t, response, limits = {}) {
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const [gatewayTool] = (await client.listTools()).tools;
-  const call = async (input) => JSON.parse((await client.callTool({ name: gatewayTool.name, arguments: input }, { toolDefinition: gatewayTool })).content[0].text);
-  const found = await call({ mode: "search", server: definition.id, tool: fixtureTool.name, detail_level: "full" });
-  const described = found.servers[0].tools.find((entry) => entry.tool === fixtureTool.name);
   const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, arguments: {} } }, { toolDefinition: gatewayTool });
   return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
 }
@@ -185,7 +182,7 @@ test("a tool-returned error reaches the caller unchanged except for redacted cre
   assert.equal(saved.result.structuredContent.large.length, 8192);
 });
 
-test("configuration assigns provenance, and a server that cannot be listed still shows it", async (t) => {
+test("configuration assigns provenance", async (t) => {
   const base = await configuration(t);
   const learn = base.definitions.find((entry) => entry.resource === null);
   assert.ok(learn);
@@ -194,15 +191,6 @@ test("configuration assigns provenance, and a server that cannot be listed still
   const config = await configuration(t, { additional_servers: [added] });
   assert.equal(config.definitions.find((entry) => entry.id === added.id).source, "user");
   assert.equal(config.definitions.find((entry) => entry.id === learn.id).source, "shipped");
-  let calls = 0;
-  const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream: {
-    listTools: async () => { calls += 1; throw new Error("unexpected upstream request"); },
-    callTool: async () => { calls += 1; throw new Error("unexpected upstream request"); },
-    close: async () => {},
-  } });
-  const result = await gateway.execute({ mode: "search", server: added.id, detail_level: "summary" });
-  assert.deepEqual(result.servers.map((entry) => [entry.server_id, entry.source, entry.error.code]), [[added.id, "user", "upstream_unavailable"]]);
-  assert.equal(calls, 1);
 });
 
 test("profile cannot manufacture shipped provenance", async (t) => {
@@ -235,7 +223,6 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   const gateway = createGateway({ definitions: [], limits, upstream: { listTools: async () => [], callTool: async () => ({}), close: async () => {} } });
   const { tool } = await pair(t, (input) => gateway.execute(input));
   const schema = tool.inputSchema;
-  assert.equal(["offset", "limit"].some((name) => schema.properties[name].maximum !== undefined), false);
   assert.equal(Object.hasOwn(schema.properties, "tools"), false);
   const refused = async (request) => {
     try { await gateway.execute(request); return false; }
@@ -243,19 +230,30 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   };
   const probed = [];
   for (const [name, declared] of Object.entries(schema.properties)) {
-    if (declared.type === "integer") {
-      assert.ok(Number.isSafeInteger(declared.minimum), `${name} states its minimum`);
-      assert.equal(await refused({ mode: "search", [name]: declared.minimum - 1 }), true, `${name} below its minimum`);
-      assert.equal(await refused({ mode: "search", [name]: declared.minimum }), false, `${name} at its minimum`);
-      assert.equal(await refused({ mode: "search", [name]: declared.maximum ?? Number.MAX_SAFE_INTEGER }), false, `${name} at its maximum`);
-      if (declared.maximum !== undefined) assert.equal(await refused({ mode: "search", [name]: declared.maximum + 1 }), true, `${name} above its maximum`);
-      probed.push(name);
-    }
+    assert.notEqual(declared.type, "integer", `${name} is an integer the gateway takes no bounds for`);
     if (declared.type === "string" && declared.minLength !== undefined) {
-      const request = ["query", "path", "domain", "method"].includes(name) ? { mode: "operations" } : name === "server_id" ? { mode: "call", tool: "synthetic", arguments: {} } : { mode: "search" };
+      const request = { mode: "call", server_id: "synthetic/server", tool: "synthetic", arguments: {} };
       assert.equal(await refused({ ...request, [name]: "".padEnd(declared.minLength - 1, "x") }), true, `${name} shorter than its minimum`);
       probed.push(name);
     }
   }
-  assert.deepEqual(probed, ["server", "tool", "query", "path", "domain", "method", "server_id", "offset", "limit"]);
+  assert.deepEqual(probed, ["tool", "server_id"]);
+});
+
+test("spotultra_search sends operations mode to the gateway's operations search without its mode, and refuses other modes", async (t) => {
+  const asked = [];
+  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return { kind: "operation_search" }; });
+  const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
+  assert.deepEqual(search.inputSchema.required, ["mode"]);
+  assert.deepEqual(search.inputSchema.properties.mode.enum, ["servers", "operations"]);
+  const found = await call({ mode: "operations", method: "GET", path: "/v1/workspaces/{}/reports", limit: 5 });
+  assert.equal(found.isError, undefined);
+  assert.deepEqual(JSON.parse(found.content[0].text), { kind: "operation_search" });
+  assert.deepEqual(asked, [{ method: "GET", path: "/v1/workspaces/{}/reports", limit: 5 }]);
+  const unknownServer = JSON.parse((await call({ mode: "servers", server_id: "nobody/none" })).content[0].text);
+  assert.equal(unknownServer.error.code, "server_unknown");
+  const crossed = await call({ mode: "servers", server_id: "spotultra/api-operations", query: "refresh" });
+  assert.equal(crossed.isError, true);
+  assert.equal(JSON.parse(crossed.content[0].text).error.details.field, "query");
+  assert.equal(asked.length, 1);
 });

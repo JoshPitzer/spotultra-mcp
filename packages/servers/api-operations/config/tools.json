@@ -138,7 +138,7 @@
     {
       "key": "operation_form",
       "name": "operation_form",
-      "description": "Inputs for operation_call: slot keys, required, allowed values, select/match paths, and which operation lists each ID. Use after operation_search, before operation_call. {\"id\":\"fabric/567\"}. Reply guide: spotultra_instructions {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_form\"}.",
+      "description": "Inputs for operation_call: slot keys, required, allowed values, select/match paths, and which operation lists each ID. Use after operation_search, before operation_call. {\"id\":\"fabric/567\"}. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_form\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -903,7 +903,7 @@
     {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "Read a response operation_call saved, without calling the API again: next page, fewer fields, matching items, or a count. {\"result\":\"<result>\",\"offset\":20}. Details and examples: spotultra_instructions {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
+      "description": "Read a response operation_call saved, without calling the API again: next page, fewer fields, matching items, or a count. {\"result\":\"<result>\",\"offset\":20}. Details and examples: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

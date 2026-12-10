@@ -8,50 +8,14 @@
     "mode": {
       "type": "string",
       "enum": [
-        "search",
-        "call",
-        "operations"
+        "call"
       ],
-      "description": "search finds servers and their tools; call runs a tool; operations searches the REST operations corpus."
-    },
-    "server": {
-      "type": "string",
-      "minLength": 1,
-      "description": "In mode search, part of a server's id or name. Always a like match: case-insensitive, any part, ignoring -, _, spaces and punctuation. Leave it out for every server."
+      "description": "call runs a tool."
     },
     "tool": {
       "type": "string",
       "minLength": 1,
-      "description": "In mode search, part of a tool's name, title or description, matched like server; only servers holding a matching tool are returned. In mode call, the exact tool name."
-    },
-    "detail_level": {
-      "type": "string",
-      "enum": [
-        "names",
-        "summary",
-        "full"
-      ],
-      "description": "In mode search: names (default) gives server ids and tool names; summary adds descriptions, each tool's parameters, whole server instructions, server name and version, requirements and annotations; full adds whole descriptions and input and output schemas."
-    },
-    "query": {
-      "type": "string",
-      "minLength": 1,
-      "description": "In mode operations, words describing the operation, for example list reports. Optional, but operations needs at least one of query, path, domain or method."
-    },
-    "path": {
-      "type": "string",
-      "minLength": 1,
-      "description": "In mode operations, an endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names are never compared; case does not matter, and everything else must match."
-    },
-    "domain": {
-      "type": "string",
-      "minLength": 1,
-      "description": "In mode operations, only operations in this product domain, for example semantic-models or reports. Case, spaces and separators do not matter."
-    },
-    "method": {
-      "type": "string",
-      "minLength": 1,
-      "description": "In mode operations, only operations using this HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD. Case does not matter."
+      "description": "In mode call, the exact tool name."
     },
     "server_id": {
       "type": "string",
@@ -78,16 +42,6 @@
           "description": "Fabric item ID in that workspace."
         }
       }
-    },
-    "offset": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "In mode search, the first tool to return; in mode operations, the first operation. Leave it out to start at the first."
-    },
-    "limit": {
-      "type": "integer",
-      "minimum": 1,
-      "description": "In mode search, the most tools to return; in mode operations, the most operations. Leave it out to get every result."
     }
   }
 }
