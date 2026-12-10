@@ -1,9 +1,12 @@
-When `status` is `needs_confirmation`. Show the user every write first: page `read {"confirmation":true}` to the end, and put `confirmation.failure_question` to them when present. After they approve, send one digest:
-
-- `confirmation.digest`: send the writes; stop at the first record that fails.
-- `confirmation.skip_failures.digest`: send the writes; keep going past records that fail.
+Sends the pending writes when `status` is `needs_confirmation` and the person approved them.
 
 ```json
 {"run_id":"<run_id>","confirm":"<confirmation.digest>"}
 ```
-A later stage (a write that needs what an earlier write returned) stops for its own confirmation. If a confirm call is lost, send `{"run_id":"<run_id>","wait":true}`, not confirm again.
+
+- Before asking: show the person `confirmation.writes` (every request, its URL and body), paging `read {"confirmation":true}` to the end when there are more, and `confirmation.failure_question` when present.
+- `confirmation.digest`: send, stopping at the first record that fails.
+- `confirmation.skip_failures.digest`: send, passing over records that fail. Only if the person said so.
+- A later stage (a write that needs what an earlier write returned) stops for its own confirmation.
+- A lost confirm call: send `wait`, not `confirm` again.
+- Error `confirmation_mismatch`: the digest is not the pending one, or the run was discarded. Read the current confirmation; after a discard, start a new run.

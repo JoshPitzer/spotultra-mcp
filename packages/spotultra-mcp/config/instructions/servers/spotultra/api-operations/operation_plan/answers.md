@@ -1,103 +1,69 @@
-# answers
-
-Map of ref → one answer form. Resend all answers on every call; nothing is stored.
+Answers by ref: each ref maps to exactly one form. Resend all answers on every call; nothing is stored.
 
 ```json
-{"answers":{
-  "g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}},
-  "g1/body:description":{"value":"Archived"}}}
+{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}
 ```
 
-Refs: `questions[].ref`, `read_conditions[].ref`, or `g<N>/<member>` for any member under `inputs` or `optional`.
-Answer optional inputs the person's words cover; `questions` lists only required ones.
-Inputs in state `supplied_by_step` need no answer.
+- Refs: `questions[].ref`, `read_conditions[].ref`, or `g<N>/<member>` for any member under `inputs` or `optional`. Copy them from the reply.
+- `questions` lists only required inputs: also answer the optional ones the person's words cover (a new name, a description, a setting).
+- Inputs in state `supplied_by_step` need no answer.
 
-## match — one named record
+## Forms
 
-Keys: members in `answer_forms.match`, `match_also` or `narrow_by`. The key differs by API (`displayName`, `name`).
-Whole value; case and outer spaces ignored. Looked up inside the parent record answered for the same step.
+`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored. Several fits stop the run with candidates.
 ```json
 {"match":{"displayName":"Silver","type":"Lakehouse"}}
 ```
-Several fits stop the run and list candidates (answer them with `token`). For two or more named records use `set` with `any_of` (`each` only where offered).
 
-## id — one record by ID
-
-For an input the plan looks up from a list. An ID for an input with no lookup (`kind: gap`) is a `value`.
+`id`: one record the plan would look up, when you have its ID. An ID for an input with `kind: gap` is a `value`.
 ```json
-{"id":"7c1e0b8a-..."}
+{"id":"<workspace id>"}
 ```
 
-## set — many records
-
-Where `answer_forms` has `set` (or `set_of_files`). Later operations run once per record.
+`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, syntax in `condition_forms`.
 ```json
 {"set":"all"}
-{"set":{"where":{"displayName":{"ends_with":"_old"},"type":{"any_of":["Report","Dashboard"]}}}}
-{"set":{"folder":"exports"}}
-{"set":{"files":["a.json","b.json"]}}
+{"set":{"where":{"displayName":{"starts_with":"Test"},"type":{"any_of":["Report","Dashboard"]}}}}
+{"set":{"where":{"fabric/410":{"none":true}}}}
 ```
-### set.where
-Members from `lists[answer_forms.set.conditions_in].conditions`, with that condition's `operators`.
-- Bare value: equals, case ignored. `{"displayName":"Sales"}`
-- Several values: `{"any_of":[...]}`, `{"none_of":[...]}`
-- Text fragment: `{"contains":"x"}`, `{"starts_with":"x"}`, `{"ends_with":"x"}`
-- Missing / present: `{"absent":true}`, `{"present":true}`
-- Siblings are AND; OR: `{"$or":[{...},{...}]}`
-- Child list (member is an operation ID): `{"fabric/410":{"where":{"displayName":"Gold"}}}`, `{"fabric/410":{"none":true}}`. Use `expand` first to see that list's conditions.
-- Dates, numbers, counts: see `condition_forms` in the reply.
+- A bare value means equals, case ignored. Siblings are AND; `$or` for OR.
+- A member that is an operation ID is a child list: `{"where":{...}}` or `{"none":true}`. Use `expand` first to see its conditions.
+- Where `answer_forms` has `set_of_files`: `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`, paths in `files_to_send`, one request per file.
 
-`folder` / `files`: paths relative to `files_to_send` (from `spotultra_status`); one request per file.
-
-## each — a list of records in one input, or a written list
-
-Only where `answer_forms` has `each` (an input that holds several IDs at once). Several named records on any other input: `{"set":{"where":{"displayName":{"any_of":["A","B"]}}}}`.
+`each`: only where `answer_forms` has `each` (an input that holds several IDs), or for a list under `written_lists`: one object per element, `{"file":"<path>"}` for a file member.
 ```json
-{"each":[{"id":"a1"},{"match":{"displayName":"B"}}]}
-```
-For a ref under `written_lists`: one object per element with the listed members; `{"file":"<path>"}` for a file member.
-```json
-{"each":[{"<member>":"x","<file member>":{"file":"x.json"}},{"<member>":"y","<file member>":{"file":"y.json"}}]}
+{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}
+{"each":[{"path":"notebook-content.ipynb","payload":{"file":"loader.ipynb"},"payloadType":"InlineBase64"}]}
 ```
 
-## same_as — same record(s) as another input
+`same_as`: the same record(s) as another input.
 ```json
 {"same_as":"g1/path_parameters:workspaceId"}
 ```
-Use a ref in `answer_forms.same_as`; for an input with no question, any input reading the same list.
 
-## value — the value itself
-
-Text, number, boolean, object, or an allowed value from `answer_forms`/`optional` `values`. Also how two sets pair up when the plan asks (`"all_combinations"` or pairs).
+`value`: text, number, boolean, object, or an allowed value (case ignored).
 ```json
 {"value":"Quarterly sales"}
-{"value":true}
-{"value":"Viewer"}
 ```
 
-## file — content from a file
+`file`: content from a file in `files_to_send`, where `answer_forms` has `file`.
 ```json
 {"file":"definition.json"}
 ```
-Path relative to `files_to_send`. Where `answer_forms` has `file`.
 
-## branch — pick one shape of the request
-
-Ref `g<N>/choice:<member>`. Name or value of an entry in `answer_forms.branch`. Answer that entry's members in the same call.
+`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call.
 ```json
-{"g1/choice:body:principal":{"branch":"User"},
- "g1/body:principal.id":{"value":"<object id>"}}
+{"g1/choice:body:principal":{"branch":"User"},"g1/body:principal.id":{"match":{"userPrincipalName":"<sign-in name>"}}}
 ```
 
-## from_record — copy a member of each record in a set
-
-Where `answer_forms` has `from_record`. `set` and `member` come from it (`outer`/`ancestors` for nested sets). Copied unchanged.
+`from_record`: per record of a set, copy one of its members. `set` and `member` from `answer_forms.from_record`.
 ```json
-{"from_record":{"set":"g1/path_parameters:itemId","member":"displayName"}}
+{"g1/body:description":{"from_record":{"set":"g1/path_parameters:notebookId","member":"displayName"}}}
 ```
 
-## token — candidate chosen after operation_run stopped
-```json
-{"token":"<token from the run reply>"}
-```
-Send on that run: `operation_run {"run_id":"...","answers":{"<ref>":{"token":"..."}}}`.
+`token`: a candidate an `operation_run` reply listed; send it on that run.
+
+## Errors
+
+- `answer_ref_unknown`: `details.valid_refs` lists this plan's refs and their forms.
+- `answer_form_invalid`: the message names the forms or members that ref accepts.

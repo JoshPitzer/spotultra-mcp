@@ -1,10 +1,9 @@
-List items in this reply: 1–100, default 20.
+Items in this reply for each list in the response: 1–100, default 20.
 
 ```json
-{"max_items":5}
-{"max_items":100}
+{"id":"fabric/106","select":["id","displayName"],"max_items":100}
 ```
 
-- Every page is fetched and saved regardless; reply `items.total` counts all items, `items.returned` those shown.
-- For the rest: operation_result `{"result":"<result>","offset":<items.returned>}`.
-- Small value + reply `items.total` = a cheap count.
+- Every page is fetched and saved regardless: `items.total` counts every item, `items.returned` those shown.
+- It also cuts lists inside each item (e.g. `tags[]`), and `truncated_paths` names them. For full nested lists, raise it.
+- The rest: `operation_result {"result":"<result>","offset":<items.returned>}`.

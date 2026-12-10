@@ -5,7 +5,5 @@
   "refused": { "code": "operation_refused", "message": "The operation could not complete; code says why. requests_attempted is the number of requests sent to Microsoft, and 0 means nothing was sent. successful_write_response true means Microsoft applied the write; outcome_uncertain true means a write may have taken effect. In either case read the current state and do not send the write again." },
   "schema_limit_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema names a limit that no configuration owns." },
   "tools_unmatched": { "code": "api_tools_invalid", "message": "The configured API tools and the server's tool handlers do not match." },
-  "roots_missing": { "code": "api_roots_missing", "message": "The API operations server was started without its downloads folder." },
-  "instructions_unavailable": { "code": "instructions_unavailable", "message": "The tool instructions folder is not available." },
-  "tool_unknown": { "code": "tool_unknown", "message": "No instructions for this tool. tools lists the tools that have them." }
+  "roots_missing": { "code": "api_roots_missing", "message": "The API operations server was started without its downloads folder." }
 }

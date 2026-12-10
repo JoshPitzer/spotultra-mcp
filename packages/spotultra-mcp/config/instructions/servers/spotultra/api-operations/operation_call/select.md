@@ -1,12 +1,12 @@
 Fields to return, up to 64. Omit to return every field.
 
 ```json
-["id","displayName"]
-["response:value[].id","response:value[].type"]
-["response:definition.parts"]
+{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"},"select":["id","displayName"]}
+{"id":"fabric/572","input":{"path:workspaceId":"<workspace id>","path:reportId":"<report id>"},"select":["response:definition.parts"]}
 ```
 
 - A bare name matches that field in the response and in each list record.
-- A full path from operation_form `selectable_response_paths` is exact.
-- Applies to the record match returns, and carries over to resume_token calls.
-- The saved response always keeps every field; operation_result can select differently later.
+- A full path from `operation_form` `selectable_response_paths` is exact.
+- Applies to the record `match` returns, and carries over to `resume_token` and `lro_operation_id` calls.
+- The saved response keeps every field; `operation_result` can select differently later.
+- Error `path_not_selectable`: nothing was sent; choose from the reply's `selectable`.

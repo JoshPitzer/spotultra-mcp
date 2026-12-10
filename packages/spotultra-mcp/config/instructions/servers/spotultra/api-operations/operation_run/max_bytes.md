@@ -1,5 +1,7 @@
-Start only. Size cap for a single, non-list goal response in the reply: 256–32768 bytes, default 8192. Raise it when a response arrives cut short.
+At the start only: size limit for a single, non-list goal response in the reply, 256–32768 bytes, default 8192.
 
 ```json
-"max_bytes":32768
+{"goal":{"operations":["fabric/513"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}},"g1/path_parameters:notebookId":{"match":{"displayName":"Loader"}}},"max_bytes":32768,"start_token":"b2e5"}
 ```
+
+- Raise it when the response arrives cut short.

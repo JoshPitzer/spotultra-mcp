@@ -1,12 +1,12 @@
-Fill a body slot with a value from an earlier saved response, so you need not copy it into input.
+Fills a body slot with a value from an earlier saved response, instead of copying it into `input`.
 
 ```json
-{"body:definition":{"result":"<64-hex result>","path":"response:definition"}}
-{"body:folderId":{"result":"<result>","path":"response:folderId"}}
-{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}
+{"id":"fabric/509","input":{"path:workspaceId":"<workspace id>","body:displayName":"Copy","body:definition.format":"ipynb"},"from_result":{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}}
+{"id":"fabric/304","input":{"path:workspaceId":"<workspace id>","body:displayName":"Archive"},"from_result":{"body:parentFolderId":{"result":"<result>","path":"response:id"}}}
 ```
 
-- result: the `result` field of the earlier reply.
-- path: `response:` + a field path with no [] or index: a single field, an object, or a whole list.
-- A value inside one list record cannot be picked: read it (operation_result or the reply) and give it in input.
-- Keys are body slot keys from operation_form; body slots only.
+- `result`: the `result` field of the earlier `operation_call` reply, in this session.
+- `path`: `response:` and a field path without `[]`: one field, an object, or a whole list.
+- A value inside one list record cannot be taken: read it and give it in `input`.
+- Body slots only.
+- Error `result_reference_invalid`: nothing was sent; the slot is not a body slot, or the path has `[]` or is not in that response.

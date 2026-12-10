@@ -39,7 +39,7 @@ async function clientFor(t) {
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
   const result = await client.listTools();
-  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.status.name]);
+  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.instructions.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
   return { client, tool: result.tools[0], home };
 }
@@ -219,7 +219,7 @@ test("an unreadable data-location record leaves the product working with one war
   const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal((await client.listTools()).tools.length, 2);
+  assert.equal((await client.listTools()).tools.length, 3);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 

@@ -1,8 +1,9 @@
-Keeps one HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD. Any case.
+Keeps one HTTP verb: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. Case is ignored.
 
-```
-{"provider":"fabric","method":"DELETE"}      every Fabric delete, by domain
-{"area":"report-export","method":"POST"}     what starts an export
+```json
+{"area":"report-export","method":"POST"}
+{"provider":"fabric","method":"DELETE"}
 ```
 
-Method does not decide whether an operation changes data: some POST operations only read. Use effect for that.
+- The verb does not say whether an operation changes data: some POSTs only read. Use `effect` for that.
+- An unknown value returns an empty tree.

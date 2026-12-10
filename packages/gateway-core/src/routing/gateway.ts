@@ -25,6 +25,12 @@ export interface GatewayInput {
   readonly upstream: UpstreamProvider;
   readonly spooled?: SpooledStrings;
   readonly diagnostics: DiagnosticStore;
+  readonly directory?: () => Promise<readonly JsonObject[] | undefined>;
+}
+
+function bare(request: GatewayRequest): boolean {
+  return request.server === undefined && request.tool === undefined && request.detail_level === undefined
+    && request.offset === undefined && request.limit === undefined && request.context === undefined;
 }
 
 type Detail = NonNullable<GatewayRequest["detail_level"]>;
@@ -99,11 +105,11 @@ export function createGateway(input: GatewayInput): Gateway {
 
   function toolShape(tool: UpstreamTool, detail: Detail): JsonObject | string {
     if (detail === "names") return tool.name;
-    return detail === "full" ? describeTool(tool) : toolSummary(tool, limits.summary_chars);
+    return detail === "full" ? describeTool(tool) : toolSummary(tool);
   }
 
   function serverShape(entry: Listed, tools: readonly UpstreamTool[], detail: Detail): JsonObject {
-    const base = detail === "names" ? { server_id: entry.definition.id } : serverEntry(entry.definition, detail === "full" ? undefined : limits.summary_chars);
+    const base = detail === "names" ? { server_id: entry.definition.id } : serverEntry(entry.definition, entry.instructions === undefined);
     return {
       ...base,
       ...(detail === "names" || entry.info === undefined ? {} : { server_info: entry.info }),
@@ -113,6 +119,11 @@ export function createGateway(input: GatewayInput): Gateway {
   }
 
   async function search(request: GatewayRequest, signal: AbortSignal | undefined): Promise<JsonObject> {
+    if (input.directory !== undefined && bare(request)) {
+      const entries = await input.directory();
+      assertActive(signal);
+      if (entries !== undefined) return { kind: kinds.search, servers: [...entries] };
+    }
     const detail: Detail = request.detail_level ?? detailDefault as Detail;
     const entries = await Promise.all(matchServers(definitions, request.server).map((definition) => list(definition, request, signal)));
     assertActive(signal);

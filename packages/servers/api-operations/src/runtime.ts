@@ -5,7 +5,6 @@ import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
 
 export interface ApiOperationsRuntimeInput extends CorpusCompositionInput {
-  readonly instructions_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
 }
 
@@ -16,7 +15,6 @@ export interface ApiOperationsRuntime {
   readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
-  readonly instructions_root?: string;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
   close(): Promise<void>;
 }
@@ -36,7 +34,6 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
     gaps,
     planning,
     runner,
-    ...(input.instructions_root === undefined ? {} : { instructions_root: input.instructions_root }),
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {
       signal?.throwIfAborted();
       if (closed) throw new ApiOperationsError(errors.closed.code, errors.closed.message);

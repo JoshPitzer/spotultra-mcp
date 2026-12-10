@@ -231,7 +231,7 @@ test("a write to one record offers no choice to carry on", async () => {
 
 test("the run tool offers the paged list of records that are not done", () => {
   const run = tools.tools.find((tool) => tool.name === "operation_run");
-  assert.deepEqual(run.input_schema.properties.read.properties.not_completed, { const: true });
+  assert.equal(run.input_schema.properties.read.properties.not_completed.const, true);
 });
 
 test("a set over a write the service only accepts sends every record and ends completed, with accepted counted and stated on each record", async () => {

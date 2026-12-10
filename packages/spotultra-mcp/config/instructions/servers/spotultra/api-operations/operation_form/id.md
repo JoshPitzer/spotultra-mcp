@@ -1,12 +1,11 @@
-# id
-
-Operation ID as `<provider>/<number>`, copied from an `operation_search` result's `id` (or a `value_sources` `source.operation`).
+The operation whose inputs you need: `<provider>/<number>`.
 
 ```json
 {"id":"fabric/567"}
-{"id":"power-bi/183"}
+{"id":"fabric/106"}
 ```
 
+- From an `operation_search` item's `id`, or a `value_sources` `source.operation` (the list a lookup input comes from).
 - Pass the same id to `operation_call`.
-- To learn the inputs of a lookup operation named in `value_sources` (e.g. `fabric/106`), call `operation_form` with that id too.
-- One call per operation; the form does not change between calls.
+- The form does not change between calls: one call per operation.
+- Errors: `operation_not_found`: no such id. `operation_retired`: use the id in `details.retired.replaced_by`.

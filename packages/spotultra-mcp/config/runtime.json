@@ -3,7 +3,7 @@
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_gateway",
-    "description": "Search or Call Microsoft's MCP tools and REST Operations: Fabric, Power-BI, OneLake, more.\nMCP tools:\n{\"mode\":\"search\",\"server\":\"fabric-core\",\"tool\":\"items\",\"detail_level\":\"summary\"}\n{\"mode\":\"call\",\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\",\"arguments\":{}}\nREST Operations:\n{\"mode\":\"operations\",\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}\n{\"mode\":\"call\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
+    "description": "Search or Call Microsoft's MCP tools and REST Operations: Fabric, Power-BI, OneLake, more. {\"mode\":\"search\"} returns every server with its tool names and when to use it.\nMCP tools:\n{\"mode\":\"search\",\"server\":\"fabric-core\",\"tool\":\"items\",\"detail_level\":\"summary\"}\n{\"mode\":\"call\",\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\",\"arguments\":{}}\nREST Operations:\n{\"mode\":\"operations\",\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}\n{\"mode\":\"call\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
@@ -25,6 +25,88 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {}
+      }
+    },
+    "instructions": {
+      "name": "spotultra_instructions",
+      "description": "Retrieve instructions for a server reached through spotultra_gateway.\nReturns every server and its tools summary: spotultra_gateway {\"mode\":\"search\"}.\nServer details: {\"server_id\":\"microsoft/powerbi\"}\nA specific server tool examples: {\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\"}\nServer tool parameter details: {\"server_id\":\"microsoft/powerbi\",\"tool\":\"ExecuteQuery\",\"parameter\":[\"daxQueries\"]}\nWhen you already know the tool and its arguments, skip this and call it with spotultra_gateway.\nCommon servers: microsoft/fabric-core, microsoft/powerbi, microsoft/powerbi-authoring, microsoft/onelake, microsoft/learn.\nUse spotultra/api-operations for REST operations and multi-step requirements.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "server_id"
+        ],
+        "properties": {
+          "server_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Server, e.g. spotultra/api-operations or microsoft/powerbi."
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tool name of that server, e.g. operation_run. Omit for the server's instructions."
+          },
+          "parameter": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
+          }
+        }
+      }
+    }
+  },
+  "instructions_files": {
+    "package": {
+      "spotultra": "config/instructions/servers/spotultra"
+    },
+    "corpus": {
+      "microsoft": "servers/microsoft"
+    },
+    "separator": "/",
+    "index_file": "index.json",
+    "server_file": "server",
+    "tool_file": "tool",
+    "extension": ".md",
+    "encoding": "utf8",
+    "arguments": {
+      "server_id": "server_id",
+      "tool": "tool",
+      "parameter": "parameter"
+    },
+    "reply": {
+      "server_id": "server_id",
+      "tool": "tool",
+      "instructions": "instructions",
+      "parameters": "parameters",
+      "tools": "tools",
+      "servers": "servers",
+      "not_available": "not_available",
+      "available": "available"
+    },
+    "errors": {
+      "server_unknown": {
+        "code": "server_unknown",
+        "message": "No server by that ID. servers lists the servers."
+      },
+      "tool_unknown": {
+        "code": "tool_unknown",
+        "message": "This server has no tool by that name. tools lists its tools."
+      },
+      "instructions_unavailable": {
+        "code": "instructions_unavailable",
+        "message": "The instructions for this server could not be read."
       }
     }
   },
@@ -60,6 +142,10 @@
     "idle_timeout_ms": 300000
   },
   "profile_max_bytes": 1048576,
+  "server_directory": {
+    "corpus": ["servers/microsoft/servers.json"],
+    "package": ["config/instructions/servers/spotultra/servers.json"]
+  },
   "stdio": {
     "max_subscriptions": 0,
     "spool": {
@@ -393,7 +479,6 @@
     "api-operations": {
       "id": "spotultra/api-operations",
       "name": "Spotultra API operations",
-      "instructions": "config/instructions/servers/spotultra/api-operations",
       "description": "Discover and execute the Fabric, Power BI and OneLake operations described by the configured reference corpus.",
       "keywords": [
         "api",

@@ -1,17 +1,10 @@
-# expand
-
-Shows a child list's own conditions. In `lists`, a `child_list` condition shows only a count until expanded. A child list offers only some of its records' fields, so expand before writing its `where`, unless an earlier reply already showed them.
+Shows a child list's own conditions. In `lists`, a `child_list` condition shows only a count until expanded.
 
 ```json
-{"goal":{"operations":["fabric/567"]},
- "answers":{},
- "expand":[{"list":"fabric/106","child":"fabric/657"}]}
+{"goal":{"operations":["fabric/567"]},"expand":[{"list":"fabric/106","child":"fabric/410"}]}
 ```
 
-- `list`: key under `lists` that holds the child_list condition.
-- `child`: that condition's `member` (an operation ID).
-- Up to 64 entries. Send with the same goal and answers; the plan is unchanged.
-- The expanded entry appears under `lists`, in full: conditions, operators, values.
-- Not needed for `{"none":true}`.
-
-If the person's condition is not among the expanded conditions, the list cannot filter on it: ask the person.
+- `list`: the key under `lists` that holds the `child_list` condition. `child`: that condition's `member`, an operation ID.
+- Send it with the same `goal` and `answers`; the plan does not change. Up to 64 entries.
+- Expand before writing a child list's `where`: it offers only some of its records' fields. Not needed for `{"none":true}`.
+- The person's condition is not among the expanded ones: the list cannot filter on it; ask the person.

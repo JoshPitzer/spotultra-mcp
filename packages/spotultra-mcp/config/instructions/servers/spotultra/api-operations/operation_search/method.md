@@ -1,12 +1,10 @@
-# method
-
-Keep one HTTP verb: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. Case ignored.
+Keeps one HTTP verb: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. Case is ignored.
 
 ```json
-{"method":"PATCH","path":"/v1/workspaces/{}/warehouses/{}"}
-{"method":"DELETE","provider":"fabric","limit":1}
+{"method":"PATCH","path":"/v1/workspaces/{}/notebooks/{}"}
+{"method":"DELETE","provider":"fabric","limit":50}
 ```
 
 - With `path`: picks one operation among those sharing a path.
-- Alone: lists or counts one verb.
 - To keep reads or writes, use `effect`: some POSTs only read (e.g. getDefinition), so `GET` misses them.
+- An unknown value returns `total: 0`.

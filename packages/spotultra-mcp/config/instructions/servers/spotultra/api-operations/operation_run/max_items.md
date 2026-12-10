@@ -1,9 +1,8 @@
-Start only. Goal records in the reply, 1–100. Default 50 for a list goal, 20 otherwise. For a goal repeated over a set it counts records across all parents. The run keeps every record either way.
+At the start only: goal records in the reply, 1–100. Default 50 for a list goal, 20 otherwise.
 
 ```json
-"max_items":100
+{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"set":"all"}},"max_items":100,"start_token":"m8c3"}
 ```
-When `result.records_listed` is below `result.total`, read the rest; `result.rest` names the call:
-```json
-{"run_id":"<run_id>","read":{"step":"g1","offset":100,"limit":200}}
-```
+
+- The run keeps every record either way. Over a set it counts records across all parents.
+- `result.records_listed` below `result.total`: read the rest with `read {"step":"g1","offset":<records_listed>}`; `result.rest` names the call.

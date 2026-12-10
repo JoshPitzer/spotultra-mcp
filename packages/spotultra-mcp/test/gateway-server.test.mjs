@@ -29,7 +29,7 @@ async function pair(t, execute) {
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const tools = await client.listTools();
-  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name]);
+  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name]);
   return { client, tool: tools.tools[0] };
 }
 

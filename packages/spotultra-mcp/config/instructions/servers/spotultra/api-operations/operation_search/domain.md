@@ -1,12 +1,11 @@
-# domain
-
-Keep one resource family. Exact name from an item's `domain` field, or from `operation_hierarchy`.
+Keeps one resource family. Copy the value from an item's `domain`, or from `operation_hierarchy`.
 
 ```json
 {"query":"refresh","domain":"semantic-models","limit":10}
 {"domain":"warehouse","effect":"read","limit":50}
 ```
 
-- Names may be singular or plural (`semantic-models`, `warehouse`); case and separators are ignored, plurals are not. A wrong name returns `total` 0: run a short `query` first and copy the `domain` value.
-- Shared operations live in their own domains: jobs (run, schedule, cancel), access and role assignments, shortcuts. Filtering by the resource's domain hides them; search those by words.
-- For a narrower set inside a domain, use `area`.
+- Case, spaces and separators are ignored; plurals are not (`semantic-models`, but `warehouse`). A wrong value returns `total: 0` with no hint.
+- Domains are not item types: environments are under `spark`. Never guess one.
+- Operations shared across resources sit in their own domains: jobs, access and role assignments, shortcuts, admin. Filtering by the resource's domain hides them. For every operation on a resource: list its domain, then one `query` for the resource to catch those.
+- For part of a domain, use `area`.

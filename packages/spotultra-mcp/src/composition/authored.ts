@@ -25,7 +25,6 @@ export interface SpoolRegistry {
 
 export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly corpus_root: string;
-  readonly instructions_root?: string;
   readonly spool_registry?: SpoolRegistry;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
@@ -74,7 +73,7 @@ export function clientWaitLimit(waits: Readonly<Record<string, number>>, client:
   };
 }
 
-export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, waitLimit: AuthoredServerInput["wait_limit"], spoolRegistry?: SpoolRegistry, instructionsRoot?: string): AuthoredServerInput {
+export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, waitLimit: AuthoredServerInput["wait_limit"], spoolRegistry?: SpoolRegistry): AuthoredServerInput {
   const roots: { -readonly [field in keyof AuthoredServerRoots]?: string } = {};
   for (const [field, kind] of Object.entries(selected.takes.roots)) {
     if (!rootField(field) || !rootKind(kind, paths)) throw new GatewayError(invalid.code, invalid.message);
@@ -85,5 +84,5 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
     Object.assign(given, { [name]: credentials[name] });
   }
-  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, ...(instructionsRoot === undefined ? {} : { instructions_root: instructionsRoot }), invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject, wait_limit: waitLimit };
+  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject, wait_limit: waitLimit };
 }

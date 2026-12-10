@@ -1,6 +1,7 @@
-Start only. Fields of the goal's records to return; dotted for nested. Default: every field. Valid names are the goal operation's `selectable_response_paths` (`operation_describe`); an unknown name is refused with the valid ones.
+At the start only: fields of the goal's records to return, dotted for nested. Default: every field.
 
 ```json
-"select":["displayName","id","type"]
-"select":["displayName","owner.email"]
+{"goal":{"operations":["power-bi/174"]},"answers":{"g1/path_parameters:groupId":{"match":{"name":"Sales"}},"g1/path_parameters:datasetId":{"set":"all"}},"select":["datasourceType","connectionDetails.server"],"start_token":"p4d1"}
 ```
+
+- Valid names are the goal operation's `selectable_response_paths` (`operation_form`); an unknown name is refused with the valid ones.

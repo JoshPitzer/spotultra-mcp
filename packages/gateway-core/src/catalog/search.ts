@@ -39,17 +39,13 @@ export function matchTools(tools: readonly UpstreamTool[], pattern: string | und
   return ranked(tools, (tool) => rank(pattern, [tool.name, tool.title, tool.description]));
 }
 
-function summary(text: string, chars: number | undefined): JsonObject {
-  return chars === undefined ? { description: text } : { description: text.slice(0, chars), description_truncated: text.length > chars };
-}
-
-export function serverEntry(server: UpstreamDefinition, chars: number | undefined): JsonObject {
+export function serverEntry(server: UpstreamDefinition, describe: boolean): JsonObject {
   return {
     server_id: server.id,
     name: server.name,
     kind: server.kind,
     source: server.source ?? sources.unknown,
-    ...summary(server.description, chars),
+    ...(describe ? { description: server.description } : {}),
     required_context: [...server.context],
     requirements: [...server.requirements],
   };
@@ -70,11 +66,11 @@ function parameters(tool: UpstreamTool): JsonObject[] {
   });
 }
 
-export function toolSummary(tool: UpstreamTool, chars: number): JsonObject {
+export function toolSummary(tool: UpstreamTool): JsonObject {
   return {
     tool: tool.name,
     ...(tool.title === undefined ? {} : { title: tool.title }),
-    ...summary(tool.description ?? "", chars),
+    description: tool.description ?? "",
     parameters: parameters(tool),
     ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
   };

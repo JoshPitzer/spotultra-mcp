@@ -1,14 +1,16 @@
-Every call after the start: the `run_id` from the start reply, plus exactly one action chosen by the last `status`.
+Every call after the start: the `run_id` from the start reply, with exactly one action chosen by the last `status`.
 
-| status | action |
-|---|---|
-| `running` | `"wait":true` |
-| `needs_answer` | `"answers":{…}` |
-| `needs_confirmation` | `"confirm":"<digest>"` or `"discard":true` |
-| `paused` | `"continue":true` |
-| `completed`, `stopped`, `failed` | final; `read` still works; to retry, start a new run |
-
-`read`, `status` and `cancel` work at any status.
 ```json
-{"run_id":"5ee66b7c192607a37ebc9df2ab08d390","wait":true}
+{"run_id":"<run_id>","wait":true}
 ```
+
+| `status` | Action |
+|---|---|
+| `running` | `wait` |
+| `needs_answer` | `answers` |
+| `needs_confirmation` | `confirm` or `discard` |
+| `paused` | `continue` |
+| `completed`, `stopped`, `failed` | Final: start a new run to retry. |
+
+- `read`, `status` and `cancel` work at any status.
+- Errors: `run_request_invalid`: not exactly one action, or `start_token` sent with `run_id`. `run_unknown`: the run expired or the server restarted; plan and start a new run. `run_held_elsewhere`: another session started the run; ask for its status there. This session takes it over only after that session has ended.

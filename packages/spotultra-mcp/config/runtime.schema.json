@@ -9,6 +9,8 @@
     "upstream_transport",
     "upstream_limits",
     "profile_max_bytes",
+    "server_directory",
+    "instructions_files",
     "default_auth_mode",
     "environment",
     "storage",
@@ -375,6 +377,223 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
+    },
+    "instructions_files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package",
+        "corpus",
+        "separator",
+        "index_file",
+        "server_file",
+        "tool_file",
+        "extension",
+        "encoding",
+        "arguments",
+        "reply",
+        "errors"
+      ],
+      "properties": {
+        "package": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "corpus": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "separator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "index_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "server_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "encoding": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server_id",
+            "tool",
+            "parameter"
+          ],
+          "properties": {
+            "server_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parameter": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "reply": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server_id",
+            "tool",
+            "instructions",
+            "parameters",
+            "tools",
+            "servers",
+            "not_available",
+            "available"
+          ],
+          "properties": {
+            "server_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "type": "string",
+              "minLength": 1
+            },
+            "instructions": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parameters": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tools": {
+              "type": "string",
+              "minLength": 1
+            },
+            "servers": {
+              "type": "string",
+              "minLength": 1
+            },
+            "not_available": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "errors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server_unknown",
+            "tool_unknown",
+            "instructions_unavailable"
+          ],
+          "properties": {
+            "server_unknown": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "tool_unknown": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "instructions_unavailable": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "server_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpus",
+        "package"
+      ],
+      "properties": {
+        "corpus": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "package": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
     },
     "default_auth_mode": {
       "enum": [
@@ -1627,10 +1846,6 @@
                   "type": "string",
                   "minLength": 1
                 },
-                "instructions": {
-                  "type": "string",
-                  "minLength": 1
-                },
                 "description": {
                   "type": "string",
                   "minLength": 1
@@ -2148,9 +2363,57 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "status"
+        "status",
+        "instructions"
       ],
       "properties": {
+        "instructions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "description",
+            "annotations",
+            "input_schema"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint"
+              ],
+              "properties": {
+                "readOnlyHint": {
+                  "type": "boolean"
+                },
+                "destructiveHint": {
+                  "type": "boolean"
+                },
+                "idempotentHint": {
+                  "type": "boolean"
+                },
+                "openWorldHint": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "input_schema": {
+              "type": "object"
+            }
+          }
+        },
         "status": {
           "type": "object",
           "additionalProperties": false,

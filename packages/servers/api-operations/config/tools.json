@@ -4,7 +4,7 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "query_argument": "query", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "Find REST operations. {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"} or {\"query\":\"list reports\"}. Returns IDs such as fabric/567.",
+      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by words, {\"query\":\"list reports\",\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -12,47 +12,47 @@
           "query": {
             "type": "string",
             "maxLength": 256,
-            "description": "Words describing the operation, e.g. list reports."
+            "description": "Use when you know the task, not the endpoint: 2–4 words for it, e.g. delete semantic model. Matches names, descriptions, paths and search terms, ignoring case and plurals. Operations holding every word come first (holding_every_word counts them), then those holding most; those holding too few are left out, so each extra word can drop some. Without a change verb (create, run, delete...), reads get a ranking boost over writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit. Leave out to list every operation the filters keep."
           },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "The first operation to return."
+            "description": "Use to page: the number of matches to skip, e.g. the reply's next_offset, or 8 for page 3 at limit 4. Resend the same query and filters. next_offset null means no more matches."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "description": "How many operations to return; all if left out."
+            "description": "Set it on word and filter searches, e.g. 10: replies without it can run to hundreds of operations; a path search usually needs none. total counts retired operations (listed last, marked retired) but not deprecated ones, which deprecated_matches lists. limit 1 keeps the reply small when you only need total. Otherwise page with offset."
           },
           "provider": {
             "type": "string",
             "minLength": 1,
-            "description": "Provider, e.g. fabric, power-bi or onelake."
+            "description": "Use when the task is limited to one API: fabric, power-bi or onelake. One resource can exist under several, e.g. semantic models under fabric and power-bi, so leave it out when either would do. Not needed with path."
           },
           "domain": {
             "type": "string",
             "minLength": 1,
-            "description": "Domain, e.g. reports or semantic-models, as operation_hierarchy lists."
+            "description": "Use to trim a noisy query to one resource family. Pass the exact name from an item's domain field, e.g. semantic-models; case and separators are ignored, plurals are not, and a wrong name returns total 0. Operations shared across resources, such as jobs or access roles, have their own domains, so this filter can hide them."
           },
           "area": {
             "type": "string",
             "minLength": 1,
-            "description": "Area within a domain, e.g. paginated-reports, as operation_hierarchy lists."
+            "description": "Use to keep one part of a domain, e.g. paginated-reports; works without domain. Pass the exact name from an item's area field; case and separators are ignored, plurals are not."
           },
           "method": {
             "type": "string",
             "minLength": 1,
-            "description": "GET, POST, PUT, PATCH, DELETE or HEAD."
+            "description": "Use with path to find one known endpoint, or alone to keep one HTTP verb: GET, POST, PUT, PATCH, DELETE or HEAD. Case is ignored. Every filter drops operations that differ, so add only those you are sure of."
           },
           "effect": {
             "type": "string",
             "minLength": 1,
-            "description": "read or write."
+            "description": "Use write to keep only operations that change data, read to keep only those that change nothing. Set by what the operation does, not its HTTP verb: some POSTs are reads. Leave out for both."
           },
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Endpoint path with parameters left blank as {}, e.g. /v1/workspaces/{}/reports."
+            "description": "Use when you have the endpoint URL: its path without host (any host matches) or query string, from the version on where there is one (/v1/..., /v1.0/myorg/...), with each caller-supplied value replaced by {} (a multi-segment sub-path such as Files/a/b.csv is one {}) and fixed resource words kept, e.g. /v1/workspaces/{}/reports. Must match the whole path; on total 0, search by words instead. Add method; if several items remain, their selector shows which query-string values pick each."
           }
         }
       },
@@ -66,7 +66,7 @@
     {
       "key": "operation_hierarchy",
       "name": "operation_hierarchy",
-      "description": "Browse operations by provider, domain and area, with counts. {\"provider\":\"fabric\",\"domain\":\"reports\"}",
+      "description": "Tree of REST operations: provider > domain > area > action names, counted after filters; no IDs. Filters AND together; none gives everything. Each level has operation_count (active operations), plus deprecated_count or retired_count when there are any; total counts all of them. actions lists the distinct action names of active operations, so it can be shorter than the count. No match, including a misspelled value, gives an empty tree. Then call operation_search with the same filters for IDs. Args: {\"provider\":\"power-bi\",\"domain\":\"reports\"}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -74,32 +74,32 @@
           "provider": {
             "type": "string",
             "minLength": 1,
-            "description": "Provider, e.g. fabric, power-bi or onelake."
+            "description": "Use to see one product's tree: fabric, power-bi or onelake. Leave out to list every provider. Case, spaces and separators are ignored."
           },
           "domain": {
             "type": "string",
             "minLength": 1,
-            "description": "Domain, e.g. reports or semantic-models, as operation_hierarchy lists."
+            "description": "Use to see one domain's areas, with a domain id from an earlier tree, e.g. reports. Case, spaces and separators are ignored."
           },
           "area": {
             "type": "string",
             "minLength": 1,
-            "description": "Area within a domain, e.g. paginated-reports, as operation_hierarchy lists."
+            "description": "Use to narrow to one area, with an area id from an earlier tree, e.g. report-export; works without domain. Case, spaces and separators are ignored."
           },
           "method": {
             "type": "string",
             "minLength": 1,
-            "description": "GET, POST, PUT, PATCH, DELETE or HEAD."
+            "description": "Use to keep one HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, e.g. POST to find what starts a job such as an export. Any case."
           },
           "effect": {
             "type": "string",
             "minLength": 1,
-            "description": "read or write."
+            "description": "read keeps operations that change nothing; write keeps ones that create, update, delete or start a job. Any case."
           },
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Endpoint path with parameters left blank as {}, e.g. /v1/workspaces/{}/reports."
+            "description": "Use to place a known endpoint in the tree. Whole path from the version segment, no query string, e.g. /v1.0/myorg/reports/{}/ExportTo; {} and {reportId} match alike. Any case; otherwise exact, not a prefix."
           }
         }
       },
@@ -113,7 +113,7 @@
     {
       "key": "operation_describe",
       "name": "operation_describe",
-      "description": "An operation's full contract and documentation. {\"id\":\"fabric/567\"}",
+      "description": "Optional before operation_call: the response shape, allowed input values, deprecated values, and everything operation_form returns. operation_call follows pages itself; paging fields are for reference. Retired ID: the reply has no form; describe the retired.replaced_by[].id whose when fits. For inputs only, operation_form is smaller. {\"id\":\"fabric/567\"}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -124,7 +124,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Operation ID from operation_search, e.g. fabric/567."
+            "description": "Operation to inspect, e.g. fabric/567: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots[].key."
           }
         }
       },
@@ -138,7 +138,7 @@
     {
       "key": "operation_form",
       "name": "operation_form",
-      "description": "An operation's inputs: slot keys for operation_call, required fields, allowed values and response paths for select. {\"id\":\"fabric/567\"}",
+      "description": "Inputs for operation_call: slot keys, required, allowed values, select/match paths, and which operation lists each ID. Use after operation_search, before operation_call. {\"id\":\"fabric/567\"}. Reply guide: spotultra_instructions {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_form\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -146,7 +146,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Operation ID from operation_search, e.g. fabric/567."
+            "description": "Operation ID from operation_search (or a value_sources source.operation), e.g. fabric/567. Pass the same id to operation_call."
           }
         },
         "required": [
@@ -163,7 +163,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "Plan a goal that needs names looked up or takes several operations. {\"goal\":{\"operations\":[\"fabric/567\"]},\"answers\":{}}. Answer its questions by ref, then start it with operation_run.",
+      "description": "Plans REST operations for operation_run when the person names records instead of IDs, means many records, or wants several operations chained. For one operation with known IDs use operation_call. Read-only; nothing is sent. First call: {\"goal\":{\"operations\":[\"fabric/567\"]}}. The reply lists questions (each with a ref and answer_forms) plus the inputs and optional inputs it found; answer them by ref and call again with the same goal until the reply has runnable: true, questions is empty and every detail the person gave is answered, then call operation_run with the same goal and answers.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -185,10 +185,10 @@
                   "type": "string",
                   "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
                 },
-                "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
+                "description": "Operation IDs from operation_search for what the person wants done, in run order per record, e.g. [\"fabric/567\"]. Lookups of IDs from names are added for you; list a prior operation only when its output is part of the job (e.g. get a definition, then create from it). Step refs g1, g2… follow this order."
               }
             },
-            "description": "Operations to reach, in order: {\"operations\":[\"fabric/567\"]}."
+            "description": "Required on every call: {\"operations\":[...]}. Send the identical goal on each follow-up call and on operation_run; refs in the reply depend on it."
           },
           "answers": {
             "type": "object",
@@ -200,15 +200,17 @@
               "properties": {
                 "match": {
                   "type": "object",
-                  "description": "Member-value pairs naming one record, using the members the question lists."
+                  "description": "One record named by the person, keyed by a member listed in answer_forms.match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart): {\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run stops and lists them. For two or more named records use set (any_of) or each."
                 },
                 "id": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "One record whose ID you have (from the person or an earlier result), where answer_forms has id: {\"id\":\"<uuid>\"}."
                 },
                 "token": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "One record chosen from candidates an operation_run reply listed after a match fit several. Copy its token exactly and answer the ref that reply names on that run: operation_run {\"run_id\":\"…\",\"answers\":{\"<ref>\":{\"token\":\"<token>\"}}}."
                 },
                 "set": {
                   "oneOf": [
@@ -224,7 +226,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
+                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions, keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply defines each form."
                         }
                       }
                     },
@@ -238,7 +240,7 @@
                         "folder": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "A folder the person named in the staging area for files to send, including its subfolders. Available where the question offers set_of_files."
+                          "description": "Where answer_forms has set_of_files: a folder path relative to files_to_send (from spotultra_status). One request per file in it and its subfolders."
                         }
                       }
                     },
@@ -256,11 +258,12 @@
                             "type": "string",
                             "minLength": 1
                           },
-                          "description": "Files the person named in the staging area for files to send. Available where the question offers set_of_files."
+                          "description": "Where answer_forms has set_of_files: file paths relative to files_to_send (from spotultra_status). One request per file."
                         }
                       }
                     }
-                  ]
+                  ],
+                  "description": "Many records, where answer_forms has set (or set_of_files): \"all\", {\"where\":{...}}, {\"folder\":\"...\"} or {\"files\":[...]}. Later operations run once per record. If two sets must be paired, the plan asks which records go together."
                 },
                 "each": {
                   "type": "array",
@@ -268,19 +271,24 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "Only where answer_forms has each (an input that takes a list of records): one {\"match\"}, {\"id\"} or {\"token\"} per record: [{\"id\":\"a\"},{\"match\":{\"displayName\":\"B\"}}]. For several named records on an input without each, use set {\"where\":{\"displayName\":{\"any_of\":[\"A\",\"B\"]}}}. Also answers a list in the reply's written_lists: one object per element with the members it lists, {\"file\":\"<path>\"} for a file member."
                 },
                 "same_as": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "The same record(s) as another identity input of this plan, by that input's ref: {\"same_as\":\"g1/path_parameters:workspaceId\"}. Use a ref answer_forms.same_as lists; an input with no question of its own takes any input's ref reading the same list. Avoids looking up one record twice."
                 },
-                "value": {},
+                "value": {
+                  "description": "The value itself, in the input's JSON type: text or a setting the person gave, one of the allowed values (answer_forms values), or what answer_forms.value describes (e.g. pairs or \"all_combinations\" for which records go together): {\"value\":\"Q3 report\"}. Also the form for an input listed under inputs or optional that has no question of its own."
+                },
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
+                  "description": "Where answer_forms has file: a path relative to files_to_send (from spotultra_status) whose content becomes the value: {\"file\":\"report.json\"}."
                 },
-                "branch": {},
+                "branch": {
+                  "description": "For a ref g<N>/choice:<input>, where the request has alternative shapes: the name or value of one entry in answer_forms.branch that fits the request: {\"branch\":\"<name>\"}. That entry's members are the inputs to answer next; they can go in the same call."
+                },
                 "from_record": {
                   "type": "object",
                   "additionalProperties": false,
@@ -290,16 +298,19 @@
                   ],
                   "properties": {
                     "set": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The set ref from answer_forms.from_record.set; with nested sets, answer_forms.from_record.outer (or ancestors) gives the enclosing sets' refs."
                     },
                     "member": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The member to copy, one of answer_forms.from_record.members, e.g. \"displayName\"."
                     }
-                  }
+                  },
+                  "description": "Where answer_forms has from_record: take this input, unchanged, from each record of the set being repeated over: {\"from_record\":{\"set\":\"<set ref>\",\"member\":\"displayName\"}}. For a value that differs otherwise per record, plan those records with each instead."
                 }
               }
             },
-            "description": "Keyed by question ref, e.g. {\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}; also {\"id\":…}, {\"value\":…}, {\"set\":\"all\"} or {\"set\":{\"where\":{…}}}."
+            "description": "Leave out until a reply shows the refs, or send answers for refs you already know from an earlier reply. Map each ref to an object with exactly one form: {\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}. Refs: questions[].ref and read_conditions[].ref, or g<N>/<member> for any member under the reply's inputs or optional (e.g. g1/body:displayName). questions lists only what is missing: also answer optional inputs that carry what the person asked for (new names, settings, filters). Inputs filled from an earlier step (state supplied_by_step, also listed under proposed) need no answer. Answers are not stored: resend all on every call. When questions is empty, call operation_run with the same goal and answers."
           },
           "expand": {
             "type": "array",
@@ -317,15 +328,17 @@
               "properties": {
                 "list": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "The key under the reply's lists holding the child_list condition, e.g. \"fabric/106\"."
                 },
                 "child": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "That condition's member (an operation ID), e.g. \"fabric/115\"."
                 }
               }
             },
-            "description": "Show a child list's conditions in full: [{\"list\":\"<key under lists>\",\"child\":\"<member>\"}]."
+            "description": "Shows a child_list condition's own conditions, which the reply gives only as a count: [{\"list\":\"fabric/106\",\"child\":\"fabric/115\"}], up to 64, with the same goal and answers. A child list offers only some of its records' fields, so expand before writing its where unless a reply already showed its conditions. The plan is unchanged."
           }
         }
       },
@@ -339,7 +352,7 @@
     {
       "key": "operation_run",
       "name": "operation_run",
-      "description": "Run a plan: {\"goal\":…,\"answers\":…} as sent to operation_plan. Continue with run_id: {\"run_id\":\"…\",\"answers\":{…}} for a question, {\"run_id\":\"…\",\"confirm\":\"<digest>\"} to send its writes.",
+      "description": "Carry out an operation_plan goal once every plan question has an answer: one or more operations, repeated over a set of records where the plan says so. The server reads the lists it needs, matches names, passes values between steps and stops for approval before any write. Start with goal, answers and start_token; continue with run_id and the one action the reply's status calls for. For one call to one operation, use operation_call.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -361,7 +374,7 @@
                 "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
               }
             },
-            "description": "Operations to reach, as sent to operation_plan."
+            "description": "To start a run. First send the goal to operation_plan and answer its questions[] until it reports none; then start here with the same goal, e.g. {\"operations\":[\"fabric/567\"]}, those answers and a start_token. A goal with an unanswered question is refused (plan_not_runnable)."
           },
           "answers": {
             "type": "object",
@@ -472,7 +485,7 @@
                 }
               }
             },
-            "description": "As sent to operation_plan; with run_id, answers to the question the run stopped on."
+            "description": "At start: one entry per operation_plan question, keyed by its ref (e.g. \"g1/path_parameters:workspaceId\"), in a form its answer_forms lists: {\"match\":{<member>:<whole value>}} (compared ignoring case), {\"id\":\"…\"}, {\"set\":\"all\"}, {\"set\":{\"where\":{…}}}, …. A name is looked up when the run reads the list; no match or several stop at needs_answer. With run_id when status is needs_answer (stop.reason says why): answer that ref the same way, or with {\"token\":\"…\"} from the candidates. Once the run has sent a write, only the question it stopped on."
           },
           "select": {
             "type": "array",
@@ -481,97 +494,102 @@
               "minLength": 1
             },
             "uniqueItems": true,
-            "description": "Goal result fields to return, e.g. [\"displayName\"]."
+            "description": "At start only. Fields of the goal's records to return, e.g. [\"displayName\",\"id\"]; dotted for nested. Default: every field. Valid names are operation_describe selectable_response_paths; an unknown name is refused with the valid ones."
           },
           "max_items": {
             "type": "integer",
             "minimum": 1,
-            "description": "Most goal result items the reply returns."
+            "description": "At start only. Goal records in the reply, 1–100; default 50 for a list, 20 otherwise. When result.records_listed is below result.total, read the rest with read {\"step\":\"<goal step>\",\"offset\":<records_listed>}. For a goal repeated over a set the reply shows only part; read {\"step\":\"<goal step>\",\"offset\":0} returns every record with its parent."
           },
           "max_bytes": {
             "type": "integer",
             "minimum": 1,
-            "description": "Most goal result bytes the reply returns."
+            "description": "At start only. Size cap for a single (non-list) goal response in the reply, 256–32768; default 8192. Raise it when a response arrives cut short."
           },
           "start_token": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Any random value; repeating the same start with it returns that run instead of starting another."
+            "description": "At start only. A fresh random string per start, e.g. \"a7f3c2\". If the start call errors or times out with no reply, repeat the identical call with the same start_token to get that run's reply instead of starting a second run."
           },
           "run_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$",
-            "description": "The run to continue, from an earlier reply."
+            "description": "Every call after the start: the run_id from the start reply, with one action chosen by the last status: running→wait, needs_answer→answers, needs_confirmation→confirm or discard, paused→continue. completed, stopped, failed: final; read still works; to retry, start a new run."
           },
           "confirm": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "The digest from the run's confirmation; sends its writes."
+            "description": "With run_id when status is needs_confirmation, after the user approves the writes in confirmation (and answers its failure_question if present): confirmation.digest, or confirmation.skip_failures.digest to keep going past records that fail. A later stage stops for its own confirm. If the call is lost, send wait, not confirm."
           },
           "continue": {
             "const": true,
-            "description": "true resumes a paused run."
+            "description": "With run_id: true when status is paused. If stop.detail names a problem (e.g. access, a missing item), fix it outside the run first. Already-sent writes are not resent."
           },
           "discard": {
             "const": true,
-            "description": "true drops the pending confirmation; nothing in it is sent."
+            "description": "With run_id: true when status is needs_confirmation and the user rejects the writes. Nothing in the confirmation is sent; the run ends stopped."
           },
           "read": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "step": {
-                "type": "string"
+                "type": "string",
+                "description": "A step key from the reply's steps[].step, e.g. \"g1\": that step's records (those its answer or conditions picked) or results. For a goal repeated over a set, each record comes with parent (name and ID). Use whenever total exceeds the records you have."
               },
               "choices": {
                 "const": true,
-                "description": "Show every choice for the current record question, including IDs and distinguishing fields."
+                "description": "true when status is needs_answer and questions[] shows only some candidates: lists them all, with token, ID and distinguishing fields. Answer with answers {\"<ref>\":{\"token\":\"…\"}}. Returns everything; offset and limit are ignored."
               },
               "records_read": {
                 "const": true,
-                "description": "With step: page through every record that step read, not only the ones it selected. For a child-list step, the records read for every parent."
+                "description": "true together with step: every record the step's list returned, not only those it selected; for a list read once per parent record, each paired with its parent. Use to see why a record was or was not selected, e.g. which similar names exist."
               },
               "items": {
-                "const": true
+                "const": true,
+                "description": "true: each record the run works on (its items), with every step's outcome for it. Use when the reply's items are cut short."
               },
               "not_completed": {
-                "const": true
+                "const": true,
+                "description": "true: the records whose steps did not all complete (failed, skipped, withheld, not sent), each with the reason. Use when the result counts any not completed."
               },
               "evidence": {
                 "const": true,
-                "description": "Page through in-kind reports and outside-list proof for a record-set run."
+                "description": "true for a record-set run (the reply has record_set): records taken from a related list of another kind, and IDs used though missing from the list, with what supports each."
               },
               "targets": {
                 "const": true,
-                "description": "Page through a record-set run's selected targets, including parent scope, withholding, and the request item each target belongs to."
+                "description": "true for a record-set run (the reply has record_set): every selected target record, with its parent, whether it is withheld from the writes, and the request it belongs to. Use to check scope before confirming."
               },
               "confirmation": {
                 "const": true,
-                "description": "Page through the pending confirmation's requests, including reviewed file paths, sizes, SHA-256 digests, and targets for a file set."
+                "description": "true when status is needs_confirmation: every pending write request (for files: path, size, SHA-256). Page with next_offset to the end before asking the user to approve."
               },
               "offset": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "First entry to return; default 0. For the next page pass the reply's next_offset, or offset plus the entries returned while that is below total."
               },
               "limit": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "description": "Entries per page, 1–200; default 50."
               }
             },
-            "description": "Page through held data: {\"step\":\"g1\"}, {\"choices\":true}, {\"confirmation\":true}, {\"targets\":true}, {\"evidence\":true} or {\"not_completed\":true}, with offset and limit."
+            "description": "With run_id alone, at any status: pages data the run holds without changing it. Pass one of step (optionally with records_read), choices, confirmation, targets, evidence, items, not_completed; plus offset and limit."
           },
           "status": {
             "const": true,
-            "description": "true replies with the run's state at once."
+            "description": "With run_id: true returns the run's current state at once without waiting. Use to look at a run without blocking."
           },
           "wait": {
             "const": true,
-            "description": "true replies once the run stops running."
+            "description": "With run_id: true when status is running or unknown (start, answers, confirm and continue may reply running). Returns at once if the run is not running, else when it stops running or after about 50 s still running; then call wait again."
           },
           "cancel": {
             "const": true,
-            "description": "true ends the run."
+            "description": "With run_id: true stops the run now (status stopped, stop.reason cancelled); nothing more is sent, completed writes stay. A run keeps going if your call is lost, so cancel is the only way to stop it."
           }
         },
         "oneOf": [
@@ -671,7 +689,7 @@
       "key": "operation_call",
       "name": "operation_call",
       "spooled_member": "input",
-      "description": "Run one operation. {\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<id>\"}}. Input keys are slot keys from operation_form. Each response is also saved; download.path says where.",
+      "description": "Send one REST operation and get its response. {\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<id>\"}}. id comes from operation_search, input slot keys from operation_form. Every response is saved in full; pass the reply's result field to operation_result to read more of it.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -679,15 +697,15 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Operation ID, e.g. fabric/567."
+            "description": "Operation to send, from operation_search, e.g. fabric/567. Required on every call except a resume_token call."
           },
           "input": {
             "type": "object",
-            "description": "Values keyed by slot key, e.g. {\"path:workspaceId\":\"<id>\",\"body:displayName\":\"Sales\"}."
+            "description": "The operation's values, keyed by the slot keys operation_form lists, each value of the type it shows, e.g. {\"path:workspaceId\":\"<id>\",\"body:displayName\":\"Sales\"}. Give every required slot; omit optional ones to use the service default."
           },
           "from_result": {
             "type": "object",
-            "description": "Fill a body input from a saved response: {\"<slot>\":{\"result\":\"<result>\",\"path\":\"response:<path>\"}}.",
+            "description": "To fill a body input with a value from an earlier saved response, instead of copying it into input, e.g. a definition you read: {\"body:definition\":{\"result\":\"<result>\",\"path\":\"response:definition\"}}. path is response: plus a field path with no [] or index: a single field, a whole object, or a whole list (response:value). A value inside one list record cannot be picked; give that value in input. Give each slot in only one of input, from_result or from_file.",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
@@ -698,38 +716,40 @@
               "properties": {
                 "result": {
                   "type": "string",
-                  "pattern": "^[a-f0-9]{64}$"
+                  "pattern": "^[a-f0-9]{64}$",
+                  "description": "The result field (64 hex characters) of the earlier reply holding the value."
                 },
                 "path": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "The one field to take from that saved response: response: then its path, without [], e.g. response:definition."
                 }
               }
             }
           },
           "from_file": {
             "type": "object",
-            "description": "Fill a body input from a file in files_to_send; text as {\"file\":\"<path>\"}.",
+            "description": "To fill a body input from local files: write the input's whole value as usual, but put {\"file\":\"<path>\"} in place of each string to read from a file, at any depth, e.g. {\"body:content\":{\"file\":\"report.json\"}}. A file always becomes a string, never an object. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file: its bytes are encoded for you; otherwise its UTF-8 text is sent as is. Path is relative to, or absolute inside, the files_to_send folder spotultra_status shows.",
             "additionalProperties": {}
           },
           "retry_confirmation": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "Token from a retry_question reply; sends again a write whose earlier outcome is unknown."
+            "description": "When a write reply has retry_question and retry_confirmation, an earlier send of this same write had an unknown outcome, and resending it without this token is refused. To send it once more, repeat the call unchanged and add this token."
           },
           "resume_token": {
             "type": "string",
             "minLength": 1,
-            "description": "Continue an operation an earlier reply left in progress."
+            "description": "When a reply has outcome in_progress and a resume_token: send {\"resume_token\":\"<token>\"} alone, or with wait_for_completion, to follow the work and get its result; the original call's select and limits carry over. Repeat with each new resume_token."
           },
           "lro_operation_id": {
             "type": "string",
             "minLength": 1,
-            "description": "Check a long-running operation by the ID the service returned."
+            "description": "To check a Fabric long-running operation when you have no usable resume_token, e.g. it expired: the GUID in reply response.headers x-ms-operation-id. Send it with the id of the operation that started it and no input; select, limits and wait_for_completion apply."
           },
           "wait_for_completion": {
             "type": "boolean",
-            "description": "false returns at once instead of following the operation to the end."
+            "description": "Default (omitted): wait until long-running work is done, on first calls and resume_token calls alike; if the wait ends first, the reply has outcome in_progress and a resume_token. false: do not wait; a first call returns at once with a resume_token, a resume_token call checks once. true: also wait where the default stops with stop_reason checked_once."
           },
           "select": {
             "type": "array",
@@ -744,7 +764,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "Response fields to return, e.g. [\"displayName\"]."
+            "description": "To get only some fields of a large response, up to 64. A bare name is matched in the response and in each list record, e.g. [\"id\",\"displayName\"]; a full path from operation_form selectable_response_paths is exact, e.g. [\"response:value[].id\"]. Omit to get every field."
           },
           "max_items": {
             "type": "integer",
@@ -754,7 +774,7 @@
             "maximum": {
               "$limit": "projection.maxMaxItems"
             },
-            "description": "Most items the reply returns; the full response is saved either way."
+            "description": "For a list response: items in this reply, 1–100 (default 20). Every page is fetched and saved; when reply items.total exceeds items.returned, read the rest with operation_result, the reply's result handle and offset."
           },
           "max_bytes": {
             "type": "integer",
@@ -764,7 +784,7 @@
             "maximum": {
               "$limit": "projection.maxMaxBytes"
             },
-            "description": "Most bytes the reply returns; the full response is saved either way."
+            "description": "Reply size limit, 256–32768 bytes (default 8192), applied together with max_items; what does not fit is left out and reply truncated is true. Raise it to get more in this reply, or read the rest with operation_result."
           },
           "match": {
             "type": "object",
@@ -773,11 +793,11 @@
               "path",
               "equals"
             ],
-            "description": "Return the one record whose field equals a value, across all pages (GET): {\"path\":\"response:value[].displayName\",\"equals\":\"Sales\"}.",
+            "description": "To get the one record with an exact value (e.g. a name) from a GET list instead of paging: scans every page and returns only that record; select applies to it. {\"path\":\"response:value[].displayName\",\"equals\":\"Sales\"}. Reply match_outcome: unique (record returned), no_match or multiple_matches (no record returned; list with select instead).",
             "properties": {
               "path": {
                 "type": "string",
-                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
+                "description": "The list and the field to compare: a path from operation_form selectable_response_paths with one [], e.g. response:value[].displayName."
               },
               "equals": {
                 "type": [
@@ -785,12 +805,12 @@
                   "number",
                   "boolean"
                 ],
-                "description": "The member's value, compared exactly."
+                "description": "The value to find: string, number or boolean, compared exactly, including case."
               },
               "slice_ms": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
+                "description": "Omit. Milliseconds each scan slice runs before yielding (default 8)."
               }
             }
           }
@@ -883,7 +903,7 @@
     {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "Read a saved response again without calling Microsoft. {\"result\":\"<result from a reply>\",\"search\":\"Sales\",\"max_items\":20}",
+      "description": "Read a response operation_call saved, without calling the API again: next page, fewer fields, matching items, or a count. {\"result\":\"<result>\",\"offset\":20}. Details and examples: spotultra_instructions {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -894,7 +914,7 @@
           "result": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "The result value from an earlier reply."
+            "description": "The result from the operation_call reply, e.g. \"9e09…b193\". Same value on every read of that response."
           },
           "select": {
             "type": "array",
@@ -909,7 +929,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "Response fields to return, e.g. [\"displayName\"]."
+            "description": "Fields per item, e.g. [\"id\",\"owners[].name\"]. An unknown name is refused with every valid path."
           },
           "where": {
             "type": "array",
@@ -923,18 +943,20 @@
                 "path": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "A selectable response path inside the list, for example response:value[].name."
+                  "description": "Full field path, [] at each list, e.g. response:value[].owners[].name."
                 },
                 "equals": {
                   "type": [
                     "string",
                     "number",
                     "boolean"
-                  ]
+                  ],
+                  "description": "Exact string, number or boolean, e.g. \"Active\"."
                 },
                 "contains": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Literal text, any case, e.g. \"writer\"."
                 }
               },
               "oneOf": [
@@ -950,17 +972,17 @@
                 }
               ]
             },
-            "description": "Item filters, e.g. [{\"path\":\"response:value[].type\",\"equals\":\"Report\"}]; contains for text."
+            "description": "Keep items whose field matches; all conditions must match. [{\"path\":\"response:value[].state\",\"equals\":\"Active\"}] or {\"path\":...,\"contains\":\"word\"}; [] at each list."
           },
           "search": {
             "type": "string",
             "minLength": 1,
-            "description": "Text to find in any field of each item, ignoring case."
+            "description": "Text in any field of an item, any case, e.g. \"finance\". Combines with where."
           },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "The first item to return."
+            "description": "First matching item (default 0). Next page: same filters, offset = items.next_offset."
           },
           "max_items": {
             "type": "integer",
@@ -970,7 +992,7 @@
             "maximum": {
               "$limit": "projection.maxMaxItems"
             },
-            "description": "Most items the reply returns; the full response is saved either way."
+            "description": "Items per reply, 1–100 (default 20). 1 to count via items.matched."
           },
           "max_bytes": {
             "type": "integer",
@@ -980,42 +1002,7 @@
             "maximum": {
               "$limit": "projection.maxMaxBytes"
             },
-            "description": "Most bytes the reply returns; the full response is saved either way."
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "key": "tool_instructions",
-      "name": "tool_instructions",
-      "description": "Detailed instructions for a spotultra/api-operations tool. {\"tool\":\"operation_run\"} returns the tool's instructions; {\"tool\":\"operation_run\",\"parameter\":[\"read\",\"confirm\"]} returns those parameters' details instead.",
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "tool"
-        ],
-        "properties": {
-          "tool": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Tool name, e.g. operation_run."
-          },
-          "parameter": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
+            "description": "Reply size, 256–32768 bytes (default 8192). Raise it when returned is 0 and truncated is true."
           }
         }
       },

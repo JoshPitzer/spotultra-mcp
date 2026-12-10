@@ -1,8 +1,9 @@
-Keeps one provider: fabric, power-bi or onelake.
+Keeps one API: `fabric`, `power-bi` or `onelake`.
 
-```
-{"provider":"fabric"}
-{"provider":"Power BI"}     matches power-bi
+```json
+{"provider":"power-bi"}
+{"provider":"onelake","effect":"write"}
 ```
 
-Case, spaces and separators are ignored. Leave it out to see every provider. An unknown value returns an empty tree.
+- Case, spaces and separators are ignored (`Power BI` works). An unknown value returns an empty tree.
+- Omit it to see every provider: a large reply.

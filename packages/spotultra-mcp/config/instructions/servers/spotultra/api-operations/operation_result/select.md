@@ -1,15 +1,9 @@
-Fields to return for each item. Use it to keep replies small so more items fit.
+Fields to return for each item, up to 64. Omit for every field.
 
 ```json
-{"select":["id","displayName"]}
-{"select":["owners[].name"]}
-{"select":["response:value[].owners[].name"]}
-{"select":["owners"]}
+{"result":"<result>","select":["id","displayName"]}
+{"result":"<result>","select":["displayName","tags[].displayName"]}
 ```
-- Short names resolve inside the list; full `response:` paths work too.
-- Use `[]` to go into a nested list. A parent such as `owners` returns all of its children.
-- Up to 64 names. Omit select for every field.
-- An unknown name is refused with `selectable`, the list of every valid path. Sending a made-up name is a quick way to see the field paths:
-```json
-{"result":"<result>","select":["?"],"max_items":1}
-```
+
+- Short names resolve inside the list; full `response:` paths work too. `[]` goes into a nested list; a parent such as `tags` returns all its children.
+- Error `path_not_selectable`: nothing was read; choose from the reply's `selectable`, which lists every valid path.

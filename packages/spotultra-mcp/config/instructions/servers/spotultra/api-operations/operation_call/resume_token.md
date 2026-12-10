@@ -1,11 +1,11 @@
-Follow work an earlier reply left with outcome in_progress.
+Follows work whose reply had `outcome: in_progress` and a `resume_token`.
 
 ```json
-{"resume_token":"<token>"}
-{"resume_token":"<token>","wait_for_completion":false}
+{"resume_token":"<resume_token>"}
+{"resume_token":"<resume_token>","wait_for_completion":false}
 ```
 
-- Send it alone, or with wait_for_completion only.
-- The original call's select and limits carry over.
-- Each reply that is still in_progress returns a new token; use the newest.
-- If the token is refused (unknown or expired), check a Fabric operation with lro_operation_id.
+- Send it alone, or with `wait_for_completion` only.
+- The original call's `select` and limits carry over.
+- Each token works once; a reply still `in_progress` gives a new one.
+- Error `resume_token_unknown`: the token expired or was used. Read the current state with a read operation.

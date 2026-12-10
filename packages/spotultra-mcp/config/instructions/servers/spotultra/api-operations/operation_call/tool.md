@@ -1,25 +1,48 @@
-Send one REST operation (Fabric, Power BI, OneLake) and get its response. Use it for a single read or write when you know the operation id and its input values. For names instead of ids, or several dependent steps, use operation_plan and operation_run.
+Sends one REST operation and returns its response.
 
-Steps: operation_search gives the id → operation_form gives slot keys, required slots, allowed values and selectable_response_paths → operation_call.
+Use it for one request whose input values you have. When the person names records instead of giving IDs, means many records, or the job needs several dependent operations, use `operation_plan` and `operation_run`.
+
+Writes are sent immediately, without confirmation: get the person's agreement first.
+
+## Steps
+
+1. `operation_search` → the operation `id`.
+2. `operation_form {"id":"fabric/567"}` → its slot keys, which are required, allowed values.
+3. `operation_call` with `input` keyed by those slot keys exactly.
 
 ```json
-{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"}}
-{"id":"fabric/567","input":{"path:workspaceId":"<id>"},"select":["id","displayName"],"max_items":50}
-{"id":"fabric/567","input":{"path:workspaceId":"<id>"},"match":{"path":"response:value[].displayName","equals":"Sales"}}
-{"id":"fabric/344","input":{"path:workspaceId":"<id>","body:displayName":"Copy","body:type":"Report"},"from_result":{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}}
-{"resume_token":"<token>"}
+{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"},"select":["id","displayName"]}
 ```
 
-Every response is fetched in full (all pages) and saved. The reply shows a projection of it.
+## Parameters
 
-Reply fields to act on:
-- `response.data`: the projected body. `response.headers`: declared response headers.
-- `items`: `{total, returned}` for a list. total > returned → operation_result with `result` and offset.
-- `truncated`: something was left out of this reply by max_items or max_bytes; it is still in the saved response.
-- `result`: 64-hex handle of the saved response, for operation_result and from_result.
-- `download.path`: where the response is saved on disk.
-- `outcome`: completed, in_progress, failed, … With in_progress, `resume_token` follows the work.
-- `match_outcome`: unique, no_match or multiple_matches when match was given.
-- `retry_question` + `retry_confirmation`: an earlier send of this same write had an unknown outcome; see retry_confirmation.
-- `next_step`, `result_read`, `next_request`, `status_read`: the next call to make, with its arguments or an instruction.
-- On error: `code` and `reason`; `requests_attempted` 0 means nothing was sent; `outcome_uncertain` true means a write may have taken effect.
+Required: `id` (except with `resume_token`); `input` when the operation has required slots.
+
+| Parameter | Use it when | Example |
+|---|---|---|
+| `id` | Always. | `"fabric/567"` |
+| `input` | The operation takes values. | `{"path:workspaceId":"<id>","body:displayName":"Sales"}` |
+| `from_result` | A body value is in an earlier saved response. | `{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}` |
+| `from_file` | A body value is in a file in `files_to_send`. | `{"body:content":{"file":"report.json"}}` |
+| `select` | Only some fields. | `["id","displayName"]` |
+| `max_items` | List items in this reply (default 20). | `50` |
+| `max_bytes` | Reply size (default 8192 bytes). | `16384` |
+| `match` | The one list record with an exact value. | `{"path":"response:value[].displayName","equals":"Sales"}` |
+| `wait_for_completion` | `false`: return at once instead of waiting for long-running work. | `false` |
+| `lro_operation_id` | Following a Fabric long-running operation: with the same `id`, no `input`. | `"<operation_id>"` |
+| `resume_token` | Following work whose reply gave one: send it alone. | `"<resume_token>"` |
+| `retry_confirmation` | Resending a write whose earlier outcome was unknown, after the person agrees. | `"<retry_confirmation>"` |
+
+A slot goes in only one of `input`, `from_result` or `from_file`.
+
+## Reply → next call
+
+| Reply shows | Do |
+|---|---|
+| `outcome: completed` | Done. The body is in `response.data`. |
+| `items.total` > `items.returned`, or `truncated: true` | The rest is saved: read it with `operation_result` and the reply's `result`. Do not call the operation again. |
+| `outcome: in_progress` | Follow with `lro_operation_id` (reply has `operation_id`) or `resume_token` (reply has one). |
+| `outcome_uncertain: true` | The write may have taken effect. Read the current state before sending anything again. |
+| `deprecated` | Use the replacement it names. |
+| `requests_attempted: 0` | Nothing was sent. Fix what `code` names and call again. |
+| `code: api_error_response` | Microsoft refused the request: read `http_status`, `error_code`, `error_message`. |

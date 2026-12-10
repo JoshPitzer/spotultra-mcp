@@ -17,7 +17,6 @@ export type { OnboardingStep } from "./onboarding.js";
 export interface OfferedServer {
   readonly id: string;
   readonly name: string;
-  readonly instructions?: string;
   readonly description: string;
   readonly keywords: readonly string[];
   readonly requirements: readonly string[];
@@ -113,6 +112,20 @@ export interface EndpointDiscoverySettings {
   readonly max_bytes: number;
 }
 
+export interface InstructionsFiles {
+  readonly package: Readonly<Record<string, string>>;
+  readonly corpus: Readonly<Record<string, string>>;
+  readonly separator: string;
+  readonly index_file: string;
+  readonly server_file: string;
+  readonly tool_file: string;
+  readonly extension: string;
+  readonly encoding: string;
+  readonly arguments: Readonly<Record<"server_id" | "tool" | "parameter", string>>;
+  readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available", string>>;
+  readonly errors: Readonly<Record<"server_unknown" | "tool_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
+}
+
 export interface RuntimeSettings {
   readonly instructions: string;
   readonly instructions_separator: string;
@@ -120,6 +133,7 @@ export interface RuntimeSettings {
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;
+  readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[] };
   readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
@@ -129,7 +143,9 @@ export interface RuntimeSettings {
   readonly downloads_notice: Readonly<Record<DataState, string>>;
   readonly tools: {
     readonly status: ToolSettings;
+    readonly instructions: ToolSettings;
   };
+  readonly instructions_files: InstructionsFiles;
   readonly onboarding: {
     readonly incomplete: string;
     readonly complete: string;

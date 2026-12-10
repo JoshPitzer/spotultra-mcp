@@ -1,6 +1,4 @@
 import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -108,31 +106,6 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return runtime.runner.handleWithInvocation === undefined
       ? runtime.runner.handle(request, await runtime.invocation(signal), signal)
       : runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
-  },
-  async tool_instructions(runtime, request) {
-    const settings = serverConfig.instructions;
-    const root = runtime.instructions_root;
-    if (root === undefined) refuse(errors.instructions_unavailable);
-    const read = async (...parts: string[]): Promise<string> => {
-      try { return await readFile(join(root, ...parts), settings.encoding as BufferEncoding); } catch { refuse(errors.instructions_unavailable); }
-    };
-    let index: unknown;
-    try { index = JSON.parse(await read(settings.index_file)); } catch (error) { if (error instanceof ApiOperationsError) throw error; refuse(errors.instructions_unavailable); }
-    if (!isObject(index)) refuse(errors.instructions_unavailable);
-    const tool = request[settings.arguments.tool];
-    const known = typeof tool === "string" && Object.hasOwn(index, tool) && Array.isArray(index[tool]) ? (index[tool] as unknown[]).map(String) : undefined;
-    if (typeof tool !== "string" || known === undefined) throw new ApiOperationsError(errors.tool_unknown.code, errors.tool_unknown.message, { [settings.reply.tools]: Object.keys(index) });
-    const asked = request[settings.arguments.parameter];
-    if (!Array.isArray(asked)) return { [settings.reply.tool]: tool, [settings.reply.instructions]: await read(tool, settings.tool_file + settings.extension) };
-    const names = asked.map(String);
-    const found = names.filter((name) => known.includes(name));
-    const missing = names.filter((name) => !known.includes(name));
-    const texts = await Promise.all(found.map(async (name) => [name, await read(tool, name + settings.extension)] as const));
-    return {
-      [settings.reply.tool]: tool,
-      [settings.reply.parameters]: Object.fromEntries(texts),
-      ...(missing.length === 0 ? {} : { [settings.reply.not_available]: missing, [settings.reply.available]: known }),
-    };
   },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));

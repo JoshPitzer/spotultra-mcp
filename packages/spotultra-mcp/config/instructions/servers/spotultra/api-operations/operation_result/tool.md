@@ -1,22 +1,31 @@
-Reads a response that operation_call saved, without calling the API again. Use it for the next page, fewer fields, or only the items that match.
+Reads a response `operation_call` saved, without calling the API again: the next page, fewer fields, or only the items that match.
 
-When: operation_call replied with `items.returned < items.total`, or you need a subset of a list you already fetched. Call operation_call again only for fresh data.
+Use it when an `operation_call` reply has `items.returned` below `items.total` or `truncated: true`, or you need part of a list you already fetched. Call `operation_call` again only for fresh data.
 
 ```json
 {"result":"<result>","offset":20}
-{"result":"<result>","select":["id","displayName"],"max_items":100}
-{"result":"<result>","where":[{"path":"response:value[].state","equals":"Active"}],"select":["displayName"]}
-{"result":"<result>","search":"finance","select":["id","displayName"]}
-{"result":"<result>","where":[{"path":"response:value[].kind","equals":"Table"}],"max_items":1}
 ```
-The last example only counts: read `items.matched`.
 
-Reply:
-```json
-{"response":{"data":{"value":[...]}},"items":{"total":74,"matched":12,"offset":0,"returned":12},"truncated":false}
-```
-- `total`: items in the saved list. `matched`: items left after where and search. `returned`: items in this reply.
-- `next_offset`: present only when more matches remain; pass it as offset.
-- `truncated: true`: the size cap moved whole items to the next page. No value is cut. With `returned: 0`, one item is bigger than max_bytes: raise max_bytes or select fewer fields.
+## Parameters
 
-Filtering and paging work on list responses. For a single object, use select only.
+Required: `result`. Filtering and paging work on list responses; for a single object use `select` only.
+
+| Parameter | Use it when | Example |
+|---|---|---|
+| `result` | Always: the `result` of the `operation_call` reply, in this session. | `"<result>"` |
+| `offset` | The next page: the reply's `next_offset`. | `20` |
+| `max_items` | Items in this reply, 1–100 (default 20). | `100` |
+| `max_bytes` | Reply size, 256–32768 bytes (default 8192). | `16384` |
+| `select` | Only some fields. | `["id","displayName"]` |
+| `where` | Items whose field matches, by full path. | `[{"path":"response:value[].state","equals":"Active"}]` |
+| `search` | Items holding some text in any field. | `"finance"` |
+
+## Reply → next call
+
+| Reply shows | Do |
+|---|---|
+| `items.total`, `items.matched`, `items.returned` | Items in the saved list, left after `where` and `search`, and in this reply. |
+| `items.next_offset` | More matches: resend with `offset` set to it. |
+| `truncated: true` | `truncated_paths` names what was cut, lists inside items included: raise `max_items` or `max_bytes`, or `select` fewer fields. |
+| `code: result_unknown_or_expired` | The handle is not from this session or has expired: call `operation_call` again. |
+| `code: invalid_projection_request` | A `where` path is not a full path, or the response is not a list. |

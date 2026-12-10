@@ -1,13 +1,10 @@
-# id
-
-Required. The operation to describe, written `provider/number`.
+The operation to describe: `<provider>/<number>`.
 
 ```json
 {"id":"fabric/567"}
-{"id":"power-bi/207"}
+{"id":"fabric/58"}
 ```
 
-- **Where to get it:** `items[].id` from operation_search (or from gateway `mode: "operations"`). A `retired.replaced_by[].id` or `deprecated.replaced_by[].id` from an earlier reply works too.
-- **Retired id:** the reply has no form. Describe the `replaced_by[].id` that fits your task instead.
-- **Unknown id:** the call returns an error. Search again.
-- **Next:** pass the same `id` to operation_call, with `input` keyed by the reply's `form.slots[].key`.
+- From an `operation_search` item's `id`, or a `replaced_by[].id` from a `retired` or `deprecated` record.
+- A retired id returns its record and `retired`, with no `form`: describe the `replaced_by[].id` that fits the task.
+- Error `operation_not_found`: no such id; search again.

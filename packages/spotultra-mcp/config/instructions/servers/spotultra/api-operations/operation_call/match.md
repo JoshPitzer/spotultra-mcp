@@ -1,13 +1,14 @@
-Return the one record of a GET list whose field equals a value, scanning every page. Use it to find one item by name or other exact value without paging.
+Returns the one record of a list whose field equals a value, scanning every page. Use it to get one record by name or another exact value.
 
 ```json
-{"path":"response:value[].displayName","equals":"Sales"}
-{"path":"response:value[].type","equals":"SemanticModel"}
-{"path":"response:value[].id","equals":"<uuid>"}
+{"id":"fabric/106","match":{"path":"response:value[].displayName","equals":"Sales"},"select":["id"]}
+{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"},"match":{"path":"response:value[].id","equals":"<report id>"}}
 ```
 
-- path: a list path from operation_form `selectable_response_paths`: one [], then the field.
-- equals: string, number or boolean; exact, case-sensitive.
-- slice_ms: omit.
-- select applies to the returned record.
-- Reply `match_outcome`: unique → the record is returned; no_match or multiple_matches → no record; list with select (and operation_result where/search) instead.
+- `path`: a path from `operation_form` `selectable_response_paths` with one `[]`.
+- `equals`: string, number or boolean, compared exactly, case included.
+- `slice_ms`: omit.
+- `select` applies to the returned record.
+- Reply `match_outcome`: `unique` returns the record in `response.data`; `no_match` and `multiple_matches` return none. Then search the saved list: `operation_result {"result":"<result>","search":"sales"}`.
+- `items.total` counts the whole list, not the matches.
+- Error `path_not_selectable`: nothing was sent; choose from the reply's `selectable`.

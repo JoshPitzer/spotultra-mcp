@@ -3,6 +3,7 @@ import { contractsConfig, isObject, type Gateway, type GatewayRequest, type Json
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
+import { serverInstructions } from "./instructions.js";
 
 export { errorResult } from "../presentation/error-result.js";
 
@@ -37,6 +38,18 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
     } catch (error) {
       await services.call?.ended();
+      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+    }
+  });
+  const instructions = serverInstructions(configuration);
+  server.registerTool(settings.tools.instructions.name, {
+    description: settings.tools.instructions.description,
+    inputSchema: fromJsonSchema<JsonObject>(settings.tools.instructions.input_schema),
+    annotations: settings.tools.instructions.annotations,
+  }, async (request) => {
+    try {
+      return { content: [{ type: format.content_type as "text", text: JSON.stringify(await instructions(request)) }] };
+    } catch (error) {
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });

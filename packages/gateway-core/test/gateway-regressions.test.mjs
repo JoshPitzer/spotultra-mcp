@@ -10,7 +10,7 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, serverInfo, serverInstructions } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, serverInfo, serverInstructions, directory } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     async listTools(target, signal) {
@@ -25,7 +25,7 @@ function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limi
     ...(serverInstructions === undefined ? {} : { async serverInstructions(target) { return serverInstructions(target); } }),
     async close() {},
   };
-  return { gateway: createGateway({ definitions, limits, upstream }), requests };
+  return { gateway: createGateway({ definitions, limits, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
 }
 
 function descriptionRequest(definition = defaultDefinition, extra = {}, name = cases.tool.name) {
@@ -116,7 +116,7 @@ test("a tool given alone returns every server that holds a like tool, each with 
   assert.deepEqual(reply.servers, [{ server_id: "fixture/fabric", tools: ["list_workspaces"] }]);
 });
 
-test("detail_level summary carries the server entry, its reported name and version, and bounded tool summaries without schemas", async () => {
+test("detail_level summary carries the server entry, its reported name and version, and whole tool summaries without schemas", async () => {
   const tool = { ...structuredClone(cases.tool), description: "x".repeat(limitsFixture.summary_chars + 1) };
   const info = { name: "FixtureServer", version: "1.2.3" };
   const instructions = "i".repeat(limitsFixture.summary_chars + 1);
@@ -126,11 +126,12 @@ test("detail_level summary carries the server entry, its reported name and versi
   assert.deepEqual(server.server_info, info);
   assert.equal(server.instructions, instructions);
   assert.equal(Object.hasOwn(server, "instructions_truncated"), false);
+  assert.equal(Object.hasOwn(server, "description"), false);
   assert.equal(server.server_id, defaultDefinition.id);
   assert.deepEqual(server.required_context, defaultDefinition.context);
   assert.deepEqual(server.requirements, defaultDefinition.requirements);
   assert.equal(requests.lists[0].target.endpoint, defaultDefinition.endpoint);
-  assert.deepEqual(server.tools, [{ tool: tool.name, title: tool.title, description: tool.description.slice(0, limitsFixture.summary_chars), description_truncated: true, parameters: [{ name: "label", type: "string", required: true }, { name: "repeat", type: "integer" }], annotations: tool.annotations }]);
+  assert.deepEqual(server.tools, [{ tool: tool.name, title: tool.title, description: tool.description, parameters: [{ name: "label", type: "string", required: true }, { name: "repeat", type: "integer" }], annotations: tool.annotations }]);
   const full = await gateway.execute({ mode: "search", server: defaultDefinition.id, detail_level: "full" });
   assert.equal(full.servers[0].tools[0].description, tool.description);
   assert.deepEqual(full.servers[0].tools[0].inputSchema, tool.inputSchema);
@@ -690,6 +691,16 @@ test("server ids that differ only by case are refused as duplicates", () => {
   assert.throws(() => fixture({ definitions: [defaultDefinition, { ...defaultDefinition, id: defaultDefinition.id.toUpperCase() }] }), (error) => error.code === "configuration_invalid");
 });
 
+test("a server that sends no instructions is described by its whole catalog description, one that does is not", async () => {
+  const definition = { ...defaultDefinition, description: "d".repeat(limitsFixture.summary_chars + 1) };
+  const plain = await fixture({ definitions: [definition] }).gateway.execute({ mode: "search", server: definition.id, detail_level: "summary" });
+  assert.equal(plain.servers[0].description, definition.description);
+  assert.equal(Object.hasOwn(plain.servers[0], "description_truncated"), false);
+  const instructed = await fixture({ definitions: [definition], serverInstructions: () => "Use it." }).gateway.execute({ mode: "search", server: definition.id, detail_level: "full" });
+  assert.equal(Object.hasOwn(instructed.servers[0], "description"), false);
+  assert.equal(instructed.servers[0].instructions, "Use it.");
+});
+
 test("a full search describes several tools of one server at once, each the same as searched alone", async () => {
   const { gateway, requests } = fixture({ tools: [cases.tool, searchTool] });
   const both = await gateway.execute({ mode: "search", server: defaultDefinition.id, detail_level: "full" });
@@ -781,4 +792,26 @@ test("an in-flight call uses the diagnostics store current when its error result
   const reply = await pending;
   assert.deepEqual(saved, ["current"]);
   assert.equal(reply.diagnostic_file, "/current.json");
+});
+
+test("a search with no filters returns the server directory without contacting any upstream", async () => {
+  const entries = [{ server_id: "fixture/default", name: "Fixture", when: "Fixture work.", tools: [cases.tool.name] }];
+  const { gateway, requests } = fixture({ directory: async () => entries });
+  const reply = await gateway.execute({ mode: "search" });
+  assert.deepEqual(reply, { kind: "search", servers: entries });
+  assert.equal(requests.lists.length, 0);
+});
+
+test("a search with any filter, or with no directory to read, lists the servers live", async () => {
+  const entries = [{ server_id: "fixture/default", tools: [] }];
+  for (const request of [{ mode: "search", server: defaultDefinition.id }, { mode: "search", detail_level: "names" }, { mode: "search", limit: 1 }]) {
+    const { gateway, requests } = fixture({ directory: async () => entries });
+    const reply = await gateway.execute(request);
+    assert.equal(reply.detail_level, "names");
+    assert.equal(requests.lists.length, 1);
+  }
+  const { gateway, requests } = fixture({ directory: async () => undefined });
+  const reply = await gateway.execute({ mode: "search" });
+  assert.equal(reply.servers[0].server_id, defaultDefinition.id);
+  assert.equal(requests.lists.length, 1);
 });
