@@ -82,16 +82,16 @@ test("a deprecated operation named explicitly is described and called, each with
   assert.equal(described.deprecated.retires_on, "2027-03-31");
   assert.equal(described.deprecated.evidence, "Microsoft announced its retirement.");
   assert.equal(described.contract.operation, "Things_ListOld");
-  assert.equal(typeof described.operation_sha256, "string");
+  assert.equal(Object.hasOwn(described, "operation_sha256"), false);
   assert.ok(Array.isArray(described.form.slots));
-  const pinned = { id: "fabric/71", operation_sha256: described.operation_sha256, input: {} };
+  const pinned = { id: "fabric/71", input: {} };
   const called = await operationHandlers.operation_call(runtime, pinned, signal);
   assert.equal(called.error, undefined, JSON.stringify(called));
   assert.deepEqual(called.response.data, { id: "t-1" });
   assert.deepEqual(called.deprecated, described.deprecated);
   const live = await operationHandlers.operation_describe(runtime, { id: "fabric/70" }, signal);
   assert.equal(Object.hasOwn(live, "deprecated"), false);
-  const liveCall = await operationHandlers.operation_call(runtime, { id: "fabric/70", operation_sha256: live.operation_sha256, input: {} }, signal);
+  const liveCall = await operationHandlers.operation_call(runtime, { id: "fabric/70", input: {} }, signal);
   assert.equal(Object.hasOwn(liveCall, "deprecated"), false);
 });
 

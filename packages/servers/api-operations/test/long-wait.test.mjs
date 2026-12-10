@@ -36,7 +36,7 @@ test("a single Fabric getDefinition call returns the result when check 1801 succ
   };
   const id = "fabric/586";
   const form = await call("operation_form", { id });
-  const result = await call("operation_call", { id, operation_sha256: form.operation_sha256, input: { "path:workspaceId": workspace, "path:semanticModelId": model } });
+  const result = await call("operation_call", { id, input: { "path:workspaceId": workspace, "path:semanticModelId": model } });
   assert.equal(result.result_complete, true, JSON.stringify(result).slice(0, 600));
   assert.deepEqual([starts, checks, results], [1, 1801, 1]);
   assert.equal(result.polls_fetched, checks);

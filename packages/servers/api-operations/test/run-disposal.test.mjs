@@ -27,7 +27,7 @@ async function setup(extra = {}) {
   const store = createRunStore();
   const runner = createRunner({ corpus, invoker, store, wait: async () => {}, ...extra });
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  return { runner, invoker, store, request: { goal, answers, plan_sha256: plan.plan_sha256 } };
+  return { runner, invoker, store, request: { goal, answers} };
 }
 
 async function pending(promise) {
@@ -142,7 +142,7 @@ test("close drains foreground execution and the admitted call's final persistenc
   invoker.send = async (...args) => { executing.resolve(); await execution.promise; return send(...args); };
   const goal = { operations: ["fabric/46"] };
   const plan = await buildPlan(planningCorpus(), parsePlanRequest({ goal }));
-  const call = runner.handle({ goal, plan_sha256: plan.plan_sha256 }, context, signal);
+  const call = runner.handle({ goal}, context, signal);
   await executing.promise;
   const closing = runner.close();
   await pending(closing);

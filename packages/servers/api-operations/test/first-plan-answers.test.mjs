@@ -78,10 +78,8 @@ test("operation_plan answered on the first call is runnable, small, and carries 
   assert.deepEqual(stepEntries(reply)[0].where.map((condition) => condition.tests), [[{ operator: "contains", operand: "Analytics" }]]);
 });
 
-test("the answers descriptions invite answers on the first call and promise the valid refs on a wrong one", () => {
-  const answers = (name) => tools.find((tool) => tool.name === name).input_schema.properties.answers.description;
-  assert.match(answers("operation_plan"), /Answer on the first call when the person's words already state/u);
-  assert.match(answers("operation_plan"), /refused with the valid ones/u);
-  assert.match(answers("operation_run"), /refused with the valid ones/u);
-  assert.doesNotMatch(answers("operation_plan"), /refs the plan returned\.$/u);
+test("every tool and each of its parameters has a description", () => {
+  for (const tool of tools) {
+    for (const [name, schema] of Object.entries(tool.input_schema.properties)) assert.equal(typeof schema.description, "string", `${tool.name}.${name}`);
+  }
 });

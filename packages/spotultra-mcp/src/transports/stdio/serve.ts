@@ -39,7 +39,6 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
     const server = createGatewayServer(configuration, application.gateway, {
       instructions: application.instructions,
       status: application.status,
-      ...(application.registeredCli === undefined ? {} : { registeredCli: application.registeredCli }),
       ...callServices(spool),
     });
     return identifyClient(server, application);

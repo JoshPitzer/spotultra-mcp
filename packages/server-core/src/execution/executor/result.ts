@@ -56,12 +56,12 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
 function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
   const { response, contract: _contract, tracking, lost_tracking: lost, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
   const entry = plan.operation.entry;
-  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...nextOf(next, results.result_read), ...nextOf(step, results.next_request), ...statusReadOf(tracking, results.status_read.text), ...statusReadOf(lost, results.status_read.lost_text) };
+  return { plane: entry.provider, id: entry.reference_id, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...nextOf(next, results.result_read), ...nextOf(step, results.next_request), ...statusReadOf(tracking, results.status_read.text), ...statusReadOf(lost, results.status_read.lost_text) };
 }
 
 function nextOf(next: LifecycleResult["next_read"], names: typeof results.result_read): Readonly<Record<string, unknown>> {
   if (next === undefined) return {};
-  return { [names.member]: { [names.id]: next.reference, ...(next.digest === undefined ? {} : { [names.operation_sha256]: next.digest }), [names.input]: next.values, [names.instruction]: names.text } };
+  return { [names.member]: { [names.id]: next.reference, [names.input]: next.values, [names.instruction]: names.text } };
 }
 
 function statusReadOf(tracking: LifecycleResult["tracking"], text: string): Readonly<Record<string, unknown>> {

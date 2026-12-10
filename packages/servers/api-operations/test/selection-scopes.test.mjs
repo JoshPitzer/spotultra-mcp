@@ -40,7 +40,7 @@ for (const withFolder of [false, true]) {
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
     assert.equal(plan.set.read_for_each_record_of, "g1/path_parameters:workspaceId");
-    const reviewed = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const reviewed = await settledRun(api, { goal, answers}, signal);
     assert.equal(reviewed.status, "needs_confirmation", JSON.stringify([reviewed.stop, reviewed.questions]));
     assert.deepEqual(sent, []);
     const done = await settledRun(api, { run_id: reviewed.run_id, confirm: reviewed.confirmation.digest }, signal);
@@ -83,7 +83,7 @@ for (const missing of [false, true]) {
     answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: missing ? "Missing" : "East" }] };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-    const review = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const review = await settledRun(api, { goal, answers}, signal);
     assert.deepEqual(sent, []);
     if (missing) {
       assert.equal(review.stop?.reason, "relationship_unresolved", JSON.stringify(review.stop));
@@ -122,7 +122,7 @@ for (const count of [3, 51]) {
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
     assert.deepEqual(plan.set.collections, selections);
-    let view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    let view = await settledRun(api, { goal, answers}, signal);
     if (count > 50) {
       assert.equal(view.stop?.reason, "element_limit", JSON.stringify(view.stop));
       assert.deepEqual(sent, []);
@@ -158,7 +158,7 @@ test("a selection on a lookup input resolves the named report separately in each
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  let view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  let view = await settledRun(api, { goal, answers}, signal);
   if (view.status === "needs_confirmation") view = await settledRun(api, { run_id: view.run_id, confirm: view.confirmation.digest }, signal);
   assert.equal(view.status, "completed", JSON.stringify(view.stop ?? view.questions));
   assert.deepEqual(sent, [10, 11].map((i) => ({ reports: [{ id: guid(i) }] })));
@@ -203,7 +203,7 @@ test("pairing two earlier independent selections leaves both original inventorie
   answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: "East" }] };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-  const reviewed = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const reviewed = await settledRun(api, { goal, answers}, signal);
   assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.stop));
   assert.deepEqual(details, reports.map(({ id }) => id));
   assert.deepEqual(seenGroups, new Set(groups.map(({ id }) => id)));
@@ -234,7 +234,7 @@ test("reusing a workspace-owned report under a conflicting workspace stops befor
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
-  const result = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const result = await settledRun(api, { goal, answers}, signal);
   assert.equal(result.status, "stopped");
   assert.equal(result.stop?.reason, "selection_scope_mismatch");
   assert.equal(result.confirmation, undefined);

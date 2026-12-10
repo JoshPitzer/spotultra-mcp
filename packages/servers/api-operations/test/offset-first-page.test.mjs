@@ -22,7 +22,7 @@ test("an offset list whose contract takes no skip of 0 is read from its first pa
   });
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]).slice(0, 300));
-  const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
+  const run = await settledRun(api, { goal, answers }, signal);
   assert.equal(run.status, "completed", JSON.stringify(run.stop));
   assert.equal(run.result.total, size + 1);
   assert.equal(asked.length, 2);

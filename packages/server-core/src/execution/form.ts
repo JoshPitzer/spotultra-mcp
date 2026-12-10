@@ -51,7 +51,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   });
   return {
     plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,
-    operation_sha256: operation.entry.contract_sha256, method: operation.contract.method, effect: operation.entry.effect,
+    method: operation.contract.method, effect: operation.entry.effect,
     execution_identity: operation.contract.executionIdentity, ...secretInputsNotice(secretInputs(operation.contract)), slots,
     required_wrappers: (operation.contract.requiredWrappers ?? []).map((wrapper) => ({ path: wrapper.path, when: wrapper.when })),
     ...(operation.contract.memberGroups === undefined ? {} : { member_groups: operation.contract.memberGroups.map((group) => ({ members: group.members, choose: group.choose, says: executionConfig.form.member_groups.says[group.choose] })) }),

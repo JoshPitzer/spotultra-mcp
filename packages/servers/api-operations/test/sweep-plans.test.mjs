@@ -19,7 +19,6 @@ test("every live operation plans with no answers: the plan builds, each set ques
     try { plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} }); }
     catch (error) { seen.refused.push(`${id}: ${error.code} ${error.message}`); continue; }
     seen.operations += 1;
-    assert.equal(typeof plan.plan_sha256, "string", id);
     assert.equal(plan.runnable, plan.questions.length === 0 && plan.blocked.length === 0, id);
     for (const question of plan.questions) {
       seen.questions += 1;

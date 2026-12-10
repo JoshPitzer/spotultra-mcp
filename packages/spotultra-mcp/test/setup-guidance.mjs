@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { loadSetupGuidance } from "../dist/instructions/setup.js";
+import { loadSetupGuidance } from "../dist/onboarding/guidance.js";
 
 const index = JSON.parse(await readFile(new URL("../config/setup/index.json", import.meta.url), "utf8"));
 

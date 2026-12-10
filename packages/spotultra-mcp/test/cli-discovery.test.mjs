@@ -13,6 +13,8 @@ const run = promisify(execFile);
 const entry = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const config = JSON.parse(await readFile(new URL("../config/data/cli-discovery.json", import.meta.url), "utf8"));
+const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
+const instructions = runtime.instructions.replace("{server_count}", String(catalog.upstreams.length));
 const discovery = ["cli", "register", "--cli-executable"];
 const summary = "semantic models, interactive reports and source profiling";
 
@@ -73,21 +75,12 @@ syncBuiltinESMExports();
   return { folder, home, launcher, interpreter, descriptor, calls, trace, setVersion, execute, connection };
 }
 
-function instructions(client, topics) {
-  const args = topics === undefined ? {} : { topics };
-  return client.callTool({ name: runtime.tools.instructions.name, arguments: args });
-}
-
 async function expectSilent(client) {
-  assert.equal(client.getInstructions(), runtime.instructions);
+  assert.equal(client.getInstructions(), instructions);
   const { tools } = await client.listTools();
   assert.doesNotMatch(JSON.stringify(tools), /local-cli|mcp-discovery|SpotUltra CLI/u);
-  const start = await instructions(client);
-  assert.doesNotMatch(start.content[0].text, /local-cli|mcp-discovery|SpotUltra CLI/u);
   const status = await client.callTool({ name: runtime.tools.status.name, arguments: {} });
   assert.equal(Object.hasOwn(JSON.parse(status.content[0].text), "cli"), false);
-  const unavailable = await instructions(client, [config.topic]);
-  assert.equal(unavailable.isError, true);
 }
 
 test("a fresh MCP connection has no optional CLI context or receipt writes without a registration", async (t) => {
@@ -103,7 +96,7 @@ test("a fresh MCP connection has no optional CLI context or receipt writes witho
   }
 });
 
-test("a registered CLI adds one startup notice and exposes the selected launcher only on request", { skip: process.platform === "win32" }, async (t) => {
+test("a registered CLI adds one startup notice that names the selected launcher", { skip: process.platform === "win32" }, async (t) => {
   const where = await fixture(t);
   await assert.rejects(where.execute([...discovery, "relative"]), /cli_discovery_launcher_invalid/u);
   const registered = await where.execute([...discovery, where.launcher]);
@@ -111,33 +104,13 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
   const client = await where.connection();
   try {
     const standard = client.getInstructions();
-    assert.ok(standard.endsWith(runtime.instructions));
-    const prefix = standard.slice(0, 512);
-    assert.equal(standard, `${config.notice} ${runtime.instructions}`);
-    assert.ok(prefix.includes('spotultra_instructions with topics ["local-cli"]'));
-    assert.equal((standard.match(/local-cli/gu) ?? []).length, 1);
-    assert.ok(!standard.includes(await realpath(where.launcher)));
+    assert.ok(standard.startsWith(`${instructions}${runtime.instructions_separator}`));
+    const notice = standard.slice(instructions.length + runtime.instructions_separator.length);
+    const invocation = JSON.stringify({ executable: await realpath(where.launcher), args: ["capabilities"] });
+    assert.ok(notice.startsWith(`Use the spotultra cli ${invocation} for semantic model and interactive report development`));
     const listed = JSON.stringify(await client.listTools());
-    assert.doesNotMatch(listed, /mcp-discovery|SpotUltra CLI/u);
-    assert.equal((listed.match(/local-cli/gu) ?? []).length, 1);
+    assert.doesNotMatch(listed, /local-cli|mcp-discovery|SpotUltra CLI/u);
     assert.ok(!listed.includes(await realpath(where.launcher)));
-    const start = (await instructions(client)).content[0].text;
-    const route = start.indexOf('topics: ["local-cli"]');
-    assert.ok(start.indexOf("1. Call `spotultra_status`") >= 0);
-    assert.ok(start.indexOf("1. Call `spotultra_status`") < route && route < start.indexOf("Pick the server"));
-    assert.match(start, /registered SpotUltra CLI supports semantic models, interactive reports and source profiling/u);
-    assert.match(start, /## Next topics[\s\S]*- `local-cli`/u);
-    assert.ok(!start.includes(await realpath(where.launcher)));
-    assert.doesNotMatch((await instructions(client, ["servers"])).content[0].text, /local-cli|SpotUltra CLI/u);
-    const detail = await instructions(client, [config.topic, "servers"]);
-    assert.equal(Boolean(detail.isError), false);
-    const invocation = JSON.parse(detail.content[0].text.split("\n").find((line) => line.startsWith('{"executable":')));
-    assert.deepEqual(invocation, { executable: await realpath(where.launcher), args: ["capabilities"] });
-    const guide = (await client.listTools()).tools.find((tool) => tool.name === runtime.tools.instructions.name);
-    assert.ok(guide.inputSchema.properties.topic.enum.includes(config.topic));
-    const single = await client.callTool({ name: runtime.tools.instructions.name, arguments: { topic: config.topic } });
-    assert.equal(Boolean(single.isError), false);
-    assert.ok(single.content[0].text.includes(await realpath(where.launcher)));
     const status = await client.callTool({ name: runtime.tools.status.name, arguments: {} });
     assert.equal(Object.hasOwn(JSON.parse(status.content[0].text), "cli"), false);
 
@@ -153,8 +126,7 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     });
     try {
       assert.equal(fresh.getProtocolEra(), "modern");
-      const freshPrefix = fresh.getInstructions().slice(0, 512);
-      assert.ok(freshPrefix.includes('spotultra_instructions with topics ["local-cli"]'));
+      assert.match(fresh.getInstructions(), /Use the spotultra cli /u);
     } finally {
       await fresh.close();
     }

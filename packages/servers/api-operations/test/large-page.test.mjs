@@ -42,7 +42,7 @@ test("a single large JSON page supplies the same inventory, saved selections and
   const call = await connect(t, api);
   const id = "fabric/106";
   const form = await call("operation_form", { id });
-  const args = { id, input: {}, operation_sha256: form.operation_sha256, select, max_items: 1 };
+  const args = { id, input: {}, select, max_items: 1 };
   for (size of [count / 2, count]) {
     requests = 0;
     const result = await call("operation_call", args);
@@ -86,7 +86,7 @@ test("buffered service refusals past 64 MiB keep their status and service code w
   const id = "fabric/106";
   const form = await call("operation_form", { id });
   for (declared of [false, true]) {
-    const result = await call("operation_call", { id, input: {}, operation_sha256: form.operation_sha256 });
+    const result = await call("operation_call", { id, input: {}});
     assert.equal(result.code, "api_error_response");
     assert.equal(result.http_status, 403);
     assert.equal(result.error_code, "FixtureRefused");

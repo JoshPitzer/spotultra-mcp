@@ -50,7 +50,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     catch (error) { assert.fail(`${entry.id} ${entry.short}: planning threw ${error.code} ${error.message}`); }
     if (made.refusal !== undefined || !made.plan.runnable) { counts.skipped += 1; continue; }
     calls.length = 0;
-    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     const listed = calls.some((call) => call.id === entry.source.operation);
     if (!listed) { counts.skipped += 1; continue; }
     const asked = run.questions?.find((candidate) => candidate.ref === ref);
@@ -74,7 +74,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     counts[compare] += 1;
     const none = { ...made.answers, [ref]: { match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
     const missing = await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });
-    const absent = await settledRun(api, { plan_sha256: missing.plan_sha256, goal: made.goal, answers: none }, signal);
+    const absent = await settledRun(api, { goal: made.goal, answers: none }, signal);
     assert.equal(absent.status, "needs_answer", `${entry.id} ${entry.short}: no record has it`);
   }
   t.diagnostic(JSON.stringify(counts));

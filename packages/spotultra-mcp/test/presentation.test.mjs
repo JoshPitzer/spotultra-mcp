@@ -10,7 +10,7 @@ import { errorResult } from "../dist/presentation/error-result.js";
 import { presentationConfig } from "../dist/presentation/config.js";
 import { errorResult as serverErrorResult } from "../dist/server/create-server.js";
 import { serverConfig } from "../dist/server/config.js";
-import { launcherFor } from "../dist/instructions/launcher.js";
+import { launcherFor } from "../dist/shared/launcher.js";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
 
 const execute = promisify(execFile);
@@ -39,7 +39,6 @@ test("server exports retain the shared projection and their existing config shap
   assert.equal(JSON.stringify(serverConfig), JSON.stringify({
     errors: {
       unavailable: { code: "gateway_unavailable", message: "The gateway could not complete the request." },
-      instructions_schema: { code: "configuration_invalid", message: "The instructions tool schema must declare topic and topics properties." },
     },
     format: { indent: 2, line_end: "\n", content_type: "text" },
   }));

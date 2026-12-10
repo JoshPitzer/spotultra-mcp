@@ -11,7 +11,7 @@ async function connect(t, runtime) {
     return decodeToolReply(reply);
   }
   async function operation(id) {
-    return { id, operation_sha256: (await call("operation_form", { id })).operation_sha256 };
+    return { id};
   }
   return { call, operation };
 }

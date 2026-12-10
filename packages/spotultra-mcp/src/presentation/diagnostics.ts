@@ -4,7 +4,7 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataConfig } from "../data/config.js";
 import { DiagnosticLocationUnavailable, saveDiagnostic } from "../data/diagnostics.js";
 import { dataLocationState } from "../data/status.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 
 export function createDiagnosticStore(configuration: ApplicationConfiguration): DiagnosticStore {
   return {

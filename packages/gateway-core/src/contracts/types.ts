@@ -43,6 +43,7 @@ export interface UpstreamTool {
 export interface UpstreamProvider {
   listTools(target: ResolvedUpstream, signal?: AbortSignal): Promise<readonly UpstreamTool[]>;
   serverInfo?(target: ResolvedUpstream, signal?: AbortSignal): Promise<JsonObject | undefined>;
+  serverInstructions?(target: ResolvedUpstream, signal?: AbortSignal): Promise<string | undefined>;
   callTool(target: ResolvedUpstream, tool: string, input: JsonObject, signal?: AbortSignal, definition?: UpstreamTool): Promise<JsonObject>;
   close(): Promise<void>;
 }
@@ -78,7 +79,6 @@ export interface GatewayRequest {
   readonly query?: string;
   readonly server_id?: string;
   readonly tool?: string;
-  readonly schema_sha256?: string;
   readonly arguments?: JsonObject;
   readonly context?: Readonly<Record<string, string>>;
   readonly offset?: number;

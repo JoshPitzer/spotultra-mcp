@@ -1,3 +1,0 @@
-{
-  "instructions_schema": { "code": "configuration_invalid", "message": "The instructions tool schema must declare topic and topics properties." }
-}

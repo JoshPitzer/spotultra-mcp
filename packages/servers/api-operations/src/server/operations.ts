@@ -1,4 +1,6 @@
 import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -40,7 +42,6 @@ function operation(runtime: ApiOperationsRuntime, request: JsonObject): JsonObje
 
 function pinned(runtime: ApiOperationsRuntime, request: JsonObject): JsonObject {
   const selected = live(runtime, request);
-  if (request[executorNames.operation_sha256] !== selected.contract_sha256) refuse(errors.schema_changed);
   return { [executorNames.plane]: selected.provider, [executorNames.id]: selected.reference_id, [executorNames.operation_sha256]: selected.contract_sha256 };
 }
 
@@ -96,23 +97,48 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
     const { [requestsConfig.secrets.reply.secret_inputs]: secrets, ...shown } = await withValueSources(runtime, selected.id, executorReply(form));
     const deprecated = await deprecatedEnumValues(runtime, description.contract);
-    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, operation_sha256: selected.contract_sha256, form: shown, ...(Object.keys(deprecated).length === 0 ? {} : { deprecated_values: deprecated }) };
+    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, form: shown, ...(Object.keys(deprecated).length === 0 ? {} : { deprecated_values: deprecated }) };
   },
   async operation_plan(runtime, request) {
     const parsed = parsePlanRequest(request);
     const plan = await buildPlan(runtime.planning, parsed);
-    return { ...planView(plan, parsed), ...plannedConditions(plan) };
+    return { ...planView(plan), ...plannedConditions(plan) };
   },
   async operation_run(runtime, request, signal) {
     return runtime.runner.handleWithInvocation === undefined
       ? runtime.runner.handle(request, await runtime.invocation(signal), signal)
       : runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
   },
+  async tool_instructions(runtime, request) {
+    const settings = serverConfig.instructions;
+    const root = runtime.instructions_root;
+    if (root === undefined) refuse(errors.instructions_unavailable);
+    const read = async (...parts: string[]): Promise<string> => {
+      try { return await readFile(join(root, ...parts), settings.encoding as BufferEncoding); } catch { refuse(errors.instructions_unavailable); }
+    };
+    let index: unknown;
+    try { index = JSON.parse(await read(settings.index_file)); } catch (error) { if (error instanceof ApiOperationsError) throw error; refuse(errors.instructions_unavailable); }
+    if (!isObject(index)) refuse(errors.instructions_unavailable);
+    const tool = request[settings.arguments.tool];
+    const known = typeof tool === "string" && Object.hasOwn(index, tool) && Array.isArray(index[tool]) ? (index[tool] as unknown[]).map(String) : undefined;
+    if (typeof tool !== "string" || known === undefined) throw new ApiOperationsError(errors.tool_unknown.code, errors.tool_unknown.message, { [settings.reply.tools]: Object.keys(index) });
+    const asked = request[settings.arguments.parameter];
+    if (!Array.isArray(asked)) return { [settings.reply.tool]: tool, [settings.reply.instructions]: await read(tool, settings.tool_file + settings.extension) };
+    const names = asked.map(String);
+    const found = names.filter((name) => known.includes(name));
+    const missing = names.filter((name) => !known.includes(name));
+    const texts = await Promise.all(found.map(async (name) => [name, await read(tool, name + settings.extension)] as const));
+    return {
+      [settings.reply.tool]: tool,
+      [settings.reply.parameters]: Object.fromEntries(texts),
+      ...(missing.length === 0 ? {} : { [settings.reply.not_available]: missing, [settings.reply.available]: known }),
+    };
+  },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));
   },
   async operation_call(runtime, request, signal) {
-    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, [executorNames.resume_token]: resume_token, ...selection } = request;
+    const { [names.id]: id, [names.input]: input, [executorNames.resume_token]: resume_token, ...selection } = request;
     const target = resume_token !== undefined
       ? { [executorNames.resume_token]: resume_token }
       : { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };

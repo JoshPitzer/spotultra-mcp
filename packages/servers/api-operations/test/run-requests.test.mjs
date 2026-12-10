@@ -17,13 +17,13 @@ test("start projection validation precedes admission and repeated starts bypass 
   const goal = { operations: ["fabric/2"] };
   const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const request = { goal, answers, plan_sha256: plan.plan_sha256, start_token: "projection" };
+  const request = { goal, answers, start_token: "projection" };
   await assert.rejects(runner.handle({ ...request, select: ["response:missing"] }, context, signal), { code: "run_select_invalid" });
   assert.equal(created, 0);
   assert.equal(invoker.sent.length, 0);
   const first = await runner.handle({ ...request, select: ["response:value[].id"] }, context, signal);
   const sent = invoker.sent.length;
-  const again = await runner.handle({ ...request, plan_sha256: "changed", select: ["response:missing"] }, context, signal);
+  const again = await runner.handle({ ...request, select: ["response:missing"] }, context, signal);
   assert.equal(again.run_id, first.run_id);
   assert.equal(created, 1);
   assert.equal(invoker.sent.length, sent);

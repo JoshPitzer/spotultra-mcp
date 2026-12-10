@@ -48,7 +48,7 @@ async function fixture(t, refusals) {
     fetch: async (address) => { sent.push(String(address)); return new Response(null, { status: 200 }); },
   });
   t.after(() => runtime.close());
-  const pinned = (id) => ({ id, operation_sha256: runtime.catalog.entry(id).contract_sha256 });
+  const pinned = (id) => ({ id});
   return {
     runtime, sent,
     form: (id) => operationHandlers.operation_form(runtime, { id }, signal),

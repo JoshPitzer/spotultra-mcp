@@ -172,7 +172,7 @@ function writtenListsView(plan: Plan): JsonObject[] {
   }), planningConfig.refs.grouped.inputs);
 }
 
-export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
+export function planView(plan: Plan): JsonObject {
   const setView = (set: NonNullable<Plan["set"]>): JsonObject => {
     const writes = plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write
       && !plan.set?.once?.includes(step.key) && (!plan.sets || step.repeat === set.ref));
@@ -193,7 +193,6 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
   const stepFacts = new Map(plan.steps.map((step) => [step.key, operationFacts(step)]));
   const shared = sharedFacts(plan, stepFacts);
   return {
-    plan_sha256: plan.plan_sha256,
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
     ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
@@ -210,7 +209,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
     ...(plan.written_lists.length ? { written_lists: { says: interleave(planningConfig.texts.written_lists_says, [planningConfig.answers.answer_forms.written_list]), lists: writtenListsView(plan) } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
-    ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }), ...(request?.condition_forms_seen === undefined ? {} : { condition_forms_seen: request.condition_forms_seen }) }),
+    ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }) }),
     blocked: plan.blocked as unknown as JsonValue,
   };
 }

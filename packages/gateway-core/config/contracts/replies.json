@@ -1,7 +1,6 @@
 {
   "kinds": {
     "search": "search",
-    "tool_description": "tool_description",
     "tool_result": "tool_result",
     "operation_search": "operation_search"
   },
@@ -10,8 +9,5 @@
   },
   "execution_outcomes": {
     "not_established": "not_established"
-  },
-  "hints": {
-    "call_not_sent": "Nothing was sent: the call carried no schema_sha256, or one that is not the tool's current definition. This is that definition. Check the arguments against it, then call again with this schema_sha256."
   }
 }

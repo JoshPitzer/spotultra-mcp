@@ -1,4 +1,4 @@
-import type { RuntimeSettings } from "../configuration/types.js";
+import type { ApplicationConfiguration, RuntimeSettings } from "../configuration/types.js";
 import launcherConfig from "../../config/shared/launcher.json" with { type: "json" };
 
 type StyleName = keyof typeof launcherConfig.styles;
@@ -31,4 +31,8 @@ export function quoteArgument(value: string, platform: NodeJS.Platform = process
 
 export function launcherFor(settings: RuntimeSettings, entryPath: string, platform: NodeJS.Platform = process.platform): string {
   return settings.onboarding.server.command + settings.onboarding.program_separator + quoteArgument(entryPath, platform);
+}
+
+export function programFor(configuration: ApplicationConfiguration): string {
+  return launcherFor(configuration.settings, configuration.entry_path);
 }

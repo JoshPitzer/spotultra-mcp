@@ -179,7 +179,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
   };
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
   assert.equal(started.status, running);
   await runner.idle();
   const pending = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
@@ -229,11 +229,8 @@ test("a write to one record offers no choice to carry on", async () => {
   assert.equal(done.counts, undefined);
 });
 
-test("the run tool describes the choice to carry on and the paged list of records that are not done", () => {
+test("the run tool offers the paged list of records that are not done", () => {
   const run = tools.tools.find((tool) => tool.name === "operation_run");
-  assert.match(run.description, /present both choices in everyday English as part of the write approval/u);
-  assert.match(run.description, /already specified what to do, repeat their choice/u);
-  assert.match(run.description, /skip_failures digest only for an explicit choice/u);
   assert.deepEqual(run.input_schema.properties.read.properties.not_completed, { const: true });
 });
 

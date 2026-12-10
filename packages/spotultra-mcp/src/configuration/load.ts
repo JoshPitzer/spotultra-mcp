@@ -74,9 +74,9 @@ export async function loadPublishedPermissions(root: string, files: JsonObject):
   return readJson(resourcePath(root, files.published_permissions));
 }
 
-export async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
+export async function loadInstructionSet(root: string, index_file: unknown, schema_file: unknown): Promise<InstructionSet> {
   const indexPath = resourcePath(root, index_file);
-  const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, files.instructions_schema))), await readJson(indexPath));
+  const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, schema_file))), await readJson(indexPath));
   const directory = dirname(indexPath);
   const names = new Set(index.topics.map((entry) => entry.name));
   if (names.size !== index.topics.length) throw refusal(errors.topics_repeated);
@@ -181,7 +181,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     corpus_repository_explicit: explicitRepository !== undefined,
     ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
     tool_schema: toolSchema as JsonObject,
-    instructions: await loadInstructionSet(root, files, files.instructions),
+    instructions: fill(settings.instructions, { server_count: String(shipped.upstreams.length) }),
     definitions: composeCatalog(shipped.upstreams, profile, settings),
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,

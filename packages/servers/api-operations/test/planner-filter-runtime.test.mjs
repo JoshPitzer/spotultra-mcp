@@ -49,13 +49,13 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
     const answers = { ...group, "g1/list": choose };
     const readPlan = await operationHandlers.operation_plan(api, { goal: readGoal, answers });
     assert.equal(readPlan.runnable, true, JSON.stringify([readPlan.questions, readPlan.blocked]));
-    const read = await settledRun(api, { goal: readGoal, answers, plan_sha256: readPlan.plan_sha256 }, signal);
+    const read = await settledRun(api, { goal: readGoal, answers}, signal);
     assert.deepEqual(read.result?.records.map((record) => record.id), expected, JSON.stringify(read));
     const writeGoal = { operations: ["power-bi/184"] };
     const writeAnswers = { ...group, "g1/path_parameters:datasetId": choose };
     const writePlan = await operationHandlers.operation_plan(api, { goal: writeGoal, answers: writeAnswers });
     assert.equal(writePlan.runnable, true, JSON.stringify([writePlan.questions, writePlan.blocked]));
-    const preview = await settledRun(api, { goal: writeGoal, answers: writeAnswers, plan_sha256: writePlan.plan_sha256 }, signal);
+    const preview = await settledRun(api, { goal: writeGoal, answers: writeAnswers}, signal);
     assert.equal(preview.status, "needs_confirmation", JSON.stringify(preview));
     assert.deepEqual(preview.confirmation.set.targets.map((record) => record.id), expected);
   }
@@ -91,7 +91,7 @@ test("a second ordered relationship uses job startTimeUtc and child ID distinct 
       const answers = { ...base, [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: choose };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-      const result = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+      const result = await settledRun(api, { goal, answers}, signal);
       const selected = write ? result.confirmation?.set.targets : result.result?.records;
       assert.deepEqual(selected?.map((record) => record.id), [pipelines[0].id], JSON.stringify(result));
     }
@@ -117,7 +117,7 @@ for (const write of [false, true]) {
       };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-      return settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+      return settledRun(api, { goal, answers}, signal);
     };
     const count = (threshold, distinct = false) => ({ count_where: { where: { status: "Failed", startTimeUtc: { after: "2026-11-23" } }, count: threshold, ...(distinct ? { distinct_by: "itemId" } : {}) } });
     for (const predicate of [count({ at_most: 2 }), count({ equal: 2 }), count({ equal: 1 }, true), { latest_where: { where: { status: "Failed" } } }]) {
@@ -154,7 +154,7 @@ for (const write of [false, true]) for (const reverse of [false, true]) {
     const goal = { operations: [write ? "power-bi/184" : "power-bi/160"] };
     const answers = { ...group, [write ? "g1/path_parameters:datasetId" : "g1/list"]: choose };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
-    const view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const view = await settledRun(api, { goal, answers}, signal);
     const selected = write ? view.confirmation.set.targets : view.result.records;
     assert.deepEqual(selected.map((record) => record.id), [records[0].id]);
     const evidence = (write ? view.confirmation.set.targets : view.steps.find((step) => step.step === "g1").selection_evidence)[0].matched_in;
@@ -189,7 +189,7 @@ for (const write of [false, true]) for (const empty of [false, true]) for (const
       };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-      const view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+      const view = await settledRun(api, { goal, answers}, signal);
       assert.deepEqual((write ? view.confirmation.set.targets : view.result.records).map((record) => record.id), [records[0].id]);
       const descriptions = write ? view.confirmation.set.conditions_read_as : view.conditions_read_as;
       assert.equal(descriptions.length, 1);

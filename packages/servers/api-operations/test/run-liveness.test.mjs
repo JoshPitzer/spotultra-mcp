@@ -64,7 +64,7 @@ test("forty notebook runs finish under their original IDs when pending Fabric op
   assert.equal(plan.runnable, true, JSON.stringify(plan));
   const starts = [];
   for (let index = 0; index < 40; index++) {
-    const started = await call("operation_run", { goal, answers, plan_sha256: plan.plan_sha256, start_token: "notebook-run-" + index });
+    const started = await call("operation_run", { goal, answers, start_token: "notebook-run-" + index });
     assert.equal(started.status, "running");
     starts.push(started.run_id);
   }

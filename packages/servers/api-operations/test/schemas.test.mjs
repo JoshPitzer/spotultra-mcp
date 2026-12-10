@@ -71,7 +71,7 @@ test("every range a tool advertises is the range its handler enforces: the edges
   const schemaOf = (name) => tools.find((tool) => tool.name === name).inputSchema;
   const id = "fabric/106";
   const form = await operationHandlers.operation_form(api, { id });
-  const base = { id, operation_sha256: form.operation_sha256, input: {} };
+  const base = { id, input: {} };
   const saved = await operationHandlers.operation_call(api, base, signal);
   const goal = { operations: [id] };
   const requests = {

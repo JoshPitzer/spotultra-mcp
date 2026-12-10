@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { fill } from "../configuration/text.js";
@@ -7,7 +8,7 @@ import { corpusAvailable, corpusInstallStep } from "../data/corpus.js";
 import { dataConfig } from "../data/config.js";
 import type { Spool } from "../data/spool.js";
 import { hostPrivateServer, type HostWire, type PrivateServerHandle } from "../hosting/private-http.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { authoredInput, type AuthoredServerInput, type AuthoredServerPackage, type StartedAuthoredServer } from "./authored.js";
 import { compositionConfig } from "./config.js";
 
@@ -60,7 +61,7 @@ export function createHostedServerStarter({ configuration, credentials: { invoca
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }, "instructions" in entry.metadata && entry.metadata.instructions !== undefined ? resolve(configuration.package_root, entry.metadata.instructions) : undefined));
         if (stopped()) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;

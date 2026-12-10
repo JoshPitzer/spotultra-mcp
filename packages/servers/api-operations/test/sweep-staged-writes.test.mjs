@@ -35,7 +35,7 @@ test("a plan of two writes tied by a handed-over value never sends its first wri
       assert.ok(!dormant.some((choice) => member.startsWith(`${choice.at}.`)), `${producer}>${consumer}: ${proposal.ref} is proposed under a choice nobody opened`);
     }
     calls.length = 0;
-    const first = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const first = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     if (first.stop?.reason === "compose_refused") {
       assert.equal(calls.filter((call) => call.method !== "GET").length, 0, `${producer}>${consumer}: nothing is written`);
       if (/^Nothing was sent\. The plan sends /u.test(first.stop.detail)) {

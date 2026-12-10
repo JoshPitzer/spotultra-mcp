@@ -200,7 +200,7 @@ test("with the lookup chosen, a sign-in name resolves the object ID through the 
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).map((step) => [step.step, step.operation, step.role]), [["g1/body:principal.id", "microsoft-graph/1", "lookup"], ["g1", "fabric/22", "goal"]]);
   assert.equal(input(made, "g1/body:principal.id/query_parameters:$filter").binding.value, "userPrincipalName eq 'kelly@example.com'");
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(state.directory, [{ path: "/v1.0/users", filter: "userPrincipalName eq 'kelly@example.com'", select: "id,displayName,userPrincipalName,mail" }]);
   assert.equal(state.sent.length, 0);
@@ -213,7 +213,7 @@ test("a single quote in a name is doubled in the filter, and the record is still
   const { plan, run, state } = await setup(t, both);
   const request = grant(asKind("User", { match: { displayName: "Pat O'Brien" } }));
   const made = await plan(request);
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.directory[0].filter, "displayName eq 'Pat O''Brien'");
   assert.equal(pending.confirmation.writes[0].shown[0].body.principal.id, obrien);
@@ -224,7 +224,7 @@ test("several groups with one name stop the run with the candidates, and nothing
   const request = grant(asKind("Group", { match: { displayName: "Finance Analysts" } }));
   const made = await plan(request);
   assert.equal(made.runnable, true);
-  const asked = await run({ plan_sha256: made.plan_sha256, ...request });
+  const asked = await run({ ...request });
   assert.equal(asked.status, "needs_answer");
   assert.equal(asked.questions[0].ref, "g1/body:principal.id");
   assert.equal(asked.questions[0].facts.candidates_are, "matching_records");
@@ -238,7 +238,7 @@ test("a name no principal carries stops the run and nothing is sent", async (t) 
   const request = grant(asKind("User", { match: { mail: "nobody@example.com" } }));
   request.answers["g1/body:principal.id"] = { match: { mail: "nobody@example.com" } };
   const made = await plan(request);
-  const asked = await run({ plan_sha256: made.plan_sha256, ...request });
+  const asked = await run({ ...request });
   assert.equal(asked.status, "needs_answer");
   assert.deepEqual(state.directory.map((entry) => entry.filter), ["mail eq 'nobody@example.com'"]);
   assert.equal(state.sent.length, 0);
@@ -250,7 +250,7 @@ test("with the lookup chosen, an object ID the person states is used as stated a
   const made = await plan(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).map((step) => step.operation), ["fabric/22"]);
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.deepEqual(state.sent, [{ principal: { id: stated, type: "User" }, role: "Owner" }]);
   assert.deepEqual(state.directory, []);
@@ -304,7 +304,7 @@ test("with the lookup declined, a name is refused with the same ways forward and
   const request = grant(asKind("User", { value: stated }));
   const made = await plan(request);
   assert.equal(made.runnable, true);
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   const done = await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent, [{ principal: { id: stated, type: "User" }, role: "Owner" }]);
@@ -321,7 +321,7 @@ test("the lookup is enabled kind by kind: a user permission alone leaves groups 
 
 test("a directory list is not called while its sign-in is not enabled", async (t) => {
   const { runtime, state } = await setup(t, undefined);
-  const reply = await operationHandlers.operation_call(runtime, { id: "microsoft-graph/1", operation_sha256: runtime.catalog.entry("microsoft-graph/1").contract_sha256, input: {} }, signal);
+  const reply = await operationHandlers.operation_call(runtime, { id: "microsoft-graph/1", input: {} }, signal);
   assert.equal(reply.error.code, codes.optional_sign_in_not_enabled);
   assert.deepEqual(state.directory, []);
 });
@@ -337,7 +337,7 @@ test("with the lookup chosen, a set condition on a principal's ID takes a name o
   const made = await plan(request);
   assert.deepEqual([made.questions, made.blocked], [[], []]);
   assert.ok(stepEntries(made).some((step) => step.operation === "microsoft-graph/1" && step.role === "condition"));
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(state.directory.map((entry) => entry.filter), ["userPrincipalName eq 'kelly@example.com'"]);
   await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -356,7 +356,7 @@ test("a name in a condition without the type condition, or with the lookup decli
   const request = { ...revoke({ "principal.id": kelly }), goal: { operations: ["fabric/24"] } };
   const made = await declined.plan(request);
   assert.equal(made.runnable, true);
-  const pending = await declined.run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await declined.run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(declined.state.directory, []);
 });

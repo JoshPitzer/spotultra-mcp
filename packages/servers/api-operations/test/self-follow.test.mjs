@@ -26,13 +26,13 @@ test("a status read that follows itself, called on its own, answers after that o
   for (const { id, contract, own } of readers) {
     const once = [];
     const api = await corpusRuntime(t, service(once, contract, own, 3));
-    const target = { id, operation_sha256: api.catalog.entry(id).contract_sha256, input: inputOf(contract) };
+    const target = { id, input: inputOf(contract) };
     const reply = await operationHandlers.operation_call(api, target, signal);
     assert.deepEqual([reply.outcome, reply.stop_reason, once.length], ["in_progress", "checked_once", 1], `${id} ${JSON.stringify(reply).slice(0, 300)}`);
     assert.equal(typeof reply.resume_token, "string", id);
     const waited = [];
     const followed = await corpusRuntime(t, service(waited, contract, own, 2));
-    const done = await operationHandlers.operation_call(followed, { ...target, operation_sha256: followed.catalog.entry(id).contract_sha256, wait_for_completion: true }, signal);
+    const done = await operationHandlers.operation_call(followed, { ...target, wait_for_completion: true }, signal);
     assert.deepEqual([done.outcome, waited.length], ["completed", 3], `${id} ${JSON.stringify(done).slice(0, 300)}`);
   }
 });

@@ -34,7 +34,6 @@ export interface PlanRequest {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
   readonly expand?: readonly ListChild[];
-  readonly condition_forms_seen?: string;
 }
 
 export interface SelectSpec {

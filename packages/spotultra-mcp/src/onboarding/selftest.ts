@@ -3,7 +3,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { selftestConfig } from "./config.js";
 import { serverEntry, serverRegistration } from "./state.js";
 

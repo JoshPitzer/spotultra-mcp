@@ -3,7 +3,7 @@ import type { JsonObject } from "@spotultra/gateway-core";
 import { optionalScopes, requiredScopes, type PermissionApi } from "../configuration/permissions.js";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { consentConfig } from "./config.js";
 import { permissionName } from "../credentials/policy.js";
 

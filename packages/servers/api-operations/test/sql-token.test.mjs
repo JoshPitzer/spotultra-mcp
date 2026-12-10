@@ -23,7 +23,7 @@ async function setup(t, reply = () => new Response(null, { status: 200 }), resou
     credentials: { acquire: async (resource) => { acquired.push(resource); return resource === "sql" ? resourceToken() : "test-token"; } },
   });
   const sha = (operation) => runtime.catalog.entry(operation).contract_sha256;
-  const call = (operation, input, options) => operationHandlers.operation_call(runtime, { id: operation, operation_sha256: sha(operation), input, ...options }, signal);
+  const call = (operation, input, options) => operationHandlers.operation_call(runtime, { id: operation, input, ...options }, signal);
   return { runtime, sent, acquired, state, call };
 }
 
@@ -292,7 +292,7 @@ test("item 1: the bytes written to the wire match the length declared with them,
   ];
   for (const [operation, input, read] of cases) {
     const before = received.length;
-    const reply = await operationHandlers.operation_call(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
+    const reply = await operationHandlers.operation_call(runtime, { id: operation, input }, signal);
     assert.equal(reply.error, undefined, JSON.stringify(reply));
     const writes = received.slice(before).filter((entry) => entry.method !== "GET");
     assert.equal(writes.length, 1, operation);
@@ -332,7 +332,7 @@ test("item 1: a planned run fills each kind of declared field at send, after a c
   for (const [goal, answers, path, read] of runs) {
     const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-    const pending = await settledRun(runtime, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const pending = await settledRun(runtime, { goal, answers}, signal);
     assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
     assert.equal(JSON.stringify(pending).includes(sqlToken.preview.sql_token), true);
     assert.equal(/content-length/iu.test(JSON.stringify(pending.confirmation)), false);
@@ -511,7 +511,7 @@ test("item 6: a plan that would otherwise run is refused when an ordinary field 
   assert.equal(refused?.code, "answer_form_invalid");
   assert.deepEqual(refused.details.violations, [{ ref: "g1/body:paginatedReportConfiguration.locale", code: "sql_token_placeholder" }]);
   assert.equal(JSON.stringify({ message: refused.message, details: refused.details }).includes(P), false);
-  const run = await refusal(settledRun(runtime, { goal, answers: answers(P), plan_sha256: runnable.plan_sha256 }, signal));
+  const run = await refusal(settledRun(runtime, { goal, answers: answers(P)}, signal));
   assert.equal(run?.code, "answer_form_invalid", JSON.stringify(run));
   assert.equal(JSON.stringify(run).includes(P), false);
   assert.deepEqual(received.filter((entry) => entry.method !== "GET"), []);

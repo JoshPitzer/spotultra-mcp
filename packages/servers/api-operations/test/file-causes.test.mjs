@@ -84,7 +84,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   });
   t.after(() => runtime.close());
   const call = (file) => operationHandlers.operation_call(runtime, {
-    id: "fabric/344", operation_sha256: runtime.catalog.entry("fabric/344").contract_sha256, input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
+    id: "fabric/344", input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
   }, signal);
   return { call, fetched, data: join(dataRoot, "files"), files, dataRoot, outside };
 }

@@ -89,6 +89,9 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
         return info === undefined ? undefined : objectCopy(info);
       });
     },
+    async serverInstructions(target, signal) {
+      return pool.use(target, signal, async (client) => client.getInstructions());
+    },
     async callTool(target, tool, arguments_, signal, toolDefinition) {
       if (toolDefinition === undefined || toolDefinition.name !== tool) {
         throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);

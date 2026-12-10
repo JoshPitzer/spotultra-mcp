@@ -20,9 +20,8 @@ import { compositionConfig } from "./config.js";
 import { dataConfig } from "../data/config.js";
 import { configurationConfig } from "../configuration/config.js";
 import { endpointFolder } from "../data/endpoints.js";
-import { cliNotice } from "../instructions/cli.js";
+import { cliNotice } from "../data/cli-notice.js";
 import { cliRegistration } from "../data/cli-registration.js";
-import type { RegisteredCli } from "../data/cli-types.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 import { createEndpointDiscovery } from "./discovery.js";
 import { createApplicationProvider } from "./provider.js";
@@ -38,7 +37,6 @@ export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
-  readonly registeredCli?: RegisteredCli;
   readonly spool?: Spool;
   status(): Promise<JsonObject>;
   identify(client: string | undefined): void;
@@ -90,8 +88,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const notice = downloadsNotice(configuration, await dataLocationState(configuration));
   const registration = await cliRegistration(configuration);
   const registeredCli = registration.state === "registered" ? registration.cli : undefined;
-  const instructions = registeredCli === undefined ? configuration.settings.instructions
-    : [cliNotice(registeredCli), configuration.settings.instructions].join(configuration.settings.instructions_separator);
+  const instructions = registeredCli === undefined ? configuration.instructions
+    : [configuration.instructions, cliNotice(registeredCli)].join(configuration.settings.instructions_separator);
   const status = await createOperationalStatus({
     initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
     reload, authenticate: createLocalAuthentication,
@@ -192,7 +190,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       return closing;
     };
     const identify = (client: string | undefined): void => { clientName = client; };
-    return { gateway, authentication, instructions, ...(registeredCli === undefined ? {} : { registeredCli }), ...(spool === undefined ? {} : { spool }), status, identify, close };
+    return { gateway, authentication, instructions, ...(spool === undefined ? {} : { spool }), status, identify, close };
   } catch (error) {
     await upstream.close();
     throw error;

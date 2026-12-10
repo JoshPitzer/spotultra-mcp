@@ -14,7 +14,6 @@ const MODES = [...KEYS.keys()];
 const IDENTIFIERS = named(requests.identifiers);
 const REQUIRED: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.required).map(([mode, fields]) => [requests.modes[mode as keyof typeof requests.modes], named(fields)]));
 const ANY_OF: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.any_of).map(([mode, fields]) => [requests.modes[mode as keyof typeof requests.modes], named(fields)]));
-const SCHEMA_SHA256 = new RegExp(requests.patterns.schema_sha256.source, requests.patterns.schema_sha256.flags);
 
 function folded(value: unknown, choices: readonly string[]): string | undefined {
   return typeof value === "string" ? choices.find((choice) => choice.toLowerCase() === value.toLowerCase()) : undefined;
@@ -61,12 +60,9 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
   if (Object.hasOwn(value, names.offset) && (!Number.isSafeInteger(value[names.offset]) || (value[names.offset] as number) < 0)) return invalid(texts.offset, names.offset, mode);
   if (Object.hasOwn(value, names.limit) && (!Number.isSafeInteger(value[names.limit]) || (value[names.limit] as number) <= 0)) return invalid(texts.limit, names.limit, mode);
   if (mode === requests.modes.call) {
-    const digest = value[names.schema_sha256];
-    if (digest !== undefined && (typeof digest !== "string" || !SCHEMA_SHA256.test(digest.toLowerCase()))) return invalid(texts.digest_form, names.schema_sha256, mode);
     if (!isObject(value[names.arguments])) return invalid(texts.call_arguments, names.arguments, mode);
   }
   const request: Record<string, unknown> = { ...structuredClone(value), [names.mode]: mode };
   if (detail !== undefined) request[names.detail_level] = detail;
-  if (typeof request[names.schema_sha256] === "string") request[names.schema_sha256] = (request[names.schema_sha256] as string).toLowerCase();
   return request as unknown as GatewayRequest;
 }

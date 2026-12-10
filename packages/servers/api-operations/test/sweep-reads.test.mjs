@@ -15,7 +15,7 @@ async function started(api, consumer, where) {
   try { made = await answered(api, [consumer.operation], { preset: { [ref]: { set: where === undefined ? "all" : { where } } } }); }
   catch (error) { return { made: { refusal: error, plan: { runnable: false } } }; }
   if (made.refusal !== undefined || !made.plan.runnable) return { made };
-  return { made, run: await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal), ref };
+  return { made, run: await settledRun(api, { goal: made.goal, answers: made.answers }, signal), ref };
 }
 
 function childCases(size) {

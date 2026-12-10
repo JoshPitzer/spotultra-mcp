@@ -16,7 +16,7 @@ test("operation_call exposes structured journal diagnostics and preserves no-sen
     invocation: async () => ({ tenant_id: "fixture-tenant", account_id: "fixture-account" }),
     executor: { send: async () => ({ code, outcome: "refused", text, metrics }) },
   };
-  const reply = await operationHandlers.operation_call(runtime, { id: "onelake/60", operation_sha256: entry.contract_sha256, input: {} });
+  const reply = await operationHandlers.operation_call(runtime, { id: "onelake/60", input: {} });
   assert.deepEqual(reply.error, { code, message });
   assert.equal(reply.storage_operation, "lookup");
   assert.equal(reply.sqlite_code, 5);

@@ -48,7 +48,7 @@ test("run status and paged reads use the same configured item and unfinished col
 test("confirmation status and its read page serialize the configured collection names", async (t) => {
   const runtime = await corpusRuntime(t, fakeService());
   const { goal, answers, plan } = await answered(runtime, ["power-bi/195"], { set: false });
-  const before = await settledRun(runtime, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
+  const before = await settledRun(runtime, { goal, answers }, signal);
   assert.equal(before.status, "needs_confirmation");
   assert.ok(before.confirmation.writes.length && before.confirmation.targets.length);
   const page = () => settledRun(runtime, { run_id: before.run_id, read: { confirmation: true } }, signal);

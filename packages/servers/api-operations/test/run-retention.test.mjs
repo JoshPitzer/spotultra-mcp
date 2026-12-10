@@ -40,7 +40,7 @@ async function shutdown(api, root, id) {
 async function finish(api) {
   const goal = { operations: ["fabric/106"] };
   const plan = await operationHandlers.operation_plan(api, { goal, answers: {} }, signal);
-  const run = await operationHandlers.operation_run(api, { goal, answers: {}, plan_sha256: plan.plan_sha256 }, signal);
+  const run = await operationHandlers.operation_run(api, { goal, answers: {}}, signal);
   assert.equal(run.status, "completed");
   return run.run_id;
 }
@@ -101,7 +101,7 @@ test("immediate cleanup keeps a run that is waiting for approval, including afte
   const api = await start();
   const plan = await operationHandlers.operation_plan(api, { goal, answers }, signal);
   assert.ok(plan.runnable, JSON.stringify(plan));
-  const pending = await operationHandlers.operation_run(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const pending = await operationHandlers.operation_run(api, { goal, answers}, signal);
   assert.equal(pending.status, "needs_confirmation");
   time += 365 * day;
   await shutdown(api, runs, pending.run_id);

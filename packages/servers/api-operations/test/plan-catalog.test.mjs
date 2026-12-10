@@ -31,11 +31,10 @@ function itemsRequest(word) {
   };
 }
 
-test("expand changes only the view: the plan, its sha, inputs, questions, runnable and blocked stay the same, and so does condition_forms_seen", async () => {
+test("expand changes only the view: the inputs, questions, runnable, blocked and steps stay the same", async () => {
   const plain = await view({ goal: refreshGoal, answers: inGroup });
   const expanded = await view({ goal: refreshGoal, answers: inGroup, expand: [historyChild] });
-  const seen = await view({ goal: refreshGoal, answers: inGroup, condition_forms_seen: plain.condition_forms.sha256 });
-  for (const other of [expanded, seen]) for (const field of ["plan_sha256", "inputs", "questions", "runnable", "blocked", "steps"]) assert.deepEqual(other[field], plain[field], field);
+  for (const field of ["inputs", "questions", "runnable", "blocked", "steps"]) assert.deepEqual(expanded[field], plain[field], field);
   const row = (result) => result.lists["power-bi/160"].conditions.find((condition) => condition.member === historyChild.child);
   assert.deepEqual(row(plain), { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
   const full = resolveValues([row(expanded)], expanded.value_sets)[0];
@@ -53,7 +52,6 @@ test("expand is refused for a list the plan does not show and for a member that 
   await refused([{ list: "power-bi/160", child: "name" }], /expand may name only these child lists of that list: power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
   await refused([{ list: "power-bi/160", child: "power-bi/185" }], /child lists of that list: power-bi\/183/u);
   for (const malformed of [[], [{ list: "power-bi/160" }], [{ ...historyChild, also: true }], [{ list: "", child: "power-bi/183" }], "power-bi/160", Array.from({ length: limits.max_expand + 1 }, () => historyChild)]) await refused(malformed, /expand is a non-empty list/u);
-  await assert.rejects(view({ goal: refreshGoal, answers: inGroup, condition_forms_seen: "" }), (error) => error.code === "plan_request_invalid");
 });
 
 test("the expanded child is the one the unknown-member refusal and the index row offer: exactly the same members, with list names, and none whose list cannot be read", async () => {
@@ -80,16 +78,13 @@ test("a child condition stated without expand plans the same as before, and the 
   assert.ok(stepEntries(unanswered).every((step) => step.where === undefined));
 });
 
-test("condition_forms carries the texts with a sha256 over every text, and a matching condition_forms_seen leaves the texts out", async () => {
+test("condition_forms carries the texts of the forms the lists use", async () => {
   const plain = await view({ goal: refreshGoal, answers: inGroup });
   const forms = plain.condition_forms;
   const all = { expressions: where.expressions_says, absent: texts.absent_says, several_values: texts.several_values_says, fragment: texts.fragment_says, bounds: texts.bounds_says, child_list: texts.child_list_says };
-  assert.equal(forms.sha256, digestHex(canonicalJson(all)));
-  for (const name of Object.keys(all)) assert.notEqual(digestHex(canonicalJson({ ...all, [name]: `${all[name]} ` })), forms.sha256, name);
+  assert.equal(Object.hasOwn(forms, "sha256"), false);
   assert.deepEqual(Object.keys(forms.texts), forms.names);
   assert.ok(forms.names.every((name) => forms.texts[name] === all[name]));
-  assert.deepEqual((await view({ goal: refreshGoal, answers: inGroup, condition_forms_seen: forms.sha256 })).condition_forms, { sha256: forms.sha256, names: forms.names });
-  assert.deepEqual((await view({ goal: refreshGoal, answers: inGroup, condition_forms_seen: "0".repeat(64) })).condition_forms, forms);
   assert.equal(Object.values(plain.lists).some((list) => list.expressions !== undefined), false);
 });
 
@@ -155,11 +150,9 @@ test("a run re-planned with answers given since it started names its merged answ
   const shown = runCatalogView({ plan, request: merged, questions: plan.questions });
   const route = shown.expand_with;
   assert.deepEqual(route.request, { goal: refreshGoal, answers: inGroup });
-  assert.equal(route.plan_sha256, plan.plan_sha256);
-  assert.notEqual(route.plan_sha256, (await buildPlan(corpus, first)).plan_sha256);
+  assert.equal(Object.hasOwn(route, "plan_sha256"), false);
   const children = shown.lists["power-bi/160"].conditions.filter((row) => row.compare === "child_list").map((row) => ({ list: "power-bi/160", child: row.member }));
   const expanded = await view({ ...route.request, expand: children });
-  assert.equal(expanded.plan_sha256, route.plan_sha256);
   const full = resolveValues(expanded.lists["power-bi/160"].conditions, expanded.value_sets);
   const byMember = new Map(full.map((row) => [row.member, row]));
   assert.ok(children.length > 0 && children.every(({ child }) => Array.isArray(byMember.get(child)?.conditions)));

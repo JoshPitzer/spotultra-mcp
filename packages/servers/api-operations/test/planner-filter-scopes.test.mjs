@@ -26,7 +26,7 @@ for (const nested of [false, true]) {
     };
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-    const view = await runner.handle({ goal, answers, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal);
+    const view = await runner.handle({ goal, answers}, context, new AbortController().signal);
     assert.equal(view.status, "needs_confirmation", JSON.stringify(view));
     assert.equal(view.confirmation.set.count, nested ? 2 : 1);
     assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/4").map((entry) => entry.values["path:workspaceId"]), source.slice(0, nested ? 2 : 1).map((workspace) => workspace.id));

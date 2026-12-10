@@ -33,7 +33,7 @@ async function run(where, records, { corpus = corpusFor(), write = true, handler
   assert.equal(request.plan.runnable, true, JSON.stringify([request.plan.questions, request.plan.blocked]));
   const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: records }), ...handlers }));
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  const view = await runner.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
+  const view = await runner.handle({ goal: request.goal, answers: request.answers}, context, new AbortController().signal);
   assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false, "selection must send no write");
   const ids = write ? (view.confirmation?.set.targets ?? []).map((entry) => entry.id) : (view.result?.records ?? []).map((entry) => entry.id);
   return { view, ids, runner, invoker, request };
@@ -243,7 +243,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: parents }), [operation]: (values) => completed({ value: history.slice(values["query:$skip"], values["query:$skip"] + values["query:$top"]) }) }));
     const disk = createRunDisk(root);
     const first = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk }));
-    const view = await first.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
+    const view = await first.handle({ goal: request.goal, answers: request.answers}, context, new AbortController().signal);
     assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
     assert.deepEqual(view.confirmation.set.targets.map((target) => [target.id, target.matched_in[0].count, target.matched_in[0].distinct_count]), [["0", 3, 2], ["1", 3, 2]]);
     assert.deepEqual(invoker.sent.filter((entry) => entry.id === operation).map((entry) => entry.values["query:$skip"]), [0, 2, 4, 0, 2, 4]);
@@ -430,7 +430,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const disk = createRunDisk(root);
     const first = createRunner({ corpus, invoker, store: createRunStore(), disk });
     const request = await planned({ [operation]: { count_where: { where: { status: "Failed" }, distinct_by: "itemId", count: { equal: 2 } } } }, corpus);
-    const starting = first.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
+    const starting = first.handle({ goal: request.goal, answers: request.answers}, context, new AbortController().signal);
     await boundary;
     first.close();
     const started = await starting;
@@ -474,7 +474,7 @@ for (const reverse of [false, true]) {
     const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk }));
     t.after(() => runner.close());
     const signal = new AbortController().signal;
-    const paused = await runner.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, signal);
+    const paused = await runner.handle({ goal: request.goal, answers: request.answers}, context, signal);
     assert.equal(paused.status, "paused", JSON.stringify(paused));
     const resumed = await runner.handle({ run_id: paused.run_id, continue: true }, context, signal);
     const expectedRefs = request.plan.inputs.find((input) => input.ref === request.ref).binding.where[0].branches.map((branch) => branch[0].ref);

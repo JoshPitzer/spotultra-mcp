@@ -52,7 +52,7 @@ test("every write, answered with generated values, either says why it cannot run
       continue;
     }
     let run;
-    try { run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal); }
+    try { run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal); }
     catch (error) { broken.push(`${id}: run threw ${error.code ?? ""} ${error.message}`); continue; }
     if (run.status === "needs_confirmation") { confirmations += 1; count("confirmation"); await carryOut(id, run); continue; }
     const reason = run.stop?.reason ?? run.status;

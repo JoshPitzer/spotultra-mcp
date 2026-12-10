@@ -55,7 +55,7 @@ test("every list of a request body whose elements a person writes is offered as 
       assert.ok(bound?.binding?.kind === "value" && Array.isArray(bound.binding.value) && bound.binding.value.length === 2 || bound?.binding?.kind === "files" && bound.binding.paths.length === 2, `${id} ${list.ref}: ${JSON.stringify(bound)}`);
       assert.ok(!writtenListEntries(made.plan).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
       if (!made.plan.runnable) continue;
-      const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+      const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
       assert.notEqual(run.stop?.reason, "value_unplaceable", `${id} ${list.ref}: ${run.stop?.detail}`);
       if (run.status !== "needs_confirmation") continue;
       const body = run.confirmation.writes[0].shown[0].body;

@@ -14,7 +14,7 @@ async function prepared(api, id) {
   const form = await operationHandlers.operation_form(api, { id });
   const input = {};
   for (const slot of form.slots ?? []) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-  return { id, operation_sha256: form.operation_sha256, input };
+  return { id, input };
 }
 
 const send = (api, made) => operationHandlers.operation_call(api, { ...made, wait_for_completion: false }, signal);

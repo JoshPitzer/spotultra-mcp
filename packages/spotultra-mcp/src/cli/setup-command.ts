@@ -13,7 +13,7 @@ import { findLongPathRisk } from "../data/long-paths.js";
 import { localSystem } from "../data/system.js";
 import { findSyncFolder, syncFolderAllowed } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { syncFolderRefusal, syncFolderWarning } from "../presentation/sync-notice.js";
 import { longPathWarning } from "../presentation/long-paths.js";
 import { errorResult } from "../presentation/error-result.js";

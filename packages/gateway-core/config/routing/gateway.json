@@ -3,10 +3,6 @@
   "catalog_search_kind": "catalog_search",
   "read_only_annotation": "readOnlyHint",
   "text_content_type": "text",
-  "call_refusals": {
-    "schema_required": "schema_required",
-    "schema_changed": "schema_changed"
-  },
   "codes": {
     "configuration_invalid": "configuration_invalid",
     "tool_not_found": "tool_not_found",

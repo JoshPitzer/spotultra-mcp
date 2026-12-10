@@ -101,7 +101,7 @@ function planFor(api, set, extra = {}) {
   return answered(api, [upload], { set: false, preset: { [root]: { set }, "g1/path_parameters:itemRelativePath": { from_record: { set: root, member: "path" } }, ...extra } });
 }
 
-const run = (api, made) => settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+const run = (api, made) => settledRun(api, { goal: made.goal, answers: made.answers }, signal);
 const confirm = (api, waiting, digest = waiting.confirmation.digest) => settledRun(api, { run_id: waiting.run_id, confirm: digest }, signal);
 
 test("every input of a goal operation that takes a file's bytes as the whole body offers a set of files, and the other inputs of the operation then take a value of each file", async (t) => {
@@ -199,7 +199,7 @@ test("a plain multi-file stage offers approval to skip deterministic refusals", 
 
 const bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
 const planArgs = ({ goal, answers }) => ({ goal, answers });
-const runArgs = (made, plan) => ({ ...planArgs(made), plan_sha256: plan.plan_sha256 });
+const runArgs = (made, plan) => ({ ...planArgs(made)});
 const planTool = "operation_plan";
 const runTool = "operation_run";
 
@@ -305,7 +305,7 @@ test("public plan and run reject unsupported inputs and unavailable paths before
   for (const set of [{ folder: "picked" }, { files: ["picked/a.csv"] }]) {
     const unsupported = { goal, answers: { [ref]: { set } } };
     await assert.rejects(call(planTool, unsupported), /answer/u);
-    await assert.rejects(call(runTool, { ...unsupported, plan_sha256: args.plan_sha256 }), /answer/u);
+    await assert.rejects(call(runTool, { ...unsupported}), /answer/u);
   }
   assert.deepEqual(calls, []);
 });
@@ -410,7 +410,7 @@ test("a call cancelled while a file set is hashed does not interrupt the run: ea
   });
   const api = await corpusRuntime(t, service(calls), { files_root: fixture });
   const made = await planFor(api, { folder: "batch" });
-  const waiting = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, controller.signal);
+  const waiting = await settledRun(api, { goal: made.goal, answers: made.answers }, controller.signal);
   assert.deepEqual([waiting.status, starts, calls.length], ["needs_confirmation", [0], 0]);
   assert.equal(waiting.confirmation.writes[0].files[0].sha256, sha256(bytes));
   controller = new AbortController();

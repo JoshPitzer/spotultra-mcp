@@ -10,9 +10,9 @@ import { cliEnvironment } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
-import { permissionValues } from "../dist/instructions/permissions.js";
+import { permissionValues } from "../dist/onboarding/values.js";
 import { directoryLookup, lookupScopes } from "../dist/onboarding/state.js";
-import { launcherFor } from "../dist/instructions/launcher.js";
+import { launcherFor } from "../dist/shared/launcher.js";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));

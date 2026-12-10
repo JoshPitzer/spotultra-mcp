@@ -1,0 +1,18 @@
+{
+  "index_file": "index.json",
+  "tool_file": "tool",
+  "extension": ".md",
+  "encoding": "utf8",
+  "arguments": {
+    "tool": "tool",
+    "parameter": "parameter"
+  },
+  "reply": {
+    "tool": "tool",
+    "instructions": "instructions",
+    "parameters": "parameters",
+    "tools": "tools",
+    "not_available": "not_available",
+    "available": "available"
+  }
+}

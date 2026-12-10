@@ -17,6 +17,7 @@ export type { OnboardingStep } from "./onboarding.js";
 export interface OfferedServer {
   readonly id: string;
   readonly name: string;
+  readonly instructions?: string;
   readonly description: string;
   readonly keywords: readonly string[];
   readonly requirements: readonly string[];
@@ -127,7 +128,6 @@ export interface RuntimeSettings {
   readonly data_messages: DataMessages;
   readonly downloads_notice: Readonly<Record<DataState, string>>;
   readonly tools: {
-    readonly instructions: ToolSettings & Readonly<Record<"next_heading" | "next_hint" | "related_heading" | "parent_label" | "first_page_label" | "unknown_topic", string>> & { readonly arguments: Readonly<Record<"topic" | "topics", string>> };
     readonly status: ToolSettings;
   };
   readonly onboarding: {
@@ -273,7 +273,7 @@ export interface ApplicationConfiguration {
   readonly corpus_repository_explicit: boolean;
   readonly corpus_ref?: string;
   readonly tool_schema: JsonObject;
-  readonly instructions: InstructionSet;
+  readonly instructions: string;
   readonly definitions: readonly UpstreamDefinition[];
   readonly authentication: {
     readonly mode: "own-app" | "microsoft-cli";

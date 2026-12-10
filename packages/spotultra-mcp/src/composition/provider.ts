@@ -53,6 +53,7 @@ export function createApplicationProvider({ settings, client, discovery, hosted,
   return {
     async listTools(target, signal) { return rediscovered(target, async () => client.listTools(await selectedTarget(target, signal), signal)); },
     async serverInfo(target, signal) { return rediscovered(target, async () => client.serverInfo?.(await selectedTarget(target, signal), signal)); },
+    async serverInstructions(target, signal) { return rediscovered(target, async () => client.serverInstructions?.(await selectedTarget(target, signal), signal)); },
     async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
     async close() {
       stop();

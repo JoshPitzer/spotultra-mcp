@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { corpusChange, corpusContent, corpusIndexFile, corpusRevision } from "@spotultra/server-api-operations";
 import { checkCorpus, corpusStatus, setupCorpus, updateCorpus } from "../dist/data/corpus.js";
-import { quoteArgument } from "../dist/instructions/launcher.js";
+import { quoteArgument } from "../dist/shared/launcher.js";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const settings = runtime.corpus;

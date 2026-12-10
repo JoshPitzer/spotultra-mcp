@@ -10,7 +10,7 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, serverInfo } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, serverInfo, serverInstructions } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     async listTools(target, signal) {
@@ -22,6 +22,7 @@ function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limi
       return callTool ? callTool(target, name, input, signal, definition) : { accepted: true };
     },
     ...(serverInfo === undefined ? {} : { async serverInfo(target) { return serverInfo(target); } }),
+    ...(serverInstructions === undefined ? {} : { async serverInstructions(target) { return serverInstructions(target); } }),
     async close() {},
   };
   return { gateway: createGateway({ definitions, limits, upstream }), requests };
@@ -46,7 +47,6 @@ function callRequest(description, argumentsValue = cases.valid_arguments, extra 
     mode: "call",
     server_id: description.server_id,
     tool: description.tool,
-    schema_sha256: description.schema_sha256,
     arguments: structuredClone(argumentsValue),
     ...extra,
   };
@@ -119,20 +119,25 @@ test("a tool given alone returns every server that holds a like tool, each with 
 test("detail_level summary carries the server entry, its reported name and version, and bounded tool summaries without schemas", async () => {
   const tool = { ...structuredClone(cases.tool), description: "x".repeat(limitsFixture.summary_chars + 1) };
   const info = { name: "FixtureServer", version: "1.2.3" };
-  const { gateway, requests } = fixture({ definitions: [defaultDefinition], tools: [tool], serverInfo: () => info });
+  const instructions = "i".repeat(limitsFixture.summary_chars + 1);
+  const { gateway, requests } = fixture({ definitions: [defaultDefinition], tools: [tool], serverInfo: () => info, serverInstructions: () => instructions });
   const reply = await gateway.execute({ mode: "search", server: defaultDefinition.id, detail_level: "summary" });
   const [server] = reply.servers;
   assert.deepEqual(server.server_info, info);
+  assert.equal(server.instructions, instructions);
+  assert.equal(Object.hasOwn(server, "instructions_truncated"), false);
   assert.equal(server.server_id, defaultDefinition.id);
   assert.deepEqual(server.required_context, defaultDefinition.context);
   assert.deepEqual(server.requirements, defaultDefinition.requirements);
   assert.equal(requests.lists[0].target.endpoint, defaultDefinition.endpoint);
-  assert.deepEqual(server.tools, [{ tool: tool.name, title: tool.title, description: tool.description.slice(0, limitsFixture.summary_chars), description_truncated: true, annotations: tool.annotations }]);
+  assert.deepEqual(server.tools, [{ tool: tool.name, title: tool.title, description: tool.description.slice(0, limitsFixture.summary_chars), description_truncated: true, parameters: [{ name: "label", type: "string", required: true }, { name: "repeat", type: "integer" }], annotations: tool.annotations }]);
   const full = await gateway.execute({ mode: "search", server: defaultDefinition.id, detail_level: "full" });
   assert.equal(full.servers[0].tools[0].description, tool.description);
   assert.deepEqual(full.servers[0].tools[0].inputSchema, tool.inputSchema);
-  assert.match(full.servers[0].tools[0].schema_sha256, /^[0-9a-f]{64}$/u);
+  assert.equal(Object.hasOwn(full.servers[0].tools[0], "schema_sha256"), false);
   assert.deepEqual(full.servers[0].server_info, info);
+  assert.equal(full.servers[0].instructions, instructions);
+  assert.equal(Object.hasOwn(full.servers[0], "instructions_truncated"), false);
   const names = await gateway.execute({ mode: "search", server: defaultDefinition.id });
   assert.deepEqual(names.servers, [{ server_id: defaultDefinition.id, tools: [tool.name] }]);
   assert.equal(requests.calls.length, 0);
@@ -359,23 +364,15 @@ test("offset and limit count tools across servers, keep the reply grouped by ser
   assert.deepEqual([past.servers, past.next_offset], [[], null]);
 });
 
-test("describe returns one full tool definition and a canonical SHA-256 digest", async () => {
-  let tools = [structuredClone(cases.tool), { ...structuredClone(cases.tool), name: "unselected_tool" }];
+test("a full search returns one full tool definition", async () => {
+  const tools = [structuredClone(cases.tool), { ...structuredClone(cases.tool), name: "unselected_tool" }];
   const { gateway, requests } = fixture({ listTools: () => tools });
   const first = await describe(gateway);
-  assert.equal(first.kind, "tool_description");
   assert.equal(first.tool, cases.tool.name);
   assert.deepEqual(first.inputSchema, cases.tool.inputSchema);
   assert.deepEqual(first.outputSchema, cases.tool.outputSchema);
   assert.deepEqual(first.annotations, cases.tool.annotations);
-  assert.match(first.schema_sha256, /^[0-9a-f]{64}$/u);
   assert.equal(JSON.stringify(first).includes("unselected_tool"), false);
-  tools = tools.map(reverseKeys);
-  const reordered = await describe(gateway);
-  assert.equal(reordered.schema_sha256, first.schema_sha256);
-  tools[0].inputSchema.required = ["label", "repeat"];
-  const changed = await describe(gateway);
-  assert.notEqual(changed.schema_sha256, first.schema_sha256);
   assert.equal(requests.calls.length, 0);
 });
 
@@ -386,7 +383,7 @@ test("valid calls refresh the catalog and execute exactly once with the reviewed
   const request = callRequest(description);
   const reply = await gateway.execute(request, controller.signal);
   assert.equal(reply.kind, "tool_result");
-  assert.equal(reply.schema_sha256, description.schema_sha256);
+  assert.equal(Object.hasOwn(reply, "schema_sha256"), false);
   assert.deepEqual(reply.result, { accepted: true });
   assert.equal(requests.lists.length, 2);
   assert.equal(requests.calls.length, 1);
@@ -420,43 +417,14 @@ for (const entry of cases.invalid_arguments) {
   });
 }
 
-for (const change of ["inputSchema", "outputSchema", "annotations", "description"]) {
-  // annotations: a write tool whose destructive hint flips still has a changed definition.
-  test(`changed ${change} returns the new description in place of the call and never executes`, async () => {
-    let current = structuredClone(cases.tool);
-    const { gateway, requests } = fixture({ listTools: () => [current] });
-    const description = await describe(gateway);
-    if (change === "inputSchema") current.inputSchema.required.push("repeat");
-    if (change === "outputSchema") current.outputSchema.properties.accepted.type = "string";
-    if (change === "annotations") current.annotations.destructiveHint = false;
-    if (change === "description") current.description += " The behavior changed.";
-    const refused = await gateway.execute(callRequest(description));
-    assert.equal(requests.lists.length, 2);
-    assert.equal(requests.calls.length, 0);
-    const refreshed = await describe(gateway);
-    assert.notEqual(refreshed.schema_sha256, description.schema_sha256);
-    assert.deepEqual(refreshed[change], current[change]);
-    const { call_sent: sent, reason, hint, ...shown } = refused;
-    assert.deepEqual([sent, reason, typeof hint], [false, "schema_changed", "string"]);
-    assert.deepEqual(shown, refreshed);
-    assert.equal(requests.calls.length, 0);
-  });
-}
-
-test("a read-only tool is called without schema_sha256, and a stale digest does not block it", async () => {
-  const tool = { ...structuredClone(cases.tool), annotations: { readOnlyHint: true } };
-  const { gateway, requests } = fixture({ tools: [tool] });
-  const result = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: tool.name, arguments: cases.valid_arguments });
-  assert.notEqual(result.call_sent, false);
-  await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: tool.name, schema_sha256: "0".repeat(64), arguments: cases.valid_arguments });
-  assert.equal(requests.calls.length, 2);
-});
-
-test("a write tool without schema_sha256 is still refused", async () => {
-  const { gateway, requests } = fixture();
-  const refused = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: cases.valid_arguments });
-  assert.deepEqual([refused.call_sent, refused.reason], [false, "schema_required"]);
-  assert.equal(requests.calls.length, 0);
+test("read-only and write tools are both called without schema_sha256", async () => {
+  const reader = { ...structuredClone(cases.tool), name: "reader", annotations: { readOnlyHint: true } };
+  const { gateway, requests } = fixture({ tools: [reader, structuredClone(cases.tool)] });
+  for (const name of [reader.name, cases.tool.name]) {
+    const result = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: name, arguments: cases.valid_arguments });
+    assert.equal(result.kind, "tool_result");
+  }
+  assert.deepEqual(requests.calls.map((call) => call.name), [reader.name, cases.tool.name]);
 });
 
 test("a tool removed after description cannot execute", async () => {
@@ -581,7 +549,8 @@ test("invalid request shapes reject before discovery", async () => {
     { mode: "call", tool: cases.tool.name, arguments: {} },
     { mode: "call", server: defaultDefinition.id, tool: cases.tool.name, arguments: {} },
     { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, schema_sha256: "unreviewed", arguments: {} },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, schema_sha256: "0".repeat(64), arguments: [] },
+    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: [] },
+    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name },
     { mode: "search", unexpected: true },
   ];
   for (const value of inputs) await rejectsCode(gateway.execute(value), "invalid_request");
@@ -693,30 +662,12 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   assert.equal(requests.calls.length, 0);
 });
 
-test("a call without schema_sha256 sends nothing and returns the tool's description with the digest to call with", async () => {
-  const { gateway, requests } = fixture();
-  const description = await describe(gateway);
-  const { schema_sha256: _digest, ...unhashed } = callRequest(description);
-  const refused = await gateway.execute(unhashed);
-  assert.equal(requests.calls.length, 0);
-  const { call_sent: sent, reason, hint, ...shown } = refused;
-  assert.deepEqual([sent, reason, typeof hint], [false, "schema_required", "string"]);
-  assert.deepEqual(shown, description);
-  const result = await gateway.execute(callRequest(refused));
-  assert.equal(result.kind, "tool_result");
-  assert.equal(requests.calls.length, 1);
-  await rejectsCode(gateway.execute({ ...unhashed, schema_sha256: "ABC" }), "invalid_request");
-  const { arguments: _arguments, ...bare } = unhashed;
-  await rejectsCode(gateway.execute(bare), "invalid_request");
-  assert.equal(requests.calls.length, 1);
-});
-
-test("mode, detail_level, server_id, tool and schema_sha256 values ignore case; the upstream gets the tool's own name", async () => {
+test("mode, detail_level, server_id and tool values ignore case; the upstream gets the tool's own name", async () => {
   const { gateway, requests } = fixture();
   const searched = await gateway.execute({ mode: "SEARCH", server: defaultDefinition.id, detail_level: "Full" });
   assert.equal(searched.detail_level, "full");
   const description = await describe(gateway);
-  const result = await gateway.execute(callRequest(description, undefined, { mode: "Call", server_id: description.server_id.toUpperCase(), tool: description.tool.toUpperCase(), schema_sha256: description.schema_sha256.toUpperCase() }));
+  const result = await gateway.execute(callRequest(description, undefined, { mode: "Call", server_id: description.server_id.toUpperCase(), tool: description.tool.toUpperCase() }));
   assert.equal(result.kind, "tool_result");
   assert.equal(result.server_id, defaultDefinition.id);
   assert.equal(result.tool, cases.tool.name);

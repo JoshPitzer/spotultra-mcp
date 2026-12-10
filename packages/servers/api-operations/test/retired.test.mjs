@@ -69,7 +69,7 @@ test("form, call, plan and the executor refuse a retired operation and name its 
   const runtime = await offlineRuntime(t, context, await corpus(t));
   const refused = (error) => error.code === "operation_retired" && error.message.includes("fabric/58 (Workspaces_List)") && error.details?.retired?.replaced_by?.[0]?.id === "fabric/58";
   for (const name of ["operation_form", "operation_call"]) {
-    await assert.rejects(Promise.resolve().then(() => operationHandlers[name](runtime, { id: "fabric/60", operation_sha256: "x".repeat(64), input: {} }, signal)), refused, name);
+    await assert.rejects(Promise.resolve().then(() => operationHandlers[name](runtime, { id: "fabric/60", input: {} }, signal)), refused, name);
   }
   await assert.rejects(operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/60"] } }, signal), (error) => error.code === "operation_retired" && error.message.includes("fabric/58"));
   const backstop = await runtime.executor.form({ plane: "fabric", id: "60" });

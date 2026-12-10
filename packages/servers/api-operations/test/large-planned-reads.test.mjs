@@ -16,7 +16,7 @@ async function inSales(api, operation, member, field) {
   const answers = { [member]: { match: { [field]: "Sales" } } };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
-  return settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  return settledRun(api, { goal, answers}, signal);
 }
 
 for (const scenario of [
@@ -114,7 +114,7 @@ for (const scenario of ["unique", "duplicate on the last page", "last page refus
     const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "Sales" } } };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true);
-    const result = await operationHandlers.operation_run(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const result = await operationHandlers.operation_run(api, { goal, answers}, signal);
     assert.equal(pages, count / size);
     assert.ok(bytes > 128 * 1024 * 1024);
     if (scenario === "unique") {

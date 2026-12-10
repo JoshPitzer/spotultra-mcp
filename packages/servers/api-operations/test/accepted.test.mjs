@@ -16,7 +16,7 @@ const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/op
 
 async function send(api, id, input, wait) {
   const sha = api.catalog.entry(id).contract_sha256;
-  return operationHandlers.operation_call(api, { id, operation_sha256: sha, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
+  return operationHandlers.operation_call(api, { id, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
@@ -60,7 +60,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   const request = { goal: { operations: ["power-bi/111"] }, answers: { "g1/path_parameters:datasetId": { set: "all" } } };
   const plan = await operationHandlers.operation_plan(api, request);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(api, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   if (refreshTracked) assert.equal(pending.confirmation.writes[0].starts_work, undefined);
   else assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
@@ -138,7 +138,7 @@ test("the confirmation of every accepted-only write says the request only starts
     let made;
     try { made = await answered(api, [entry.id]); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
-    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     if (run.status !== "needs_confirmation") continue;
     const says = run.confirmation.writes.map((write) => write.starts_work);
     if (only) assert.ok(says.every((text) => /only accepts this request/u.test(text ?? "")), entry.id);

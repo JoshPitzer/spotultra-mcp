@@ -14,7 +14,7 @@ async function inputFor(api, id) {
   const form = await operationHandlers.operation_form(api, { id });
   const input = {};
   for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
-  return { form, base: { id, operation_sha256: form.operation_sha256, input } };
+  return { form, base: { id, input } };
 }
 
 test("on a single call, select takes a member by its name within a record, by its name within the response and by its full address, and a name that selects nothing is refused before any request, naming what can be selected; for every list of the corpus", async (t) => {
@@ -67,7 +67,7 @@ test("in a run, select takes a member by its short name or its full address and 
     let made;
     try { made = await answered(api, [id], { set: false }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
-    const start = { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers };
+    const start = { goal: made.goal, answers: made.answers };
     const whole = await settledRun(api, start, signal);
     if (whole.status !== "completed" || !Array.isArray(whole.result?.records) || whole.result.records.length === 0) continue;
     const short = shortMember(records, full);

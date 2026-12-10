@@ -209,7 +209,7 @@ test("under a cloud branch the scoped type is asked as a plain required value, i
   const request = goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", [credential("password")]: "p-1" });
   const made = await plan(request);
   assert.equal(made.runnable, true, JSON.stringify(made.blocked));
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
   assert.equal((await run({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "completed");
   assert.deepEqual(sent, [{ connectivityType: "ShareableCloud", credentialDetails: { credentials: { credentialType: "Basic", username: "u-1", password: "p-1" } } }]);
@@ -226,7 +226,7 @@ test("under the on-premises branch the scoped choice asks for none of its member
   const request = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
   const made = await plan(request);
   assert.deepEqual([made.questions, made.runnable], [[], true]);
-  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  const pending = await run({ ...request });
   assert.equal((await run({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "completed");
   assert.deepEqual(sent, [{ connectivityType: "OnPremisesGateway", gatewayId: "g-1", credentialDetails: { credentials: { credentialType: "Basic", values: gateway[credential("values")] } } }]);
   assert.equal((await refusal(plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", ...gateway })))).code, "answer_branch_conflict");

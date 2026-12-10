@@ -19,7 +19,7 @@ function runtime(handlers, disk, corpus = planningCorpus()) {
     const goal = { operations };
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-    return call({ goal, answers, plan_sha256: plan.plan_sha256 });
+    return call({ goal, answers});
   };
   return { invoker, runner, call, start };
 }

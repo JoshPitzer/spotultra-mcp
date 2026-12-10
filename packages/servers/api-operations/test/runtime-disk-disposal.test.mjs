@@ -62,7 +62,7 @@ test("public runtime close waits for an eviction release already absent from the
   const goal = { operations: ["fabric/46"] };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal }));
   for (let index = 0; index < 33; index++) {
-    assert.equal((await runtime.runner.handle({ goal, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal)).status, "completed");
+    assert.equal((await runtime.runner.handle({ goal}, context, new AbortController().signal)).status, "completed");
   }
   await state.entered.promise;
   const closing = runtime.close();

@@ -235,7 +235,7 @@ test("a pending confirmation can be discarded: nothing is sent, its writes are r
   assert.equal(dropped.confirmation, undefined);
   assert.equal(deletedReports(invoker).length, 0);
   assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, manyReports.length);
-  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped", plan_sha256: pending.plan_sha256, stop: dropped.stop, released: manyReports.length, record_count: manyReports.length });
+  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped", stop: dropped.stop, released: manyReports.length, record_count: manyReports.length });
   assert.equal((await call({ run_id: pending.run_id, read: { not_completed: true } })).total, 0);
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
   await assert.rejects(call({ run_id: pending.run_id, discard: true }), { code: "run_not_waiting" });
@@ -258,7 +258,6 @@ test("the run tool offers discard and the read of the records a step read", () =
   const run = tools.tools.find((tool) => tool.name === "operation_run");
   assert.deepEqual(run.input_schema.properties.discard.const, true);
   assert.deepEqual(run.input_schema.properties.read.properties.records_read.const, true);
-  assert.match(run.description, /discard to drop a confirmation/u);
 });
 
 test("a retained stage digest cannot dispatch a request that changes on revalidation", async () => {

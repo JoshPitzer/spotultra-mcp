@@ -16,11 +16,9 @@ const formTexts: Readonly<Record<string, string>> = {
   [formNames.bounds]: texts.bounds_says,
   [formNames.child_list]: texts.child_list_says,
 };
-const formsSha256 = digestHex(canonicalJson(formTexts));
 
 interface CatalogOptions {
   readonly expanded?: Plan["expanded"];
-  readonly condition_forms_seen?: string;
 }
 
 export function isChildRow(row: JsonObject): boolean {
@@ -102,12 +100,11 @@ function sharedValueSets(lists: Rows): { readonly lists: Rows; readonly value_se
   return { lists: Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, { ...list, conditions: rowsOf(list.conditions).map(rewrite) }])), value_sets };
 }
 
-function formsView(lists: Rows, seen: string | undefined): JsonObject {
+function formsView(lists: Rows): JsonObject {
   const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms.map(String) : []));
   const names = Object.keys(formTexts).filter((name) => used.has(name));
   if (!names.length) return {};
-  const shown = seen === formsSha256 ? {} : { texts: Object.fromEntries(names.map((name) => [name, formTexts[name]!])) };
-  return { condition_forms: { sha256: formsSha256, names, ...shown } };
+  return { condition_forms: { names, texts: Object.fromEntries(names.map((name) => [name, formTexts[name]!])) } };
 }
 
 export function conditionForms(lists: Rows, options: CatalogOptions = {}): JsonObject {
@@ -117,6 +114,6 @@ export function conditionForms(lists: Rows, options: CatalogOptions = {}): JsonO
   return {
     lists: shared.lists as unknown as JsonValue,
     ...(Object.keys(shared.value_sets).length ? { value_sets: shared.value_sets as unknown as JsonValue } : {}),
-    ...formsView(lists, options.condition_forms_seen),
+    ...formsView(lists),
   };
 }

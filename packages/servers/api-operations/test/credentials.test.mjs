@@ -71,7 +71,7 @@ test("a secret-free credentials value for single sign-on is sent unchanged", asy
     },
   });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(sso) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: update(sso) }, signal);
   assert.equal(tool.error, undefined, JSON.stringify(tool));
   assert.equal(calls.length, 2);
   assert.equal(wire(1).credentialDetails.credentials, sso);
@@ -132,7 +132,7 @@ test("each kind of secret leaf filled in by the agent is refused before any requ
     assert.equal(JSON.stringify(refused).includes(credentials), false);
   }
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secrets[0]) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: update(secrets[0]) }, signal);
   assert.equal(tool.code, "credential_refused", JSON.stringify(tool));
   assert.equal(tool.requests_attempted, 0);
   assert.equal(calls.length, 0);
@@ -143,7 +143,7 @@ test("an empty credentials value with the caller's identity is sent unchanged", 
   const runtime = await corpusRuntime(t, async (url, init) => { sent.push(JSON.parse(init.body)); return json(undefined, 200); });
   const caller = update("", { "body:credentialDetails.useEndUserOAuth2Credentials": false });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: caller }, signal);
+  const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: caller }, signal);
   assert.equal(result.error, undefined, JSON.stringify(result));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].credentialDetails.credentials, "");
@@ -225,7 +225,7 @@ test("a credential binding still sends its stored bytes and never shows them", a
   assert.equal(missing.code, "credential_binding_unavailable");
   assert.equal(calls.length, 2);
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update("gateway-oauth") }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: update("gateway-oauth") }, signal);
   assert.equal(tool.error, undefined, JSON.stringify(tool));
   assert.equal(JSON.stringify(tool).includes("stored-token-value"), false);
   assert.equal(calls.length, 3);
@@ -266,7 +266,7 @@ test("the secret-free body reaches the wire unchanged and a bound secret reaches
   const runtime = await corpusRuntime(t, async (url, init) => { sent.push(JSON.parse(init.body)); return json(undefined, 200); }, { user_root: root });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
   for (const credentials of [sso, "gateway-oauth"]) {
-    const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(credentials) }, signal);
+    const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: update(credentials) }, signal);
     assert.equal(result.error, undefined, JSON.stringify(result));
     assert.equal(JSON.stringify(result).includes("stored-token-value"), false);
   }
@@ -359,7 +359,7 @@ test("a refused credential value gives the same reason on a single call as in th
   const { runtime, calls } = await setup(t);
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
   const secret = '{"credentialData":[{"name":"accessToken","value":"abc"}]}';
-  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secret) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", input: update(secret) }, signal);
   assert.equal(tool.error.code, "credential_refused");
   assert.ok(tool.error.message.includes(credentialsConfig.refused), tool.error.message);
   assert.equal(tool.message, undefined);

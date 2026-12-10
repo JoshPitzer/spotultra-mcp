@@ -9,7 +9,7 @@ async function call(api, id, given = {}) {
   const form = await operationHandlers.operation_form(api, { id });
   const input = { ...given };
   for (const slot of form.slots) if (slot.required && !slot.server_owned && input[slot.key] === undefined) input[slot.key] = sample(slot.descriptor, slot.name);
-  return operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input }, signal);
+  return operationHandlers.operation_call(api, { id, input }, signal);
 }
 
 const folder = { name: "item/Files/reports", lastModified: "Thu, 15 Jan 2026 10:00:00 GMT", owner: "owner one", group: "group one", permissions: "rwxr-x---", creationTime: "134393250875081036", expiryTime: "0" };

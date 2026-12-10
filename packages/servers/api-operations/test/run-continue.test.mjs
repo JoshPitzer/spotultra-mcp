@@ -34,7 +34,7 @@ test("continue on a run paused by a failed status read resumes with that read, n
     return fake(url, init);
   });
   const made = await answered(api, [id], { set: false });
-  const pending = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+  const pending = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
   const paused = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(paused.status, "paused", JSON.stringify(paused.stop));
   const after = await settledRun(api, { run_id: pending.run_id, continue: true }, signal);

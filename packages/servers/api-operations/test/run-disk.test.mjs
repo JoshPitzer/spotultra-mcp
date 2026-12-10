@@ -41,7 +41,7 @@ async function setup(t, { now, handlers = {} } = {}) {
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(answers = deleteAll) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers }, context, signal);
+    return runner.handle({ goal: deleteGoal, answers }, context, signal);
   }
   const call = (request) => runner.handle(request, context, signal);
   return { root, runs, removals, invoker, runner, start, call };
@@ -69,7 +69,7 @@ test("each write's line is on disk before the write is sent, each settled step f
   await runner.idle();
   const waiting = await call({ run_id: started.run_id, status: true });
   const stored = await record(root, started.run_id);
-  assert.deepEqual([stored.status, stored.plan_sha256, stored.goal, typeof stored.stopped_at], ["needs_confirmation", waiting.plan_sha256, deleteGoal, "number"]);
+  assert.deepEqual([stored.status, typeof stored.plan_sha256, stored.goal, typeof stored.stopped_at], ["needs_confirmation", "string", deleteGoal, "number"]);
   assert.ok((await readdir(join(root, started.run_id, disk.reads_folder))).length > 0);
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await runner.idle();
@@ -190,7 +190,7 @@ async function instance(root, invoker, now) {
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, as, signal);
+    return runner.handle({ goal, answers, ...extra }, as, signal);
   }
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { runs, runner, start, call };

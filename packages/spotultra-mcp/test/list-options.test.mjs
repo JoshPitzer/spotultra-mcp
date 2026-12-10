@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { cliEnvironment } from "./corpus-fixture.mjs";
 import { parseArguments } from "../dist/cli/arguments.js";
 import { loadListChoices, loadRuntimeSettings } from "../dist/configuration/load.js";
-import { launcherFor } from "../dist/instructions/launcher.js";
+import { launcherFor } from "../dist/shared/launcher.js";
 
 const run = promisify(execFile);
 const entry = new URL("../dist/cli.mjs", import.meta.url);

@@ -5,7 +5,7 @@ import type { DataLocationState } from "../data/status.js";
 import { dataConfig } from "../data/config.js";
 import { onboardingConfig } from "../configuration/onboarding.js";
 import { lookupScopes, permissionName } from "../credentials/policy.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 
 const steps = onboardingConfig.steps;
 

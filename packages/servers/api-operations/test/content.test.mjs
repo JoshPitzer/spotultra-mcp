@@ -88,9 +88,9 @@ async function setup(t, largest = 30000, extend = async () => {}) {
   });
   t.after(() => runtime.close());
   const sha = (id) => runtime.catalog.entry(id).contract_sha256;
-  const read = async () => operationHandlers.operation_call(runtime, { id: "fabric/365", operation_sha256: sha("fabric/365"), input: { "path:workspaceId": workspaceA, "path:itemId": item }, select: ["response:definition.parts[].path"] }, signal);
+  const read = async () => operationHandlers.operation_call(runtime, { id: "fabric/365", input: { "path:workspaceId": workspaceA, "path:itemId": item }, select: ["response:definition.parts[].path"] }, signal);
   const call = async (from_result, input = {}) => operationHandlers.operation_call(runtime, {
-    id: "fabric/344", operation_sha256: sha("fabric/344"), input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
+    id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
   }, signal);
   const whole = (result) => ({ "body:definition.format": { result, path: "response:definition.format" }, "body:definition.parts": { result, path: "response:definition.parts" } });
   return { runtime, state, read, call, whole, data, dataRoot, root };
@@ -228,7 +228,7 @@ test("a plan that reads a definition and then creates an item is runnable and pr
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {
   const { runtime, request, state } = await planned(t);
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
-  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.sent.length, 0);
   assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g2"]);
@@ -266,7 +266,7 @@ async function withRefresh(t) {
 test("a required member of an optional body is demanded only when a body is sent, and the form says so", async (t) => {
   const { runtime, state } = await withRefresh(t);
   const sha = runtime.catalog.entry("fabric/900").contract_sha256;
-  const call = (input) => operationHandlers.operation_call(runtime, { id: "fabric/900", operation_sha256: sha, input: { "path:workspaceId": workspaceA, ...input } }, signal);
+  const call = (input) => operationHandlers.operation_call(runtime, { id: "fabric/900", input: { "path:workspaceId": workspaceA, ...input } }, signal);
   const bare = await call({});
   assert.equal(bare.error, undefined, JSON.stringify(bare));
   const full = await call({ "body:notifyOption": "NoNotification" });
@@ -282,7 +282,7 @@ test("a required member of an optional body is demanded only when a body is sent
   const request = { goal: { operations: ["fabric/900"] }, answers: { "g1/path_parameters:workspaceId": { value: workspaceA } } };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true);
-  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(pending.confirmation.writes[0].shown[0].body ?? null, null);
 });
@@ -322,7 +322,7 @@ test("the format the read was asked for is carried into the copied definition wh
   state.definition = { parts: state.definition.parts };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "ipynb");
   const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
@@ -333,14 +333,14 @@ test("the format the read was asked for is carried into the copied definition wh
 test("a format the read returned is never replaced by the one it was asked for, and nothing is added when the read was not asked for one", async (t) => {
   const returned = await withFormat(t);
   const plan = await operationHandlers.operation_plan(returned.runtime, returned.request, signal);
-  const pending = await settledRun(returned.runtime, { plan_sha256: plan.plan_sha256, ...returned.request }, signal);
+  const pending = await settledRun(returned.runtime, { ...returned.request }, signal);
   assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "PBIR-Legacy");
   const plain = await withFormat(t);
   plain.state.definition = { parts: plain.state.definition.parts };
   const { "g1/query_parameters:format": _format, ...answers } = plain.request.answers;
   const request = { ...plain.request, answers };
   const made = await operationHandlers.operation_plan(plain.runtime, request, signal);
-  const waiting = await settledRun(plain.runtime, { plan_sha256: made.plan_sha256, ...request }, signal);
+  const waiting = await settledRun(plain.runtime, { ...request }, signal);
   assert.equal(waiting.confirmation.writes[0].shown[0].body.definition.format, undefined);
 });
 
@@ -352,13 +352,13 @@ test("a body input is filled from a file in the folder for files to send, encode
   const { runtime, state, data } = await setup(t, 30000, withSources);
   await write(data, "notebooks/big.ipynb", notebook);
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
+  const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
   assert.equal(sent.error, undefined, JSON.stringify(sent));
   const encoded = Buffer.from(notebook).toString("base64");
   assert.equal(JSON.stringify(sent).includes(encoded), false);
   assert.equal(JSON.stringify(sent).includes("print('x')"), false);
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts), [[{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: encoded }]]);
-  const absolute = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: join(data, "notebooks/big.ipynb") } } }, signal);
+  const absolute = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: join(data, "notebooks/big.ipynb") } } }, signal);
   assert.equal(absolute.error, undefined, JSON.stringify(absolute));
   assert.equal(state.sent[1].body.displayName, notebook);
 });
@@ -369,7 +369,7 @@ test("a text file is streamed into the request as text, escaped as the request n
   const line = "é \"quoted\" \\ back\tslash 𝄞 \u0001 end\r\n";
   for (const text of ["", line, "x" + line.repeat(9000), line.repeat(70000)]) {
     await write(data, "long.txt", text);
-    const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: "long.txt" } } }, signal);
+    const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: "long.txt" } } }, signal);
     assert.equal(sent.error, undefined, JSON.stringify(sent.error));
     assert.equal(state.sent.at(-1).body.displayName, text);
     assert.equal(state.sent.at(-1).length, String(Buffer.byteLength(JSON.stringify(state.sent.at(-1).body))));
@@ -382,7 +382,7 @@ test("a file is written as base64 wherever the corpus says a sibling states it: 
   await writeFile(join(data, "cover.bin"), bytes);
   await write(data, "note.txt", "plain words");
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
+  const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
   const encoded = bytes.toString("base64");
   const top = await call({ "body:coverType": "InlineBase64" }, { "body:cover": { file: "cover.bin" } });
   assert.equal(top.error, undefined, JSON.stringify(top));
@@ -400,7 +400,7 @@ test("without the corpus's value sources for the operation, a file for a text in
   const { runtime, state, data } = await setup(t);
   await write(data, "notebooks/big.ipynb", notebook);
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
+  const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
   assert.equal(reply.error?.code, "file_reference_invalid");
   assert.match(reply.message ?? reply.error?.message, /value sources, which are unavailable for this operation/u);
   assert.equal(state.sent.length, 0);
@@ -414,13 +414,13 @@ test("a file is read only from the folder for files to send: the installed corpu
     await write(dataRoot, `${folder}/kept.txt`, "kept");
     await symlink(join(dataRoot, folder), join(data, `link-${folder}`));
     for (const file of [join(dataRoot, folder, "kept.txt"), `../${folder}/kept.txt`, `link-${folder}/kept.txt`]) {
-      const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
+      const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
       assert.equal(reply.error?.code, "file_reference_invalid", file);
       assert.match(reply.message ?? reply.error?.message, outsideOf, file);
     }
   }
   await write(dataRoot, "top.txt", "top");
-  const top = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
+  const top = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
   assert.match(top.message ?? top.error?.message, outsideOf);
   assert.equal(state.sent.length, 0);
 });
@@ -437,7 +437,7 @@ test("a file outside the folder for files to send is refused with a readable rea
   await writeFile(join(data, "bytes.bin"), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const refusal = async (from_file, input = {}) => {
-    const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
+    const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];
   };
   const outsideOf = /outside the folder for files to send, or reaches outside it through a link or a parent folder/u;
@@ -470,7 +470,7 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   assert.deepEqual(inputEntries(plan).find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
-  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   const encoded = Buffer.from(notebook).toString("base64");
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body.definition.parts, [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: "notebooks/big.ipynb", bytes: encoded.length, sha256: sha256(encoded), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) } }]);

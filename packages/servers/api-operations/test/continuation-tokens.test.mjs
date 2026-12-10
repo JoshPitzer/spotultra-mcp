@@ -24,7 +24,7 @@ test("direct and planned Fabric catalog searches send only the service token aft
   const id = "fabric/14";
   const form = await operationHandlers.operation_form(api, { id });
   const input = Object.fromEntries(Object.entries(first).map(([key, value]) => ["body:" + key, value]));
-  const direct = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input }, signal);
+  const direct = await operationHandlers.operation_call(api, { id, input }, signal);
   assert.deepEqual(requests, expected);
   assert.equal(direct.result_complete, true);
   assert.equal(direct.items.total, 3);
@@ -34,7 +34,7 @@ test("direct and planned Fabric catalog searches send only the service token aft
   const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => ["g1/" + key, { value }]));
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
-  const planned = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const planned = await settledRun(api, { goal, answers}, signal);
   assert.deepEqual(requests, expected);
   assert.equal(planned.status, "completed");
   assert.equal(planned.result.result_complete, true);
@@ -68,7 +68,7 @@ test("one Fabric inventory follows service-issued tokens on either side of 8 KiB
   };
   const id = "fabric/106";
   const form = await call("operation_form", { id });
-  const args = { id, operation_sha256: form.operation_sha256, input: {}, select: ["response:value[].displayName"] };
+  const args = { id, input: {}, select: ["response:value[].displayName"] };
   const long = "財務+A/B=%&".repeat(4096);
   for ([mode, token] of [["token", "a".repeat(8192)], ["token", "a".repeat(8193)], ["token", long], ["link", long], ["fallback", long], ["refused", long], ["match", long], ["repeated", long]]) {
     requests = 0;

@@ -29,12 +29,12 @@ async function pair(t, execute) {
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const tools = await client.listTools();
-  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name]);
+  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name]);
   return { client, tool: tools.tools[0] };
 }
 
 function request() {
-  return { mode: "call", server_id: "microsoft/test", tool: "synthetic", schema_sha256: "0".repeat(64), arguments: {} };
+  return { mode: "call", server_id: "microsoft/test", tool: "synthetic", arguments: {} };
 }
 
 test("broker propagates upstream tool failure to top-level isError without changing its body", async (t) => {
@@ -94,7 +94,7 @@ async function upstreamGateway(t, response, limits = {}) {
   const call = async (input) => JSON.parse((await client.callTool({ name: gatewayTool.name, arguments: input }, { toolDefinition: gatewayTool })).content[0].text);
   const found = await call({ mode: "search", server: definition.id, tool: fixtureTool.name, detail_level: "full" });
   const described = found.servers[0].tools.find((entry) => entry.tool === fixtureTool.name);
-  const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, schema_sha256: described.schema_sha256, arguments: {} } }, { toolDefinition: gatewayTool });
+  const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, arguments: {} } }, { toolDefinition: gatewayTool });
   return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
 }
 

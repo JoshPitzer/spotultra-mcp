@@ -28,7 +28,7 @@ function setup({ now, handlers = {} } = {}) {
   const runner = createRunner({ corpus, invoker, store: createRunStore(now), sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(answers = deleteAll, extra = {}, as = context) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers, ...extra }, as, signal);
+    return runner.handle({ goal: deleteGoal, answers, ...extra }, as, signal);
   }
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { corpus, invoker, runner, start, call };
@@ -100,7 +100,7 @@ function waitSetup(handlers) {
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: cap.wait });
   async function start() {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+    return runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
   }
   const call = (request, as = signal) => runner.handle(request, context, as);
   return { invoker, runner, cap, start, call };
@@ -177,7 +177,7 @@ test("a read-only run that completes returns its goal's results in the reply fro
   const goal = { operations: ["fabric/45"] };
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  const started = await runner.handle({ goal, answers }, context, signal);
   assert.equal(started.status, "completed");
   const expected = await runner.handle({ run_id: started.run_id, read: { step: "g1" } }, context, signal);
   const { run_id: _id, ...page } = expected;
@@ -202,7 +202,7 @@ test("the wait cap is the limit composition passes, and wait_max_ms when it pass
     const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
     const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait, ...(given === undefined ? {} : { waitLimit: given }) });
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-    const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+    const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
     assert.equal(started.status, "needs_confirmation");
     assert.deepEqual(caps, [cap]);
   }
@@ -301,7 +301,7 @@ test("a run whose plan does not repeat the goal for each record works inside the
   const answers = { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { match: { name: "Report 1" } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: one, answers }));
   assert.equal(plan.set, undefined);
-  const waiting = await call({ plan_sha256: plan.plan_sha256, goal: one, answers });
+  const waiting = await call({ goal: one, answers });
   assert.equal(waiting.status, "needs_confirmation");
   assert.equal(waiting.wait_seconds, undefined);
   assert.deepEqual(await call({ run_id: waiting.run_id, status: true }), waiting);
@@ -367,7 +367,7 @@ async function stageRun(handlers) {
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   assert.equal(planView(plan).set.repeats_goal, true);
-  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  const started = await runner.handle({ goal, answers }, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, runner, sleeps, started, call };
 }
@@ -466,7 +466,7 @@ test("a cancel that arrives while the run waits to follow an operation releases 
   });
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep, wait: async () => {} });
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
   await runner.idle();
   const waiting = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
   await runner.handle({ run_id: started.run_id, confirm: waiting.confirmation.digest }, context, signal);
@@ -537,7 +537,7 @@ test("a read repeated over a set reads back the conditions on its own list in it
   const goal = { operations: ["fabric/2"] };
   const answers = { "g1/path_parameters:workspaceId": { set: "all" }, "g1/list": { set: { where: { displayName: { contains: "Sales" } } } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const first = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  const first = await runner.handle({ goal, answers }, context, signal);
   assert.equal(first.status, "running");
   assert.deepEqual(first.conditions_read_as, ["displayName contains \"Sales\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
   await runner.close();

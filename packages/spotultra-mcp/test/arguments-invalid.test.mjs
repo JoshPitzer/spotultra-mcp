@@ -12,7 +12,6 @@ import { createGatewayServer } from "../dist/server/create-server.js";
 const cli = new URL("../dist/cli.mjs", import.meta.url);
 const toolName = "operation_call";
 const token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMtc2VjcmV0In0.c2lnbmF0dXJlLXN5bnRoZXRpYw";
-const operationHash = "0f1e2d3c4b5a69788796a5b4c3d2e1f0d1a6e5f0c3b2a1908f7e6d5c4b3a2918";
 
 async function advertised(t) {
   const server = createApiOperationsServer({});
@@ -52,7 +51,7 @@ async function publicGateway(t, listed, name = toolName) {
   const found = JSON.parse((await invoke({ mode: "search", server: metadata.id, tool: name, detail_level: "full" })).content[0].text);
   const described = found.servers.find((entry) => entry.server_id === metadata.id).tools.find((entry) => entry.tool === name);
   const send = async (args) => {
-    const result = await invoke({ mode: "call", ...identity, schema_sha256: described.schema_sha256, arguments: args });
+    const result = await invoke({ mode: "call", ...identity, arguments: args });
     return { result, serialized: JSON.stringify(result), body: JSON.parse(result.content[0].text) };
   };
   return { send, calls };
@@ -80,11 +79,10 @@ test("wait_for_completion alone selects no call form and the reply names each ac
   assert.deepEqual(violation.supplied, ["wait_for_completion"]);
   assert.match(violation.note, /none of the accepted forms/u);
   const forms = violation.alternatives.map((form) => form.violations.map((entry) => [entry.rule, entry.path]));
-  assert.deepEqual(forms, [[["required", "/resume_token"]], [["required", "/id"], ["required", "/operation_sha256"]]]);
+  assert.deepEqual(forms, [[["required", "/resume_token"]], [["required", "/id"]]]);
   const [resumed, byId] = violation.alternatives;
   assert.match(resumed.schema.description, /resume_token/u);
-  assert.deepEqual(byId.schema.required, ["id", "operation_sha256"]);
-  assert.equal(byId.violations[1].accepts.pattern, "^[a-f0-9]{64}$");
+  assert.deepEqual(byId.schema.required, ["id"]);
   assert.ok(byId.schema.not.anyOf.some((entry) => entry.required.includes("resume_token")));
   assert.equal(calls.length, 0);
 });
@@ -102,18 +100,14 @@ test("a wrong type in an identifiable form names the member and its expected typ
   assert.equal(calls.length, 0);
 });
 
-test("an operation hash that breaks its pattern and a mix of two forms report constraints without echoing hashes or tokens", async (t) => {
+test("a mix of two forms reports constraints without echoing tokens", async (t) => {
   const { send, calls } = await publicGateway(t);
-  const malformed = await send({ id: "fabric/573", operation_sha256: operationHash.toUpperCase() });
-  const [pattern] = rejected(malformed);
-  assert.deepEqual([pattern.path, pattern.rule, pattern.constraint], ["/operation_sha256", "pattern", "^[a-f0-9]{64}$"]);
-  free(malformed, operationHash.toUpperCase());
-  const mixed = await send({ resume_token: token, id: "fabric/573", operation_sha256: operationHash });
+  const mixed = await send({ resume_token: token, id: "fabric/573" });
   const [choice] = rejected(mixed);
   assert.equal(choice.rule, "oneOf");
-  assert.deepEqual(choice.supplied, ["resume_token", "id", "operation_sha256"]);
+  assert.deepEqual(choice.supplied, ["resume_token", "id"]);
   assert.deepEqual(choice.alternatives.map((form) => form.violations.map((entry) => entry.rule)), [["not"], ["not"]]);
-  free(mixed, token, operationHash, "fabric/573");
+  free(mixed, token, "fabric/573");
   assert.equal(calls.length, 0);
 });
 

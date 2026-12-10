@@ -105,7 +105,7 @@ function readAs(run: RunView, confirmed: boolean): JsonObject {
 }
 
 function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
-  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: requestAnswers(run.request.answers) }, plan_sha256: run.plan.plan_sha256, says: texts.expand_with.says };
+  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: requestAnswers(run.request.answers) }, says: texts.expand_with.says };
 }
 
 export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly questions: RunView["questions"]; readonly request: RunState["request"] }): JsonObject {
@@ -126,7 +126,7 @@ export function goalResults(run: RunView): JsonObject {
 
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
-  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
+  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
   const items = run.items ?? [];
   const targets = setTargets(run);
   const confirmation = confirmationView(run, targets);
@@ -154,7 +154,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
   const shown = capped(items).map((item) => itemView(run, item, targets, repeated.per));
   const file = run.fileRun;
   return {
-    run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, steps,
+    run_id: run.id, status: run.status, steps,
     ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? items.length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     stated: statedView(run),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),

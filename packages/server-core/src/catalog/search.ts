@@ -100,7 +100,7 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
     id: entry.id, provider: entry.provider, plane: entry.plane, domain: entry.domain, area: entry.area, action: entry.action,
     capability: entry.capability, operation: entry.operation, description: entry.summary,
     method: entry.method, path: entry.path, host: entry.host, effect: entry.effect, execution_identity: entry.execution_identity,
-    contract_sha256: entry.contract_sha256, fixed_query: { ...entry.fixed_query },
+    fixed_query: { ...entry.fixed_query },
     ...(entry.selector === undefined ? {} : { selector: entry.selector }),
     ...(entry.retired === undefined ? {} : { retired: entry.retired as unknown as JsonObject }),
     ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated as unknown as JsonObject }),

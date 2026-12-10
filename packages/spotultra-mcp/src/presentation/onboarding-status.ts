@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration, OnboardingStep } from "../configuration/types.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { onboardingConfig } from "../configuration/onboarding.js";
 
 import type { CorpusReport, StatusReport } from "../shared/status-report.js";

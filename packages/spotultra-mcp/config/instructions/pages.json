@@ -1,8 +1,0 @@
-{
-  "title": "# {name}",
-  "heading": "## {text}",
-  "entry": "- `{name}`: {description}",
-  "cli_route_separator": " ",
-  "parent": "{label} {parent}",
-  "code": "`{name}`"
-}

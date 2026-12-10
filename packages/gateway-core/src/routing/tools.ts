@@ -1,6 +1,6 @@
 import { GatewayError } from "../contracts/errors.js";
 import { contractsConfig } from "../contracts/config.js";
-import { digestJson, jsonObject } from "../contracts/json.js";
+import { jsonObject } from "../contracts/json.js";
 import type { GatewayLimits, JsonObject, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 
@@ -35,8 +35,4 @@ export function describeTool(tool: UpstreamTool): JsonObject {
     ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema }),
     ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
   };
-}
-
-export function toolDigest(tool: UpstreamTool): string {
-  return digestJson(tool as unknown as JsonObject);
 }

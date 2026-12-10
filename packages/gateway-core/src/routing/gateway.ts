@@ -10,13 +10,13 @@ import { diagnosticError } from "./diagnostics.js";
 import { parseRequest } from "./requests.js";
 import "./result.js";
 import { validatedSpooled, type SpooledStrings } from "./spooled.js";
-import { admitTools, describeTool, toolDigest } from "./tools.js";
+import { admitTools, describeTool } from "./tools.js";
 import { validateArguments } from "./argument-validation.js";
 import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds, sources, hints } = contractsConfig.replies;
-const { json_kind: jsonKind, read_only_annotation: readOnlyAnnotation, detail_default: detailDefault, call_refusals: refusals, codes, messages } = routingConfig.gateway;
+const { kinds, sources } = contractsConfig.replies;
+const { json_kind: jsonKind, detail_default: detailDefault, codes, messages } = routingConfig.gateway;
 const { modes, operations_filters: operationsFilters } = routingConfig.requests;
 
 export interface GatewayInput {
@@ -32,12 +32,9 @@ type Detail = NonNullable<GatewayRequest["detail_level"]>;
 interface Listed {
   readonly definition: UpstreamDefinition;
   readonly info?: JsonObject;
+  readonly instructions?: string;
   readonly tools?: readonly UpstreamTool[];
   readonly error?: JsonObject;
-}
-
-function described(tool: UpstreamTool): JsonObject {
-  return { ...describeTool(tool), schema_sha256: toolDigest(tool) };
 }
 
 function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
@@ -89,11 +86,12 @@ export function createGateway(input: GatewayInput): Gateway {
   async function list(definition: UpstreamDefinition, request: GatewayRequest, signal: AbortSignal | undefined): Promise<Listed> {
     try {
       const target = resolveUpstream(definitions, definition.id, contextFor(definition, request.context));
-      const [tools, info] = await Promise.all([
+      const [tools, info, instructions] = await Promise.all([
         listed(target, signal),
         input.upstream.serverInfo?.(target, signal).catch(() => undefined),
+        input.upstream.serverInstructions?.(target, signal).catch(() => undefined),
       ]);
-      return { definition, tools: matchTools(tools, request.tool), ...(info === undefined ? {} : { info }) };
+      return { definition, tools: matchTools(tools, request.tool), ...(info === undefined ? {} : { info }), ...(instructions ? { instructions } : {}) };
     } catch (error) {
       return { definition, error: errorEntry(unavailable(error, signal)) };
     }
@@ -101,7 +99,7 @@ export function createGateway(input: GatewayInput): Gateway {
 
   function toolShape(tool: UpstreamTool, detail: Detail): JsonObject | string {
     if (detail === "names") return tool.name;
-    return detail === "full" ? described(tool) : toolSummary(tool, limits.summary_chars);
+    return detail === "full" ? describeTool(tool) : toolSummary(tool, limits.summary_chars);
   }
 
   function serverShape(entry: Listed, tools: readonly UpstreamTool[], detail: Detail): JsonObject {
@@ -109,6 +107,7 @@ export function createGateway(input: GatewayInput): Gateway {
     return {
       ...base,
       ...(detail === "names" || entry.info === undefined ? {} : { server_info: entry.info }),
+      ...(detail === "names" || entry.instructions === undefined ? {} : { instructions: entry.instructions }),
       ...(entry.error === undefined ? { tools: tools.map((tool) => toolShape(tool, detail)) } : { error: entry.error }),
     };
   }
@@ -169,13 +168,8 @@ export function createGateway(input: GatewayInput): Gateway {
       assertActive(signal);
       const origin = { server_id: target.definition.id, source: target.definition.source ?? sources.unknown };
       const tool = chosen(tools, request.tool!);
-      const digest = toolDigest(tool);
-      const readOnly = tool.annotations?.[readOnlyAnnotation] === true;
-      if (!readOnly && request.schema_sha256 !== digest) {
-        return finish({ kind: kinds.tool_description, ...origin, ...described(tool), call_sent: false, reason: request.schema_sha256 === undefined ? refusals.schema_required : refusals.schema_changed, hint: hints.call_not_sent });
-      }
       if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
-      return await callTool({ services: input, target, tool, arguments: request.arguments!, digest, origin, limits, signal, finish });
+      return await callTool({ services: input, target, tool, arguments: request.arguments!, origin, limits, signal, finish });
     } catch (error) {
       throw unavailable(error, signal);
     }

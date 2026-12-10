@@ -26,9 +26,8 @@
     "upstreams_schema": "config/upstreams.schema.json",
     "tool_schema": "config/gateway-tool.schema.json",
     "catalog": "data/microsoft-upstreams.json",
-    "instructions": "config/instructions/index.json",
-    "instructions_schema": "config/instructions.schema.json",
     "setup": "config/setup/index.json",
+    "setup_schema": "config/setup.schema.json",
     "setup_permissions": "config/setup/permissions.json",
     "published_permissions": "data/published-permissions.json"
   },

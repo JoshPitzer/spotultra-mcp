@@ -75,11 +75,9 @@ test("value_sets hold only enumerations used more than once, every values_in res
   }
 });
 
-test("a matching condition_forms_seen leaves the texts out of any plan and a missing one keeps them", corpusSweep, async () => {
-  const withForms = firstPlans.find(({ view }) => view.condition_forms?.texts !== undefined);
-  const again = await operationHandlers.operation_plan(api, { ...withForms.request, condition_forms_seen: withForms.view.condition_forms.sha256 });
-  assert.deepEqual(again.condition_forms, { sha256: withForms.view.condition_forms.sha256, names: withForms.view.condition_forms.names });
-  assert.ok(firstPlans.every(({ view }) => view.condition_forms === undefined || view.condition_forms.sha256 === withForms.view.condition_forms.sha256 && view.condition_forms.texts !== undefined));
+test("every plan that uses condition forms carries their texts", corpusSweep, async () => {
+  assert.ok(firstPlans.some(({ view }) => view.condition_forms?.texts !== undefined));
+  assert.ok(firstPlans.every(({ view }) => view.condition_forms === undefined || view.condition_forms.texts !== undefined && !Object.hasOwn(view.condition_forms, "sha256")));
 });
 
 test("a run stopped on a first plan's questions shows the same list catalog as the plan, so the expand check above holds for run views too, and names a working expand route", corpusSweep, async () => {

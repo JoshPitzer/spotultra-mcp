@@ -33,7 +33,7 @@ test("a long-running operation resumed by its operation id with wait_for_complet
   const api = await corpusRuntime(t, longRunningService(calls, state));
   let withResult = 0;
   for (const id of followed) {
-    const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), wait_for_completion: false };
+    const request = { id, lro_operation_id: guid(7), wait_for_completion: false };
     const expected = lifecycleOf(id, "fabric_core_lro").lifecycle.result_status;
     for (const pending of policy.pending_values) {
       state.statuses = [pending];
@@ -72,7 +72,7 @@ test("without the flag, and with it true, a resume keeps reading until the opera
   for (const flag of [{}, { wait_for_completion: true }]) {
     const calls = [];
     const api = await corpusRuntime(t, longRunningService(calls, { statuses: ["Running", "Succeeded"], result: {} }));
-    const reply = await operationHandlers.operation_call(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), ...flag }, signal);
+    const reply = await operationHandlers.operation_call(api, { id, lro_operation_id: guid(7), ...flag }, signal);
     assert.deepEqual([reply.outcome, reply.polls_fetched, calls.length], ["completed", 2, 2], JSON.stringify(flag));
   }
 });
@@ -127,7 +127,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     if (read === undefined) { skipped.push(id); continue; }
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
-    const sent = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, wait_for_completion: false }, signal);
+    const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) { skipped.push(id); continue; }
     assert.deepEqual([sent.outcome, sent.stop_reason, sent.follow_up_requests, calls.length], ["in_progress", "accepted_deferred", 0, 1], id);
     calls.length = 0;
@@ -174,7 +174,7 @@ test("a write followed by a read that ends failed reports the code and message t
     const input = {};
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
-    const sent = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, wait_for_completion: false }, signal);
+    const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
     const ended = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
     assert.equal(ended.outcome, "failed", `${id}: ${JSON.stringify(ended)}`);
@@ -229,7 +229,7 @@ test("a follow-up resume token lasts the default lifetime and an explicit ticket
     return json(undefined, 202, { location: String(address) + "/" + guid(3), "retry-after": "1" });
   };
   const api = await corpusRuntime(t, accepted);
-  const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, input, wait_for_completion: false };
+  const request = { id, input, wait_for_completion: false };
   const sent = await operationHandlers.operation_call(api, request, signal);
   assert.ok(sent.resume_token, JSON.stringify(sent.error));
   now += 900000;

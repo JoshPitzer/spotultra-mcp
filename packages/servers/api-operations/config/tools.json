@@ -4,39 +4,45 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "query_argument": "query", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, path or effect; method plus path, with each parameter left blank as {} (/v1/workspaces/{}/reports), looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. An operation Microsoft has deprecated is left out of items and listed under deprecated_matches with its replacements: use a replacement, or describe and call it by its ID only when the user wants that one. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
+      "description": "Find REST operations. {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"} or {\"query\":\"list reports\"}. Returns IDs such as fabric/567.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "query": {
             "type": "string",
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Words describing the operation, e.g. list reports."
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "The first operation to return."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "description": "How many operations to return. Leave it out to return every match; total says how many matched."
+            "description": "How many operations to return; all if left out."
           },
           "provider": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Provider, e.g. fabric, power-bi or onelake."
           },
           "domain": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Domain, e.g. reports or semantic-models, as operation_hierarchy lists."
           },
           "area": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Area within a domain, e.g. paginated-reports, as operation_hierarchy lists."
           },
           "method": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "GET, POST, PUT, PATCH, DELETE or HEAD."
           },
           "effect": {
             "type": "string",
@@ -46,7 +52,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "An endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names differ between sources, so they are never compared; case does not matter, and everything else must match."
+            "description": "Endpoint path with parameters left blank as {}, e.g. /v1/workspaces/{}/reports."
           }
         }
       },
@@ -60,26 +66,30 @@
     {
       "key": "operation_hierarchy",
       "name": "operation_hierarchy",
-      "description": "Browse the maintained provider, domain and area hierarchy with operation counts; retired and deprecated operations are counted apart and left out of the actions. Filter by provider, domain, area, method, path (each parameter left blank as {}, as in /v1/workspaces/{}/reports) or effect. Categories and membership come from the corpus.",
+      "description": "Browse operations by provider, domain and area, with counts. {\"provider\":\"fabric\",\"domain\":\"reports\"}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "provider": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Provider, e.g. fabric, power-bi or onelake."
           },
           "domain": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Domain, e.g. reports or semantic-models, as operation_hierarchy lists."
           },
           "area": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Area within a domain, e.g. paginated-reports, as operation_hierarchy lists."
           },
           "method": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "GET, POST, PUT, PATCH, DELETE or HEAD."
           },
           "effect": {
             "type": "string",
@@ -89,7 +99,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "An endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names differ between sources, so they are never compared; case does not matter, and everything else must match."
+            "description": "Endpoint path with parameters left blank as {}, e.g. /v1/workspaces/{}/reports."
           }
         }
       },
@@ -103,7 +113,7 @@
     {
       "key": "operation_describe",
       "name": "operation_describe",
-      "description": "Describe an original schema-3 operation by its corpus ID <plane-directory>/<number>: summary, contract, documents, declared identity, input form and operation_sha256. Obtain operation_sha256 before composing or sending. For an operation Microsoft has withdrawn it returns only the retirement and what replaces it; it cannot be called.",
+      "description": "An operation's full contract and documentation. {\"id\":\"fabric/567\"}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -114,7 +124,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Corpus operation ID <plane-directory>/<number> as returned by operation_search."
+            "description": "Operation ID from operation_search, e.g. fabric/567."
           }
         }
       },
@@ -128,7 +138,7 @@
     {
       "key": "operation_form",
       "name": "operation_form",
-      "description": "Read the exact input slots, fixed and application-owned fields, enums, wire policies, response choices, file downloads and identity requirements for an operation identified by its corpus ID <plane-directory>/<number>. No sign-in or Microsoft call.",
+      "description": "An operation's inputs: slot keys for operation_call, required fields, allowed values and response paths for select. {\"id\":\"fabric/567\"}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -136,7 +146,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Corpus operation ID <plane-directory>/<number> as returned by operation_search."
+            "description": "Operation ID from operation_search, e.g. fabric/567."
           }
         },
         "required": [
@@ -153,7 +163,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several, or when one runs once first and returns what the others need). The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run. When a question carries answer_forms.clarify, the value given does not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply.",
+      "description": "Plan a goal that needs names looked up or takes several operations. {\"goal\":{\"operations\":[\"fabric/567\"]},\"answers\":{}}. Answer its questions by ref, then start it with operation_run.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -177,7 +187,8 @@
                 },
                 "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
               }
-            }
+            },
+            "description": "Operations to reach, in order: {\"operations\":[\"fabric/567\"]}."
           },
           "answers": {
             "type": "object",
@@ -288,7 +299,7 @@
                 }
               }
             },
-            "description": "Answers keyed by ref: g<N>/<member address>, as the plan returns them. Answer on the first call when the person's words already state a name, a value or the conditions of a set: a ref or member this plan does not have is refused with the valid ones, and nothing is read or sent."
+            "description": "Keyed by question ref, e.g. {\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}; also {\"id\":…}, {\"value\":…}, {\"set\":\"all\"} or {\"set\":{\"where\":{…}}}."
           },
           "expand": {
             "type": "array",
@@ -314,12 +325,7 @@
                 }
               }
             },
-            "description": "Child lists to show in full: list is a key under lists in the response, child the member of one of its child_list conditions. Only the response changes; the plan and its plan_sha256 stay the same."
-          },
-          "condition_forms_seen": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The condition_forms.sha256 of an earlier response whose condition_forms texts you still have. When it matches, the response leaves those texts out."
+            "description": "Show a child list's conditions in full: [{\"list\":\"<key under lists>\",\"child\":\"<member>\"}]."
           }
         }
       },
@@ -333,15 +339,11 @@
     {
       "key": "operation_run",
       "name": "operation_run",
-      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the ordinary digest stops on the first failure; a write the service only accepts, with nothing that reports when it finishes, is reported as accepted and the run goes on. When confirmation includes failure_question, present both choices in everyday English as part of the write approval. If the user already specified what to do, repeat their choice when asking for approval. If their answer leaves the choice unclear, ask which they want before sending any write. Use the skip_failures digest only for an explicit choice to continue past known failures. Use the ordinary digest for stop. An uncertain write still stops the run. A set's result gives counts and not_completed, with details available through read. Record and file sets are checked, reviewed, and sent in batches under one run_id. Continue when paused. Page through the full confirmation with read {confirmation: true} and next_offset before asking the person to approve the stage. Use read {targets: true} for a record set’s selected targets and read {evidence: true} for in-kind and outside-list proof. A set that no record meets stops a plan that writes before anything is sent (empty_set); in a plan that only reads, nothing found is the answer: the run ends completed with a total of 0 and a note of what the list holds for the field the condition was on. When a later write needs what an earlier one returns (create a folder, then move every report into it), the run stops for a second confirmation after the first write; between_stages says what has been sent, what has not, and how to go on, and what the first write created stays if the rest fails or is never confirmed. Continue a run with its run_id: answers for a question it stopped on (the person's choice by name, ID or candidate token; use read {choices: true} for the full list. After a write only the open record question can be answered). Use confirm with the digest the person approved. After a long pause the runner rechecks the review automatically and presents a new confirmation if the work changed. Use continue to resume a paused run, discard to drop a confirmation the person does not agree to, or read to page through held records and results. When a question carries answer_forms.clarify, the value given does not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply. A run whose plan repeats the goal for each record (the plan's set says repeats_goal or read_for_each_record_of) is carried by the server outside your call: the server goes on with the run on its own until it ends or stops for the person. The start, answers, confirm and continue wait like wait: each returns as soon as the run is no longer running, or with status running when a time limit passes, in which case call with run_id and wait: true at once, and again until it is not running; act on the first reply that is not running as on any other. When a run that only reads completes, the reply from the start or wait carries goal_results: the first page of each goal step's results, as read {step} returns them; page on with read {step, offset} only when total is larger than what was returned. Cancelling or losing your call does not stop the run; only cancel: true with its run_id does, and it ends stopped with the reason cancelled. When such a run's status is paused with an error in stop, tell the person what it says; once it is put right, continue the run, and nothing already sent is sent again. Every other run works inside your call and replies when it stops. Finished API-operation run history is kept for 30 days by default. See servers/rest-api/plans to change the retention period. Pass a new random start_token with every start; if a start ends with no reply, make the same call again with the same start_token and you are given the run it started, never a second one.",
+      "description": "Run a plan: {\"goal\":…,\"answers\":…} as sent to operation_plan. Continue with run_id: {\"run_id\":\"…\",\"answers\":{…}} for a question, {\"run_id\":\"…\",\"confirm\":\"<digest>\"} to send its writes.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "plan_sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
           "goal": {
             "type": "object",
             "additionalProperties": false,
@@ -358,7 +360,8 @@
                 },
                 "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
               }
-            }
+            },
+            "description": "Operations to reach, as sent to operation_plan."
           },
           "answers": {
             "type": "object",
@@ -469,7 +472,7 @@
                 }
               }
             },
-            "description": "Answers keyed by ref: the plan's answers when starting, or answers to the questions the run stopped on. The run plans again with them, and a ref that plan does not have is refused with the valid ones; but once writes are sent, or when the run stopped on a question about one record of its set, only that question takes an answer."
+            "description": "As sent to operation_plan; with run_id, answers to the question the run stopped on."
           },
           "select": {
             "type": "array",
@@ -478,36 +481,41 @@
               "minLength": 1
             },
             "uniqueItems": true,
-            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
+            "description": "Goal result fields to return, e.g. [\"displayName\"]."
           },
           "max_items": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Most goal result items the reply returns."
           },
           "max_bytes": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Most goal result bytes the reply returns."
           },
           "start_token": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "A new random value for each start of a run. The same call made again with the same start_token starts nothing and replies with the run the first one started."
+            "description": "Any random value; repeating the same start with it returns that run instead of starting another."
           },
           "run_id": {
             "type": "string",
-            "pattern": "^[a-f0-9]{32}$"
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "The run to continue, from an earlier reply."
           },
           "confirm": {
             "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "The digest from the run's confirmation; sends its writes."
           },
           "continue": {
-            "const": true
+            "const": true,
+            "description": "true resumes a paused run."
           },
           "discard": {
             "const": true,
-            "description": "Discard the confirmation the run is waiting on: its writes are released and never sent, and the run ends stopped. Writes the run already sent stay as they are."
+            "description": "true drops the pending confirmation; nothing in it is sent."
           },
           "read": {
             "type": "object",
@@ -550,25 +558,25 @@
                 "type": "integer",
                 "minimum": 1
               }
-            }
+            },
+            "description": "Page through held data: {\"step\":\"g1\"}, {\"choices\":true}, {\"confirmation\":true}, {\"targets\":true}, {\"evidence\":true} or {\"not_completed\":true}, with offset and limit."
           },
           "status": {
             "const": true,
-            "description": "Reply with how the run stands at once, changing nothing. Prefer wait while the run is running."
+            "description": "true replies with the run's state at once."
           },
           "wait": {
             "const": true,
-            "description": "Reply with how the run stands once it is no longer running, changing nothing. Returns status running if it is still working when a time limit passes; call wait again at once."
+            "description": "true replies once the run stops running."
           },
           "cancel": {
             "const": true,
-            "description": "End the run. A working run stops at its next request or wait, and a write being sent at that moment is reported as uncertain and never resent; a run waiting for the person drops its confirmation, which is never sent. Either ends stopped with the reason cancelled. On a run that has ended it changes nothing."
+            "description": "true ends the run."
           }
         },
         "oneOf": [
           {
             "required": [
-              "plan_sha256",
               "goal"
             ],
             "not": {
@@ -624,11 +632,6 @@
               "anyOf": [
                 {
                   "required": [
-                    "plan_sha256"
-                  ]
-                },
-                {
-                  "required": [
                     "goal"
                   ]
                 },
@@ -668,7 +671,7 @@
       "key": "operation_call",
       "name": "operation_call",
       "spooled_member": "input",
-      "description": "Run one operation, a read or a write, by its corpus ID, current operation_sha256 and slot-keyed input from operation_form. Before a write, tell the user exactly what it will change and get their clear yes (spotultra_instructions topic calling/writes). The request is sent once; a write is never replayed. A body input may be filled from a saved response with from_result, or from a file in the folder for files to send (spotultra_status shows it as files_to_send) with from_file, instead of being pasted. When an identical earlier write has an unknown outcome the call is refused with retry_question: read it to the user; only their explicit consent to a possible duplicate authorizes retry_confirmation. A reply with earlier_write_verified reports the original attempt and sent nothing new. A reply with successful_write_response true means Microsoft applied the write, even beside an error: read the state, do not send it again. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
+      "description": "Run one operation. {\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<id>\"}}. Input keys are slot keys from operation_form. Each response is also saved; download.path says where.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -676,18 +679,15 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Corpus operation ID <plane-directory>/<number> as returned by operation_search."
-          },
-          "operation_sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "description": "Operation ID, e.g. fabric/567."
           },
           "input": {
-            "type": "object"
+            "type": "object",
+            "description": "Values keyed by slot key, e.g. {\"path:workspaceId\":\"<id>\",\"body:displayName\":\"Sales\"}."
           },
           "from_result": {
             "type": "object",
-            "description": "Body inputs filled from a saved response, keyed by slot key from operation_form, for example {\"body:definition.parts\": {\"result\": \"<handle>\", \"path\": \"response:definition.parts\"}}. Use a saved result handle from this account. The path is a selectable response path of that read, or the part of one before a member or [], and holds no []. A slot named here must not also be in input. The value must fit the input's declared shape, or the call is refused before anything is sent.",
+            "description": "Fill a body input from a saved response: {\"<slot>\":{\"result\":\"<result>\",\"path\":\"response:<path>\"}}.",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
@@ -709,25 +709,27 @@
           },
           "from_file": {
             "type": "object",
-            "description": "Body inputs filled from a file on this machine, keyed by slot key from operation_form. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}, for example {\"body:definition.parts\": [{\"path\": \"notebook-content.ipynb\", \"payloadType\": \"InlineBase64\", \"payload\": {\"file\": \"notebooks/big.ipynb\"}}]}. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (the path is relative to that folder, or absolute inside it); a path outside it, also elsewhere under spotultra-data or through a link or a parent folder, is refused. The server reads the file and writes it as the corpus says for the input (base64 where the input's sibling states it or the input takes bytes, text otherwise). The content is never returned. A slot named here must not also be in input or from_result.",
+            "description": "Fill a body input from a file in files_to_send; text as {\"file\":\"<path>\"}.",
             "additionalProperties": {}
           },
           "retry_confirmation": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "Use only after the user explicitly accepts retry_question for this exact uncertain write. Copy the token from its refusal. If the original write is verified, the reply carries its status instead and nothing new is sent."
+            "description": "Token from a retry_question reply; sends again a write whose earlier outcome is unknown."
           },
           "resume_token": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Continue an operation an earlier reply left in progress."
           },
           "lro_operation_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Check a long-running operation by the ID the service returned."
           },
           "wait_for_completion": {
             "type": "boolean",
-            "description": "false: do not wait. On a first send (id with input) return as soon as the service has accepted the request, with no follow-up read (stop_reason accepted_deferred). With resume_token or lro_operation_id make exactly one status read now, without pausing, and return what it shows: completed with the result, failed, or in_progress (stop_reason checked_once) with what is needed to ask again. With true or absent, SpotUltra follows the declared status reads in the same call until the service reports an outcome, tracking becomes unavailable, or the caller cancels. Absent on a status read that follows itself (its pending answer reads the same operation), the read answers after that one read (in_progress, stop_reason checked_once, with a resume token); only true waits on it. It changes nothing for an operation that is complete in its first response."
+            "description": "false returns at once instead of following the operation to the end."
           },
           "select": {
             "type": "array",
@@ -742,7 +744,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
+            "description": "Response fields to return, e.g. [\"displayName\"]."
           },
           "max_items": {
             "type": "integer",
@@ -751,7 +753,8 @@
             },
             "maximum": {
               "$limit": "projection.maxMaxItems"
-            }
+            },
+            "description": "Most items the reply returns; the full response is saved either way."
           },
           "max_bytes": {
             "type": "integer",
@@ -760,7 +763,8 @@
             },
             "maximum": {
               "$limit": "projection.maxMaxBytes"
-            }
+            },
+            "description": "Most bytes the reply returns; the full response is saved either way."
           },
           "match": {
             "type": "object",
@@ -769,7 +773,7 @@
               "path",
               "equals"
             ],
-            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
+            "description": "Return the one record whose field equals a value, across all pages (GET): {\"path\":\"response:value[].displayName\",\"equals\":\"Sales\"}.",
             "properties": {
               "path": {
                 "type": "string",
@@ -802,11 +806,6 @@
                 {
                   "required": [
                     "id"
-                  ]
-                },
-                {
-                  "required": [
-                    "operation_sha256"
                   ]
                 },
                 {
@@ -858,10 +857,9 @@
             }
           },
           {
-            "description": "Run an operation by corpus ID: id and operation_sha256 from operation_search or operation_form, with its input.",
+            "description": "Run an operation by corpus ID from operation_search, with its input.",
             "required": [
-              "id",
-              "operation_sha256"
+              "id"
             ],
             "not": {
               "anyOf": [
@@ -885,7 +883,7 @@
     {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "Read a response that operation_call already received and saved, without calling Microsoft again. Every reply that carries a result handle can be read this way; items says how many items the response holds and how many the reply returned. Page through a list with offset and max_items, choose fields with select, and find items with where (a selectable response path that equals a value or contains text; several entries must all hold, and entries on fields inside the same nested list are tested one by one, so different elements of that list may meet them, unlike a plan's set conditions, which one element must meet together) or search (text looked for in every field of each item, ignoring case). The reply's items gives total, matched, offset, returned and next_offset when more matched items remain. Use the selectable response paths that operation_form lists. A saved result handle belongs to the signed-in account and has no time limit by default. By default, collecting more results keeps earlier handles available. Restarting the server can make a handle unavailable. If the original version matters, use the original download before considering a fresh read.",
+      "description": "Read a saved response again without calling Microsoft. {\"result\":\"<result from a reply>\",\"search\":\"Sales\",\"max_items\":20}",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -896,7 +894,7 @@
           "result": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "The result handle a previous reply returned."
+            "description": "The result value from an earlier reply."
           },
           "select": {
             "type": "array",
@@ -911,7 +909,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
+            "description": "Response fields to return, e.g. [\"displayName\"]."
           },
           "where": {
             "type": "array",
@@ -951,15 +949,18 @@
                   ]
                 }
               ]
-            }
+            },
+            "description": "Item filters, e.g. [{\"path\":\"response:value[].type\",\"equals\":\"Report\"}]; contains for text."
           },
           "search": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Text to find in any field of each item, ignoring case."
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "The first item to return."
           },
           "max_items": {
             "type": "integer",
@@ -968,7 +969,8 @@
             },
             "maximum": {
               "$limit": "projection.maxMaxItems"
-            }
+            },
+            "description": "Most items the reply returns; the full response is saved either way."
           },
           "max_bytes": {
             "type": "integer",
@@ -977,7 +979,43 @@
             },
             "maximum": {
               "$limit": "projection.maxMaxBytes"
-            }
+            },
+            "description": "Most bytes the reply returns; the full response is saved either way."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "key": "tool_instructions",
+      "name": "tool_instructions",
+      "description": "Detailed instructions for a spotultra/api-operations tool. {\"tool\":\"operation_run\"} returns the tool's instructions; {\"tool\":\"operation_run\",\"parameter\":[\"read\",\"confirm\"]} returns those parameters' details instead.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tool name, e.g. operation_run."
+          },
+          "parameter": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
           }
         }
       },

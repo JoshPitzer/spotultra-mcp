@@ -43,7 +43,7 @@ test("every content pair copies through the real executor: the read's saved resp
   for (const pair of pairs) {
     const label = `${pair.operation} -> ${pair.consumer}`;
     const producer = await formOf(pair.operation);
-    const read = await operationHandlers.operation_call(api, { id: pair.operation, operation_sha256: producer.operation_sha256, input: required(producer) }, signal);
+    const read = await operationHandlers.operation_call(api, { id: pair.operation, input: required(producer) }, signal);
     if (typeof read.result !== "string") { ungenerated += 1; continue; }
     const consumer = await formOf(pair.consumer);
     const top = pair.input.slice("body:".length);
@@ -51,7 +51,7 @@ test("every content pair copies through the real executor: the read's saved resp
     const returned = contractOf(pair.operation).response.variants.flatMap((variant) => (variant.members ?? []).map((member) => member.name));
     const from_result = Object.fromEntries(under.filter((slot) => returned.includes(slot.name)).map((slot) => [slot.key, { result: read.result, path: `response:${slot.name}` }]));
     const before = sent.length;
-    const reply = await operationHandlers.operation_call(api, { id: pair.consumer, operation_sha256: consumer.operation_sha256, input: required(consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
+    const reply = await operationHandlers.operation_call(api, { id: pair.consumer, input: required(consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
     const violations = reply.violations ?? [];
     const outside = violations.filter((violation) => !under.some((slot) => slot.key === violation.key));
     const shape = violations.filter((violation) => under.some((slot) => slot.key === violation.key) && ["missing_required", "unknown_member", "wrong_type"].includes(violation.code) && !(violation.code === "unknown_member" && violation.path.includes("[")));
@@ -71,7 +71,7 @@ test("an optional body with a required member is left out whole when nothing is 
   for (const id of optional) {
     const form = await formOf(id);
     const before = sent.length;
-    const reply = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input: required(form) }, signal);
+    const reply = await operationHandlers.operation_call(api, { id, input: required(form) }, signal);
     assert.equal(reply.error, undefined, `${id}: ${JSON.stringify(reply)}`);
     assert.ok(sent.length > before, id);
     assert.equal(sent[before].body ?? null, null, id);

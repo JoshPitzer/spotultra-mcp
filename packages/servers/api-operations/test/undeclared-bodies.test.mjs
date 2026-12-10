@@ -77,7 +77,7 @@ async function runtime(t, documents, answer) {
 }
 
 async function send(api, operation, options = {}) {
-  return operationHandlers.operation_call(api, { id: operation.id, operation_sha256: api.catalog.entry(operation.id).contract_sha256, input: operation.input, ...options }, signal);
+  return operationHandlers.operation_call(api, { id: operation.id, input: operation.input, ...options }, signal);
 }
 
 for (const operation of writes) {
@@ -228,7 +228,7 @@ test("an accepted write whose contract declares no body sets aside the body it c
   assert.equal(accepted.http_status, 202);
   assert.equal(accepted.undeclared_body.bytes, Buffer.byteLength(body));
   assert.equal(await readFile(accepted.undeclared_body.download.path, "utf8"), body);
-  const called = await operationHandlers.operation_call(api, { id: "fabric/72", operation_sha256: api.catalog.entry("fabric/72").contract_sha256, input: { "path:thingId": "t-1" } }, signal);
+  const called = await operationHandlers.operation_call(api, { id: "fabric/72", input: { "path:thingId": "t-1" } }, signal);
   assert.equal(called.error, undefined, JSON.stringify(called));
   assert.equal(called.response.projection_outcome, "body_set_aside");
   assert.equal(await readFile(called.undeclared_body.download.path, "utf8"), body);
@@ -276,7 +276,7 @@ test("a long-running write followed by its operation id whose result breaks its 
     const accepted = await send(api, longRunning, { wait_for_completion: false });
     assert.equal(accepted.error, undefined, JSON.stringify(accepted));
     assert.deepEqual([accepted.outcome, accepted.operation_id], ["in_progress", followedId]);
-    const followed = await operationHandlers.operation_call(api, { id: longRunning.id, operation_sha256: api.catalog.entry(longRunning.id).contract_sha256, lro_operation_id: followedId }, signal);
+    const followed = await operationHandlers.operation_call(api, { id: longRunning.id, lro_operation_id: followedId }, signal);
     assert.equal(followed.outcome, "completed", JSON.stringify(followed));
     if (broken) {
       assert.equal(followed.error.code, "response_contract_violation");

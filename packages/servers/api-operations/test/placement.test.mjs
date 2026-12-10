@@ -18,7 +18,7 @@ function setup(handlers) {
   }
   async function start(goal, answers) {
     const planned = await plan(goal, answers);
-    return runner.handle({ plan_sha256: planned.plan_sha256, goal, answers }, context, signal);
+    return runner.handle({ goal, answers }, context, signal);
   }
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, plan, start, call };

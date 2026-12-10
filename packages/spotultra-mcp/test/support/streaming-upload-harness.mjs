@@ -115,19 +115,13 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
     await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "streaming-upload-test", version: "0.0.0" } }).answered;
     await write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`]);
 
-    const digests = new Map();
     async function gateway(request, pieces) {
       const reply = await send("tools/call", { name: settings.tool.name, arguments: request }, pieces).answered;
       const body = JSON.parse(reply.result.content[0].text);
       return body;
     }
-    async function describedDigest(tool) {
-      const found = await gateway({ mode: "search", server: "spotultra/api-operations", tool, detail_level: "full" });
-      return found.servers[0].tools.find((entry) => entry.tool === tool).schema_sha256;
-    }
     async function called(tool, args, pieces) {
-      if (!digests.has(tool)) digests.set(tool, await describedDigest(tool));
-      return gateway({ mode: "call", server_id: "spotultra/api-operations", tool, schema_sha256: digests.get(tool), arguments: args }, pieces);
+      return gateway({ mode: "call", server_id: "spotultra/api-operations", tool, arguments: args }, pieces);
     }
     async function upstream(tool, args, pieces) {
       const body = await called(tool, args, pieces);
@@ -154,12 +148,8 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       privateGate.tool = tool;
       return { reached, open };
     }
-    async function schemaOf(tool) {
-      if (!digests.has(tool)) digests.set(tool, await describedDigest(tool));
-      return digests.get(tool);
-    }
     const form = await upstream("operation_form", { id: operation });
-    const h = { describedDigest, configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate, schemaOf, operation_sha256: form.operation_sha256 };
+    const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate};
     return h;
   };
 }

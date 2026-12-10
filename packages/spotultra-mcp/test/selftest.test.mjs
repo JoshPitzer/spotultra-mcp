@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { cliEnvironment } from "./corpus-fixture.mjs";
-import { launcherFor } from "../dist/instructions/launcher.js";
+import { launcherFor } from "../dist/shared/launcher.js";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));

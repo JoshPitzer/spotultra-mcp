@@ -31,7 +31,7 @@ test("one ordinary direct call collects and saves every workspace across record 
   const id = "fabric/106";
   const form = await call("operation_form", { id });
   const select = ["response:value[].displayName"];
-  const request = { id, operation_sha256: form.operation_sha256, input: {}, select, max_items: 1 };
+  const request = { id, input: {}, select, max_items: 1 };
   const onePerPage = Array(51).fill(1);
   const twoPerPage = [...Array(25).fill(2), 1];
   for (pageSizes of [[100, 25], [125, 0, 100], [101], [100, null], twoPerPage, onePerPage, [...onePerPage, null]]) {

@@ -66,7 +66,7 @@ async function assertNotOffered(application, id) {
   const servers = await application.gateway.execute({ mode: "search", server: id });
   assert.ok(!servers.servers.some((item) => item.server_id === id), JSON.stringify(servers).slice(0, 400));
   const unknown = { code: catalogErrors.codes.server_not_found };
-  await assert.rejects(application.gateway.execute({ mode: "call", server_id: id, tool: "deploy_item", schema_sha256: "0".repeat(64), arguments: {} }), unknown);
+  await assert.rejects(application.gateway.execute({ mode: "call", server_id: id, tool: "deploy_item", arguments: {} }), unknown);
 }
 
 test("every offered authored server is hosted and selected by its own id, a hidden one is not offered, and only a server writing to the shared downloads folder carries the downloads notice", async (t) => {

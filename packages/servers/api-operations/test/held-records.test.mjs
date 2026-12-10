@@ -96,7 +96,7 @@ test("with a one-time write in between, the first confirmation already shows the
   t.after(() => runner.close());
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tagged, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  const first = await runner.handle({ goal: tagged, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  const first = await runner.handle({ goal: tagged, answers: given}, context, signal);
   assert.equal(first.status, "needs_confirmation");
   assert.deepEqual(first.confirmation.writes.map((write) => write.step), ["g2"]);
   assert.equal(first.confirmation.sets.find((set) => set.ref === "g3/path_parameters:itemId").count, 1);
@@ -129,7 +129,7 @@ test("a held item combined with the workspaces of its request's elements is conf
   t.after(() => runner.close());
   const made = await buildPlan(corpus, parsePlanRequest({ goal: shortcuts, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  const pending = await runner.handle({ goal: shortcuts, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  const pending = await runner.handle({ goal: shortcuts, answers: given}, context, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(pending.confirmation.writes[0].requests, 1);
   assert.equal(pending.confirmation.separate_requests, undefined);
@@ -158,7 +158,7 @@ test("a lookup behind a held input takes a value from the same record as its own
   t.after(() => runner.close());
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const pending = await runner.handle({ goal: tables, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  const pending = await runner.handle({ goal: tables, answers: given}, context, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => [call.values["path:itemId"], call.values["query:catalog"]]), [["w-silver", "w-silver"]]);
 });
@@ -186,7 +186,7 @@ test("a lookup nested inside the lookup of a held item's input is resolved for e
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
   assert.deepEqual(made.blocked, []);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  const pending = await runner.handle({ goal: tables, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  const pending = await runner.handle({ goal: tables, answers: given}, context, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => call.values["path:itemId"]), ["w-silver"]);
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/27").map((call) => [call.values["path:itemId"], call.values["query:schema"]]), [["w-silver", "dbo"]]);
@@ -204,7 +204,7 @@ test("a run writes to exactly the records the earlier read selected, in each wor
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
   t.after(() => runner.close());
   const made = await plan(answers);
-  const result = await confirmedRun(runner, { goal, answers, plan_sha256: made.plan_sha256 }, context, signal);
+  const result = await confirmedRun(runner, { goal, answers}, context, signal);
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   assert.equal(invoker.sent.filter((call) => call.id === "fabric/98").length, 2);
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/99").map((call) => [call.values["path:workspaceId"], call.values["path:itemId"]]), [["west", "w-silver"], ["east", "e-silver"]]);

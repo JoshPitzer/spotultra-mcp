@@ -1,15 +1,12 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
-import { contractsConfig, GatewayError, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { contractsConfig, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
-import { cliGuidance } from "../instructions/cli.js";
-import type { RegisteredCli } from "../data/cli-types.js";
 
 export { errorResult } from "../presentation/error-result.js";
 
-const { errors, format } = serverConfig;
+const { format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
 
 export interface CallServices {
@@ -19,24 +16,13 @@ export interface CallServices {
 
 export interface ServerServices {
   readonly instructions?: string;
-  readonly registeredCli?: RegisteredCli;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
 }
 
-function topicSchema(configuration: ApplicationConfiguration, added: readonly string[]): JsonObject {
-  const schema = structuredClone(configuration.settings.tools.instructions.input_schema);
-  const properties = schema.properties;
-  const names = configuration.settings.tools.instructions.arguments;
-  const topic = isObject(properties) ? properties[names.topic] : undefined;
-  if (!isObject(properties) || !isObject(topic) || !isObject(properties[names.topics])) throw new GatewayError(errors.instructions_schema.code, errors.instructions_schema.message);
-  topic.enum = [...configuration.instructions.topics.map((page) => page.name), ...added];
-  return schema;
-}
-
 export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, services: ServerServices = {}): McpServer {
   const settings = configuration.settings;
-  const server = new McpServer(configuration.identity, { instructions: services.instructions ?? settings.instructions });
+  const server = new McpServer(configuration.identity, { instructions: services.instructions ?? configuration.instructions });
   server.registerTool(settings.tool.name, {
     description: settings.tool.description,
     inputSchema: fromJsonSchema<GatewayRequest>(structuredClone(configuration.tool_schema)),
@@ -51,22 +37,6 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
     } catch (error) {
       await services.call?.ended();
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
-    }
-  });
-  const pages = settings.tools.instructions;
-  const guidance = services.registeredCli && cliGuidance(services.registeredCli);
-  server.registerTool(pages.name, {
-    description: pages.description,
-    inputSchema: fromJsonSchema<{ topic?: string; topics?: string[] }>(topicSchema(configuration, guidance === undefined ? [] : [guidance.name])),
-    annotations: pages.annotations,
-  }, async (request) => {
-    try {
-      const topic = request[pages.arguments.topic as "topic"];
-      const topics = request[pages.arguments.topics as "topics"];
-      const selected = [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])];
-      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, selected, guidance) }] };
-    } catch (error) {
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });

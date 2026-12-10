@@ -17,7 +17,7 @@ function listing(count, name = (index) => `${lakehouse}/Tables/table_${String(in
 async function read(t, paths, limits, selection = select, headers = continuation) {
   const requests = [];
   const api = await corpusRuntime(t, async (url) => { requests.push(String(url)); return json({ paths }, 200, headers); });
-  const result = await operationHandlers.operation_call(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, input: { "path:workspaceGUID": workspace, "query:directory": `${lakehouse}/Tables`, "query:recursive": true }, ...(selection.length === 0 ? {} : { select: selection }), ...limits }, signal);
+  const result = await operationHandlers.operation_call(api, { id, input: { "path:workspaceGUID": workspace, "query:directory": `${lakehouse}/Tables`, "query:recursive": true }, ...(selection.length === 0 ? {} : { select: selection }), ...limits }, signal);
   assert.equal(result.code, undefined, JSON.stringify(result));
   const preview = JSON.stringify(result.response);
   return { result, requests, api, bytes: Buffer.byteLength(preview, "utf8"), characters: preview.length, returned: result.response.data.paths.length };
@@ -127,7 +127,7 @@ test("a body too large for even the smallest budget keeps its saved result, with
   const requests = [];
   const body = { status: "Succeeded", createdTimeUtc: "2026-11-27T02:07:49.9509499", lastUpdatedTimeUtc: "2026-11-27T02:07:50.2881322", percentComplete: 100, error: { errorCode: "x".repeat(400), message: "y".repeat(400) } };
   const api = await corpusRuntime(t, async (url) => { requests.push(String(url)); return json(body, 200); });
-  const result = await operationHandlers.operation_call(api, { id: "fabric/91", operation_sha256: api.catalog.entry("fabric/91").contract_sha256, input: { "path:operationId": workspace }, max_bytes: 256 }, signal);
+  const result = await operationHandlers.operation_call(api, { id: "fabric/91", input: { "path:operationId": workspace }, max_bytes: 256 }, signal);
   assert.equal(result.code, undefined, JSON.stringify(result));
   assert.equal(requests.length, 1);
   assert.equal(result.response.projection_outcome, "preview_omitted");

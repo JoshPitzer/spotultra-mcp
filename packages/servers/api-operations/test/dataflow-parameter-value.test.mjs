@@ -25,7 +25,7 @@ for (const [name, value] of [["Region", "west"], ["Amount", 25]]) {
     };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]).slice(0, 400));
-    const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
+    const run = await settledRun(api, { goal, answers }, signal);
     assert.equal(run.status, "needs_confirmation", JSON.stringify(run.stop));
     assert.deepEqual(run.confirmation.writes[0].shown[0].body, { executionData: { parameters: [{ parameterName: name, type: "Automatic", value }] } });
   });

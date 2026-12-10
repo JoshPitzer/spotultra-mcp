@@ -88,7 +88,7 @@ test("authored close drains an operation_run admitted before its invocation cont
   const goal = { operations: ["fabric/45"] };
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const call = client.callTool({ name: "operation_run", arguments: { goal, answers, plan_sha256: plan.plan_sha256 } });
+  const call = client.callTool({ name: "operation_run", arguments: { goal, answers} });
   await identifying.promise;
   const closing = authored.close();
   assert.equal(authored.close(), closing);
@@ -179,7 +179,7 @@ for (const overlap of [false, true]) {
     const goal = { operations: ["fabric/45"] };
     const answers = { "g1/path_parameters:stageId": { set: "all" } };
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    await runtime.runner.handle({ goal, answers, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal);
+    await runtime.runner.handle({ goal, answers}, context, new AbortController().signal);
     await executing.promise;
     const second = runtime.close();
     if (overlap) assert.equal(second, first);
@@ -222,7 +222,7 @@ for (const background of [false, true]) {
     const closing = runtime.close();
     while (!state.events.includes("executor")) await setImmediate();
     state.diskGate = Promise.withResolvers();
-    const call = runtime.runner.handle({ ...request, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal);
+    const call = runtime.runner.handle({ ...request}, context, new AbortController().signal);
     const signal = await executing.promise;
     if (background) assert.equal((await call).status, "running");
     state.executorGate.resolve();

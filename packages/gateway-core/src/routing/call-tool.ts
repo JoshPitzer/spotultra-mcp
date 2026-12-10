@@ -14,7 +14,6 @@ interface CallToolInput {
   readonly target: ResolvedUpstream;
   readonly tool: UpstreamTool;
   readonly arguments: JsonObject;
-  readonly digest: string;
   readonly origin: JsonObject;
   readonly limits: GatewayLimits;
   readonly signal: AbortSignal | undefined;
@@ -41,7 +40,7 @@ export async function callTool(input: CallToolInput): Promise<JsonObject> {
     throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
   }
   try {
-    const reply: JsonObject = { kind: kinds.tool_result, ...input.origin, tool: input.tool.name, schema_sha256: input.digest, result: withoutDuplicateText(result) };
+    const reply: JsonObject = { kind: kinds.tool_result, ...input.origin, tool: input.tool.name, result: withoutDuplicateText(result) };
     return input.finish(result.isError === true ? await diagnosticReply(reply, input.limits, input.services.diagnostics) : reply);
   } catch (error) {
     if (error instanceof GatewayError) {

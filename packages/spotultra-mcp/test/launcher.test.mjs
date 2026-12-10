@@ -9,7 +9,7 @@ import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
 import { corpusInstallStep } from "../dist/data/corpus.js";
 import { dataStatus } from "../dist/presentation/data-status.js";
 import { validator } from "../dist/configuration/files.js";
-import { launcherFor, quoteArgument } from "../dist/instructions/launcher.js";
+import { launcherFor, quoteArgument } from "../dist/shared/launcher.js";
 
 const shell = promisify(exec);
 const run = promisify(execFile);

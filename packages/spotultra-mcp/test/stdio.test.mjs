@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
-import { launcherFor } from "../dist/instructions/launcher.js";
+import { launcherFor } from "../dist/shared/launcher.js";
 import { defaultStateHome } from "../dist/configuration/load.js";
 
 const run = promisify(execFile);
@@ -39,7 +39,7 @@ async function clientFor(t) {
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
   const result = await client.listTools();
-  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.instructions.name, settings.tools.status.name]);
+  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
   return { client, tool: result.tools[0], home };
 }
@@ -154,7 +154,8 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal(client.getInstructions(), settings.instructions);
+  assert.equal(client.getInstructions(), settings.instructions.replace("{server_count}", String(catalog.upstreams.length)));
+  assert.ok(client.getInstructions().includes(` and ${catalog.upstreams.length} additional mcp servers `));
   const reported = await client.callTool({ name: settings.tools.status.name, arguments: {} });
   const report = JSON.parse(reported.content[0].text);
   assert.equal(report.operational, false);
@@ -165,50 +166,6 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   ]);
   assert.equal(report.data_state, "not_set_up");
   assert.equal(report.sign_in_option, undefined);
-  const first = (await client.callTool({ name: settings.tools.instructions.name, arguments: {} })).content[0].text;
-  assert.ok(first.length < 3631);
-  assert.match(first, /- `servers`: /u);
-  assert.match(first, /- `calling`: /u);
-  assert.ok(!first.includes("servers/power-bi"));
-  assert.ok(!/setup\//u.test(first));
-  const branch = (await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "servers/power-bi" } })).content[0].text;
-  assert.match(branch, /- `servers\/power-bi\/authoring`: /u);
-  assert.match(branch, /`servers`\n$/u);
-  const leaf = (await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "servers/power-bi/authoring" } })).content[0].text;
-  assert.match(leaf, /ConnectFabric/u);
-  assert.ok(!leaf.includes("## Next topics"));
-  assert.match(leaf, /## Related topics\n\n- `calling\/writes`: /u);
-  const setup = await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "setup" } });
-  assert.equal(setup.isError, true);
-  const unknown = await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "lakehouse-create" } });
-  assert.equal(unknown.isError, true);
-  assert.match(unknown.content[0].text, /validation/iu);
-  const index = JSON.parse(await readFile(new URL("../config/instructions/index.json", import.meta.url), "utf8"));
-  const listed = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
-  assert.deepEqual(listed.inputSchema.properties.topic.enum, index.topics.map((entry) => entry.name));
-  const configured = settings.tools.instructions.input_schema.properties.topics;
-  assert.deepEqual(listed.inputSchema.properties.topics, configured);
-  assert.equal(listed.inputSchema.properties.topics.type, "array");
-  assert.equal(listed.inputSchema.properties.topics.items.enum, undefined);
-  const pages = async (args) => client.callTool({ name: settings.tools.instructions.name, arguments: args });
-  const writes = (await pages({ topic: "calling/writes" })).content[0].text;
-  const several = await pages({ topics: ["servers/power-bi/authoring", "servers/power-bi"] });
-  assert.notEqual(several.isError, true);
-  assert.equal(several.content.length, 1);
-  assert.equal(several.content[0].text, `${leaf}\n${branch}`);
-  assert.equal((await pages({ topic: "calling/writes", topics: ["servers/power-bi", "calling/writes", "servers/power-bi"] })).content[0].text, `${writes}\n${branch}`);
-  assert.equal((await pages({ topics: ["calling/writes"] })).content[0].text, writes);
-  const unknownMessage = (topic) => settings.tools.instructions.unknown_topic.replaceAll("{topic}", topic);
-  const topLevel = index.topics.map((entry) => entry.name).filter((name) => !name.includes("/"));
-  const mixed = await pages({ topics: ["servers/power-bi", "lakehouse-create", "setup"] });
-  assert.equal(mixed.isError, true);
-  assert.deepEqual(JSON.parse(mixed.content[0].text), { error: { code: "instruction_topic_unknown", message: unknownMessage("lakehouse-create"), details: { topics: topLevel, unknown: ["lakehouse-create", "setup"] } } });
-  const single = await pages({ topics: ["lakehouse-create"] });
-  assert.equal(single.isError, true);
-  assert.deepEqual(JSON.parse(single.content[0].text), { error: { code: "instruction_topic_unknown", message: unknownMessage("lakehouse-create"), details: { topics: topLevel } } });
-  const crowded = await pages({ topics: Array.from({ length: configured.maxItems + 1 }, () => "calling/writes") });
-  assert.equal(crowded.isError, true);
-  assert.equal(crowded.content[0].text, `Input validation error: Invalid arguments for tool ${settings.tools.instructions.name}: data/topics must NOT have more than ${configured.maxItems} items`);
 });
 
 test("the status tool reports a restart when setup changed after the server started", async (t) => {
@@ -262,7 +219,7 @@ test("an unreadable data-location record leaves the product working with one war
   const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 2);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 

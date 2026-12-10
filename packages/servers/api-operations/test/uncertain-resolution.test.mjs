@@ -16,7 +16,7 @@ async function tools(t, fetch, extra = {}) {
   };
   async function send(id, input, options = {}) {
     const form = await call("operation_form", { id });
-    return call("operation_call", { id, operation_sha256: form.operation_sha256, input, ...options });
+    return call("operation_call", { id, input, ...options });
   }
   return { send, close: () => api.close() };
 }

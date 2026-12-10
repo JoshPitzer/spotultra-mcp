@@ -31,7 +31,7 @@
         "summary",
         "full"
       ],
-      "description": "In mode search: names (default) gives server ids and tool names; summary adds descriptions, server name and version, requirements and annotations; full adds whole descriptions, input and output schemas and schema_sha256."
+      "description": "In mode search: names (default) gives server ids and tool names; summary adds descriptions, each tool's parameters, whole server instructions, server name and version, requirements and annotations; full adds whole descriptions and input and output schemas."
     },
     "query": {
       "type": "string",
@@ -57,11 +57,6 @@
       "type": "string",
       "minLength": 1,
       "description": "In mode call, the exact server_id from a search result."
-    },
-    "schema_sha256": {
-      "type": "string",
-      "pattern": "^[a-fA-F0-9]{64}$",
-      "description": "In mode call, the tool's schema_sha256 from a search at detail_level full. Not needed for read-only tools."
     },
     "arguments": {
       "type": "object",

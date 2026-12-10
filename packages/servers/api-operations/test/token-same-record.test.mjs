@@ -24,11 +24,11 @@ test("a shortcut chosen by token among two with one name is read with its own pa
   const plan = async (given) => operationHandlers.operation_plan(api, { goal, answers: { ...answers, [ref]: given } });
   const named = { match: { name: "dup" } };
   const asked = await plan(named);
-  const first = await settledRun(api, { plan_sha256: asked.plan_sha256, goal, answers: { ...answers, [ref]: named } }, signal);
+  const first = await settledRun(api, { goal, answers: { ...answers, [ref]: named } }, signal);
   assert.equal(first.stop?.reason, "several_matches", JSON.stringify(first.stop));
   const token = first.questions[0].facts.candidates.find((candidate) => candidate.id === "/Files/sub").token;
   const chosen = await plan({ token });
-  const done = await settledRun(api, { plan_sha256: chosen.plan_sha256, goal, answers: { ...answers, [ref]: { token } } }, signal);
+  const done = await settledRun(api, { goal, answers: { ...answers, [ref]: { token } } }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.outcome));
   const read = sent.filter((path) => /\/shortcuts\/.+/u.test(path));
   assert.equal(read.length, 1, JSON.stringify(sent));

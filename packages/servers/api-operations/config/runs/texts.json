@@ -891,7 +891,7 @@
   "restarted_confirmation": "The server restarted while this run waited for its confirmation, and a confirmation is not kept across a restart. Continue the run for a new confirmation and show it to the person; nothing already sent is sent again.",
   "expand_with": {
     "tool": "operation_plan",
-    "says": "To see the conditions of a child_list entry under lists, call this tool with this request and expand: [{\"list\": \"<key under lists>\", \"child\": \"<member>\"}]. The request carries this run's goal and every answer given so far, so the plan it returns has the plan_sha256 shown here; a different plan_sha256 means the request was not this run's."
+    "says": "To see the conditions of a child_list entry under lists, call this tool with this request and expand: [{\"list\": \"<key under lists>\", \"child\": \"<member>\"}]. The request carries this run's goal and every answer given so far."
   },
   "planned_conditions_says": "How the run will read each condition this plan states, by the ref it was stated on: tell the person before running, because a fragment, none_of or a missing value can select records they do not expect. The run shows the same sentences, as one list, under conditions_read_as."
 }

@@ -91,12 +91,6 @@ function parseExpand(value: unknown): readonly ListChild[] | undefined {
   }));
 }
 
-function parseFormsSeen(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length === 0) requestInvalid(requestNames.condition_forms_seen, errors.reasons.condition_forms_seen_form);
-  return value;
-}
-
 export function parsePlanRequest(value: unknown): PlanRequest {
   if (!isObject(value)) requestInvalid(requestNames.goal, errors.reasons.goal_form);
   const goal = parseGoal(value[requestNames.goal]);
@@ -105,8 +99,7 @@ export function parsePlanRequest(value: unknown): PlanRequest {
   const answers: Record<string, Answer> = {};
   for (const [key, entry] of Object.entries(raw)) answers[key] = parseAnswer(entry, key);
   const expand = parseExpand(value[requestNames.expand]);
-  const seen = parseFormsSeen(value[requestNames.condition_forms_seen]);
-  return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }), ...(seen === undefined ? {} : { condition_forms_seen: seen }) });
+  return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }) });
 }
 
 function answerRequest(answer: Answer): JsonObject {

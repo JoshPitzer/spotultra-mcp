@@ -38,14 +38,14 @@ test("every input the corpus says a sibling encodes takes a file's bytes as base
     const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
     assert.notEqual(slot, undefined, `${id}: no slot for ${list}`);
     const before = calls.length;
-    const marked = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, from_file: { [slot.key]: [element(leaf, sibling, member.encoded.when.values[0], { file: "part.bin" })] } }, signal);
+    const marked = await operationHandlers.operation_call(api, { id, input, from_file: { [slot.key]: [element(leaf, sibling, member.encoded.when.values[0], { file: "part.bin" })] } }, signal);
     const elsewhere = (marked.violations ?? []).length > 0 && marked.violations.every((violation) => violation.key !== slot.key);
     if (marked.error !== undefined && elsewhere) { ungenerated.push(id); continue; }
     assert.equal(marked.error, undefined, `${id}: ${JSON.stringify(marked.message ?? marked.violations ?? marked.error)}`);
     const written = list.split(".").reduce((value, key) => value?.[key], JSON.parse(calls[before].body))[0][leaf];
     assert.equal(written, bytes.toString("base64"), id);
     const after = calls.length;
-    const unmarked = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, from_file: { [slot.key]: [element(leaf, sibling, "SomethingElse", { file: "part.bin" })] } }, signal);
+    const unmarked = await operationHandlers.operation_call(api, { id, input, from_file: { [slot.key]: [element(leaf, sibling, "SomethingElse", { file: "part.bin" })] } }, signal);
     assert.match(String(unmarked.message ?? unmarked.error?.message), /not valid UTF-8 text|allowed/u, id);
     assert.equal(calls.length, after, `${id}: the refused request was sent`);
     sent += 1;

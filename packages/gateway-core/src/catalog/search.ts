@@ -1,6 +1,7 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { JsonObject, UpstreamDefinition, UpstreamTool } from "../contracts/types.js";
 import { catalogConfig } from "./config.js";
+import { isObject } from "../contracts/json.js";
 
 const { search } = catalogConfig;
 const { sources } = contractsConfig.replies;
@@ -54,11 +55,27 @@ export function serverEntry(server: UpstreamDefinition, chars: number | undefine
   };
 }
 
+function parameters(tool: UpstreamTool): JsonObject[] {
+  const properties = tool.inputSchema.properties;
+  if (!isObject(properties)) return [];
+  const required = new Set(Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required : []);
+  return Object.entries(properties).map(([name, schema]) => {
+    const member = isObject(schema) ? schema : {};
+    return {
+      name,
+      ...(member.type === undefined ? {} : { type: member.type }),
+      ...(required.has(name) ? { required: true } : {}),
+      ...(typeof member.description === "string" ? { description: member.description } : {}),
+    };
+  });
+}
+
 export function toolSummary(tool: UpstreamTool, chars: number): JsonObject {
   return {
     tool: tool.name,
     ...(tool.title === undefined ? {} : { title: tool.title }),
     ...summary(tool.description ?? "", chars),
+    parameters: parameters(tool),
     ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
   };
 }

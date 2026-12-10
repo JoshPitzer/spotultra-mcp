@@ -21,13 +21,12 @@ type StartWork = ReturnType<typeof createRunFactory> & Pick<ReturnType<typeof cr
 
 export function createStartRequestHandler(deps: RunnerDependencies, { plan, fresh, startedRun, settle, carry }: StartWork) {
   return async function startRequest(request: JsonObject, owner: string, context: InvocationContext, signal: AbortSignal, pin: (id: string) => void): Promise<JsonObject> {
-    if (typeof request[toolArguments.plan_sha256] !== "string" || request[requestNames.goal] === undefined) refuse(errors.request_invalid);
+    if (request[requestNames.goal] === undefined) refuse(errors.request_invalid);
     const startToken = request[toolArguments.start_token];
     if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
     const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
     if (repeated !== undefined) return settle(repeated, signal);
     const computed = await plan(request);
-    if (computed.plan.plan_sha256 !== request[toolArguments.plan_sha256]) refuse(errors.plan_changed);
     if (!computed.plan.runnable) refuse(errors.not_runnable);
     const projection: Record<string, unknown> = {};
     for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];

@@ -47,7 +47,7 @@ async function setup(t) {
     const [plane, number] = operation.split("/");
     return JSON.parse((await runtime.executor.send({ plane, id: number, values }, { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" })).text);
   };
-  const tool = (operation, input) => operationHandlers.operation_call(runtime, { id: operation, operation_sha256: runtime.catalog.entry(operation).contract_sha256, input }, signal);
+  const tool = (operation, input) => operationHandlers.operation_call(runtime, { id: operation, input }, signal);
   return { runtime, calls, send, tool };
 }
 
@@ -132,7 +132,7 @@ test("an answer for a secret input is refused in the plan and when a run starts,
     ["power-bi/195", { "g1/body:fileUrl": stated(`https://store.blob.core.windows.net/c/big.pbix?sig=${SECRET}`) }, "g1/body:fileUrl"],
   ];
   for (const [operation, given, ref] of answers) {
-    for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation] }, answers: given, plan_sha256: "0".repeat(64) }, signal)]) {
+    for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation] }, answers: given}, signal)]) {
       const refused = await refusal(attempt);
       assert.equal(refused?.code, "answer_form_invalid", ref);
       assert.ok(refused.message.includes(ref) && refused.message.includes(secrets.refused), ref);

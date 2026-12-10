@@ -1,0 +1,71 @@
+{
+  "operation_search": [
+    "query",
+    "offset",
+    "limit",
+    "provider",
+    "domain",
+    "area",
+    "method",
+    "effect",
+    "path"
+  ],
+  "operation_hierarchy": [
+    "provider",
+    "domain",
+    "area",
+    "method",
+    "effect",
+    "path"
+  ],
+  "operation_describe": [
+    "id"
+  ],
+  "operation_form": [
+    "id"
+  ],
+  "operation_plan": [
+    "goal",
+    "answers",
+    "expand"
+  ],
+  "operation_run": [
+    "goal",
+    "answers",
+    "select",
+    "max_items",
+    "max_bytes",
+    "start_token",
+    "run_id",
+    "confirm",
+    "continue",
+    "discard",
+    "read",
+    "status",
+    "wait",
+    "cancel"
+  ],
+  "operation_call": [
+    "id",
+    "input",
+    "from_result",
+    "from_file",
+    "retry_confirmation",
+    "resume_token",
+    "lro_operation_id",
+    "wait_for_completion",
+    "select",
+    "max_items",
+    "max_bytes",
+    "match"
+  ],
+  "operation_result": [
+    "result",
+    "select",
+    "where",
+    "search",
+    "offset",
+    "max_items",
+    "max_bytes"
+  ]
+}

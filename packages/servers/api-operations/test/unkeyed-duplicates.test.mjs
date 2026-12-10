@@ -27,7 +27,7 @@ function setup(parameters, key, copied) {
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));
   const start = async (answers) => {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+    return runner.handle({ goal, answers }, context, signal);
   };
   const call = (request) => runner.handle(request, context, signal);
   const sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");

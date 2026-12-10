@@ -26,13 +26,11 @@ test("a run that takes more answers keeps the element answers it started with, a
   const runtime = await corpusRuntime(t, reply);
   const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-  const pending = await settledRun(runtime, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const pending = await settledRun(runtime, { goal, answers}, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   const changed = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:format": { value: "PNG" } } }, signal);
   assert.equal(changed.status, "needs_confirmation", JSON.stringify(changed.stop ?? changed.questions));
   const replanned = await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": { value: "PNG" } } });
-  assert.equal(changed.plan_sha256, replanned.plan_sha256);
-  assert.notEqual(changed.plan_sha256, pending.plan_sha256);
 });
 
 test("a saved run with element answers is restored after a restart and plans again with them", async (t) => {
@@ -42,13 +40,12 @@ test("a saved run with element answers is restored after a restart and plans aga
   t.after(async () => { await first?.close(); await second?.close(); await rm(runs_root, { recursive: true, force: true }); });
   first = await corpusRuntime(t, reply, { runs_root });
   const plan = await operationHandlers.operation_plan(first, { goal, answers });
-  const pending = await settledRun(first, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const pending = await settledRun(first, { goal, answers}, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   await first.close();
   second = await corpusRuntime(t, reply, { runs_root });
   const restored = await settledRun(second, { run_id: pending.run_id, status: true }, signal);
   assert.equal(restored.status, "needs_confirmation", JSON.stringify(restored.stop ?? restored.questions));
-  assert.equal(restored.plan_sha256, pending.plan_sha256);
 });
 
 test("an approval given after a long pause rechecks the run with its element answers and goes on", async (t) => {
@@ -57,11 +54,10 @@ test("an approval given after a long pause rechecks the run with its element ans
   let time = 1000;
   const runner = settledRunner(createRunner({ corpus: runtime.planning, invoker: runtime.executor.invoker, store: createRunStore(() => time), sleep: async () => {}, now: () => time }));
   const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
-  const pending = await runner.handle({ goal, answers, plan_sha256: plan.plan_sha256 }, context, signal);
+  const pending = await runner.handle({ goal, answers}, context, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   time += limits.review_recheck_ms + 1;
   const approved = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.digest }, context, signal);
   assert.equal(approved.stop, undefined, JSON.stringify(approved.stop));
   assert.ok(["completed", "needs_confirmation"].includes(approved.status), approved.status);
-  assert.equal(approved.plan_sha256, pending.plan_sha256);
 });

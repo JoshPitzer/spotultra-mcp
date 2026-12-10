@@ -175,11 +175,11 @@ test("a long value outside the gateway's call arguments reaches the message as i
   transport.onmessage = (message) => received.push({ message, scope: spool.current() });
   await transport.start();
   const long = "t".repeat(100);
-  stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_instructions", arguments: { topic: long } } }));
+  stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_status", arguments: { topics: [long] } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "search", query: long } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", arguments: { value: long } } } }));
   await arrived(3);
-  assert.equal(received[0].message.params.arguments.topic, long);
+  assert.equal(received[0].message.params.arguments.topics[0], long);
   assert.equal(received[1].message.params.arguments.query, long);
   assert.equal(received[0].scope, undefined);
   const path = received[2].message.params.arguments.arguments.value;
@@ -292,7 +292,7 @@ async function gatedGateway(t) {
   stdin.write(line({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stdio-calls", version: "0.0.0" } } }));
   await until(() => replies.length === 1);
   stdin.write(line({ jsonrpc: "2.0", method: "notifications/initialized" }));
-  const call = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: "0".repeat(64), arguments: { value } } } });
+  const call = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", arguments: { value } } } });
   return { spool, calls, replies, stdin, until, call };
 }
 

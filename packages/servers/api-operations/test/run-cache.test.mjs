@@ -37,7 +37,7 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
   const draft = async (goal, answers) => {
     const plan = await call("operation_plan", { goal, answers });
     assert.equal(plan.runnable, true);
-    return { goal, answers, plan_sha256: plan.plan_sha256 };
+    return { goal, answers};
   };
   const deletion = await draft({ operations: ["power-bi/200"] }, {
     "g1/path_parameters:groupId": { match: { name: "ABC" } },

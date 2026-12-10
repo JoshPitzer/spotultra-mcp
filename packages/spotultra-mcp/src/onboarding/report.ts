@@ -9,7 +9,7 @@ import { longPathRisk, windowsLongPaths } from "../data/long-paths.js";
 import { localSystem } from "../data/system.js";
 import { findSyncFolder } from "../data/sync-notice.js";
 import { authDependencies } from "./auth-dependencies.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { syncFolderWarning } from "../presentation/sync-notice.js";
 import { longPathWarning } from "../presentation/long-paths.js";
 import { serverEntry } from "./registration.js";

@@ -4,7 +4,7 @@ import { fill } from "../configuration/text.js";
 import type { DataState } from "../configuration/data.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { quoteArgument } from "../shared/launcher.js";
-import { programFor } from "../instructions/pages.js";
+import { programFor } from "../shared/launcher.js";
 import { dataConfig } from "../data/config.js";
 import type { DataLocationState } from "../data/status.js";
 

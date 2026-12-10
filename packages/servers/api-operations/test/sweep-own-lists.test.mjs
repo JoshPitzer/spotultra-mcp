@@ -51,7 +51,7 @@ test("a read goal with a condition returns only the records that meet it through
     let plain;
     try { plain = await answered(api, [id], { set: false }); } catch { continue; }
     if (plain.refusal !== undefined || !plain.plan.runnable) continue;
-    const whole = await settledRun(api, { plan_sha256: plain.plan.plan_sha256, goal: plain.goal, answers: plain.answers, max_items: 100 }, signal);
+    const whole = await settledRun(api, { goal: plain.goal, answers: plain.answers, max_items: 100 }, signal);
     if (whole.status !== "completed" || !Array.isArray(whole.result?.records) || whole.result.records.length < 2) continue;
     const condition = list.conditions.find((entry) => (entry.compare === "value" && entry.basis === undefined || entry.compare === "fixed_values") && !shortMember(list.records, entry.member).includes("[]") && !shortMember(list.records, entry.member).includes(".") && ["string", "boolean"].includes(typeof whole.result.records[0][shortMember(list.records, entry.member)]) && whole.result.records[0][shortMember(list.records, entry.member)] !== whole.result.records[1][shortMember(list.records, entry.member)]);
     if (condition === undefined) continue;
@@ -61,7 +61,7 @@ test("a read goal with a condition returns only the records that meet it through
       const answers = { ...plain.answers, "g1/list": { set: { where } } };
       const plan = await operationHandlers.operation_plan(api, { goal: plain.goal, answers });
       assert.equal(plan.runnable, true, `${id} ${short}: ${JSON.stringify([plan.questions, plan.blocked]).slice(0, 300)}`);
-      return settledRun(api, { plan_sha256: plan.plan_sha256, goal: plain.goal, answers, max_items: 100 }, signal);
+      return settledRun(api, { goal: plain.goal, answers, max_items: 100 }, signal);
     };
     if (whole.result.first_page_only === true) {
       const partial = await run({ [short]: value });

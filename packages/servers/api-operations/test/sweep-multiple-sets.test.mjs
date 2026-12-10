@@ -18,7 +18,7 @@ async function inventory(t, operations, answers, routes, expected = "completed")
   const goal = { operations };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
-  const run = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const run = await settledRun(api, { goal, answers}, signal);
   assert.equal(run.status, expected, JSON.stringify(run.stop));
   const read = (step) => settledRun(api, { run_id: run.run_id, read: { step } }, signal);
   return { calls, plan, run, read };
@@ -128,7 +128,7 @@ test("Fabric item selection passes the matching folder ID to each workspace's li
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-  const run = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  const run = await settledRun(api, { goal, answers}, signal);
   assert.equal(run.status, "completed", JSON.stringify(run.stop ?? run.questions));
   assert.equal(run.item_count, 2);
   assert.deepEqual(queries, groups.map((workspace, index) => [workspace.id, guid(10 + index), "false"]));

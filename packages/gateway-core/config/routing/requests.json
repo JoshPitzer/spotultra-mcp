@@ -13,7 +13,6 @@
     "detail_level": "detail_level",
     "query": "query",
     "server_id": "server_id",
-    "schema_sha256": "schema_sha256",
     "arguments": "arguments",
     "context": "context",
     "offset": "offset",
@@ -24,10 +23,10 @@
   },
   "accepted": {
     "search": ["mode", "server", "tool", "detail_level", "context", "offset", "limit"],
-    "call": ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"],
+    "call": ["mode", "server_id", "tool", "arguments", "context"],
     "operations": ["mode", "query", "path", "domain", "method", "offset", "limit"]
   },
-  "identifiers": ["server", "server_id", "tool", "schema_sha256", "path", "domain", "method"],
+  "identifiers": ["server", "server_id", "tool", "path", "domain", "method"],
   "required": {
     "call": ["server_id", "tool"]
   },
@@ -36,9 +35,6 @@
   },
   "operations_filters": ["path", "domain", "method"],
   "detail_levels": ["names", "summary", "full"],
-  "patterns": {
-    "schema_sha256": { "source": "^[0-9a-f]{64}$", "flags": "u" }
-  },
   "list_separator": ", ",
   "messages": {
     "invalid_request_parts": ["The gateway request does not match the selected mode: ", ""],
@@ -54,7 +50,6 @@
     "limit": "limit must be an integer of 1 or more.",
     "requires_parts": ["", " mode requires ", "."],
     "any_of_parts": ["", " mode requires at least one of ", "."],
-    "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by search with detail_level full.",
     "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
   }
 }
