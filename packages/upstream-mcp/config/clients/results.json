@@ -1,0 +1,7 @@
+{
+  "content_field": "content",
+  "null_optional_fields": {
+    "result": ["_meta"],
+    "content_item": ["annotations", "_meta", "mimeType", "data", "resource"]
+  }
+}

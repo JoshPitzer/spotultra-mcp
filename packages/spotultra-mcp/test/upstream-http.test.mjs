@@ -91,9 +91,10 @@ test("a refused local connection returns a sanitized unavailable failure", async
   t.after(() => upstream.close());
   await assert.rejects(upstream.listTools(target(fixture.endpoint)), (error) => {
     errorWith("upstream_unavailable")(error);
-    assert.ok(!error.message.includes(fixture.endpoint));
-    assert.ok(!error.message.includes("ECONNREFUSED"));
-    assert.equal(error.details, undefined);
+    const exposed = JSON.stringify({ message: error.message, details: error.details });
+    assert.ok(!exposed.includes(fixture.endpoint));
+    assert.ok(!exposed.includes("ECONNREFUSED"));
+    assert.deepEqual(error.details, { error_name: "TypeError", error_message: "fetch failed" });
     return true;
   });
 });

@@ -5,6 +5,7 @@
     "permission_required": "upstream_permission_required",
     "http_error": "upstream_http_error",
     "protocol_error": "upstream_protocol_error",
+    "result_invalid": "upstream_result_invalid",
     "connection_closed": "upstream_connection_closed",
     "limits_invalid": "upstream_limits_invalid",
     "closed": "upstream_closed",
@@ -19,6 +20,7 @@
     "permission_required": "The upstream server requires permissions not available to the current sign-in. Review the application permissions and tenant policy.",
     "http_error": "The upstream server returned an unsuccessful HTTP status.",
     "protocol_error": "The upstream server refused the MCP operation or returned an invalid protocol result.",
+    "result_invalid": "The upstream server replied, but its result does not match the MCP schema for this operation. See the error details for the validation failure.",
     "connection_closed": "The upstream connection closed unexpectedly.",
     "operation_timed_out": "The upstream operation was cancelled or exceeded its configured time limit.",
     "unavailable_parts": ["The upstream ", " did not complete. Check sign-in, permissions, endpoint availability, and the upstream requirements."],
@@ -38,5 +40,6 @@
     "connection": "connection",
     "request": "request"
   },
-  "timeout_error_names": ["AbortError", "TimeoutError"]
+  "timeout_error_names": ["AbortError", "TimeoutError"],
+  "detail_message_max_chars": 2000
 }

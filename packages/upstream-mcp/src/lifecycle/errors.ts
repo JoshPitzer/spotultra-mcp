@@ -1,9 +1,9 @@
 import { InsufficientScopeError, ProtocolError, SdkError, SdkErrorCode, SdkHttpError, UnauthorizedError } from "@modelcontextprotocol/client";
-import { contractsConfig, GatewayError, type JsonValue } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type JsonObject, type JsonValue } from "@spotultra/gateway-core";
 import { lifecycleConfig } from "./config.js";
 
 const shared = contractsConfig.errors.codes;
-const { codes, messages, timeout_error_names: timeoutErrorNames } = lifecycleConfig.errors;
+const { codes, messages, timeout_error_names: timeoutErrorNames, detail_message_max_chars: detailMessageMaxChars } = lifecycleConfig.errors;
 
 function jsonCopy(value: unknown): JsonValue | undefined {
   try {
@@ -12,6 +12,12 @@ function jsonCopy(value: unknown): JsonValue | undefined {
   } catch {
     return undefined;
   }
+}
+
+function identity(error: unknown): JsonObject | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const message = error.message.slice(0, detailMessageMaxChars);
+  return error instanceof SdkError ? { sdk_code: error.code, sdk_message: message } : { error_name: error.name, error_message: message };
 }
 
 export function upstreamError(error: unknown, operation: string): GatewayError {
@@ -36,5 +42,8 @@ export function upstreamError(error: unknown, operation: string): GatewayError {
   if ((error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout) || (error instanceof DOMException && timeoutErrorNames.includes(error.name))) {
     return new GatewayError(codes.cancelled, messages.operation_timed_out);
   }
-  return new GatewayError(shared.upstream_unavailable, messages.unavailable_parts.join(operation));
+  if (error instanceof SdkError && error.code === SdkErrorCode.InvalidResult) {
+    return new GatewayError(codes.result_invalid, messages.result_invalid, identity(error));
+  }
+  return new GatewayError(shared.upstream_unavailable, messages.unavailable_parts.join(operation), identity(error));
 }
