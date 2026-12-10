@@ -48,7 +48,7 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
     if (!Object.hasOwn(value, names.server_id)) return invalid(texts.context_server, names.server_id, mode);
   }
   if (Object.hasOwn(value, names.offset) && (!Number.isSafeInteger(value[names.offset]) || (value[names.offset] as number) < 0)) return invalid(texts.offset, names.offset, mode);
-  if (Object.hasOwn(value, names.limit) && (!Number.isSafeInteger(value[names.limit]) || (value[names.limit] as number) <= 0 || (value[names.limit] as number) > limits.max_page_size)) return invalid(interleave(texts.limit_parts, [String(limits.max_page_size)]), names.limit, mode);
+  if (Object.hasOwn(value, names.limit) && (!Number.isSafeInteger(value[names.limit]) || (value[names.limit] as number) <= 0)) return invalid(texts.limit, names.limit, mode);
   if (mode !== requests.modes.search) {
     for (const key of TARGETS) {
       if (typeof value[key] !== "string") return invalid(interleave(texts.requires_parts, [mode, key]), key, mode);
@@ -58,7 +58,7 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
   }
   if (Object.hasOwn(value, names.tools)) {
     const tools = value[names.tools];
-    if (!Array.isArray(tools) || tools.length === 0 || tools.length > limits.max_page_size || tools.some((tool) => typeof tool !== "string" || tool.length === 0) || new Set(tools).size !== tools.length) return invalid(interleave(texts.tools_parts, [String(limits.max_page_size)]), names.tools, mode);
+    if (!Array.isArray(tools) || tools.length === 0 || tools.some((tool) => typeof tool !== "string" || tool.length === 0) || new Set(tools).size !== tools.length) return invalid(texts.tools, names.tools, mode);
   }
   if (mode === requests.modes.call) {
     const digest = value[names.schema_sha256];

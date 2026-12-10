@@ -55,9 +55,6 @@ export interface CredentialProvider {
 export interface GatewayLimits {
   readonly diagnostic_inline_bytes: number;
   readonly json_max_depth: number;
-  readonly search_results: number;
-  readonly server_search_results: number;
-  readonly max_page_size: number;
   readonly summary_chars: number;
 }
 

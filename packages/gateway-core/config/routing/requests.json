@@ -43,10 +43,10 @@
     "context": "context must be an object whose values are strings.",
     "context_server": "context needs server_id.",
     "offset": "offset must be an integer of 0 or more.",
-    "limit_parts": ["limit must be an integer from 1 to ", "."],
+    "limit": "limit must be an integer of 1 or more.",
     "requires_parts": ["", " mode requires ", "."],
     "one_of_parts": ["", " mode requires exactly one of ", "."],
-    "tools_parts": ["tools must be a list of 1 to ", " distinct, non-empty tool names."],
+    "tools": "tools must be a non-empty list of distinct, non-empty tool names.",
     "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by describe.",
     "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
   }

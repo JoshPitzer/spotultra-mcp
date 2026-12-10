@@ -40,13 +40,13 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
   };
   const servers = await execute({ mode: "search", query: "Spotultra API operations" });
   assert.notEqual(servers.isError, true);
-  assert.equal(servers.body.items[0].server_id, "spotultra/api-operations");
+  assert.ok(servers.body.items.some((entry) => entry.server_id === "spotultra/api-operations"));
   const selected = await execute({ mode: "describe", server_id: "spotultra/api-operations", tool: "operation_search" });
   assert.equal(selected.isError, true);
   assert.equal(selected.body.error.code, "corpus_root_unconfigured");
   assert.ok(selected.body.error.message.includes(`setup --data-home ${data}`), selected.body.error.message);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).downloads, join(data, "downloads"));
-  assert.ok(servers.body.items[0].requirements.some((line) => line.includes(join(data, "downloads"))));
+  assert.ok(servers.body.items.find((entry) => entry.server_id === "spotultra/api-operations").requirements.some((line) => line.includes(join(data, "downloads"))));
 });
 
 test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {

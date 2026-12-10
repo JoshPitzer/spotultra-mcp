@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "required": [
     "instructions",
+    "instructions_separator",
     "tool",
     "gateway_limits",
     "upstream_transport",
@@ -36,21 +37,20 @@
       "type": "string",
       "minLength": 1
     },
+    "instructions_separator": {
+      "type": "string",
+      "minLength": 1
+    },
     "tool": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "name",
-        "limit_reference",
         "description",
         "annotations"
       ],
       "properties": {
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "limit_reference": {
           "type": "string",
           "minLength": 1
         },
@@ -90,9 +90,6 @@
       "required": [
         "diagnostic_inline_bytes",
         "json_max_depth",
-        "search_results",
-        "server_search_results",
-        "max_page_size",
         "summary_chars"
       ],
       "properties": {
@@ -102,21 +99,6 @@
           "maximum": 9007199254740991
         },
         "json_max_depth": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "search_results": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "server_search_results": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "max_page_size": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991

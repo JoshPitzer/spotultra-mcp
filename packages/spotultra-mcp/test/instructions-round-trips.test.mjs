@@ -31,13 +31,13 @@ test("the REST API topic says a deprecated operation is left out of search and p
 });
 
 test("the discover topic says limit sets the size of the catalog_search page", async () => {
-  assert.match(await topic("calling/discover"), /`catalog_search` also holds that search's first page, with `limit` setting its size/u);
+  assert.match(await topic("calling/discover"), /first page comes back in the reply's `catalog_search`, with `limit` setting its size/u);
 });
 
 test("the describe-and-call topic describes several tools at once and says a call without a matching digest sends nothing and returns the description", async () => {
   const text = await topic("calling/describe-and-call");
   assert.match(text, /`"tools": \["<tool>", "<tool>"\]` in place of `tool`: the reply lists each with its own `schema_sha256`/u);
-  assert.match(text, /A call with no digest, or with one that no longer matches, sends nothing/u);
+  assert.match(text, /A read-only tool \(`readOnlyHint`\) needs no digest[\s\S]*For any other tool, a call with no digest, or with one that no longer matches, sends nothing/u);
   assert.match(text, /`call_sent: false`, `reason` \(`schema_required` or `schema_changed`\) and the new `schema_sha256`/u);
   assert.match(text, /the gateway never replays a call/u);
   assert.doesNotMatch(text, /If the gateway says the schema changed, describe again/u);

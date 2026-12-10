@@ -114,7 +114,8 @@ export interface EndpointDiscoverySettings {
 
 export interface RuntimeSettings {
   readonly instructions: string;
-  readonly tool: { readonly name: string; readonly limit_reference: string; readonly description: string; readonly annotations: Record<string, boolean> };
+  readonly instructions_separator: string;
+  readonly tool: { readonly name: string; readonly description: string; readonly annotations: Record<string, boolean> };
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;

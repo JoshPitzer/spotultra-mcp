@@ -25,10 +25,10 @@ test("an unconfigured corpus root fails only on selection and leaves other upstr
   const application = await createApplication(unconfigured);
   t.after(() => application.close());
   const before = await application.gateway.execute({ mode: "search", query: "Spotultra API operations" });
-  assert.equal(before.items[0].server_id, "spotultra/api-operations");
+  assert.ok(before.items.some((entry) => entry.server_id === "spotultra/api-operations"));
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "corpus_root_unconfigured" });
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.equal(learn.items[0].server_id, "microsoft/learn");
+  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
 });
 
@@ -37,11 +37,11 @@ test("an explicit corpus root that does not exist fails on selection by name and
   const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus"), corpus_source: "option" });
   t.after(() => application.close());
   const before = await application.gateway.execute({ mode: "search", query: "Spotultra API operations" });
-  assert.equal(before.items[0].server_id, "spotultra/api-operations");
+  assert.ok(before.items.some((entry) => entry.server_id === "spotultra/api-operations"));
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), (error) => error.code === "corpus_root_missing" && error.message.includes(join(directory, "unavailable-corpus")) && error.message.includes("--corpus-root"));
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.equal(learn.items[0].server_id, "microsoft/learn");
+  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
 });
 
@@ -61,7 +61,7 @@ test("a corpus folder without an index fails selection without affecting other u
   t.after(() => application.close());
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "authored_server_unavailable" });
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.equal(learn.items[0].server_id, "microsoft/learn");
+  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
 });
 
 const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
@@ -85,7 +85,7 @@ test("every offered authored server is hosted and selected by its own id, a hidd
   const all = await application.gateway.execute({ mode: "search" });
   t.diagnostic(`no-query server search bytes: ${Buffer.byteLength(JSON.stringify(all))}`);
   const api = await application.gateway.execute({ mode: "search", query: settings.authored_servers["api-operations"].name });
-  assert.equal(api.items[0].requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
+  assert.equal(api.items.find((entry) => entry.server_id === settings.authored_servers["api-operations"].id).requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
   const operations = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
   assert.ok(operations.items.some((item) => item.tool === "operation_search"));
 });

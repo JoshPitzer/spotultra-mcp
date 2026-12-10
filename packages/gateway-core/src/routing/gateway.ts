@@ -16,7 +16,7 @@ import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources, hints } = contractsConfig.replies;
-const { json_kind: jsonKind, catalog_search_member: catalogMember, call_refusals: refusals, codes, messages } = routingConfig.gateway;
+const { json_kind: jsonKind, catalog_search_member: catalogMember, read_only_annotation: readOnlyAnnotation, call_refusals: refusals, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
 export interface GatewayInput {
@@ -38,7 +38,7 @@ function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
 }
 
 function validateLimits(limits: GatewayLimits): void {
-  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0) || limits.search_results > limits.max_page_size || limits.server_search_results > limits.max_page_size) {
+  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0)) {
     throw new GatewayError(codes.configuration_invalid, messages.limits_invalid);
   }
 }
@@ -58,17 +58,16 @@ export function createGateway(input: GatewayInput): Gateway {
       assertActive(signal);
       return jsonObject(reply, undefined, limits.json_max_depth, jsonKind);
     };
+    const paged = (items: readonly JsonObject[]): JsonObject => request.offset === undefined && request.limit === undefined ? { items: [...items] } : page(items, request.offset ?? 0, request.limit);
     if (request.mode === modes.search && request.server_id === undefined) {
-      const items = searchServers(definitions, request.query, limits.summary_chars);
-      return finish({ kind: kinds.server_search, ...page(items, request.offset ?? 0, request.limit ?? limits.server_search_results), ...(items.length === 0 ? { hint: hints.server_search_empty } : {}) });
+      return finish({ kind: kinds.server_search, ...paged(searchServers(definitions, limits.summary_chars)) });
     }
     const target = resolveUpstream(definitions, request.server_id!, request.context);
     try {
       const tools = admitTools(await input.upstream.listTools(target, signal), limits);
       assertActive(signal);
       if (request.mode === modes.search) {
-        const items = searchTools(tools, request.query, limits.summary_chars);
-        const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) };
+        const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...paged(searchTools(tools, limits.summary_chars)) };
         const declaration = target.definition.search_tool;
         if (request.query !== undefined && queryTerms(request.query).length > 0 && (request.offset ?? 0) === 0 && declaration !== undefined) {
           const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
@@ -85,7 +84,8 @@ export function createGateway(input: GatewayInput): Gateway {
       if (request.mode === modes.describe) {
         return finish({ kind: kinds.tool_description, ...origin, ...described(tool) });
       }
-      if (request.schema_sha256 !== digest) {
+      const readOnly = tool.annotations?.[readOnlyAnnotation] === true;
+      if (!readOnly && request.schema_sha256 !== digest) {
         return finish({ kind: kinds.tool_description, ...origin, ...described(tool), call_sent: false, reason: request.schema_sha256 === undefined ? refusals.schema_required : refusals.schema_changed, hint: hints.call_not_sent });
       }
       if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);

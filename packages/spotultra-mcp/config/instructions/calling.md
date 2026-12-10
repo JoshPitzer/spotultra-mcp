@@ -1,4 +1,4 @@
-`spotultra_gateway` works in three modes, always in this order: **search** to find a server and a tool, **describe** to get the tool's exact input schema and digest, **call** to run it.
+`spotultra_gateway` works in three modes: **search** lists the servers, or one server's tools; **describe** gives a tool's exact input schema and digest; **call** runs it. A read-only tool (`readOnlyHint`) can be called without describe.
 
 Three things hold for every call:
 

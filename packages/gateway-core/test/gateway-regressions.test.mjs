@@ -72,41 +72,20 @@ test("offline server discovery uses supplied catalog data without touching the u
   });
   const reply = await gateway.execute({ mode: "search" });
   assert.equal(reply.kind, "server_search");
-  assert.equal(reply.total, definitions.length);
-  assert.equal(reply.limit, limitsFixture.server_search_results);
-  assert.deepEqual(reply.items.map((entry) => entry.server_id), definitions.slice(0, reply.limit).map((entry) => entry.id));
+  assert.deepEqual(Object.keys(reply), ["kind", "items"]);
+  assert.deepEqual(reply.items.map((entry) => entry.server_id), definitions.map((entry) => entry.id));
   assert.deepEqual(reply.items[0].required_context, defaultDefinition.context);
   assert.deepEqual(reply.items[0].requirements, defaultDefinition.requirements);
   assert.deepEqual(requests, { lists: [], calls: [] });
 });
 
-test("offline server pagination can traverse the complete fixture catalog", async () => {
-  const { gateway, requests } = fixture({ definitions: definitions });
-  const limit = Math.min(2, limitsFixture.max_page_size);
-  const ids = [];
-  let offset = 0;
-  do {
-    const reply = await gateway.execute({ mode: "search", offset, limit });
-    assert.equal(reply.offset, offset);
-    assert.equal(reply.limit, limit);
-    assert.equal(reply.total, definitions.length);
-    ids.push(...reply.items.map((entry) => entry.server_id));
-    offset = reply.next_offset;
-  } while (offset !== null);
-  assert.deepEqual(ids, definitions.map((entry) => entry.id));
-  const exhausted = await gateway.execute({ mode: "search", offset: ids.length + limit, limit });
-  assert.deepEqual(exhausted.items, []);
-  assert.equal(exhausted.next_offset, null);
-  assert.equal(requests.lists.length, 0);
-});
-
-test("offline search normalizes full-width query text and matches all query terms", async () => {
+test("a query does not filter servers or tools and contacts no upstream for the server list", async () => {
   const { gateway, requests } = fixture({ definitions: definitions });
   const reply = await gateway.execute({ mode: "search", query: "ＰＯＷＥＲ ＢＩ authoring" });
-  assert.deepEqual(reply.items.map((entry) => entry.server_id), ["fixture/authoring"]);
-  const absent = await gateway.execute({ mode: "search", query: "power bi no-fixture-match" });
-  assert.deepEqual(absent.items, []);
-  assert.equal(requests.lists.length, 0);
+  assert.equal(reply.items.length, definitions.length);
+  const tools = await gateway.execute({ mode: "search", server_id: defaultDefinition.id, query: "zzzqqq" });
+  assert.equal(tools.items.length, 1);
+  assert.equal(requests.lists.length, 1);
 });
 
 test("selected-server discovery returns bounded summaries and contacts only the selected target", async () => {
@@ -180,7 +159,7 @@ test("a catalog search calls the declared tool once with the query and embeds it
   assert.deepEqual((await plain.gateway.execute(catalogRequest()))[member], { tool: searchTool.name, result: "plain words" });
 });
 
-test("no catalog search is made without a query, with a blank query, past the first page or on a server that declares no search tool", async () => {
+test("no catalog search is made without a query, with a blank query or on a server that declares no search tool", async () => {
   for (const [request, definition] of [[catalogRequest({ query: undefined }), searching], [catalogRequest({ query: "   " }), searching], [catalogRequest({ offset: 1 }), searching], [catalogRequest(), defaultDefinition]]) {
     if (request.query === undefined) delete request.query;
     const { gateway, requests } = catalogFixture({ definition });
@@ -285,17 +264,48 @@ test("a call result whose text is not the exact copy of structuredContent is ret
   for (const result of kept) assert.deepEqual((await callResult(result)).result, result);
 });
 
-test("selected-server tool pagination preserves full search totals", async () => {
-  const tools = ["first", "second", "third"].map((name) => ({ ...structuredClone(cases.tool), name }));
+test("a selected-server tool search returns every tool in one reply", async () => {
+  const tools = Array.from({ length: 40 }, (_, index) => ({ ...structuredClone(cases.tool), name: `tool_${index}` }));
   const { gateway, requests } = fixture({ tools });
-  const first = await gateway.execute({ mode: "search", server_id: defaultDefinition.id, limit: 1 });
-  const second = await gateway.execute({ mode: "search", server_id: defaultDefinition.id, offset: first.next_offset, limit: 1 });
-  const last = await gateway.execute({ mode: "search", server_id: defaultDefinition.id, offset: second.next_offset, limit: 1 });
-  assert.deepEqual([first, second, last].map((reply) => reply.items[0].tool), tools.map((tool) => tool.name));
-  assert.deepEqual([first, second, last].map((reply) => reply.total), [3, 3, 3]);
-  assert.equal(last.next_offset, null);
-  assert.equal(requests.lists.length, 3);
+  const reply = await gateway.execute({ mode: "search", server_id: defaultDefinition.id });
+  assert.deepEqual(reply.items.map((item) => item.tool), tools.map((tool) => tool.name));
+  assert.equal(["total", "offset", "limit", "next_offset"].some((key) => Object.hasOwn(reply, key)), false);
+  assert.equal(requests.lists.length, 1);
   assert.equal(requests.calls.length, 0);
+});
+
+test("a catalog search passes the request's limit on only when the server declares a limit argument", async () => {
+  const limited = { ...searching, search_tool: { ...searching.search_tool, limit_argument: "limit" } };
+  const limitedTool = { ...searchTool, inputSchema: { ...searchTool.inputSchema, properties: { ...searchTool.inputSchema.properties, limit: { type: "integer", minimum: 1 } } } };
+  const declared = catalogFixture({ definition: limited, tools: [cases.tool, limitedTool] });
+  await declared.gateway.execute(catalogRequest({ limit: 3 }));
+  await declared.gateway.execute(catalogRequest());
+  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries", limit: 3 }, { query: "entries" }]);
+  const undeclared = catalogFixture();
+  await undeclared.gateway.execute(catalogRequest({ limit: 3 }));
+  assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
+});
+
+test("offset and limit page server and tool searches, with no default page size", async () => {
+  const tools = Array.from({ length: 5 }, (_, index) => ({ ...structuredClone(cases.tool), name: `tool_${index}` }));
+  const definitions = ["a", "b", "c"].map((name) => ({ ...defaultDefinition, id: `${defaultDefinition.id}-${name}` }));
+  const { gateway } = fixture({ tools, definitions });
+  const servers = [];
+  let offset = 0;
+  do {
+    const reply = await gateway.execute({ mode: "search", offset, limit: 2 });
+    assert.deepEqual([reply.total, reply.offset, reply.limit], [definitions.length, offset, 2]);
+    servers.push(...reply.items.map((item) => item.server_id));
+    offset = reply.next_offset;
+  } while (offset !== null);
+  assert.deepEqual(servers, definitions.map((entry) => entry.id));
+  const rest = await gateway.execute({ mode: "search", server_id: definitions[0].id, offset: 3 });
+  assert.deepEqual(rest.items.map((item) => item.tool), ["tool_3", "tool_4"]);
+  assert.deepEqual([rest.total, rest.offset, rest.next_offset, Object.hasOwn(rest, "limit")], [5, 3, null, false]);
+  const first = await gateway.execute({ mode: "search", server_id: definitions[0].id, limit: 2 });
+  assert.deepEqual([first.items.length, first.next_offset], [2, 2]);
+  const past = await gateway.execute({ mode: "search", server_id: definitions[0].id, offset: 10, limit: 2 });
+  assert.deepEqual([past.items.length, past.next_offset], [0, null]);
 });
 
 test("describe returns one full tool definition and a canonical SHA-256 digest", async () => {
@@ -360,13 +370,14 @@ for (const entry of cases.invalid_arguments) {
 }
 
 for (const change of ["inputSchema", "outputSchema", "annotations", "description"]) {
+  // annotations: a write tool whose destructive hint flips still has a changed definition.
   test(`changed ${change} returns the new description in place of the call and never executes`, async () => {
     let current = structuredClone(cases.tool);
     const { gateway, requests } = fixture({ listTools: () => [current] });
     const description = await gateway.execute(descriptionRequest());
     if (change === "inputSchema") current.inputSchema.required.push("repeat");
     if (change === "outputSchema") current.outputSchema.properties.accepted.type = "string";
-    if (change === "annotations") current.annotations.readOnlyHint = true;
+    if (change === "annotations") current.annotations.destructiveHint = false;
     if (change === "description") current.description += " The behavior changed.";
     const refused = await gateway.execute(callRequest(description));
     assert.equal(requests.lists.length, 2);
@@ -380,6 +391,22 @@ for (const change of ["inputSchema", "outputSchema", "annotations", "description
     assert.equal(requests.calls.length, 0);
   });
 }
+
+test("a read-only tool is called without schema_sha256, and a stale digest does not block it", async () => {
+  const tool = { ...structuredClone(cases.tool), annotations: { readOnlyHint: true } };
+  const { gateway, requests } = fixture({ tools: [tool] });
+  const result = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: tool.name, arguments: cases.valid_arguments });
+  assert.notEqual(result.call_sent, false);
+  await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: tool.name, schema_sha256: "0".repeat(64), arguments: cases.valid_arguments });
+  assert.equal(requests.calls.length, 2);
+});
+
+test("a write tool without schema_sha256 is still refused", async () => {
+  const { gateway, requests } = fixture();
+  const refused = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: cases.valid_arguments });
+  assert.deepEqual([refused.call_sent, refused.reason], [false, "schema_required"]);
+  assert.equal(requests.calls.length, 0);
+});
 
 test("a tool removed after description cannot execute", async () => {
   const { gateway, requests } = fixture({ listTools: (_target, _signal, count) => count === 1 ? [cases.tool] : [] });
@@ -449,7 +476,7 @@ test("the gateway sets no size of its own on a request: one past the former 256 
   for (const query of ["é".repeat(262144), "\n".repeat(262144)]) {
     const request = { mode: "search", query };
     assert.ok(Buffer.byteLength(JSON.stringify(request), "utf8") > 262144);
-    assert.equal(Number.isSafeInteger((await gateway.execute(request)).total), true);
+    assert.equal(Array.isArray((await gateway.execute(request)).items), true);
   }
   assert.equal(requests.lists.length, 0);
 });
@@ -473,7 +500,7 @@ test("non JSON request values reject without invoking accessors or upstreams", a
   Object.defineProperty(getter, "query", { enumerable: true, get() { getterCalls += 1; return "untrusted"; } });
   const cyclic = { mode: "search" };
   cyclic.self = cyclic;
-  const inputs = [getter, cyclic, { mode: "search", query: undefined }, { mode: "search", offset: Infinity }, { mode: "search", context: new Date(0) }];
+  const inputs = [getter, cyclic, { mode: "search", query: undefined }, { mode: "search", query: Infinity }, { mode: "search", context: new Date(0) }];
   for (const value of inputs) await rejectsCode(gateway.execute(value), "request_invalid");
   assert.equal(getterCalls, 0);
   assert.deepEqual(requests, { lists: [], calls: [] });
@@ -482,8 +509,10 @@ test("non JSON request values reject without invoking accessors or upstreams", a
 test("invalid request shapes reject before discovery", async () => {
   const { gateway, requests } = fixture();
   const inputs = [
-    { mode: "search", limit: limitsFixture.max_page_size + 1 },
+    { mode: "search", limit: 0 },
+    { mode: "search", limit: 1.5 },
     { mode: "search", offset: -1 },
+    { mode: "search", offset: "1" },
     { mode: "search", context: cases.context },
     { mode: "describe", server_id: defaultDefinition.id },
     { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, schema_sha256: "unreviewed", arguments: {} },
@@ -572,7 +601,7 @@ test("a selected discovery failure leaves offline discovery available", async ()
   const { gateway, requests } = fixture({ definitions: definitions, listTools: () => { throw new Error("Selected fixture upstream is unavailable."); } });
   await rejectsCode(gateway.execute({ mode: "search", server_id: defaultDefinition.id }), "upstream_unavailable");
   const offline = await gateway.execute({ mode: "search" });
-  assert.equal(offline.total, definitions.length);
+  assert.equal(offline.items.length, definitions.length);
   assert.equal(requests.lists.length, 1);
   assert.equal(requests.calls.length, 0);
 });
@@ -624,7 +653,7 @@ test("describe with tools returns each tool's description and digest, the same a
   assert.deepEqual(both.tools, alone.map(({ kind: _kind, server_id: _server, source: _source, ...rest }) => rest));
   assert.equal(requests.calls.length, 0);
   await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tools: [cases.tool.name, "missing"] }), "tool_not_found", { tool: "missing" });
-  for (const tools of [[], [""], [cases.tool.name, cases.tool.name], "one", Array.from({ length: limitsFixture.max_page_size + 1 }, (_, index) => `t${index}`)]) {
+  for (const tools of [[], [""], [cases.tool.name, cases.tool.name], "one"]) {
     await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tools }), "invalid_request");
   }
   await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tool: cases.tool.name, tools: [cases.tool.name] }), "invalid_request");
@@ -632,16 +661,10 @@ test("describe with tools returns each tool's description and digest, the same a
   await rejectsCode(gateway.execute({ mode: "call", server_id: defaultDefinition.id, tools: [cases.tool.name], arguments: {} }), "invalid_request");
 });
 
-test("a catalog search passes the gateway's limit on only when the server declares a limit argument", async () => {
-  const limited = { ...defaultDefinition, search_tool: { ...searching.search_tool, limit_argument: "limit" } };
-  const limitedTool = { ...searchTool, inputSchema: { ...searchTool.inputSchema, properties: { ...searchTool.inputSchema.properties, limit: { type: "integer", minimum: 1 } } } };
-  const declared = catalogFixture({ definition: limited, tools: [cases.tool, limitedTool] });
-  await declared.gateway.execute(catalogRequest({ limit: 3 }));
+test("a catalog search sends only the query to the server's search tool", async () => {
+  const declared = catalogFixture();
   await declared.gateway.execute(catalogRequest());
-  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries", limit: 3 }, { query: "entries" }]);
-  const undeclared = catalogFixture();
-  await undeclared.gateway.execute(catalogRequest({ limit: 3 }));
-  assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
+  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
 });
 
 test("typed call failures keep their code and message even when cancellation coincides", async () => {

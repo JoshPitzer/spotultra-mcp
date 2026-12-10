@@ -228,14 +228,14 @@ test("profile rejects origin, resource, and duplicate identity substitutions", a
   await assert.rejects(configuration(t, { additional_servers: [raw] }), { code: "upstream_id_conflict" });
 });
 
-test("the gateway tool advertises the range the gateway enforces for every bounded input, with its limit taken from the gateway limits", async (t) => {
+test("the gateway tool advertises the range the gateway enforces for every bounded input", async (t) => {
   const config = await configuration(t);
   const limits = config.settings.gateway_limits;
   const gateway = createGateway({ definitions: [], limits, upstream: { listTools: async () => [], callTool: async () => ({}), close: async () => {} } });
   const { tool } = await pair(t, (input) => gateway.execute(input));
   const schema = tool.inputSchema;
-  assert.ok(!JSON.stringify(schema).includes(config.settings.tool.limit_reference));
-  assert.equal(schema.properties.limit.maximum, limits.max_page_size);
+  assert.equal(["offset", "limit"].some((name) => schema.properties[name].maximum !== undefined), false);
+  assert.equal(schema.properties.tools.maxItems, undefined);
   const refused = async (request) => {
     try { await gateway.execute(request); return false; }
     catch (error) { assert.equal(error.code, "invalid_request", JSON.stringify(request)); return true; }

@@ -40,7 +40,6 @@ test("server exports retain the shared projection and their existing config shap
     errors: {
       unavailable: { code: "gateway_unavailable", message: "The gateway could not complete the request." },
       instructions_schema: { code: "configuration_invalid", message: "The instructions tool schema must declare topic and topics properties." },
-      limit_unknown: { code: "configuration_invalid", message: "The gateway tool schema names a limit that the gateway limits do not hold." },
     },
     format: { indent: 2, line_end: "\n", content_type: "text" },
   }));

@@ -13,7 +13,6 @@
     "not_established": "not_established"
   },
   "hints": {
-    "call_not_sent": "Nothing was sent: the call carried no schema_sha256, or one that is not the tool's current definition. This is that definition. Check the arguments against it, then call again with this schema_sha256.",
-    "server_search_empty": "No server matched every word of the query: each word must appear in a server's id, name, description or keywords. Search again with fewer or different words, or leave out query to list every server."
+    "call_not_sent": "Nothing was sent: the call carried no schema_sha256, or one that is not the tool's current definition. This is that definition. Check the arguments against it, then call again with this schema_sha256."
   }
 }

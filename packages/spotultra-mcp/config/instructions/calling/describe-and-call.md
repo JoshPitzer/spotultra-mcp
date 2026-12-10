@@ -12,7 +12,7 @@
    { "mode": "call", "server_id": "<server_id>", "tool": "<tool>", "schema_sha256": "<digest>", "arguments": { } }
    ```
 
-   You may reuse a digest for later calls of the same tool on the same server and context in this session. A call with no digest, or with one that no longer matches, sends nothing: the reply is the tool's current description with `call_sent: false`, `reason` (`schema_required` or `schema_changed`) and the new `schema_sha256`. Check the arguments against it and call once with that digest; the gateway never replays a call.
+   You may reuse a digest for later calls of the same tool on the same server and context in this session. A read-only tool (`readOnlyHint`) needs no digest and can be called without describe; take its arguments from the tool's description or schema. For any other tool, a call with no digest, or with one that no longer matches, sends nothing: the reply is the tool's current description with `call_sent: false`, `reason` (`schema_required` or `schema_changed`) and the new `schema_sha256`. Check the arguments against it and call once with that digest; the gateway never replays a call.
 
 3. Read the result. When the server reports an error, the result is marked as an error and keeps the server's own message. A result over the gateway's size limit is refused with an explicit error, never cut short: narrow the request instead.
 

@@ -90,9 +90,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const notice = downloadsNotice(configuration, await dataLocationState(configuration));
   const registration = await cliRegistration(configuration);
   const registeredCli = registration.state === "registered" ? registration.cli : undefined;
-  const lineEnd = configurationConfig.files.line_end;
   const instructions = registeredCli === undefined ? configuration.settings.instructions
-    : cliNotice(registeredCli) + lineEnd + lineEnd + configuration.settings.instructions;
+    : [cliNotice(registeredCli), configuration.settings.instructions].join(configuration.settings.instructions_separator);
   const status = await createOperationalStatus({
     initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
     reload, authenticate: createLocalAuthentication,

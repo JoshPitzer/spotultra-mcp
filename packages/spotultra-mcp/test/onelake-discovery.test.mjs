@@ -128,7 +128,7 @@ test("offline server search finds OneLake and Learn, lists every server by defau
   const all = await gateway.execute({ mode: "search" });
   assert.ok(ids(all).includes("microsoft/learn"));
   assert.ok(ids(all).includes("microsoft/onelake"));
-  assert.equal(all.next_offset ?? null, null);
+  assert.equal(Object.hasOwn(all, "next_offset"), false);
   assert.equal(all.hint, undefined);
   const empty = await gateway.execute({ mode: "search", query: "zzzz-no-such-server" });
   assert.equal(empty.items.length, 0);

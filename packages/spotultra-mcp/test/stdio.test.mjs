@@ -266,31 +266,27 @@ test("an unreadable data-location record leaves the product working with one war
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 
-test("real stdio client discovers one broker and pages offline server summaries", async (t) => {
+test("real stdio client discovers one broker and lists every offline server summary in one reply", async (t) => {
   const { client, tool, home } = await clientFor(t);
   assert.equal(Object.hasOwn(settings.gateway_limits, "input_max_bytes"), false);
   const authoring = await client.callTool({ name: tool.name, arguments: { mode: "search", query: "ＰＯＷＥＲ ＢＩ authoring" } }, { toolDefinition: tool });
   assert.deepEqual(JSON.parse(authoring.content[0].text).items.map((entry) => entry.server_id), ["microsoft/powerbi-authoring"]);
-  const first = await client.callTool({ name: tool.name, arguments: { mode: "search", limit: 2 } }, { toolDefinition: tool });
+  const first = await client.callTool({ name: tool.name, arguments: { mode: "search" } }, { toolDefinition: tool });
   assert.equal(first.isError, false);
-  const page = JSON.parse(first.content[0].text);
-  assert.equal(page.total, catalog.upstreams.length + Object.values(settings.authored_servers).filter((entry) => !Object.hasOwn(entry, "gateway")).length);
-  assert.equal(page.items.length, 2);
-  assert.equal(page.next_offset, 2);
-  assert.equal(page.items.every((item) => item.source === "shipped"), true);
-  assert.equal(page.items.some((item) => "inputSchema" in item), false);
-  const next = await client.callTool({ name: tool.name, arguments: { mode: "search", offset: page.next_offset, limit: 2 } }, { toolDefinition: tool });
-  assert.notEqual(JSON.parse(next.content[0].text).items[0].server_id, page.items[0].server_id);
+  const reply = JSON.parse(first.content[0].text);
+  assert.equal(reply.items.length, catalog.upstreams.length + Object.values(settings.authored_servers).filter((entry) => !Object.hasOwn(entry, "gateway")).length);
+  assert.equal(["total", "offset", "limit", "next_offset"].some((key) => Object.hasOwn(reply, key)), false);
+  assert.equal(reply.items.every((item) => item.source === "shipped"), true);
+  assert.equal(reply.items.some((item) => "inputSchema" in item), false);
   assert.deepEqual(await readdir(home), []);
 });
 
-test("stdio rejects oversized pages and missing context before touching an upstream", async (t) => {
+test("stdio pages offline server summaries and rejects missing context before touching an upstream", async (t) => {
   const { client, tool, home } = await clientFor(t);
-  const oversized = await client.callTool({ name: tool.name, arguments: { mode: "search", limit: settings.gateway_limits.max_page_size + 1 } }, { toolDefinition: tool });
-  assert.equal(oversized.isError, true);
-  assert.equal(tool.inputSchema.properties.limit.maximum, settings.gateway_limits.max_page_size);
-  assert.match(oversized.content[0].text, /limit/u);
-  assert.ok(oversized.content[0].text.includes(String(settings.gateway_limits.max_page_size)), oversized.content[0].text);
+  const paged = JSON.parse((await client.callTool({ name: tool.name, arguments: { mode: "search", limit: 2 } }, { toolDefinition: tool })).content[0].text);
+  assert.deepEqual([paged.items.length, paged.offset, paged.limit, paged.next_offset], [2, 0, 2, 2]);
+  const next = JSON.parse((await client.callTool({ name: tool.name, arguments: { mode: "search", offset: paged.next_offset, limit: 2 } }, { toolDefinition: tool })).content[0].text);
+  assert.notEqual(next.items[0].server_id, paged.items[0].server_id);
   const selected = catalog.upstreams.find((entry) => entry.context.length > 0);
   assert.ok(selected);
   const missing = await client.callTool({ name: tool.name, arguments: { mode: "search", server_id: selected.id } }, { toolDefinition: tool });

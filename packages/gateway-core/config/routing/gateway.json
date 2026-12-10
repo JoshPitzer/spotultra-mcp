@@ -15,7 +15,7 @@
     "catalog_search_failed": "catalog_search_failed"
   },
   "messages": {
-    "limits_invalid": "Gateway limits must be positive integers with a valid default page size.",
+    "limits_invalid": "Gateway limits must be positive integers.",
     "identifiers_duplicate": "Upstream identifiers must be unique.",
     "tool_not_found": "The selected tool is not present in the upstream's current catalog.",
     "call_interrupted": "The upstream call was interrupted; its execution outcome is not established.",

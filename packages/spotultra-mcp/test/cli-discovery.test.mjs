@@ -113,8 +113,7 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     const standard = client.getInstructions();
     assert.ok(standard.endsWith(runtime.instructions));
     const prefix = standard.slice(0, 512);
-    assert.ok(prefix.startsWith("Call spotultra_status first. If the task requires creating or modifying a semantic model or an interactive report, use the SpotUltra CLI for that work."));
-    assert.match(prefix, /Registered SpotUltra CLI 0\.1\.2 supports semantic models, interactive reports and source profiling/u);
+    assert.equal(standard, `${config.notice} ${runtime.instructions}`);
     assert.ok(prefix.includes('spotultra_instructions with topics ["local-cli"]'));
     assert.equal((standard.match(/local-cli/gu) ?? []).length, 1);
     assert.ok(!standard.includes(await realpath(where.launcher)));
@@ -155,7 +154,6 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     try {
       assert.equal(fresh.getProtocolEra(), "modern");
       const freshPrefix = fresh.getInstructions().slice(0, 512);
-      assert.match(freshPrefix, /Registered SpotUltra CLI 0\.1\.3/u);
       assert.ok(freshPrefix.includes('spotultra_instructions with topics ["local-cli"]'));
     } finally {
       await fresh.close();
