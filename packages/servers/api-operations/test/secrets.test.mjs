@@ -39,20 +39,24 @@ const shapes = [
 
 async function setup(t) {
   const calls = [];
-  const runtime = await corpusRuntime(t, async (url, init) => { calls.push({ url, init }); return json({ error: { code: "NotStubbed" } }, 404); });
-  const compose = async (operation, values) => {
+  const runtime = await corpusRuntime(t, async (url, init) => {
+    calls.push({ url, init, body: init.body === undefined ? undefined : await new Response(init.body).text() });
+    return json({ error: { code: "NotStubbed" } }, 404);
+  });
+  const send = async (operation, values) => {
     const [plane, number] = operation.split("/");
-    return JSON.parse((await runtime.executor.compose({ plane, id: number, values }, { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" })).text);
+    return JSON.parse((await runtime.executor.send({ plane, id: number, values }, { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" })).text);
   };
-  const tool = (operation, input) => operationHandlers.operation_compose(runtime, { id: operation, operation_sha256: runtime.catalog.entry(operation).contract_sha256, input }, signal);
-  return { runtime, calls, compose, tool };
+  const tool = (operation, input) => operationHandlers.operation_call(runtime, { id: operation, operation_sha256: runtime.catalog.entry(operation).contract_sha256, input }, signal);
+  return { runtime, calls, send, tool };
 }
 
 test("a value given for a secret input is refused as a secret on every operation shape, with the guidance and the configured address, and never echoed", async (t) => {
-  const { compose, calls } = await setup(t);
+  const { send, calls } = await setup(t);
   for (const shape of shapes) {
-    if (shape.unchecked !== true) assert.equal((await compose(shape.id, shape.base)).code, undefined, shape.label);
-    const refused = await compose(shape.id, { ...shape.base, ...shape.secret });
+    if (shape.unchecked !== true) assert.equal((await send(shape.id, shape.base)).requests_attempted, 1, shape.label);
+    const before = calls.length;
+    const refused = await send(shape.id, { ...shape.base, ...shape.secret });
     assert.equal(refused.code, errors.sensitive_input_unsupported, shape.label);
     assert.deepEqual(refused.violations, [{ key: shape.key, path: shape.key.slice(shape.key.indexOf(":") + 1), code: codes.secret_refused }], shape.label);
     assert.deepEqual(refused[secrets.reply.guidance], guidance, shape.label);
@@ -60,49 +64,50 @@ test("a value given for a secret input is refused as a secret on every operation
     assert.ok(refused.message.includes(shape.key) && refused.message.includes(secrets.refused), shape.label);
     assert.equal(refused.requests_attempted, 0);
     assert.equal(JSON.stringify(refused).includes(SECRET), false, shape.label);
+    assert.equal(calls.length, before, shape.label);
   }
-  assert.equal(calls.length, 0);
 });
 
-test("operation_compose returns the secret refusal as its error, with the violation and the guidance beside it", async (t) => {
+test("operation_call returns the secret refusal as its error, with the violation and the guidance beside it", async (t) => {
   const { tool, calls } = await setup(t);
   const reply = await tool("fabric/16", { ...cloud("Key"), "body:credentialDetails.credentials.key": SECRET });
   assert.equal(reply.error.code, errors.sensitive_input_unsupported);
   assert.ok(reply.error.message.includes(secrets.refused));
   assert.deepEqual(reply.violations, [{ key: "body:credentialDetails.credentials.key", path: "credentialDetails.credentials.key", code: codes.secret_refused }]);
   assert.deepEqual(reply[secrets.reply.guidance], guidance);
-  assert.equal(reply.digest, undefined);
   assert.equal(reply.requests_attempted, 0);
   assert.equal(JSON.stringify(reply).includes(SECRET), false);
   assert.equal(calls.length, 0);
 });
 
 test("a member no contract declares is still unknown, with no guidance", async (t) => {
-  const { compose } = await setup(t);
+  const { send, calls } = await setup(t);
   for (const [operation, base, key] of [["fabric/16", cloud("Key"), "body:credentialDetails.credentials.apiKey"], ["fabric/393", shortcut, "body:creationPayload.inviteToken"], ["power-bi/195", importInGroup, "body:fileUri"]]) {
-    const refused = await compose(operation, { ...base, [key]: SECRET });
+    const refused = await send(operation, { ...base, [key]: SECRET });
     assert.equal(refused.code, errors.compose_refused, key);
     assert.deepEqual(refused.violations.map((violation) => [violation.key, violation.code]), [[key, codes.unknown_member]], key);
     assert.equal(refused[secrets.reply.guidance], undefined, key);
     assert.equal(JSON.stringify(refused).includes(SECRET), false, key);
   }
+  assert.equal(calls.length, 0);
 });
 
-test("an address without a user or query composes, and one refused for another reason keeps its bare refusal", async (t) => {
-  const { compose } = await setup(t);
-  const plain = await compose("power-bi/195", { ...importInGroup, "body:fileUrl": "https://store.blob.core.windows.net/c/big.pbix" });
-  assert.equal(plain.code, undefined, JSON.stringify(plain));
-  assert.equal(plain.request.body.fileUrl, "https://store.blob.core.windows.net/c/big.pbix");
-  const insecure = await compose("power-bi/195", { ...importInGroup, "body:fileUrl": "http://store.blob.core.windows.net/c/big.pbix" });
+test("an address without a user or query is sent, and one refused for another reason keeps its bare refusal", async (t) => {
+  const { send, calls } = await setup(t);
+  const plain = await send("power-bi/195", { ...importInGroup, "body:fileUrl": "https://store.blob.core.windows.net/c/big.pbix" });
+  assert.equal(plain.requests_attempted, 1, JSON.stringify(plain));
+  assert.equal(JSON.parse(calls[0].body).fileUrl, "https://store.blob.core.windows.net/c/big.pbix");
+  const insecure = await send("power-bi/195", { ...importInGroup, "body:fileUrl": "http://store.blob.core.windows.net/c/big.pbix" });
   assert.equal(insecure.code, errors.sensitive_input_unsupported);
   assert.deepEqual(insecure.violations, []);
   assert.equal(insecure[secrets.reply.guidance], undefined);
+  assert.equal(calls.length, 1);
 });
 
 test("a literal for a credential input that takes a binding keeps its own refusal and remedy, with no guidance", async (t) => {
-  const { compose } = await setup(t);
+  const { send, calls } = await setup(t);
   const literal = '{"credentialData":[{"name":"password","value":"' + SECRET + '"}]}';
-  const refused = await compose("power-bi/127", {
+  const refused = await send("power-bi/127", {
     "path:gatewayId": id, "path:datasourceId": id, "body:credentialDetails.credentials": literal, "body:credentialDetails.credentialType": "Basic",
     "body:credentialDetails.encryptedConnection": "Encrypted", "body:credentialDetails.encryptionAlgorithm": "None", "body:credentialDetails.privacyLevel": "Organizational",
   });
@@ -111,6 +116,7 @@ test("a literal for a credential input that takes a binding keeps its own refusa
   assert.ok(refused.message.includes(requestsConfig.credentials.refused));
   assert.equal(refused[secrets.reply.guidance], undefined);
   assert.equal(JSON.stringify(refused).includes(SECRET), false);
+  assert.equal(calls.length, 0);
 });
 
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };

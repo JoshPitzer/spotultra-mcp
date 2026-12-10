@@ -30,16 +30,12 @@ test("on a single call, select takes a member by its name within a record, by it
     const plain = await operationHandlers.operation_call(api, base, signal);
     if (plain.code !== undefined) continue;
     counts.lists += 1;
-    for (const tool of ["operation_call", "operation_send"]) {
-      calls.length = 0;
-      const refused = await operationHandlers[tool](api, { ...base, select: [wrong] }, signal);
-      assert.equal(refused.code, "path_not_selectable", `${id} ${tool}`);
-      assert.equal(calls.length, 0, `${id} ${tool}: nothing is sent for a name that selects nothing`);
-      assert.deepEqual(refused.not_selectable, [wrong]);
-      assert.ok(refused.selectable.includes(full) && refused.selectable_total === form.selectable_response_paths.length, id);
-    }
-    const composed = await operationHandlers.operation_compose(api, { ...base, select: [wrong] }, signal);
-    assert.equal(composed.code, "path_not_selectable", id);
+    calls.length = 0;
+    const refused = await operationHandlers.operation_call(api, { ...base, select: [wrong] }, signal);
+    assert.equal(refused.code, "path_not_selectable", id);
+    assert.equal(calls.length, 0, `${id}: nothing is sent for a name that selects nothing`);
+    assert.deepEqual(refused.not_selectable, [wrong]);
+    assert.ok(refused.selectable.includes(full) && refused.selectable_total === form.selectable_response_paths.length, id);
     const byAddress = await operationHandlers.operation_call(api, { ...base, select: [full] }, signal);
     assert.equal(byAddress.code, undefined, `${id}: ${JSON.stringify(byAddress.diagnostic)}`);
     const short = shortMember(records, full);

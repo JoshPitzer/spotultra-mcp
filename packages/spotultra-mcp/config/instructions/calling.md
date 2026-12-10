@@ -1,4 +1,4 @@
-`spotultra_gateway` works in three modes: **search** lists the servers, or one server's tools; **describe** gives a tool's exact input schema and digest; **call** runs it. A read-only tool (`readOnlyHint`) can be called without describe.
+`spotultra_gateway` works in three modes: **search** finds servers and their tools, at the `detail_level` you ask for (`full` gives each tool's exact input schema and digest); **call** runs a tool; **operations** searches the REST operations corpus. A read-only tool (`readOnlyHint`) can be called without a digest.
 
 Three things hold for every call:
 

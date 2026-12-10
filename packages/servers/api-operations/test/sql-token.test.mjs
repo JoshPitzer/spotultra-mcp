@@ -23,9 +23,8 @@ async function setup(t, reply = () => new Response(null, { status: 200 }), resou
     credentials: { acquire: async (resource) => { acquired.push(resource); return resource === "sql" ? resourceToken() : "test-token"; } },
   });
   const sha = (operation) => runtime.catalog.entry(operation).contract_sha256;
-  const compose = (operation, input) => operationHandlers.operation_compose(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
-  const send = (digest, options) => operationHandlers.operation_send(runtime, { digest, ...options }, signal);
-  return { runtime, sent, acquired, state, compose, send };
+  const call = (operation, input, options) => operationHandlers.operation_call(runtime, { id: operation, operation_sha256: sha(operation), input, ...options }, signal);
+  return { runtime, sent, acquired, state, call };
 }
 
 const update = (credentials, extra = {}) => ({
@@ -107,123 +106,108 @@ test("control 1: every declared field in the corpus is one of the eleven, and th
   assert.deepEqual(slot.descriptor.items.members.find((member) => member.name === "identityBlob.value").credential_input.sql_token, { marker, says: sqlToken.says, present: ["username"] });
 });
 
-test("control 2: the token reaches only the wire, inside the declared field, and never the preview, digest or reply", async (t) => {
-  const { compose, send, sent, acquired } = await setup(t);
-  const composed = await compose("power-bi/127", update(marker));
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  assert.deepEqual(composed.request.body.credentialDetails.credentials, sqlToken.preview);
-  assert.equal(leaks(composed), false);
-  assert.deepEqual(acquired.filter((resource) => resource === "sql"), []);
-  const reply = await send(composed.digest);
+test("control 2: the token reaches only the wire, inside the declared field, and never the reply", async (t) => {
+  const { call, sent, acquired } = await setup(t);
+  const reply = await call("power-bi/127", update(marker));
   assert.equal(reply.error, undefined, JSON.stringify(reply));
   assert.equal(leaks(reply), false);
   assert.deepEqual(acquired.filter((resource) => resource === "sql"), ["sql"]);
   const wire = JSON.parse(sent.at(-1).body);
   assert.deepEqual(JSON.parse(wire.credentialDetails.credentials), { credentialData: [{ name: "accessToken", value: SQL }] });
   assert.equal(String(sent.at(-1).body).includes(sqlToken.placeholder), false);
-  const again = await compose("power-bi/127", update(marker));
-  assert.equal(again.digest === composed.digest, false);
-  assert.deepEqual(again.request, composed.request);
 });
 
 test("control 2: a reply that repeats the token is scrubbed, and an error carries Microsoft's text without the token", async (t) => {
-  const { compose, send, state } = await setup(t, accepted);
-  const exported = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  assert.equal(exported.error, undefined, JSON.stringify(exported));
-  const reply = await send(exported.digest, { wait_for_completion: false });
+  const { call, state } = await setup(t, accepted);
+  const reply = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), { wait_for_completion: false });
+  assert.equal(reply.error, undefined, JSON.stringify(reply));
   assert.equal(reply.http_status, 202);
   assert.equal(leaks(reply), false);
   state.reply = () => json({ error: { code: "Bad", message: `MICROSOFT-OWN-TEXT ${SQL}` } }, 400, { "x-echo": SQL });
-  const failed = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  const refused = await send(failed.digest);
+  const refused = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(refused.error.code, "sql_token_service_refused");
   assert.equal(refused.http_status, 400);
   assert.equal(refused.request_attempted, true);
   assert.equal(refused.error_message, `MICROSOFT-OWN-TEXT ${sqlTokenSend.withheld}`);
   assert.equal(leaks(refused), false);
   state.reply = () => new Response(new Uint8Array([0xff, 0xfe, 0xfd]), { status: 400, headers: { "content-type": "application/json" } });
-  const binary = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  const opaque = await send(binary.digest);
+  const opaque = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(opaque.error.code, "sql_token_service_refused");
   assert.equal(opaque.http_status, 400);
   assert.equal(opaque.error_text, undefined);
   state.reply = () => new Response(`plain ${SQL}`, { status: 200, headers: { "content-type": "text/plain" } });
-  const odd = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  const unreadable = await send(odd.digest);
+  const unreadable = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(unreadable.error.code, "sql_token_response_refused");
   assert.equal(leaks(unreadable), false);
 });
 
 test("control 2: a value holding the placeholder text is refused, and nothing is fetched", async (t) => {
-  const { compose, sent } = await setup(t);
-  const smuggled = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker }, customData: sqlToken.placeholder }]));
+  const { call, sent } = await setup(t);
+  const smuggled = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker }, customData: sqlToken.placeholder }]));
   assert.equal(smuggled.error.code, "sql_token_refused");
   assert.equal(sent.length, 0);
 });
 
 test("control 2: the fill is refused without a usable token, too large a token, or the application identity", async (t) => {
   const oversized = await setup(t, accepted, () => `${"a".repeat(5000)}.b.c`);
-  const big = await oversized.compose("power-bi/127", update(marker));
-  assert.equal((await oversized.send(big.digest)).error.code, "sql_token_too_large");
+  assert.equal((await oversized.call("power-bi/127", update(marker))).error.code, "sql_token_too_large");
   assert.equal(oversized.sent.length, 0);
   const malformed = await setup(t, accepted, () => "not a token");
-  const bad = await malformed.compose("power-bi/127", update(marker));
-  assert.equal((await malformed.send(bad.digest)).error.code, "sql_token_unavailable");
+  assert.equal((await malformed.call("power-bi/127", update(marker))).error.code, "sql_token_unavailable");
   assert.equal(malformed.sent.length, 0);
 });
 
 test("control 3: the corpus's settings for power-bi/127 are sent with the fill and a different stated value is refused", async (t) => {
-  const { compose, send, sent } = await setup(t);
-  const composed = await compose("power-bi/127", update(marker));
-  assert.equal(composed.request.body.credentialDetails.credentialType, "OAuth2");
-  assert.equal(composed.request.body.credentialDetails.useEndUserOAuth2Credentials, true);
-  assert.equal(composed.request.body.credentialDetails.useCallerAADIdentity, false);
-  await send(composed.digest);
+  const { call, sent } = await setup(t);
+  const filled = await call("power-bi/127", update(marker));
+  assert.equal(filled.error, undefined, JSON.stringify(filled));
   const wire = JSON.parse(sent.at(-1).body).credentialDetails;
   assert.deepEqual([wire.credentialType, wire.useEndUserOAuth2Credentials, wire.useCallerAADIdentity], ["OAuth2", true, false]);
   for (const extra of [{ "body:credentialDetails.useEndUserOAuth2Credentials": false }, { "body:credentialDetails.useCallerAADIdentity": true }, { "body:credentialDetails.credentialType": "Basic" }]) {
-    const refused = await compose("power-bi/127", update(marker, extra));
+    const refused = await call("power-bi/127", update(marker, extra));
     assert.equal(refused.error.code, "sql_token_refused", JSON.stringify(extra));
     assert.equal(refused.violations[0].code, "sql_token_condition");
   }
-  const stated = await compose("power-bi/127", update(marker, { "body:credentialDetails.credentialType": "OAuth2", "body:credentialDetails.useEndUserOAuth2Credentials": true }));
+  assert.equal(sent.length, 1);
+  const stated = await call("power-bi/127", update(marker, { "body:credentialDetails.credentialType": "OAuth2", "body:credentialDetails.useEndUserOAuth2Credentials": true }));
   assert.equal(stated.error, undefined, JSON.stringify(stated));
+  assert.equal(sent.length, 2);
 });
 
 test("control 3: a Power BI report identity with a username is refused with the fill, a paginated one is not", async (t) => {
-  const { compose, sent } = await setup(t, accepted);
-  const named = await compose("power-bi/207", exportTo([{ username: "user@example.com", identityBlob: { value: marker } }]));
+  const { call, sent } = await setup(t, accepted);
+  const named = await call("power-bi/207", exportTo([{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(named.error.code, "sql_token_refused");
   assert.equal(named.violations[0].path, "powerBIReportConfiguration.identities[0].username");
-  const unnamed = await compose("power-bi/280", { "path:reportId": id, "body:format": "PDF", "body:powerBIReportConfiguration.identities": [{ identityBlob: { value: marker } }] });
-  assert.equal(unnamed.error, undefined, JSON.stringify(unnamed));
-  const paginated = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  assert.equal(paginated.error, undefined, JSON.stringify(paginated));
   assert.equal(sent.length, 0);
+  const unnamed = await call("power-bi/280", { "path:reportId": id, "body:format": "PDF", "body:powerBIReportConfiguration.identities": [{ identityBlob: { value: marker } }] }, { wait_for_completion: false });
+  assert.equal(unnamed.error, undefined, JSON.stringify(unnamed));
+  const paginated = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), { wait_for_completion: false });
+  assert.equal(paginated.error, undefined, JSON.stringify(paginated));
+  assert.equal(sent.length, 2);
 });
 
 test("control 4: a typed value in any declared field is refused, the export lists included", async (t) => {
-  const { compose, sent } = await setup(t, accepted);
+  const { call, sent } = await setup(t, accepted);
   for (const value of [SQL, "anything", ""]) {
     for (const input of [exportTo(undefined, [{ identityBlob: { value } }]), exportTo([{ identityBlob: { value } }])]) {
-      const refused = await compose("power-bi/207", input);
+      const refused = await call("power-bi/207", input);
       assert.equal(refused.error.code, "credential_refused", value);
       assert.equal(leaks(refused), false);
     }
-    const embed = await compose("power-bi/173", { "path:groupId": id, "path:datasetId": id, "body:identities": [{ identityBlob: { value }, datasets: [id] }] });
+    const embed = await call("power-bi/173", { "path:groupId": id, "path:datasetId": id, "body:identities": [{ identityBlob: { value }, datasets: [id] }] });
     assert.equal(embed.error.code, "credential_refused", value);
   }
-  const typed = await compose("power-bi/127", update(SQL));
+  const typed = await call("power-bi/127", update(SQL));
   assert.equal(typed.error?.code === undefined, false);
   assert.equal(leaks(typed), false);
   assert.equal(sent.length, 0);
 });
 
 test("the embed operations fill the identity and never return the embed token", async (t) => {
-  const { compose, send, sent } = await setup(t, () => json({ token: "EMBED.TOKEN.VALUE", tokenId: id, expiration: "2026-01-01T00:00:00Z" }));
-  const composed = await compose("power-bi/173", { "path:groupId": id, "path:datasetId": id, "body:identities": [{ identityBlob: { value: marker }, datasets: [id] }] });
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  const reply = await send(composed.digest);
+  const { call, sent } = await setup(t, () => json({ token: "EMBED.TOKEN.VALUE", tokenId: id, expiration: "2026-01-01T00:00:00Z" }));
+  const reply = await call("power-bi/173", { "path:groupId": id, "path:datasetId": id, "body:identities": [{ identityBlob: { value: marker }, datasets: [id] }] });
+  assert.equal(reply.error, undefined, JSON.stringify(reply));
   assert.equal(JSON.stringify(reply).includes("EMBED.TOKEN.VALUE"), false);
   assert.equal(String(sent.at(-1).body).includes(SQL), true);
 });
@@ -307,10 +291,8 @@ test("item 1: the bytes written to the wire match the length declared with them,
     ["power-bi/4", { "body:datasets": [{ id }], "body:datasourceIdentities": [{ identityBlob: marker, datasources: [{ datasourceType: "Sql", connectionDetails: { server: "server.database.windows.net", database: "sales" } }] }] }, (body) => JSON.parse(body).datasourceIdentities[0].identityBlob],
   ];
   for (const [operation, input, read] of cases) {
-    const composed = await operationHandlers.operation_compose(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
-    assert.equal(composed.error, undefined, JSON.stringify(composed));
     const before = received.length;
-    const reply = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+    const reply = await operationHandlers.operation_call(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
     assert.equal(reply.error, undefined, JSON.stringify(reply));
     const writes = received.slice(before).filter((entry) => entry.method !== "GET");
     assert.equal(writes.length, 1, operation);
@@ -325,7 +307,6 @@ test("item 1: the bytes written to the wire match the length declared with them,
     assert.equal(wire.body.toString("utf8").split(SQL).length - 1, 1, operation);
     assert.equal(leaks(reply), false);
     assert.equal(JSON.stringify(reply).includes("EMBED.TOKEN.VALUE"), false);
-    assert.equal(JSON.stringify(composed.request.headers).toLowerCase().includes("content-length"), false, operation);
   }
 });
 
@@ -382,22 +363,22 @@ test("item 1: the plan fixes the settings the fill declares and refuses a differ
 });
 
 test("item 2: a paginated export identity must give username with the fill, a Power BI report identity must not", async (t) => {
-  const { compose, sent } = await setup(t, accepted);
-  const unnamed = await compose("power-bi/207", exportTo(undefined, [{ identityBlob: { value: marker } }]));
+  const { call, sent } = await setup(t, accepted);
+  const unnamed = await call("power-bi/207", exportTo(undefined, [{ identityBlob: { value: marker } }]));
   assert.equal(unnamed.error.code, "sql_token_refused");
   assert.equal(unnamed.violations[0].path, "paginatedReportConfiguration.identities[0].username");
   assert.equal(unnamed.violations[0].code, "sql_token_condition");
-  const named = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  assert.equal(named.error, undefined, JSON.stringify(named));
   assert.equal(sent.length, 0);
+  const named = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), { wait_for_completion: false });
+  assert.equal(named.error, undefined, JSON.stringify(named));
+  assert.equal(sent.length, 1);
 });
 
 test("item 2: a filled failure returns Microsoft's code, message and body with every copy of the token withheld", async (t) => {
-  const { compose, send, state } = await setup(t, accepted);
+  const { call, state } = await setup(t, accepted);
   for (const code of ["InvalidRequest", "SomeOtherCode", `Bad ${SQL}`]) {
     state.reply = () => json({ error: { code, message: `MICROSOFT-OWN-TEXT ${SQL}` } }, 400, { "x-ms-error-code": SQL });
-    const composed = await compose("power-bi/127", update(marker));
-    const refused = await send(composed.digest);
+    const refused = await call("power-bi/127", update(marker));
     assert.equal(refused.error.code, "sql_token_service_refused");
     assert.equal(refused.error.message, sqlTokenSend.messages.service_refused);
     assert.equal(refused.http_status, 400);
@@ -408,16 +389,14 @@ test("item 2: a filled failure returns Microsoft's code, message and body with e
     assert.equal(leaks(refused), false);
   }
   state.reply = () => new Response(null, { status: 400, headers: { "x-ms-error-code": `Header ${SQL}` } });
-  const empty = await compose("power-bi/127", update(marker));
-  const headerOnly = await send(empty.digest);
+  const headerOnly = await call("power-bi/127", update(marker));
   assert.equal(headerOnly.error_code, `Header ${sqlTokenSend.withheld}`);
   assert.equal(leaks(headerOnly), false);
 });
 
 test("item 2: a successful reply that holds the token is scrubbed before anything reads it", async (t) => {
-  const { compose, send } = await setup(t, () => json({ id: SQL, status: "NotStarted", reportName: `report ${SQL}` }, 202, { "x-echo": SQL }));
-  const composed = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  const reply = await send(composed.digest, { wait_for_completion: false });
+  const { call } = await setup(t, () => json({ id: SQL, status: "NotStarted", reportName: `report ${SQL}` }, 202, { "x-echo": SQL }));
+  const reply = await call("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), { wait_for_completion: false });
   assert.equal(reply.http_status, 202);
   assert.equal(leaks(reply), false);
   assert.equal(reply.status_read.id, "power-bi/212");
@@ -445,16 +424,16 @@ test("item 3: a plan refuses a typed value in a declared field inside a list, wi
 });
 
 test("item 4: the placeholder text is refused anywhere in a request, with or without a fill", async (t) => {
-  const { compose, sent } = await setup(t, accepted);
+  const { call, sent } = await setup(t, accepted);
   for (const input of [
     exportTo(undefined, undefined, { "body:paginatedReportConfiguration.locale": sqlToken.placeholder }),
     exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }], { "body:paginatedReportConfiguration.locale": sqlToken.placeholder }),
     { ...exportTo(undefined, undefined), "path:reportId": sqlToken.placeholder },
   ]) {
-    const refused = await compose("power-bi/207", input);
+    const refused = await call("power-bi/207", input);
     assert.equal(refused.error?.code === undefined, false, JSON.stringify(input));
   }
-  const withoutPath = await compose("power-bi/207", exportTo(undefined, undefined, { "body:paginatedReportConfiguration.locale": sqlToken.placeholder }));
+  const withoutPath = await call("power-bi/207", exportTo(undefined, undefined, { "body:paginatedReportConfiguration.locale": sqlToken.placeholder }));
   assert.equal(withoutPath.error.code, "sql_token_refused");
   assert.equal(sent.length, 0);
 });

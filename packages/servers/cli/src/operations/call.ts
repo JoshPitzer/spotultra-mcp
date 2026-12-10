@@ -91,11 +91,7 @@ export async function read(call: Call, operation: ConfiguredOperation, values: R
 }
 
 export async function write(call: Call, operation: ConfiguredOperation, values: Readonly<Record<string, unknown>>, fromFile?: JsonObject, deferred = false): Promise<Reply> {
-  const composed = await call.executor.compose({ ...target(call, operation), values, ...(fromFile === undefined ? {} : { from_file: fromFile }) }, call.context);
-  const composition = reply(call, composed.outcome, composed.text);
-  if (composition.document.earlier_write_verified === true) return composition;
-  if (composed.outcome !== outcomes.succeeded || typeof composition.document.digest !== "string") return { ...composition, ok: false, in_progress: false };
-  const sent = await call.executor.send({ digest: composition.document.digest, ...(deferred ? { wait_for_completion: false } : {}) }, call.context);
+  const sent = await call.executor.send({ ...target(call, operation), values, ...(fromFile === undefined ? {} : { from_file: fromFile }), ...(deferred ? { wait_for_completion: false } : {}) }, call.context);
   return reply(call, sent.outcome, sent.text);
 }
 

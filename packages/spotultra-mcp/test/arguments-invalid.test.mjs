@@ -10,9 +10,8 @@ import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 
 const cli = new URL("../dist/cli.mjs", import.meta.url);
-const toolName = "operation_send";
+const toolName = "operation_call";
 const token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMtc2VjcmV0In0.c2lnbmF0dXJlLXN5bnRoZXRpYw";
-const digest = "d1a6e5f0c3b2a1908f7e6d5c4b3a29180f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const operationHash = "0f1e2d3c4b5a69788796a5b4c3d2e1f0d1a6e5f0c3b2a1908f7e6d5c4b3a2918";
 
 async function advertised(t) {
@@ -50,7 +49,8 @@ async function publicGateway(t, listed, name = toolName) {
   const tool = (await client.listTools()).tools.find((entry) => entry.name === config.settings.tool.name);
   const identity = { server_id: metadata.id, tool: name };
   const invoke = async (args) => client.callTool({ name: tool.name, arguments: args }, { toolDefinition: tool });
-  const described = JSON.parse((await invoke({ mode: "describe", ...identity })).content[0].text);
+  const found = JSON.parse((await invoke({ mode: "search", server: metadata.id, tool: name, detail_level: "full" })).content[0].text);
+  const described = found.servers.find((entry) => entry.server_id === metadata.id).tools.find((entry) => entry.tool === name);
   const send = async (args) => {
     const result = await invoke({ mode: "call", ...identity, schema_sha256: described.schema_sha256, arguments: args });
     return { result, serialized: JSON.stringify(result), body: JSON.parse(result.content[0].text) };
@@ -69,7 +69,7 @@ function free(reply, ...values) {
   for (const value of values) assert.equal(reply.serialized.includes(value), false, value);
 }
 
-test("wait_for_completion alone selects no send form and the reply names each accepted form without dispatching", async (t) => {
+test("wait_for_completion alone selects no call form and the reply names each accepted form without dispatching", async (t) => {
   const { send, calls } = await publicGateway(t);
   const reply = await send({ wait_for_completion: false });
   const [violation, ...rest] = rejected(reply);
@@ -80,14 +80,12 @@ test("wait_for_completion alone selects no send form and the reply names each ac
   assert.deepEqual(violation.supplied, ["wait_for_completion"]);
   assert.match(violation.note, /none of the accepted forms/u);
   const forms = violation.alternatives.map((form) => form.violations.map((entry) => [entry.rule, entry.path]));
-  assert.deepEqual(forms, [[["required", "/digest"]], [["required", "/resume_token"]], [["required", "/id"], ["required", "/operation_sha256"]]]);
-  const [composed, resumed, byId] = violation.alternatives;
-  assert.match(composed.schema.description, /digest a successful operation_compose returned/u);
-  assert.match(composed.violations[0].accepts.description, /successful operation_compose/u);
-  assert.equal(composed.violations[0].accepts.pattern, "^[a-f0-9]{64}$");
+  assert.deepEqual(forms, [[["required", "/resume_token"]], [["required", "/id"], ["required", "/operation_sha256"]]]);
+  const [resumed, byId] = violation.alternatives;
   assert.match(resumed.schema.description, /resume_token/u);
   assert.deepEqual(byId.schema.required, ["id", "operation_sha256"]);
-  assert.ok(byId.schema.not.anyOf.some((entry) => entry.required.includes("digest")));
+  assert.equal(byId.violations[1].accepts.pattern, "^[a-f0-9]{64}$");
+  assert.ok(byId.schema.not.anyOf.some((entry) => entry.required.includes("resume_token")));
   assert.equal(calls.length, 0);
 });
 
@@ -104,27 +102,27 @@ test("a wrong type in an identifiable form names the member and its expected typ
   assert.equal(calls.length, 0);
 });
 
-test("a digest that breaks its pattern and a mix of two forms report constraints without echoing digests", async (t) => {
+test("an operation hash that breaks its pattern and a mix of two forms report constraints without echoing hashes or tokens", async (t) => {
   const { send, calls } = await publicGateway(t);
-  const malformed = await send({ digest: digest.toUpperCase() });
+  const malformed = await send({ id: "fabric/573", operation_sha256: operationHash.toUpperCase() });
   const [pattern] = rejected(malformed);
-  assert.deepEqual([pattern.path, pattern.rule, pattern.constraint], ["/digest", "pattern", "^[a-f0-9]{64}$"]);
-  free(malformed, digest.toUpperCase());
-  const mixed = await send({ digest, id: "fabric/573", operation_sha256: operationHash });
+  assert.deepEqual([pattern.path, pattern.rule, pattern.constraint], ["/operation_sha256", "pattern", "^[a-f0-9]{64}$"]);
+  free(malformed, operationHash.toUpperCase());
+  const mixed = await send({ resume_token: token, id: "fabric/573", operation_sha256: operationHash });
   const [choice] = rejected(mixed);
   assert.equal(choice.rule, "oneOf");
-  assert.deepEqual(choice.supplied, ["digest", "id", "operation_sha256"]);
-  assert.deepEqual(choice.alternatives.map((form) => form.violations.map((entry) => entry.rule)), [["not"], ["not", "required"], ["not"]]);
-  free(mixed, digest, operationHash, "fabric/573");
+  assert.deepEqual(choice.supplied, ["resume_token", "id", "operation_sha256"]);
+  assert.deepEqual(choice.alternatives.map((form) => form.violations.map((entry) => entry.rule)), [["not"], ["not"]]);
+  free(mixed, token, operationHash, "fabric/573");
   assert.equal(calls.length, 0);
 });
 
-test("a valid send still dispatches exactly once", async (t) => {
+test("a valid call still dispatches exactly once", async (t) => {
   const { send, calls } = await publicGateway(t);
-  const reply = await send({ digest, wait_for_completion: false });
+  const reply = await send({ resume_token: token, wait_for_completion: false });
   assert.equal(reply.result.isError, false);
   assert.equal(reply.body.kind, "tool_result");
-  assert.deepEqual(calls, [{ name: toolName, input: { digest, wait_for_completion: false } }]);
+  assert.deepEqual(calls, [{ name: toolName, input: { resume_token: token, wait_for_completion: false } }]);
 });
 
 const secretName = "sk_live_51Hc9QzSyntheticSecretName";
@@ -167,7 +165,7 @@ test("member names the caller chose are never repeated: undeclared members, map 
   assert.equal(calls.length, 0);
 });
 
-test("a send form with an undeclared member counts it without naming it", async (t) => {
+test("a call form with an undeclared member counts it without naming it", async (t) => {
   const { send, calls } = await publicGateway(t);
   const reply = await send({ wait_for_completion: false, [secretName]: 1 });
   const violations = rejected(reply);

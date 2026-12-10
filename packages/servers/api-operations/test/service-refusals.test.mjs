@@ -52,13 +52,13 @@ async function fixture(t, refusals) {
   return {
     runtime, sent,
     form: (id) => operationHandlers.operation_form(runtime, { id }, signal),
-    compose: (id, input) => operationHandlers.operation_compose(runtime, { ...pinned(id), input }, signal),
-    send: (id, input) => operationHandlers.operation_send(runtime, { ...pinned(id), input }, signal),
+    call: (id, input) => operationHandlers.operation_call(runtime, { ...pinned(id), input }, signal),
   };
 }
 
 const definition = (format) => ({ ...(format === undefined ? {} : { "body:definition.format": format }), "body:definition.parts": [{ path: "report.rdl", payload, payloadType: "InlineBase64" }] });
 const update = (format) => ({ "path:workspaceId": workspace, "path:paginatedReportId": report, ...definition(format) });
+const sentAsIs = (reply) => assert.equal(reply.http_status, 200, JSON.stringify(reply));
 const create = (format) => ({ "path:workspaceId": workspace, "body:displayName": "Monthly", ...definition(format) });
 
 test("a corpus without service refusals loads and the form shows none", async (t) => {
@@ -77,13 +77,12 @@ test("the form keeps the published values and lists the observed refusal apart f
   assert.deepEqual(shown.value_sources.service_refusals, [refusal]);
 });
 
-test("an update without a format composes, and the explicit refused format is refused before anything is sent", async (t) => {
-  const { compose, send, sent, runtime } = await fixture(t, [refusal]);
-  const plain = await compose("fabric/679", update());
-  assert.equal(plain.error, undefined, JSON.stringify(plain.error));
-  assert.match(plain.digest, /^[a-f0-9]{64}$/u);
-  assert.equal((await send("fabric/679", update(refused))).error.code, "compose_required");
-  const reply = await compose("fabric/679", update(refused));
+test("an update without a format is sent, and the explicit refused format is refused before anything is sent", async (t) => {
+  const { call, sent, runtime } = await fixture(t, [refusal]);
+  sentAsIs(await call("fabric/679", update()));
+  assert.equal(sent.length, 1);
+  sent.length = 0;
+  const reply = await call("fabric/679", update(refused));
   const { values: _values, ...observed } = refusal;
   assert.equal(reply.error.code, "value_refused_by_service", JSON.stringify(reply));
   assert.equal(reply.error.message, sourcesConfig.errors.service_refusal.message);
@@ -96,20 +95,18 @@ test("an update without a format composes, and the explicit refused format is re
   assert.deepEqual(sent, []);
 });
 
-test("fabric/677 and a corpus without the key compose the same format as before", async (t) => {
+test("fabric/677 and a corpus without the key send the same format as before", async (t) => {
   const marked = await fixture(t, [refusal]);
-  const created = await marked.compose("fabric/677", create(refused));
-  assert.equal(created.error, undefined, JSON.stringify(created.error));
+  sentAsIs(await marked.call("fabric/677", create(refused)));
   const unmarked = await fixture(t);
-  const updated = await unmarked.compose("fabric/679", update(refused));
-  assert.equal(updated.error, undefined, JSON.stringify(updated.error));
-  assert.deepEqual([...marked.sent, ...unmarked.sent], []);
+  sentAsIs(await unmarked.call("fabric/679", update(refused)));
+  assert.equal(marked.sent.length, 1);
+  assert.equal(unmarked.sent.length, 1);
 });
 
 test("a refusal entry outside the shape degrades only that operation", async (t) => {
-  const { runtime, compose } = await fixture(t, [{ ...refusal, correction: undefined, http_status: "400" }]);
+  const { runtime, call } = await fixture(t, [{ ...refusal, correction: undefined, http_status: "400" }]);
   assert.equal(runtime.sources.status, sourcesConfig.statuses.degraded);
   assert.deepEqual(runtime.sources.failures.map((failure) => failure.id), ["fabric/679"]);
-  const created = await compose("fabric/677", create());
-  assert.equal(created.error, undefined, JSON.stringify(created.error));
+  sentAsIs(await call("fabric/677", create()));
 });

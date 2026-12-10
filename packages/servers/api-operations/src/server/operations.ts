@@ -108,25 +108,14 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
       ? runtime.runner.handle(request, await runtime.invocation(signal), signal)
       : runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
   },
-  async operation_compose(runtime, request, signal) {
-    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
-    const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
-    return withDeprecation(runtime, executorReply(await runtime.executor.compose(target, await runtime.invocation(signal), signal)), id);
-  },
-  async operation_send(runtime, request, signal) {
-    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, [executorNames.digest]: digest, [executorNames.resume_token]: resume_token, ...selection } = request;
-    let target: JsonObject;
-    if (digest !== undefined) target = { [executorNames.digest]: digest };
-    else if (resume_token !== undefined) target = { [executorNames.resume_token]: resume_token };
-    else target = { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };
-    return withDeprecation(runtime, executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal)), digest === undefined && resume_token === undefined ? id : undefined);
-  },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));
   },
   async operation_call(runtime, request, signal) {
-    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
-    const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
-    return withDeprecation(runtime, executorReply(await runtime.executor.send(target, await runtime.invocation(signal), signal)), id);
+    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, [executorNames.resume_token]: resume_token, ...selection } = request;
+    const target = resume_token !== undefined
+      ? { [executorNames.resume_token]: resume_token }
+      : { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };
+    return withDeprecation(runtime, executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal)), resume_token === undefined ? id : undefined);
   },
 };

@@ -38,15 +38,14 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
     const result = await client.callTool({ name: broker.name, arguments: request }, { toolDefinition: broker });
     return { isError: result.isError, body: JSON.parse(result.content[0].text) };
   };
-  const servers = await execute({ mode: "search", query: "Spotultra API operations" });
+  const servers = await execute({ mode: "search", server: "Spotultra API operations", detail_level: "summary" });
   assert.notEqual(servers.isError, true);
-  assert.ok(servers.body.items.some((entry) => entry.server_id === "spotultra/api-operations"));
-  const selected = await execute({ mode: "describe", server_id: "spotultra/api-operations", tool: "operation_search" });
-  assert.equal(selected.isError, true);
-  assert.equal(selected.body.error.code, "corpus_root_unconfigured");
-  assert.ok(selected.body.error.message.includes(`setup --data-home ${data}`), selected.body.error.message);
+  const selected = servers.body.servers.find((entry) => entry.server_id === "spotultra/api-operations");
+  assert.ok(selected);
+  assert.equal(selected.error.code, "corpus_root_unconfigured");
+  assert.ok(selected.error.message.includes(`setup --data-home ${data}`), selected.error.message);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).downloads, join(data, "downloads"));
-  assert.ok(servers.body.items.find((entry) => entry.server_id === "spotultra/api-operations").requirements.some((line) => line.includes(join(data, "downloads"))));
+  assert.ok(selected.requirements.some((line) => line.includes(join(data, "downloads"))));
 });
 
 test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {
@@ -95,7 +94,7 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
   assert.equal(report.data_state, "missing");
   assert.equal(report.to_do[0].pending, "data");
-  const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { mode: "search", query: settings.authored_servers["api-operations"].name } })).content[0].text);
+  const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { mode: "search", server: settings.authored_servers["api-operations"].name } })).content[0].text);
   assert.equal(refused.error.code, "data_folder_required");
   assert.ok(refused.error.message.includes(data));
 });

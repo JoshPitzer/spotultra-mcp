@@ -3,32 +3,39 @@
   "code": "invalid_request",
   "modes": {
     "search": "search",
-    "describe": "describe",
-    "call": "call"
+    "call": "call",
+    "operations": "operations"
   },
   "arguments": {
     "mode": "mode",
+    "server": "server",
+    "tool": "tool",
+    "detail_level": "detail_level",
     "query": "query",
     "server_id": "server_id",
-    "tool": "tool",
     "schema_sha256": "schema_sha256",
     "arguments": "arguments",
     "context": "context",
     "offset": "offset",
     "limit": "limit",
-    "tools": "tools"
+    "path": "path",
+    "domain": "domain",
+    "method": "method"
   },
   "accepted": {
-    "search": ["mode", "query", "server_id", "context", "offset", "limit"],
-    "describe": ["mode", "server_id", "tool", "tools", "context"],
-    "call": ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"]
+    "search": ["mode", "server", "tool", "detail_level", "context", "offset", "limit"],
+    "call": ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"],
+    "operations": ["mode", "query", "path", "domain", "method", "offset", "limit"]
   },
-  "identifiers": ["server_id", "tool", "schema_sha256"],
-  "targets": ["server_id"],
-  "one_of": {
-    "describe": ["tool", "tools"],
-    "call": ["tool"]
+  "identifiers": ["server", "server_id", "tool", "schema_sha256", "path", "domain", "method"],
+  "required": {
+    "call": ["server_id", "tool"]
   },
+  "any_of": {
+    "operations": ["query", "path", "domain", "method"]
+  },
+  "operations_filters": ["path", "domain", "method"],
+  "detail_levels": ["names", "summary", "full"],
   "patterns": {
     "schema_sha256": { "source": "^[0-9a-f]{64}$", "flags": "u" }
   },
@@ -39,15 +46,15 @@
     "mode_parts": ["mode must be one of ", "."],
     "not_accepted_parts": ["", " is not accepted in ", " mode. Accepted fields: ", "."],
     "non_empty_parts": ["", " must be a non-empty string."],
-    "query": "query must be a string.",
+    "query": "query must be a non-empty string.",
+    "detail_level_parts": ["detail_level must be one of ", "."],
     "context": "context must be an object whose values are strings.",
     "context_server": "context needs server_id.",
     "offset": "offset must be an integer of 0 or more.",
     "limit": "limit must be an integer of 1 or more.",
     "requires_parts": ["", " mode requires ", "."],
-    "one_of_parts": ["", " mode requires exactly one of ", "."],
-    "tools": "tools must be a non-empty list of distinct, non-empty tool names.",
-    "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by describe.",
+    "any_of_parts": ["", " mode requires at least one of ", "."],
+    "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by search with detail_level full.",
     "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
   }
 }

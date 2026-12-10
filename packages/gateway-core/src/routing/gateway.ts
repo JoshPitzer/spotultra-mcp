@@ -1,9 +1,9 @@
-import { page, queryTerms, searchServers, searchTools } from "../catalog/search.js";
+import { matchServers, matchTools, serverEntry, toolSummary } from "../catalog/search.js";
 import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { jsonObject } from "../contracts/json.js";
-import type { DiagnosticStore, Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
+import type { DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
 import { diagnosticError } from "./diagnostics.js";
@@ -16,8 +16,8 @@ import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources, hints } = contractsConfig.replies;
-const { json_kind: jsonKind, catalog_search_member: catalogMember, read_only_annotation: readOnlyAnnotation, call_refusals: refusals, codes, messages } = routingConfig.gateway;
-const { modes } = routingConfig.requests;
+const { json_kind: jsonKind, read_only_annotation: readOnlyAnnotation, detail_default: detailDefault, call_refusals: refusals, codes, messages } = routingConfig.gateway;
+const { modes, operations_filters: operationsFilters } = routingConfig.requests;
 
 export interface GatewayInput {
   readonly definitions: readonly UpstreamDefinition[];
@@ -27,14 +27,26 @@ export interface GatewayInput {
   readonly diagnostics: DiagnosticStore;
 }
 
+type Detail = NonNullable<GatewayRequest["detail_level"]>;
+
+interface Listed {
+  readonly definition: UpstreamDefinition;
+  readonly info?: JsonObject;
+  readonly tools?: readonly UpstreamTool[];
+  readonly error?: JsonObject;
+}
+
 function described(tool: UpstreamTool): JsonObject {
   return { ...describeTool(tool), schema_sha256: toolDigest(tool) };
 }
 
 function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
-  const tool = tools.find((entry) => entry.name === name);
-  if (!tool) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name });
-  return tool;
+  const exact = tools.find((entry) => entry.name === name);
+  if (exact) return exact;
+  const matches = tools.filter((entry) => entry.name.toLowerCase() === name.toLowerCase());
+  if (matches.length > 1) throw new GatewayError(codes.tool_ambiguous, messages.tool_ambiguous, { tool: name, matches: matches.map((entry) => entry.name) });
+  if (matches.length === 0) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name });
+  return matches[0]!;
 }
 
 function validateLimits(limits: GatewayLimits): void {
@@ -43,12 +55,103 @@ function validateLimits(limits: GatewayLimits): void {
   }
 }
 
+function contextFor(definition: UpstreamDefinition, context: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> | undefined {
+  if (definition.context.length === 0 || context === undefined) return undefined;
+  return Object.fromEntries(definition.context.filter((key) => Object.hasOwn(context, key)).map((key) => [key, context[key]!]));
+}
+
+function errorEntry(error: GatewayError): JsonObject {
+  return { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) };
+}
+
 export function createGateway(input: GatewayInput): Gateway {
   validateLimits(input.limits);
   const limits = Object.freeze({ ...input.limits });
   const definitions = structuredClone(input.definitions);
-  if (new Set(definitions.map((entry) => entry.id)).size !== definitions.length) {
+  if (new Set(definitions.map((entry) => entry.id.toLowerCase())).size !== definitions.length) {
     throw new GatewayError(codes.configuration_invalid, messages.identifiers_duplicate);
+  }
+
+  function unavailable(error: unknown, signal: AbortSignal | undefined): GatewayError {
+    if (error instanceof GatewayError) return error;
+    assertActive(signal);
+    return new GatewayError(shared.upstream_unavailable, messages.upstream_failed);
+  }
+
+  async function listed(target: ResolvedUpstream, signal: AbortSignal | undefined): Promise<readonly UpstreamTool[]> {
+    try {
+      return admitTools(await input.upstream.listTools(target, signal), limits);
+    } catch (error) {
+      throw unavailable(error, signal);
+    }
+  }
+
+  async function list(definition: UpstreamDefinition, request: GatewayRequest, signal: AbortSignal | undefined): Promise<Listed> {
+    try {
+      const target = resolveUpstream(definitions, definition.id, contextFor(definition, request.context));
+      const [tools, info] = await Promise.all([
+        listed(target, signal),
+        input.upstream.serverInfo?.(target, signal).catch(() => undefined),
+      ]);
+      return { definition, tools: matchTools(tools, request.tool), ...(info === undefined ? {} : { info }) };
+    } catch (error) {
+      return { definition, error: errorEntry(unavailable(error, signal)) };
+    }
+  }
+
+  function toolShape(tool: UpstreamTool, detail: Detail): JsonObject | string {
+    if (detail === "names") return tool.name;
+    return detail === "full" ? described(tool) : toolSummary(tool, limits.summary_chars);
+  }
+
+  function serverShape(entry: Listed, tools: readonly UpstreamTool[], detail: Detail): JsonObject {
+    const base = detail === "names" ? { server_id: entry.definition.id } : serverEntry(entry.definition, detail === "full" ? undefined : limits.summary_chars);
+    return {
+      ...base,
+      ...(detail === "names" || entry.info === undefined ? {} : { server_info: entry.info }),
+      ...(entry.error === undefined ? { tools: tools.map((tool) => toolShape(tool, detail)) } : { error: entry.error }),
+    };
+  }
+
+  async function search(request: GatewayRequest, signal: AbortSignal | undefined): Promise<JsonObject> {
+    const detail: Detail = request.detail_level ?? detailDefault as Detail;
+    const entries = await Promise.all(matchServers(definitions, request.server).map((definition) => list(definition, request, signal)));
+    assertActive(signal);
+    const kept = request.tool === undefined ? entries : entries.filter((entry) => entry.error !== undefined || entry.tools!.length > 0);
+    const rows = kept.flatMap((entry): { entry: Listed; tool: UpstreamTool | undefined }[] => entry.tools === undefined || entry.tools.length === 0 ? [{ entry, tool: undefined }] : entry.tools.map((tool) => ({ entry, tool })));
+    const paged = request.offset !== undefined || request.limit !== undefined;
+    const offset = request.offset ?? 0;
+    const shown = paged ? rows.slice(offset, request.limit === undefined ? undefined : offset + request.limit) : rows;
+    const servers: JsonObject[] = [];
+    for (let index = 0; index < shown.length;) {
+      const entry = shown[index]!.entry;
+      const tools: UpstreamTool[] = [];
+      while (index < shown.length && shown[index]!.entry === entry) {
+        const tool = shown[index]!.tool;
+        if (tool !== undefined) tools.push(tool);
+        index += 1;
+      }
+      servers.push(serverShape(entry, tools, detail));
+    }
+    const next = offset + shown.length;
+    return {
+      kind: kinds.search,
+      detail_level: detail,
+      servers,
+      ...(paged ? { total: rows.length, offset, ...(request.limit === undefined ? {} : { limit: request.limit }), next_offset: next < rows.length ? next : null } : {}),
+    };
+  }
+
+  async function operations(request: GatewayRequest, signal: AbortSignal | undefined): Promise<JsonObject> {
+    const definition = definitions.find((entry) => entry.search_tool !== undefined);
+    if (definition === undefined) throw new GatewayError(codes.operations_unavailable, messages.operations_unavailable);
+    const target = resolveUpstream(definitions, definition.id, undefined);
+    const tools = await listed(target, signal);
+    assertActive(signal);
+    const fields = request as unknown as Readonly<Record<string, unknown>>;
+    const filters = Object.fromEntries(operationsFilters.flatMap((field) => typeof fields[field] === "string" ? [[field, fields[field] as string]] : []));
+    const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration: definition.search_tool!, filters, ...(request.query === undefined ? {} : { query: request.query }), ...(request.offset === undefined ? {} : { offset: request.offset }), ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
+    return { kind: kinds.operation_search, server_id: definition.id, ...part };
   }
 
   async function run(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
@@ -58,32 +161,15 @@ export function createGateway(input: GatewayInput): Gateway {
       assertActive(signal);
       return jsonObject(reply, undefined, limits.json_max_depth, jsonKind);
     };
-    const paged = (items: readonly JsonObject[]): JsonObject => request.offset === undefined && request.limit === undefined ? { items: [...items] } : page(items, request.offset ?? 0, request.limit);
-    if (request.mode === modes.search && request.server_id === undefined) {
-      return finish({ kind: kinds.server_search, ...paged(searchServers(definitions, limits.summary_chars)) });
-    }
+    if (request.mode === modes.search) return finish(await search(request, signal));
+    if (request.mode === modes.operations) return finish(await operations(request, signal));
     const target = resolveUpstream(definitions, request.server_id!, request.context);
     try {
-      const tools = admitTools(await input.upstream.listTools(target, signal), limits);
+      const tools = await listed(target, signal);
       assertActive(signal);
-      if (request.mode === modes.search) {
-        const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...paged(searchTools(tools, limits.summary_chars)) };
-        const declaration = target.definition.search_tool;
-        if (request.query !== undefined && queryTerms(request.query).length > 0 && (request.offset ?? 0) === 0 && declaration !== undefined) {
-          const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
-          return finish({ ...reply, [catalogMember]: part });
-        }
-        return finish(reply);
-      }
       const origin = { server_id: target.definition.id, source: target.definition.source ?? sources.unknown };
-      if (request.tools !== undefined) {
-        return finish({ kind: kinds.tool_descriptions, ...origin, tools: request.tools.map((name) => described(chosen(tools, name))) });
-      }
       const tool = chosen(tools, request.tool!);
       const digest = toolDigest(tool);
-      if (request.mode === modes.describe) {
-        return finish({ kind: kinds.tool_description, ...origin, ...described(tool) });
-      }
       const readOnly = tool.annotations?.[readOnlyAnnotation] === true;
       if (!readOnly && request.schema_sha256 !== digest) {
         return finish({ kind: kinds.tool_description, ...origin, ...described(tool), call_sent: false, reason: request.schema_sha256 === undefined ? refusals.schema_required : refusals.schema_changed, hint: hints.call_not_sent });
@@ -91,9 +177,7 @@ export function createGateway(input: GatewayInput): Gateway {
       if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
       return await callTool({ services: input, target, tool, arguments: request.arguments!, digest, origin, limits, signal, finish });
     } catch (error) {
-      if (error instanceof GatewayError) throw error;
-      assertActive(signal);
-      throw new GatewayError(shared.upstream_unavailable, messages.upstream_failed);
+      throw unavailable(error, signal);
     }
   }
 

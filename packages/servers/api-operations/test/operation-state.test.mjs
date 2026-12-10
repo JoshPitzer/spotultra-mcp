@@ -13,7 +13,7 @@ const failed = [
 
 async function read(t, body) {
   const api = await corpusRuntime(t, async () => json(body, 200));
-  return operationHandlers.operation_send(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, input }, signal);
+  return operationHandlers.operation_call(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, input }, signal);
 }
 
 test("an operation state that succeeded with error null is read and projects as Succeeded", async (t) => {

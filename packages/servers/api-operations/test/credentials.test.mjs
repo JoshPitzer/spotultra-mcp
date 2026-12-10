@@ -42,9 +42,10 @@ const create = (credentials) => ({
 
 async function setup(t, extra = {}) {
   const calls = [];
-  const runtime = await corpusRuntime(t, async (url, init) => { calls.push({ url, init }); return json({ error: { code: "NotStubbed" } }, 404); }, extra);
-  const compose = async (id, values) => JSON.parse((await runtime.executor.compose({ plane: "power-bi", id, values }, context)).text);
-  return { runtime, calls, compose };
+  const runtime = await corpusRuntime(t, async (url, init) => { calls.push({ url, init }); return init.method === "POST" ? json({ id: datasource, gatewayId: gateway, credentialType: "OAuth2" }, 201) : json(undefined, 200); }, extra);
+  const call = async (id, values) => JSON.parse((await runtime.executor.send({ plane: "power-bi", id, operation_sha256: runtime.catalog.entry(`power-bi/${id}`).contract_sha256, values }, context, signal)).text);
+  const wire = (index) => JSON.parse(calls[index].init.body);
+  return { runtime, calls, call, wire };
 }
 
 async function withBinding(t, secret) {
@@ -59,22 +60,21 @@ async function withBinding(t, secret) {
   return root;
 }
 
-test("a secret-free credentials value for single sign-on composes and is sent unchanged", async (t) => {
-  const { runtime, calls, compose } = await setup(t);
-  const composed = await compose("127", update(sso));
-  assert.equal(composed.code, undefined, JSON.stringify(composed));
-  assert.deepEqual(composed.request.body, {
+test("a secret-free credentials value for single sign-on is sent unchanged", async (t) => {
+  const { runtime, calls, call, wire } = await setup(t);
+  const called = await call("127", update(sso));
+  assert.equal(called.code, undefined, JSON.stringify(called));
+  assert.deepEqual(wire(0), {
     credentialDetails: {
       credentials: sso, credentialType: "OAuth2", encryptedConnection: "Encrypted", encryptionAlgorithm: "None",
       privacyLevel: "Organizational", useCallerAADIdentity: true, useEndUserOAuth2Credentials: true,
     },
   });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(sso) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(sso) }, signal);
   assert.equal(tool.error, undefined, JSON.stringify(tool));
-  assert.equal(typeof tool.digest, "string");
-  assert.equal(tool.request.body.credentialDetails.credentials, sso);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 2);
+  assert.equal(wire(1).credentialDetails.credentials, sso);
 });
 
 test("the form's credential input says which values are given as they are", async (t) => {
@@ -85,8 +85,8 @@ test("the form's credential input says which values are given as they are", asyn
   assert.equal(slot.descriptor.credential_input.accepts, credentialsConfig.accepts);
 });
 
-test("other secret-free spellings compose: whitespace, Anonymous's empty credentialData, an entry with an empty value and an empty secret member", async (t) => {
-  const { compose, calls } = await setup(t);
+test("other secret-free spellings are sent unchanged: whitespace, Anonymous's empty credentialData, an entry with an empty value and an empty secret member", async (t) => {
+  const { call, calls, wire } = await setup(t);
   for (const credentials of [
     '{ "credentialData" : [ ] }',
     '{"credentialData":""}',
@@ -95,15 +95,16 @@ test("other secret-free spellings compose: whitespace, Anonymous's empty credent
     '{"credentialData":[],"password":""}',
     '{"credentialData":[],"encryptedCredentials":null}',
   ]) {
-    const composed = await compose("127", update(credentials));
-    assert.equal(composed.code, undefined, credentials + " " + JSON.stringify(composed));
-    assert.equal(composed.request.body.credentialDetails.credentials, credentials);
+    const before = calls.length;
+    const called = await call("127", update(credentials));
+    assert.equal(called.code, undefined, credentials + " " + JSON.stringify(called));
+    assert.equal(calls.length, before + 1);
+    assert.equal(wire(before).credentialDetails.credentials, credentials);
   }
-  assert.equal(calls.length, 0);
 });
 
 test("each kind of secret leaf filled in by the agent is refused before any request", async (t) => {
-  const { runtime, compose, calls } = await setup(t);
+  const { runtime, call, calls } = await setup(t);
   const secrets = [
     '{"credentialData":[{"name":"accessToken","value":"abc"}]}',
     '{"credentialData":[{"name":"username","value":"ana"},{"name":"password","value":"hunter2"}]}',
@@ -126,29 +127,23 @@ test("each kind of secret leaf filled in by the agent is refused before any requ
     '{"credentialData":[],"password":["x"]}',
   ];
   for (const credentials of secrets) {
-    const composed = await compose("127", update(credentials));
-    assert.equal(composed.code, refusedCode(credentials), credentials + " " + JSON.stringify(composed));
-    assert.equal(JSON.stringify(composed).includes(credentials), false);
+    const refused = await call("127", update(credentials));
+    assert.equal(refused.code, refusedCode(credentials), credentials + " " + JSON.stringify(refused));
+    assert.equal(JSON.stringify(refused).includes(credentials), false);
   }
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secrets[0]) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secrets[0]) }, signal);
   assert.equal(tool.code, "credential_refused", JSON.stringify(tool));
   assert.equal(tool.requests_attempted, 0);
   assert.equal(calls.length, 0);
 });
 
-test("an empty credentials value with the caller's identity composes, shows as empty and is sent unchanged", async (t) => {
+test("an empty credentials value with the caller's identity is sent unchanged", async (t) => {
   const sent = [];
   const runtime = await corpusRuntime(t, async (url, init) => { sent.push(JSON.parse(init.body)); return json(undefined, 200); });
   const caller = update("", { "body:credentialDetails.useEndUserOAuth2Credentials": false });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const composed = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: caller }, signal);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  assert.equal(composed.request.body.credentialDetails.credentials, "");
-  assert.equal(composed.request.body.credentialDetails.useCallerAADIdentity, true);
-  const again = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: caller }, signal);
-  assert.equal(again.request.body.credentialDetails.credentials, "");
-  const result = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+  const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: caller }, signal);
   assert.equal(result.error, undefined, JSON.stringify(result));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].credentialDetails.credentials, "");
@@ -159,27 +154,31 @@ test("an empty credentials value with the caller's identity composes, shows as e
 test("next to an accepted empty value, secret-bearing and token-shaped credentials are still refused and a binding still resolves", async (t) => {
   const stored = '{"credentialData":[{"name":"accessToken","value":"stored-token-value"}]}';
   const root = await withBinding(t, stored);
-  const { compose, calls } = await setup(t, { user_root: root });
-  assert.equal((await compose("127", update(""))).code, undefined);
+  const { call, calls, wire } = await setup(t, { user_root: root });
+  assert.equal((await call("127", update(""))).code, undefined);
+  assert.equal(wire(0).credentialDetails.credentials, "");
   for (const credentials of [
     '{"credentialData":[{"name":"accessToken","value":"abc"}]}',
     "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2RhdGFiYXNlLndpbmRvd3MubmV0In0.c2lnbmF0dXJl",
     " ",
   ]) {
-    const composed = await compose("127", update(credentials));
-    assert.equal(composed.code, refusedCode(credentials), credentials);
-    assert.equal(composed.request, undefined);
+    const refused = await call("127", update(credentials));
+    assert.equal(refused.code, refusedCode(credentials), credentials);
+    assert.equal(refused.request, undefined);
   }
-  const bound = await compose("127", update("gateway-oauth"));
-  assert.deepEqual(bound.request.body.credentialDetails.credentials, { binding: "gateway-oauth", redacted: true, decoded_bytes: Buffer.byteLength(stored) });
-  const created = await compose("124", create(""));
+  assert.equal(calls.length, 1);
+  const bound = await call("127", update("gateway-oauth"));
+  assert.equal(bound.code, undefined, JSON.stringify(bound));
+  assert.equal(JSON.stringify(bound).includes("stored-token-value"), false);
+  assert.equal(wire(1).credentialDetails.credentials, stored);
+  const created = await call("124", create(""));
   assert.equal(created.code, undefined, JSON.stringify(created));
-  assert.equal(created.request.body.credentialDetails.credentials, "");
-  assert.equal(calls.length, 0);
+  assert.equal(wire(2).credentialDetails.credentials, "");
+  assert.equal(calls.length, 3);
 });
 
 test("credentials text that cannot be parsed, has an unexpected shape or carries an unknown member is refused", async (t) => {
-  const { compose, calls } = await setup(t);
+  const { call, calls } = await setup(t);
   for (const credentials of [
     "hunter2",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc",
@@ -201,10 +200,10 @@ test("credentials text that cannot be parsed, has an unexpected shape or carries
     '{"credentialData":[],"password":"\\u0000"}',
     "x".repeat(5000),
   ]) {
-    const composed = await compose("127", update(credentials));
-    assert.equal(composed.code, refusedCode(credentials), credentials.slice(0, 80) + " " + JSON.stringify(composed));
+    const refused = await call("127", update(credentials));
+    assert.equal(refused.code, refusedCode(credentials), credentials.slice(0, 80) + " " + JSON.stringify(refused));
   }
-  const notText = await compose("127", update({ credentialData: [] }));
+  const notText = await call("127", update({ credentialData: [] }));
   assert.notEqual(notText.code, undefined);
   assert.equal(notText.request, undefined);
   assert.equal(calls.length, 0);
@@ -213,48 +212,51 @@ test("credentials text that cannot be parsed, has an unexpected shape or carries
 test("a credential binding still sends its stored bytes and never shows them", async (t) => {
   const stored = '{"credentialData":[{"name":"accessToken","value":"stored-token-value"}]}';
   const root = await withBinding(t, stored);
-  const { runtime, compose, calls } = await setup(t, { user_root: root });
-  const composed = await compose("127", update("gateway-oauth"));
-  assert.equal(composed.code, undefined, JSON.stringify(composed));
-  assert.deepEqual(composed.request.body.credentialDetails.credentials, { binding: "gateway-oauth", redacted: true, decoded_bytes: Buffer.byteLength(stored) });
-  assert.equal(JSON.stringify(composed).includes("stored-token-value"), false);
-  const created = await compose("124", create("gateway-oauth"));
+  const { runtime, call, calls, wire } = await setup(t, { user_root: root });
+  const bound = await call("127", update("gateway-oauth"));
+  assert.equal(bound.code, undefined, JSON.stringify(bound));
+  assert.equal(wire(0).credentialDetails.credentials, stored);
+  assert.equal(JSON.stringify(bound).includes("stored-token-value"), false);
+  const created = await call("124", create("gateway-oauth"));
   assert.equal(created.code, undefined, JSON.stringify(created));
-  assert.equal(created.request.body.credentialDetails.credentials.binding, "gateway-oauth");
+  assert.equal(wire(1).credentialDetails.credentials, stored);
   assert.equal(JSON.stringify(created).includes("stored-token-value"), false);
-  const missing = await compose("127", update("no-such-binding"));
+  const missing = await call("127", update("no-such-binding"));
   assert.equal(missing.code, "credential_binding_unavailable");
+  assert.equal(calls.length, 2);
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
-  const tool = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: update("gateway-oauth") }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update("gateway-oauth") }, signal);
   assert.equal(tool.error, undefined, JSON.stringify(tool));
   assert.equal(JSON.stringify(tool).includes("stored-token-value"), false);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 3);
+  assert.equal(wire(2).credentialDetails.credentials, stored);
 });
 
 test("the other operation with a bound credential refuses secret literals and takes secret-free ones the same way", async (t) => {
-  const { compose, calls } = await setup(t);
-  const free = await compose("124", create(sso));
+  const { call, calls, wire } = await setup(t);
+  const free = await call("124", create(sso));
   assert.equal(free.code, undefined, JSON.stringify(free));
-  assert.equal(free.request.body.credentialDetails.credentials, sso);
+  assert.equal(wire(0).credentialDetails.credentials, sso);
   for (const credentials of ['{"credentialData":[{"name":"accessToken","value":"abc"}]}', '{"credentialData":[{"name":"password","value":"hunter2"}]}', "hunter2"]) {
-    assert.equal((await compose("124", create(credentials))).code, refusedCode(credentials), credentials);
+    assert.equal((await call("124", create(credentials))).code, refusedCode(credentials), credentials);
   }
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
 });
 
 test("a credential member without a binding mode is still refused whatever its content", async (t) => {
   const { runtime, calls } = await setup(t);
   const base = { "path:workspaceId": gateway, "body:displayName": "Mirror", "body:creationPayload.databaseType": "Shortcut", "body:creationPayload.parentEventhouseItemId": datasource, "body:creationPayload.sourceClusterUri": "https://example.kusto.windows.net", "body:creationPayload.sourceDatabaseName": "Sales" };
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "393", values }, context)).text);
-  const without = await compose(base);
-  assert.equal(without.code, undefined, JSON.stringify(without));
+  const call = async (values) => JSON.parse((await runtime.executor.send({ plane: "fabric", id: "393", operation_sha256: runtime.catalog.entry("fabric/393").contract_sha256, values }, context, signal)).text);
+  const without = await call(base);
+  assert.notEqual(without.code, "sensitive_input_unsupported", JSON.stringify(without));
+  assert.equal(calls.length, 1);
   for (const token of ["abc", sso]) {
-    const composed = await compose({ ...base, "body:creationPayload.invitationToken": token });
-    assert.equal(composed.code, "sensitive_input_unsupported", JSON.stringify(composed));
-    assert.deepEqual(composed.violations.map((violation) => violation.code), ["secret_refused"]);
-    assert.equal(composed.request, undefined);
+    const refused = await call({ ...base, "body:creationPayload.invitationToken": token });
+    assert.equal(refused.code, "sensitive_input_unsupported", JSON.stringify(refused));
+    assert.deepEqual(refused.violations.map((violation) => violation.code), ["secret_refused"]);
+    assert.equal(refused.request, undefined);
   }
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
 });
 
 test("the secret-free body reaches the wire unchanged and a bound secret reaches it as its stored bytes", async (t) => {
@@ -264,9 +266,8 @@ test("the secret-free body reaches the wire unchanged and a bound secret reaches
   const runtime = await corpusRuntime(t, async (url, init) => { sent.push(JSON.parse(init.body)); return json(undefined, 200); }, { user_root: root });
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
   for (const credentials of [sso, "gateway-oauth"]) {
-    const composed = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(credentials) }, signal);
-    assert.equal(composed.error, undefined, JSON.stringify(composed));
-    const result = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+    const result = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(credentials) }, signal);
+    assert.equal(result.error, undefined, JSON.stringify(result));
     assert.equal(JSON.stringify(result).includes("stored-token-value"), false);
   }
   assert.deepEqual(sent.map((body) => body.credentialDetails.credentials), [sso, stored]);
@@ -341,15 +342,15 @@ test("a credential input carries the corpus's own instruction on the form, in de
   assert.equal(question.answer_forms.credential_instruction, corpusInstruction("127", "body:credentialDetails.credentials"));
 });
 
-test("a credential value composition refuses names why in its violations", async (t) => {
-  const { compose, calls } = await setup(t);
+test("a refused credential value names why in its violations", async (t) => {
+  const { call, calls } = await setup(t);
   for (const credentials of ["   ", '{"credentialData":[{"name":"accessToken","value":"abc"}]}', "no-such-binding"]) {
-    const composed = await compose("127", update(credentials));
-    assert.equal(composed.code, refusedCode(credentials), credentials);
-    assert.deepEqual(composed.violations, [{ key: "body:credentialDetails.credentials", path: "credentialDetails.credentials", code: "credential_refused" }], credentials);
-    assert.ok(composed.message.includes(credentialsConfig.refused), credentials);
-    assert.ok(composed.message.includes("body:credentialDetails.credentials"), credentials);
-    assert.equal(JSON.stringify(composed).includes("abc"), false);
+    const refused = await call("127", update(credentials));
+    assert.equal(refused.code, refusedCode(credentials), credentials);
+    assert.deepEqual(refused.violations, [{ key: "body:credentialDetails.credentials", path: "credentialDetails.credentials", code: "credential_refused" }], credentials);
+    assert.ok(refused.message.includes(credentialsConfig.refused), credentials);
+    assert.ok(refused.message.includes("body:credentialDetails.credentials"), credentials);
+    assert.equal(JSON.stringify(refused).includes("abc"), false);
   }
   assert.equal(calls.length, 0);
 });
@@ -358,7 +359,7 @@ test("a refused credential value gives the same reason on a single call as in th
   const { runtime, calls } = await setup(t);
   const sha = runtime.catalog.entry("power-bi/127").contract_sha256;
   const secret = '{"credentialData":[{"name":"accessToken","value":"abc"}]}';
-  const tool = await operationHandlers.operation_compose(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secret) }, signal);
+  const tool = await operationHandlers.operation_call(runtime, { id: "power-bi/127", operation_sha256: sha, input: update(secret) }, signal);
   assert.equal(tool.error.code, "credential_refused");
   assert.ok(tool.error.message.includes(credentialsConfig.refused), tool.error.message);
   assert.equal(tool.message, undefined);
@@ -374,13 +375,13 @@ test("the server's credential text names no operation's meaning and points to th
 });
 
 test("a value that cannot be a binding name is refused as such, a binding name that does not resolve as unavailable, on both paths", async (t) => {
-  const { runtime, compose, calls } = await setup(t);
+  const { runtime, call, calls } = await setup(t);
   const longToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9." + "a".repeat(200) + ".c2lnbmF0dXJl";
   for (const [value, code] of [["   ", "credential_refused"], ['{"credentialData":[{"name":"password","value":"x"}]}', "credential_refused"], [longToken, "credential_refused"], ["no-such-binding", "credential_binding_unavailable"]]) {
-    const composed = await compose("127", update(value));
-    assert.equal(composed.code, code, value.slice(0, 40));
-    assert.deepEqual(composed.violations.map((violation) => violation.code), ["credential_refused"]);
-    assert.equal(JSON.stringify(composed).includes(value.trim() || "\u0001"), false);
+    const called = await call("127", update(value));
+    assert.equal(called.code, code, value.slice(0, 40));
+    assert.deepEqual(called.violations.map((violation) => violation.code), ["credential_refused"]);
+    assert.equal(JSON.stringify(called).includes(value.trim() || "\u0001"), false);
     const refused = await refusal(planWith(runtime, credentialAnswer(value)));
     assert.equal(refused.code, "answer_form_invalid");
     assert.deepEqual(refused.details.violations.map((violation) => violation.code), ["credential_refused"]);

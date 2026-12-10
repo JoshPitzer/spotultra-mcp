@@ -1,9 +1,9 @@
 | What you see | Meaning | What to do |
 | --- | --- | --- |
 | `auth_configuration_required`, `auth_login_required` | Sign-in is missing or needs the user again. | Call `spotultra_status` and do what `to_do` says. |
-| `call_sent: false` with `reason` `schema_required` or `schema_changed` | The tool is not read-only, and the call had no `schema_sha256` or the tool's definition changed since you described it. | Nothing was sent. The reply is the current description: check the arguments against it and call once with its `schema_sha256`. |
+| `call_sent: false` with `reason` `schema_required` or `schema_changed` | The tool is not read-only, and the call had no `schema_sha256` or the tool's definition changed since you searched it. | Nothing was sent. The reply is the current description: check the arguments against it and call once with its `schema_sha256`. |
 | `context_required`, `context_invalid` | The server needs `workspaceId` and `itemId`, or was given something else. | `calling/item-context`. |
-| Arguments refused before sending | They do not match the described schema. | Fix them from the schema; nothing was sent. |
+| Arguments refused before sending | They do not match the tool's schema. | Fix them from the schema; nothing was sent. |
 | A result-too-large refusal | The result exceeds the gateway's limit. | Narrow the request: fewer rows, a filter, fewer fields. |
 | `operation_retired` | Microsoft withdrew that REST operation. Nothing was sent. | Tell the user, and use the operation the message names instead (`details.retired.replaced_by`, with `when` saying which applies); if nothing replaces it, say so. |
 | `corpus_root_unconfigured`, `corpus_root_missing` | `spotultra/api-operations` has no usable operations corpus: none is installed, or an explicit `--corpus-root` does not exist. | `servers/rest-api`. |

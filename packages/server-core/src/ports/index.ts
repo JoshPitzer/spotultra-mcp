@@ -248,7 +248,6 @@ export interface OperationFormResolver {
 export interface OperationExecutor {
   readonly invoker: OperationInvoker;
   form(input: unknown): Promise<CapabilityExecution>;
-  compose(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   send(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   read(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   close(): Promise<void>;

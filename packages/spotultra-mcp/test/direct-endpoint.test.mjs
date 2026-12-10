@@ -153,8 +153,8 @@ test("a direct endpoint whose server cannot start refuses each call with the sta
   const error = JSON.parse(refused.body).error;
   assert.equal(error.code, "corpus_root_missing");
   assert.ok(error.message.includes(missing), error.message);
-  const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.equal(learn.items[0].server_id, "microsoft/learn");
+  const unmatched = await application.gateway.execute({ mode: "search", server: "no-such-server" });
+  assert.deepEqual(unmatched.servers, []);
 });
 
 test("an endpoint file or temporary file left by a process that has ended is removed when the application opens its own, and a live process's files are kept", async (t) => {

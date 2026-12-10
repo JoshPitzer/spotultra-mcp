@@ -254,7 +254,7 @@ test("a corpus whose rules this build cannot read is reported as plans unavailab
   assert.equal(status.reply.corpus.state, "plans_unavailable");
   assert.equal(status.reply.corpus.value_sources.status, "unavailable");
   const next = status.reply.corpus.next_step;
-  assert.match(next, /its operations work one at a time: operation_search, operation_describe, operation_form, operation_call, operation_compose and operation_send/u);
+  assert.match(next, /its operations work one at a time: operation_search, operation_describe, operation_form and operation_call/u);
   assert.match(next, /Plans do not work \(operation_plan and operation_run\)/u);
   assert.match(next, /missing key sets/u);
   assert.match(next, / corpus check\. If it finds a newer commit, tell the user, run .* corpus update, and restart the MCP client\./u);

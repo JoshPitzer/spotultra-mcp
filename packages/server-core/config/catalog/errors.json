@@ -3,7 +3,7 @@
     "message": "The requested operation does not exist in the operation corpus."
   },
   "page_invalid": {
-    "message": "The requested operation catalog page exceeds its configured limits."
+    "message": "The requested operation catalog page is invalid: offset must be an integer of 0 or more, and limit an integer of 1 or more."
   },
   "path_invalid": {
     "code": "operation_corpus_path_invalid",

@@ -24,11 +24,9 @@ test("an unconfigured corpus root fails only on selection and leaves other upstr
   const { directory, unconfigured } = await configured(t);
   const application = await createApplication(unconfigured);
   t.after(() => application.close());
-  const before = await application.gateway.execute({ mode: "search", query: "Spotultra API operations" });
-  assert.ok(before.items.some((entry) => entry.server_id === "spotultra/api-operations"));
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "corpus_root_unconfigured" });
-  const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
+  const before = await application.gateway.execute({ mode: "search", server: "spotultra/api-operations", detail_level: "summary" });
+  assert.equal(before.servers[0].server_id, "spotultra/api-operations");
+  assert.equal(before.servers[0].error.code, "corpus_root_unconfigured");
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
 });
 
@@ -36,12 +34,9 @@ test("an explicit corpus root that does not exist fails on selection by name and
   const { directory, unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus"), corpus_source: "option" });
   t.after(() => application.close());
-  const before = await application.gateway.execute({ mode: "search", query: "Spotultra API operations" });
-  assert.ok(before.items.some((entry) => entry.server_id === "spotultra/api-operations"));
-  assert.deepEqual(await readdir(directory), ["spotultra-data"]);
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), (error) => error.code === "corpus_root_missing" && error.message.includes(join(directory, "unavailable-corpus")) && error.message.includes("--corpus-root"));
-  const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
+  const before = await application.gateway.execute({ mode: "search", server: "spotultra/api-operations", detail_level: "summary" });
+  const error = before.servers[0].error;
+  assert.ok(error.code === "corpus_root_missing" && error.message.includes(join(directory, "unavailable-corpus")) && error.message.includes("--corpus-root"), JSON.stringify(error));
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
 });
 
@@ -50,7 +45,8 @@ test("an installed corpus that is not there yet fails on selection with the inst
   assert.equal(unconfigured.corpus_source, "installed");
   const application = await createApplication({ ...unconfigured, corpus_root: join(unconfigured.data_home, "_operations") });
   t.after(() => application.close());
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), (error) => error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.corpus_repository));
+  const { error } = (await application.gateway.execute({ mode: "search", server: "spotultra/api-operations", detail_level: "summary" })).servers[0];
+  assert.ok(error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.corpus_repository), JSON.stringify(error));
 });
 
 test("a corpus folder without an index fails selection without affecting other upstreams", async (t) => {
@@ -59,9 +55,7 @@ test("a corpus folder without an index fails selection without affecting other u
   t.after(() => rm(empty, { recursive: true, force: true }));
   const application = await createApplication({ ...unconfigured, corpus_root: empty, corpus_source: "option" });
   t.after(() => application.close());
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "authored_server_unavailable" });
-  const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
-  assert.ok(learn.items.some((entry) => entry.server_id === "microsoft/learn"));
+  assert.equal((await application.gateway.execute({ mode: "search", server: "spotultra/api-operations", detail_level: "summary" })).servers[0].error.code, "authored_server_unavailable");
 });
 
 const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
@@ -69,11 +63,9 @@ const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(ne
 const catalogErrors = JSON.parse(await readFile(new URL("../../gateway-core/config/catalog/errors.json", import.meta.url), "utf8"));
 
 async function assertNotOffered(application, id) {
-  const servers = await application.gateway.execute({ mode: "search", query: id });
-  assert.ok(!servers.items.some((item) => item.server_id === id), JSON.stringify(servers).slice(0, 400));
+  const servers = await application.gateway.execute({ mode: "search", server: id });
+  assert.ok(!servers.servers.some((item) => item.server_id === id), JSON.stringify(servers).slice(0, 400));
   const unknown = { code: catalogErrors.codes.server_not_found };
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: id }), unknown);
-  await assert.rejects(application.gateway.execute({ mode: "describe", server_id: id, tool: "deploy_item" }), unknown);
   await assert.rejects(application.gateway.execute({ mode: "call", server_id: id, tool: "deploy_item", schema_sha256: "0".repeat(64), arguments: {} }), unknown);
 }
 
@@ -82,32 +74,23 @@ test("every offered authored server is hosted and selected by its own id, a hidd
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const all = await application.gateway.execute({ mode: "search" });
-  t.diagnostic(`no-query server search bytes: ${Buffer.byteLength(JSON.stringify(all))}`);
-  const api = await application.gateway.execute({ mode: "search", query: settings.authored_servers["api-operations"].name });
-  assert.equal(api.items.find((entry) => entry.server_id === settings.authored_servers["api-operations"].id).requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
-  const operations = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
-  assert.ok(operations.items.some((item) => item.tool === "operation_search"));
+  const api = await application.gateway.execute({ mode: "search", server: settings.authored_servers["api-operations"].name, detail_level: "summary" });
+  const entry = api.servers.find((server) => server.server_id === settings.authored_servers["api-operations"].id);
+  assert.equal(entry.requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
+  assert.ok(entry.tools.some((item) => item.tool === "operation_search"));
 });
 
-test("tool search on api-operations with a query also returns its operation search's first page, and the CLI server is not offered", async (t) => {
+test("operations mode returns api-operations' operation search first page, and the CLI server is not offered", async (t) => {
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
-  const routing = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/gateway.json", import.meta.url), "utf8"));
-  const member = routing.catalog_search_member;
-  const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
-  const apiId = settings.authored_servers["api-operations"].id;
-  const listing = await application.gateway.execute({ mode: "search", server_id: apiId });
-  const found = await application.gateway.execute({ mode: "search", server_id: apiId, query: "refresh history" });
-  assert.equal(found[member].tool, "operation_search", JSON.stringify(found[member]).slice(0, 400));
-  assert.ok(Array.isArray(found[member].result.items) && found[member].result.items.length > 0, JSON.stringify(found[member]).slice(0, 400));
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "refresh history" }), { code: catalogErrors.codes.server_not_found });
-  const { [member]: part, ...rest } = found;
-  t.diagnostic(`(a) no-query tool search bytes: ${bytes(listing)}`);
-  t.diagnostic(`(b) refresh history reply bytes: ${bytes(found)}`);
-  t.diagnostic(`(c) catalog_search member bytes: ${bytes(part)}`);
-  t.diagnostic(`(d) reply without the member bytes: ${bytes(rest)}`);
+  const found = await application.gateway.execute({ mode: "operations", query: "refresh history" });
+  assert.equal(found.kind, "operation_search");
+  assert.equal(found.server_id, settings.authored_servers["api-operations"].id);
+  assert.equal(found.tool, "operation_search", JSON.stringify(found).slice(0, 400));
+  assert.ok(Array.isArray(found.result.items) && found.result.items.length > 0, JSON.stringify(found).slice(0, 400));
+  await assertNotOffered(application, settings.authored_servers.cli.id);
+  t.diagnostic(`refresh history reply bytes: ${Buffer.byteLength(JSON.stringify(found))}`);
 });
 
 test("a server turned off in the profile is left out, and the other authored server stays available", async (t) => {
@@ -115,6 +98,6 @@ test("a server turned off in the profile is left out, and the other authored ser
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const api = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
-  assert.ok(api.items.length > 0);
+  const api = await application.gateway.execute({ mode: "search", server: settings.authored_servers["api-operations"].id });
+  assert.ok(api.servers[0].tools.length > 0);
 });

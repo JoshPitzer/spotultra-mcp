@@ -28,6 +28,30 @@ test("a search word matches whole words only, so move does not find remove", asy
   assert.deepEqual(await ids("link"), ["fabric/1"]);
 });
 
+test("a path filter compares everything but the parameter names, so {} and any name inside braces find the same endpoint", async () => {
+  const byPath = async (path) => (await small("", 0, undefined, { path })).items.map((item) => item.id);
+  assert.deepEqual(await byPath("/v1/semanticModels/{}/refresh"), ["fabric/3"]);
+  assert.deepEqual(await byPath("/v1/semanticModels/{semanticModelId}/refresh"), ["fabric/3"]);
+  assert.deepEqual(await byPath("/v1/semanticModels/refresh"), []);
+  assert.deepEqual(await byPath("/v1/semanticmodels/{}/REFRESH"), ["fabric/3"]);
+  assert.deepEqual(await byPath("/v1/capacities"), ["fabric/4"]);
+});
+
+test("provider, domain and area ignore case, spaces and separators; effect, method and path ignore case", async () => {
+  const named = createCatalogSearch([
+    { ...entry("power-bi/1", "Datasets_Refresh", "Refreshes a dataset.", "/v1.0/myorg/datasets/{datasetId}/refreshes"), provider: "power-bi", domain: "semantic-models", area: "dataset-refresh" },
+    entry("fabric/1", "Links_RemoveAll", "Removes every sharing link of the items.", "/v1/links/removeAll"),
+  ]);
+  const found = async (filters) => (await named("", 0, undefined, filters)).items.map((item) => item.id);
+  for (const provider of ["power-bi", "Power-BI", "POWER-BI", "powerbi", "power bi", "Power_BI"]) assert.deepEqual(await found({ provider }), ["power-bi/1"], provider);
+  for (const domain of ["Semantic Models", "semanticmodels", "SEMANTIC_MODELS"]) assert.deepEqual(await found({ domain }), ["power-bi/1"], domain);
+  assert.deepEqual(await found({ area: "Dataset Refresh" }), ["power-bi/1"]);
+  assert.deepEqual(await found({ effect: "Write" }), ["power-bi/1", "fabric/1"]);
+  assert.deepEqual(await found({ effect: "READ" }), []);
+  assert.deepEqual(await found({ method: "post", path: "/V1/Links/RemoveAll" }), ["fabric/1"]);
+  assert.deepEqual(await found({ provider: "power" }), []);
+});
+
 test("a word and its simple forms are one word: plural, -ing, -ed, -ies and a doubled consonant, in the query and in the text", async () => {
   for (const word of ["move", "moves", "moving", "moved"]) assert.deepEqual(await ids(word), ["fabric/2"], word);
   for (const word of ["refresh", "refreshes", "refreshing", "refreshed"]) assert.deepEqual(await ids(`${word} semantic models`), ["fabric/3"], word);

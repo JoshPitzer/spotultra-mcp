@@ -1,7 +1,7 @@
-Servers that list `workspaceId` and `itemId` under `required_context` serve one item. Send both, as UUIDs, with every search, describe and call on that server:
+Servers that list `workspaceId` and `itemId` under `required_context` serve one item. Send both, as UUIDs, with every search and call on that server:
 
 ```json
-{ "mode": "search", "server_id": "microsoft/eventhouse-item", "context": { "workspaceId": "<uuid>", "itemId": "<uuid>" } }
+{ "mode": "search", "server": "microsoft/eventhouse-item", "context": { "workspaceId": "<uuid>", "itemId": "<uuid>" } }
 ```
 
 Getting the IDs is your job, not the user's:
@@ -11,4 +11,4 @@ Getting the IDs is your job, not the user's:
 3. Take both IDs only from those results. Never ask the user to paste opaque IDs you can look up, and never guess one.
 4. If several items match and the choice changes the result, ask the user which one they mean, by name. If none exists, say so; do not create one unless the user asked for that.
 
-Send the same `context` on describe and on call. A digest described under one context is not valid under another.
+Send the same `context` on search and on call. A digest returned under one context is not valid under another.

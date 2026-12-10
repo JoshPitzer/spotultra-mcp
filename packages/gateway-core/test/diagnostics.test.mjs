@@ -22,7 +22,8 @@ function gateway({ callTool, save = async () => "/saved/diagnostic.json", limits
 }
 
 async function call(selected) {
-  const description = await selected.execute({ mode: "describe", server_id: definition.id, tool: cases.tool.name });
+  const found = await selected.execute({ mode: "search", server: definition.id, tool: cases.tool.name, detail_level: "full" });
+  const description = found.servers[0].tools.find((tool) => tool.tool === cases.tool.name);
   return selected.execute({ mode: "call", server_id: definition.id, tool: cases.tool.name, schema_sha256: description.schema_sha256, arguments: structuredClone(cases.valid_arguments) });
 }
 

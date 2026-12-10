@@ -3,7 +3,7 @@
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_gateway",
-    "description": "Find, describe and call the tools of Microsoft's Fabric, Power BI, OneLake and Learn (public documentation) MCP servers and Spotultra's REST operations server, through one gateway. Servers: microsoft/fabric-core, microsoft/powerbi, microsoft/powerbi-authoring, microsoft/fabric-iq, microsoft/warehouse, microsoft/eventhouse, microsoft/onelake, microsoft/learn, spotultra/api-operations; others need workspaceId and itemId context. Search with no server_id lists every server; search with a server_id lists its tools; offset and limit page either list. A query is passed to a server's own search (spotultra/api-operations searches its operations). To search Microsoft documentation, call microsoft_docs_search on the server microsoft/learn. Describe returns the exact schema digest that call requires; describe several tools of one server at once with tools. Read-only tools (readOnlyHint) can be called without describing them first. For any other tool, a call without that digest, or with one that no longer matches, sends nothing and returns the tool's current description and digest instead. Calls can perform administrative writes.",
+    "description": "Search or call Microsoft's MCP server tools and REST Operations: Fabric, Power-BI, OneLake, more.\nSearch to find a server/tool or operation plane/id and call to use read or write operations. See parameter descriptions. Use REST operations when MCP tools lack capability.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
@@ -14,7 +14,7 @@
   "tools": {
     "instructions": {
       "name": "spotultra_instructions",
-      "description": "Guidance on the upstream MCP servers behind spotultra_gateway (Microsoft's Fabric, Power BI and OneLake servers, the Microsoft Learn documentation server and Spotultra's own): which server fits a request, what its tools do and need, and how to search, describe and call them. Read in small layers: call with no topic for the short first page, then load the listed topics you need; several load in one call with topics. It does not cover installing or setting up Spotultra; spotultra_status does. Offline and read-only.",
+      "description": "Guidance on the upstream MCP servers behind spotultra_gateway (Microsoft's Fabric, Power BI and OneLake servers, the Microsoft Learn documentation server and Spotultra's own): which server fits a request, what its tools do and need, and how to search and call them. Read in small layers: call with no topic for the short first page, then load the listed topics you need; several load in one call with topics. It does not cover installing or setting up Spotultra; spotultra_status does. Offline and read-only.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -668,7 +668,7 @@
         "check_due": "The operations corpus is ready at commit {commit}. Its last check for updates was {last_checked}: run {program} corpus check to find out whether the corpus repository has changed, and tell the user if an update is available.",
         "invalid": "The operations corpus at {path} cannot be read: {reason} Until it is replaced, neither single operations nor plans work through spotultra/api-operations; the Microsoft servers behind the gateway are not affected.",
         "git_unavailable": "The installed corpus is used, but git is not available to report or update its commit.",
-        "plans_unavailable": "The operations corpus at {path} is installed and its operations work one at a time: operation_search, operation_describe, operation_form, operation_call, operation_compose and operation_send. Plans do not work (operation_plan and operation_run), because this build cannot read the corpus's value sources: {reason}",
+        "plans_unavailable": "The operations corpus at {path} is installed and its operations work one at a time: operation_search, operation_describe, operation_form and operation_call. Plans do not work (operation_plan and operation_run), because this build cannot read the corpus's value sources: {reason}",
         "forward_update": "The last check for updates ({last_checked}) found a newer commit, {available}. Tell the user, run {program} corpus update, and restart the MCP client.",
         "forward_checked": "Run {program} corpus check. If it finds a newer commit, tell the user, run {program} corpus update, and restart the MCP client. update_available says only what the last check found, and that check was {last_checked}. If a new check also finds nothing newer, the installed corpus and this build of Spotultra MCP do not fit each other, and one of the two must be brought up to date: a newer build of the program, or a corpus ref this build understands.",
         "forward_unmanaged": "This corpus is not one the program installed and updates with git, so it cannot be checked for a newer commit: replace the folder with a corpus this build understands, or update the program, and restart the MCP client.",

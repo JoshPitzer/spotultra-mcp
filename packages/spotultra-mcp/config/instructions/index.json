@@ -179,11 +179,11 @@
     },
     {
       "name": "calling",
-      "description": "How to search, describe and call a tool, find the IDs an item-bound server needs, and confirm a write. Load before the first call."
+      "description": "How to search and call a tool, find the IDs an item-bound server needs, and confirm a write. Load before the first call."
     },
     {
       "name": "calling/discover",
-      "description": "List the servers, and list one server's tools.",
+      "description": "Search servers and tools by like matching, at the detail level you need, and search REST operations.",
       "related": [
         "calling/item-context"
       ]

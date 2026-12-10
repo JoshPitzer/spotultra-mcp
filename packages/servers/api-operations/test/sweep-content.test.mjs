@@ -6,7 +6,9 @@ import { contractOf, liveOperations, sample, valueSourceOf } from "./support/gen
 import { fakeService } from "./support/service.mjs";
 import { inputEntries } from "./support/plan-groups.mjs";
 
-const api = await sharedRuntime(fakeService());
+const sent = [];
+const service = fakeService(sent);
+const api = await sharedRuntime(async (url, init) => service(url, { ...init, body: init.body == null ? init.body : await new Response(init.body).text() }));
 const pairs = liveOperations.flatMap((consumer) => (valueSourceOf(consumer).content ?? []).flatMap((entry) => entry.handed_over_by.map((handOver) => ({ consumer, input: entry.input, ...handOver }))));
 const forms = new Map();
 const formOf = async (id) => { if (!forms.has(id)) forms.set(id, await operationHandlers.operation_form(api, { id })); return forms.get(id); };
@@ -33,7 +35,7 @@ test("every content pair of the corpus is proposed by a plan that names the read
   assert.ok(pairs.length >= 100 && carried >= 50, `${pairs.length} pairs, ${carried} carried`);
 });
 
-test("every content pair copies through the real executor: the read's saved response fills the write's body by reference, and the review never shows the content", async () => {
+test("every content pair copies through the real executor: the read's saved response fills the write's body by reference, the write is sent, and its reply never echoes the content", async () => {
   const failures = [];
   let copied = 0;
   let refused = 0;
@@ -48,13 +50,15 @@ test("every content pair copies through the real executor: the read's saved resp
     const under = consumer.slots.filter((slot) => slot.location === "body" && slot.server_owned !== true && (slot.name === top || slot.name.startsWith(`${top}.`)));
     const returned = contractOf(pair.operation).response.variants.flatMap((variant) => (variant.members ?? []).map((member) => member.name));
     const from_result = Object.fromEntries(under.filter((slot) => returned.includes(slot.name)).map((slot) => [slot.key, { result: read.result, path: `response:${slot.name}` }]));
-    const composed = await operationHandlers.operation_compose(api, { id: pair.consumer, operation_sha256: consumer.operation_sha256, input: required(consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
-    const violations = composed.violations ?? [];
+    const before = sent.length;
+    const reply = await operationHandlers.operation_call(api, { id: pair.consumer, operation_sha256: consumer.operation_sha256, input: required(consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
+    const violations = reply.violations ?? [];
     const outside = violations.filter((violation) => !under.some((slot) => slot.key === violation.key));
     const shape = violations.filter((violation) => under.some((slot) => slot.key === violation.key) && ["missing_required", "unknown_member", "wrong_type"].includes(violation.code) && !(violation.code === "unknown_member" && violation.path.includes("[")));
-    if (composed.error !== undefined && (violations.length === 0 || shape.length > 0)) { failures.push(`${label}: ${composed.error.code} ${JSON.stringify(violations.length ? shape : composed.message ?? "")}`); continue; }
-    if (composed.error !== undefined) { if (outside.length === 0) refused += 1; else ungenerated += 1; continue; }
-    assert.equal(JSON.stringify(composed.request.body).length < 20000, true, label);
+    if (sent.length === before && reply.error !== undefined && (violations.length === 0 || shape.length > 0)) { failures.push(`${label}: ${reply.error.code} ${JSON.stringify(violations.length ? shape : reply.message ?? "")}`); continue; }
+    if (sent.length === before) { if (outside.length === 0) refused += 1; else ungenerated += 1; continue; }
+    assert.ok((sent[before].body ?? "").length > 0, `${label}: no body was sent`);
+    assert.equal(JSON.stringify(reply).length < 20000, true, label);
     copied += 1;
   }
   assert.deepEqual(failures, []);
@@ -66,9 +70,11 @@ test("an optional body with a required member is left out whole when nothing is 
   assert.ok(optional.length >= 2, String(optional.length));
   for (const id of optional) {
     const form = await formOf(id);
-    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: required(form) }, signal);
-    assert.equal(composed.error, undefined, `${id}: ${JSON.stringify(composed)}`);
-    assert.equal(composed.request.body ?? null, null, id);
+    const before = sent.length;
+    const reply = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input: required(form) }, signal);
+    assert.equal(reply.error, undefined, `${id}: ${JSON.stringify(reply)}`);
+    assert.ok(sent.length > before, id);
+    assert.equal(sent[before].body ?? null, null, id);
     assert.ok(form.slots.some((slot) => slot.required_when_body_sent === true), id);
   }
 });

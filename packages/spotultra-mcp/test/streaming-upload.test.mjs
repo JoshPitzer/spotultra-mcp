@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { createHash } from "node:crypto";
-import fsPromises, { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
@@ -61,25 +61,25 @@ function inlineArguments(h, parts) {
   return { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format, "body:definition.parts": parts } };
 }
 
-async function composeAndSend(h, args, pieces) {
-  const composed = await h.upstream("operation_compose", args, pieces);
-  assert.equal(composed.error, undefined, JSON.stringify(composed.error ?? composed.violations));
+async function callOnce(h, args, pieces) {
   const before = h.records.length;
-  const sent = await h.upstream("operation_send", { digest: composed.digest });
+  const sent = await h.upstream("operation_call", args, pieces);
   assert.equal(h.records.length, before + 1);
-  return { composed, sent, record: h.records.at(-1), handed: h.handed.at(-1) };
+  return { sent, record: h.records.at(-1), handed: h.handed.at(-1) };
 }
 
-function checkWire(result, payloads) {
-  const { composed, sent, record } = result;
+const definitionBody = (parts) => ({ definition: { format: fixture.format, parts } });
+const shownPayload = (payload, parts) => parts.map((part, index) => index === 3 ? { ...part, payload: { bytes: payload.bytes, sha256: payload.sha256 } } : part);
+
+function checkWire(result, body, payloads) {
+  const { sent, record } = result;
   assert.equal(sent.error, undefined, JSON.stringify(sent));
   assert.equal(sent.http_status, 200, JSON.stringify(sent));
   assert.equal(record.method, "POST");
   assert.equal(record.path, `/v1/workspaces/${workspaceId}/reports/${reportId}/updateDefinition`);
   assert.equal(record.aborted, false);
   assert.equal(record.headers["content-length"], String(record.bytes));
-  assert.equal(composed.request.headers["Content-Length"] ?? String(record.bytes), String(record.bytes));
-  return expectedSegments(composed.request.body, payloads);
+  return expectedSegments(body, payloads);
 }
 
 const spooledParts = fixture.parts.filter((part) => part.payload.length > settings.stdio.spool.threshold_bytes).length;
@@ -102,12 +102,12 @@ test("the gateway describes and calls the authored file upload planner with its 
   }
 });
 
-test("the original unminified report definition, refused before at the 256 KiB gateway ceiling, is composed and sent through the public gateway inline and from files, and the receiver gets the exact bytes the review binds", async (t) => {
+test("the original unminified report definition, refused before at the 256 KiB gateway ceiling, is sent through the public gateway inline and from files in one operation_call, and the receiver gets the exact bytes of the definition", async (t) => {
   const h = await harness(t);
   const args = inlineArguments(h, fixture.parts);
   assert.ok(Buffer.byteLength(JSON.stringify(args)) > formerCeilings.gateway_input);
-  const inline = await composeAndSend(h, args);
-  const segments = checkWire(inline, fixturePayloads());
+  const inline = await callOnce(h, args);
+  const segments = checkWire(inline, definitionBody(fixture.parts), fixturePayloads());
   const wire = segments.join("");
   assert.equal(inline.record.sha256, sha256(wire));
   assert.equal(inline.record.bytes, Buffer.byteLength(wire));
@@ -118,8 +118,8 @@ test("the original unminified report definition, refused before at the 256 KiB g
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 
   const fromFiles = await writeFixtureFiles(h, "november", fixture);
-  const filed = await composeAndSend(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
-  const filedWire = checkWire(filed, fixturePayloads()).join("");
+  const filed = await callOnce(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
+  const filedWire = checkWire(filed, definitionBody(fixture.parts), fixturePayloads()).join("");
   assert.equal(filed.record.sha256, sha256(filedWire));
   assert.equal(filed.record.sha256, inline.record.sha256, "inline and file-backed input send the same bytes");
   assert.ok(filed.handed.largest <= maxUploadPieceBytes, `a piece of ${filed.handed.largest} bytes was handed to the connection`);
@@ -136,22 +136,20 @@ test("a definition far past every former SpotUltra ceiling is sent whole inline 
     payloads.set(payload.sha256, payload);
     const { parts, pieces } = withBig(payload, fixture);
     const inlineMemory = sampler(t);
-    const inline = await composeAndSend(h, inlineArguments(h, parts), pieces);
+    const inline = await callOnce(h, inlineArguments(h, parts), pieces);
     const inlinePeak = inlineMemory();
-    const expected = await digestOf(checkWire(inline, payloads));
+    const expected = await digestOf(checkWire(inline, definitionBody(shownPayload(payload, parts)), payloads));
     assert.equal(inline.record.sha256, expected.sha256);
     assert.equal(inline.record.bytes, expected.bytes);
-    const shown = inline.composed.request.body.definition.parts[3].payload;
-    assert.deepEqual(shown, { bytes: payload.bytes, sha256: payload.sha256 });
     assert.deepEqual(await filesUnder(h.spoolAt), []);
 
     await writeBigFile(h, `large-${blocks}.json`, payload);
     const fromFiles = [...fixture.parts.slice(0, 3), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload: { file: `large-${blocks}.json` } }, ...fixture.parts.slice(3)];
     const fileMemory = sampler(t);
-    const filed = await composeAndSend(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
+    const filed = await callOnce(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
     const filePeak = fileMemory();
     assert.equal(filed.record.sha256, expected.sha256, "inline and file-backed input send the same bytes");
-    assert.equal(filed.composed.request.body.definition.parts[3].payload.file_sha256, payload.raw_sha256);
+    assert.equal(filed.record.bytes, expected.bytes);
     measured.push({ payload_bytes: payload.bytes, inline_peak: inlinePeak, file_peak: filePeak, inline_largest_piece: inline.handed.largest, file_largest_piece: filed.handed.largest });
   }
   t.diagnostic(JSON.stringify(measured));
@@ -178,9 +176,7 @@ test("a Microsoft refusal of a large streamed upload is returned with its status
   };
   const payload = await big(96, 7);
   const { parts, pieces } = withBig(payload, fixture);
-  const composed = await h.upstream("operation_compose", inlineArguments(h, parts), pieces);
-  assert.equal(composed.error, undefined);
-  const sent = await h.upstream("operation_send", { digest: composed.digest });
+  const sent = await h.upstream("operation_call", inlineArguments(h, parts), pieces);
   const text = JSON.stringify(sent);
   assert.ok(text.includes("413"), text);
   assert.ok(text.includes("RequestBodyTooLarge"), text);
@@ -189,7 +185,7 @@ test("a Microsoft refusal of a large streamed upload is returned with its status
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("cancelling a send while the receiver holds the stream back ends the request, releases the spooled content, and leaves the gateway serving", async (t) => {
+test("cancelling an operation_call while the receiver holds the stream back ends the request, releases the spooled content, and leaves the gateway serving", async (t) => {
   const h = await harness(t);
   let started;
   const first = new Promise((resolve) => { started = resolve; });
@@ -203,13 +199,10 @@ test("cancelling a send while the receiver holds the stream back ends the reques
   };
   const payload = await big(256, 3);
   const { parts, pieces } = withBig(payload, fixture);
-  const composed = await h.upstream("operation_compose", inlineArguments(h, parts), pieces);
-  assert.equal(composed.error, undefined);
-  assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
-  const digest = (await h.send("tools/call", { name: settings.tool.name, arguments: { mode: "describe", server_id: "spotultra/api-operations", tool: "operation_send" } }).answered);
-  const schema = JSON.parse(digest.result.content[0].text).schema_sha256;
-  const sending = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_send", schema_sha256: schema, arguments: { digest: composed.digest } } });
+  const schema = await h.describedDigest("operation_call");
+  const sending = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
   await first;
+  assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
   await h.write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: sending.id } })}\n`]);
   const deadline = Date.now() + 10000;
   while ((!h.records[0].aborted || (await filesUnder(h.spoolAt)).length > 0) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -217,22 +210,22 @@ test("cancelling a send while the receiver holds the stream back ends the reques
   assert.ok(h.records[0].bytes < payload.bytes);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   h.receiver.respond = undefined;
-  const again = await h.upstream("operation_compose", inlineArguments(h, fixture.parts));
-  assert.equal(again.error, undefined);
-  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, spooledParts, "an unsent ticket holds its spooled parts on disk");
-  const sent = await h.upstream("operation_send", { digest: again.digest });
+  const sent = await h.upstream("operation_call", inlineArguments(h, fixture.parts));
   assert.equal(sent.http_status, 200);
+  assert.equal(h.records.length, 2);
+  assert.equal((await h.records[1].held).length, spooledParts, "the large parts waited on disk until they were sent");
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a compose refused after its content was spooled leaves nothing on disk, and closing the input mid-call removes the spool folder", async (t) => {
+test("an operation_call refused after its content was spooled sends nothing, leaves nothing on disk, and closing the input mid-call removes the spool folder", async (t) => {
   const h = await harness(t);
   const payload = await big(32, 5);
   const { parts, pieces } = withBig(payload, fixture);
-  const refused = await h.upstream("operation_compose", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
+  const refused = await h.upstream("operation_call", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
   assert.notEqual(refused.error, undefined);
+  assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
-  const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: "0".repeat(64), arguments: inlineArguments(h, parts) } } });
+  const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", schema_sha256: "0".repeat(64), arguments: inlineArguments(h, parts) } } });
   const quoted = JSON.stringify("\u0000big\u0000").slice(1, -1);
   await h.write([text.slice(0, text.indexOf(quoted))]);
   let written = 0;
@@ -254,9 +247,10 @@ test("a long string in a gateway member other than the call's arguments reaches 
   const h = await harness(t);
   const query = `${"report ".repeat(12000)}definition`;
   assert.ok(Buffer.byteLength(query) > settings.stdio.spool.threshold_bytes);
-  const servers = await h.gateway({ mode: "search", query });
+  const servers = await h.gateway({ mode: "search", server: "spotultra/api-operations", tool: query });
   assert.equal(servers.error, undefined, JSON.stringify(servers.error));
-  const plain = await h.gateway({ mode: "search", query: "report definition" });
+  assert.deepEqual(servers.servers, []);
+  const plain = await h.gateway({ mode: "search", server: "spotultra/api-operations", tool: "report definition" });
   assert.equal(servers.kind, plain.kind);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
@@ -277,22 +271,21 @@ const reproduced = [
   { id: "fabric/378", slot: "body:target.amazonS3.location", base: { "path:workspaceId": workspaceId, "path:itemId": reportId, "body:path": "Files", "body:name": "Example", "body:target.amazonS3.subpath": "/folder", "body:target.amazonS3.connectionId": workspaceId }, valid: (length) => padded("https://example.test/bucket/", length), invalid: (length) => padded("https://example.test/bucket /", length), bound: "format" },
 ];
 
-async function composedWith(h, spec, value, pieces) {
+async function calledWith(h, spec, value, pieces) {
   const form = await h.upstream("operation_form", { id: spec.id });
-  const args = { id: spec.id, operation_sha256: form.operation_sha256, input: { ...spec.base, [spec.slot]: value } };
+  const args = { id: spec.id, operation_sha256: form.operation_sha256, input: { ...spec.base, [spec.slot]: value }, wait_for_completion: false };
   const before = h.records.length;
-  const reply = await h.called("operation_compose", args, pieces);
+  const reply = await h.called("operation_call", args, pieces);
   assert.equal(reply.error, undefined, JSON.stringify(reply.error));
   const body = JSON.parse(reply.result.content[0].text);
-  assert.equal(h.records.length, before, "composition sent nothing");
-  return { digest: body.digest, code: body.error?.code, message: body.error?.message, violations: (body.violations ?? []).map((entry) => [entry.key, entry.code, entry.bound]) };
+  return { sent: h.records.length - before, status: body.http_status, code: body.http_status === undefined ? body.error?.code : undefined, message: body.error?.message, violations: (body.violations ?? []).map((entry) => [entry.key, entry.code, entry.bound]) };
 }
 
-function composed(h, spec, value, spelling, pieceBytes) {
-  return composedWith(h, spec, value, spelled(value, spelling, pieceBytes));
+function called(h, spec, value, spelling, pieceBytes) {
+  return calledWith(h, spec, value, spelled(value, spelling, pieceBytes));
 }
 
-async function sentField(h, digest, read) {
+function receivedField(h, read) {
   const received = [];
   h.receiver.respond = (record, request, response) => {
     const chunks = [];
@@ -303,9 +296,6 @@ async function sentField(h, digest, read) {
       response.end();
     });
   };
-  const sent = await h.upstream("operation_send", { digest, wait_for_completion: false });
-  assert.ok(sent.http_status === 202, JSON.stringify(sent));
-  h.receiver.respond = undefined;
   return received;
 }
 
@@ -314,17 +304,17 @@ test("the six reproduced fields give a value the same verdict spelled plainly an
   const length = 10923;
   for (const spec of reproduced) {
     for (const [value, valid] of [[spec.valid(length), true], [spec.invalid(length), false]]) {
-      const plain = await composed(h, spec, value, "plain");
-      const escaped = await composed(h, spec, value, "escaped");
+      const plain = await called(h, spec, value, "plain");
+      const escaped = await called(h, spec, value, "escaped");
       assert.ok(Buffer.byteLength(escapedAll(value)) > threshold, "the escaped spelling is longer on the wire than the threshold");
       assert.deepEqual([escaped.code, escaped.violations], [plain.code, plain.violations], `${spec.id} ${valid}`);
-      assert.equal(Boolean(plain.digest), valid, `${spec.id} ${JSON.stringify(plain.violations)}`);
-      assert.equal(Boolean(escaped.digest), valid);
+      assert.equal(plain.sent, valid ? 1 : 0, `${spec.id} ${JSON.stringify(plain.violations)}`);
+      assert.equal(escaped.sent, valid ? 1 : 0);
       if (!valid) assert.deepEqual(plain.violations, [[spec.slot, "constraint_violated", spec.bound]]);
       assert.deepEqual(await filesUnder(join(h.spoolAt, "held")), [], "a value of 10,923 characters is held in memory, however it is spelled");
     }
   }
-  assert.equal(h.records.length, 0);
+  assert.equal(h.records.length, 2 * reproduced.length, "each valid value was sent once per spelling, and no invalid one was sent");
 });
 
 test("around the shipping threshold a spooled value is checked as the same value held in memory, the valid one is sent byte for byte once, and escapes and UTF-8 split across pieces change nothing", async (t) => {
@@ -347,37 +337,41 @@ test("around the shipping threshold a spooled value is checked as the same value
     [shortcut, padded("https://example.test/bucket /", threshold + 1), "plain"],
   ];
   for (const [spec, value, spelling] of cases) {
-    const inMemory = await composed(kept, spec, value, spelling, 4093);
-    const onDisk = await composed(spooled, spec, value, spelling, 4093);
-    assert.deepEqual([onDisk.code, onDisk.violations], [inMemory.code, inMemory.violations], `${spec.id} ${spelling} ${value.slice(-12)}`);
-    assert.equal(Boolean(onDisk.digest), inMemory.code === undefined);
-    if (onDisk.digest === undefined) continue;
     const field = spec === retention ? (body) => body.executionData.vacuumSettings.retentionPeriod : spec === relative ? (body) => body.relativePath : spec === shortcut ? (body) => body.target.amazonS3.location : (body) => body.fileUrl;
-    const received = await sentField(spooled, onDisk.digest, field);
+    // The last harness's fetch stands in for both, so the in-memory call is sent before the spooled call's receiver listens.
+    const inMemory = await called(kept, spec, value, spelling, 4093);
+    const received = receivedField(spooled, field);
+    const onDisk = await called(spooled, spec, value, spelling, 4093);
+    spooled.receiver.respond = undefined;
+    assert.deepEqual([onDisk.code, onDisk.violations], [inMemory.code, inMemory.violations], `${spec.id} ${spelling} ${value.slice(-12)}`);
+    assert.equal(inMemory.status === undefined, inMemory.code !== undefined);
+    assert.equal(onDisk.sent, inMemory.code === undefined ? 1 : 0);
+    if (onDisk.sent === 0) { assert.deepEqual(received, []); continue; }
+    assert.equal(onDisk.status, 202);
     assert.deepEqual(received.map(sha256), [sha256(value)], "the receiver got the field once, byte for byte");
   }
   assert.deepEqual(await filesUnder(spooled.spoolAt), []);
 });
 
-test("a spooled value is checked when it fits the ceiling and refused as check unavailable with no digest past it, never read whole past the ceiling and written in pieces that do not grow with it, and one proven too long is refused as invalid", async (t) => {
+test("a spooled value is checked when it fits the ceiling and refused as check unavailable with nothing sent past it, never read whole past the ceiling and written in pieces that do not grow with it, and one proven too long is refused as invalid", async (t) => {
   const ceiling = 2 * threshold;
   const h = await harness(t, { ceiling });
   const [retention] = reproduced;
   const watched = await watchedSpool(t, h.spoolAt);
-  const fits = await composed(h, retention, period(ceiling), "plain");
+  const fits = await called(h, retention, period(ceiling), "plain");
   assert.equal(fits.code, undefined, JSON.stringify(fits.violations));
-  assert.notEqual(fits.digest, undefined);
+  assert.equal(fits.sent, 1);
   assert.deepEqual(watched.reads, [ceiling], "a value at the ceiling is read back once, whole");
   const measured = [];
   for (const length of [ceiling + 1, 16 * ceiling, 160 * ceiling]) {
     watched.writes.length = 0;
     watched.reads.length = 0;
     const streamed = streamedPeriod(length - 10, threshold);
-    const refused = await composedWith(h, retention, streamed.marker, streamed.pieces);
+    const refused = await calledWith(h, retention, streamed.marker, streamed.pieces);
     measured.push({ length, largest_write: Math.max(...watched.writes), writes: watched.writes.length, reads: [...watched.reads] });
     assert.equal(refused.code, "compose_refused");
     assert.equal(refused.message, contractSpooled);
-    assert.equal(refused.digest, undefined);
+    assert.equal(refused.sent, 0);
     assert.deepEqual(refused.violations, [[retention.slot, "spooled_check_unavailable", "pattern"]]);
     assert.deepEqual(watched.reads, [], "a value past the ceiling is never read back whole");
     assert.equal(watched.writes.reduce((total, bytes) => total + bytes, 0), length, "the spool holds the whole value on disk");
@@ -387,10 +381,10 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
   for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
   assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
   const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
-  const proven = await h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
+  const proven = await h.upstream("operation_call", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
   assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
-  assert.equal(h.records.length, 0);
-  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 1, "only the composed request's text is held");
+  assert.equal(h.records.length, 1, "only the value that fits the ceiling was sent");
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
 test("at the gateway a spooled argument is held to the tool schema by its content: a long valid id passes its pattern, an invalid one is refused before dispatch, and one past the ceiling is refused as check unavailable", async (t) => {
@@ -414,31 +408,7 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
-  const h = await harness(t, { threshold: 64 });
-  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
-  const compose = (input) => h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
-  const within = await compose({ "body:description": "d".repeat(200) });
-  assert.equal(within.error, undefined, JSON.stringify(within.error ?? within.violations));
-  assert.deepEqual(within.request.body.description, { bytes: 200, sha256: sha256("d".repeat(200)) });
-  const over = await compose({ "body:description": "d".repeat(300) });
-  assert.equal(over.error.code, "compose_refused");
-  assert.deepEqual(over.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:description", "constraint_violated", "max_length"]]);
-  const patterned = await compose({ "body:displayName": "s".repeat(100) });
-  assert.equal(patterned.error, undefined, JSON.stringify(patterned.error ?? patterned.violations));
-  const unmatched = await compose({ "body:displayName": `9${"s".repeat(99)}` });
-  assert.deepEqual(unmatched.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "pattern"]]);
-  assert.equal(h.records.length, 0);
-  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 2, "only the composed requests' texts are held");
-});
-
-test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
-  const h = await harness(t, { threshold: 64 });
-  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
-  const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
-  const composed = await h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
-  assert.equal(composed.error, undefined, JSON.stringify(composed.error ?? composed.violations));
-  assert.deepEqual(composed.request.body.description, { bytes: Buffer.byteLength(description), sha256: sha256(description) });
+function keepBodies(h) {
   h.receiver.respond = (record, request, response) => {
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));
@@ -448,7 +418,34 @@ test("a byte-order mark in a spooled text reaches the receiver byte for byte, an
       response.end(JSON.stringify({ id: "00000000-0000-4000-8000-000000000411" }));
     });
   };
-  const sent = await h.upstream("operation_send", { digest: composed.digest });
+}
+
+test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  keepBodies(h);
+  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  const call = (input) => h.upstream("operation_call", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
+  const within = await call({ "body:description": "d".repeat(200) });
+  assert.equal(within.http_status, 201, JSON.stringify(within.error ?? within.violations));
+  assert.equal(JSON.parse(h.records.at(-1).body.toString("utf8")).description, "d".repeat(200));
+  const over = await call({ "body:description": "d".repeat(300) });
+  assert.equal(over.error.code, "compose_refused");
+  assert.deepEqual(over.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:description", "constraint_violated", "max_length"]]);
+  const patterned = await call({ "body:displayName": "s".repeat(100) });
+  assert.equal(patterned.http_status, 201, JSON.stringify(patterned.error ?? patterned.violations));
+  const unmatched = await call({ "body:displayName": `9${"s".repeat(99)}` });
+  assert.deepEqual(unmatched.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "pattern"]]);
+  assert.equal(h.records.length, 2, "only the two valid requests were sent");
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
+  keepBodies(h);
+  const sent = await h.upstream("operation_call", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
+  assert.equal(h.records.length, 1);
   assert.ok(sent.http_status === 201 || sent.http_status === 200, JSON.stringify(sent));
   assert.equal(JSON.parse(h.records[0].body.toString("utf8")).description, description);
   assert.ok(h.records[0].body.includes(Buffer.from("\ufeff")));
@@ -466,43 +463,44 @@ test("a spooled text for a member with format byte is checked as base64 as a tex
   const input = {};
   for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = slot.name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
   const block = Buffer.alloc(60, 7).toString("base64");
-  const taken = await h.upstream("operation_compose", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [block] } });
-  assert.equal(taken.error, undefined, JSON.stringify(taken.error ?? taken.violations));
-  const refused = await h.upstream("operation_compose", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
+  const taken = await h.upstream("operation_call", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [block] } });
+  assert.equal(taken.http_status, 200, JSON.stringify(taken.error ?? taken.violations));
+  assert.equal(h.records.length, 1);
+  const refused = await h.upstream("operation_call", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
   assert.equal(refused.error.code, "compose_refused");
   assert.deepEqual(refused.violations.map((entry) => [entry.code, entry.bound]), [["constraint_violated", "format"]]);
+  assert.equal(h.records.length, 1, "the refused request was not sent");
 });
 
-test("a compose whose JSON-RPC id another call reuses while it runs composes and sends its content byte for byte, never a spool path", async (t) => {
+test("an operation_call whose JSON-RPC id another call reuses while it runs sends its content byte for byte, never a spool path", async (t) => {
   const h = await harness(t);
   const payload = await big(32, 7);
   const payloads = fixturePayloads();
   payloads.set(payload.sha256, payload);
   const { parts, pieces } = withBig(payload, fixture);
-  const schema = await h.schemaOf("operation_compose");
-  const gate = h.holdPrivate("operation_compose");
-  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
+  const schema = await h.schemaOf("operation_call");
+  const gate = h.holdPrivate("operation_call");
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
-  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "search", query: "report" } }, undefined, composing.id);
+  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "search", server: "spotultra/api-operations", tool: "report" } }, undefined, composing.id);
   const [searched] = await h.answersTo(composing.id, 1);
   assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
   gate.open();
   const [, answered] = await h.answersTo(composing.id, 2);
-  const composed = JSON.parse(JSON.parse(answered.result.content[0].text).result.content[0].text);
-  assert.deepEqual(composed.request.body.definition.parts[3].payload, { bytes: payload.bytes, sha256: payload.sha256 });
-  const sent = await h.upstream("operation_send", { digest: composed.digest });
-  const expected = await digestOf(checkWire({ composed, sent, record: h.records.at(-1) }, payloads));
+  const sent = JSON.parse(JSON.parse(answered.result.content[0].text).result.content[0].text);
+  assert.equal(h.records.length, 1);
+  const expected = await digestOf(checkWire({ sent, record: h.records.at(-1) }, definitionBody(shownPayload(payload, parts)), payloads));
   assert.equal(h.records.at(-1).sha256, expected.sha256);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a compose cancelled while its call waits at the private hop sends nothing, answers nothing and leaves nothing on disk", async (t) => {
+test("an operation_call cancelled while it waits at the private hop sends nothing, answers nothing and leaves nothing on disk", async (t) => {
   const h = await harness(t);
   const payload = await big(32, 8);
   const { parts, pieces } = withBig(payload, fixture);
-  const schema = await h.schemaOf("operation_compose");
-  const gate = h.holdPrivate("operation_compose");
-  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
+  const schema = await h.schemaOf("operation_call");
+  const gate = h.holdPrivate("operation_call");
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
   assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
   await h.write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: composing.id } })}\n`]);
@@ -510,44 +508,26 @@ test("a compose cancelled while its call waits at the private hop sends nothing,
   while ((await filesUnder(h.spoolAt)).length > 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   gate.open();
-  const again = await composeAndSend(h, inlineArguments(h, fixture.parts));
+  const again = await callOnce(h, inlineArguments(h, fixture.parts));
   assert.equal(again.sent.http_status, 200);
   assert.equal(h.records.length, 1);
   assert.equal(h.written.map((text) => JSON.parse(text)).filter((message) => message.id === composing.id).length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a large review crosses the gateway as one complete review file and one single-use send digest", heavyTest, async (t) => {
+test("thousands of spooled parts are sent once, byte for byte, in one request", heavyTest, async (t) => {
   const h = await harness(t, { threshold: 16 });
-  const shown = (text) => ({ bytes: Buffer.byteLength(text), sha256: sha256(text) });
   for (const count of [1100, 2400]) {
     const parts = manyParts(count, count);
-    const before = h.records.length;
-    const composed = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
+    const { sent, record } = await callOnce(h, { id: operation, operation_sha256: h.operation_sha256, input: {
       "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": parts,
     } });
-    assert.ok(composed.digest, JSON.stringify(composed.error));
-    assert.equal(h.records.length, before);
-    const file = await readFile(composed.review_file.path);
-    if (process.platform !== "win32") assert.equal((await fsPromises.stat(composed.review_file.path)).mode & 0o077, 0);
-    assert.equal(file.length, composed.review_file.bytes);
-    assert.equal(sha256(file), composed.review_file.sha256);
-    assert.ok(!file.toString().includes(composed.digest));
-    const review = JSON.parse(file);
-    assert.equal(review.operation_sha256, h.operation_sha256);
-    assert.equal(review.request.method, "POST");
-    assert.equal(review.request.url, "https://api.fabric.microsoft.com/v1/workspaces/" + workspaceId + "/reports/" + reportId + "/updateDefinition");
-    assert.deepEqual(review.request.body.definition.parts, parts.map(({ path, payload, payloadType }) => ({
-      path: Buffer.byteLength(path) > 16 ? shown(path) : path, payload: shown(payload), payloadType,
-    })));
-    const sent = await h.upstream("operation_send", { digest: composed.digest });
     assert.equal(sent.http_status, 200);
-    const payloads = new Map(parts.flatMap(({ path, payload }) => [path, payload].map((value) => [sha256(value), JSON.stringify(value)])));
-    const wire = expectedSegments(review.request.body, payloads).join("");
-    assert.deepEqual(JSON.parse(wire).definition.parts, parts);
-    assert.equal(h.records.at(-1).sha256, sha256(wire));
-    assert.equal((await h.upstream("operation_send", { digest: composed.digest })).error?.code, "digest_unknown_or_expired");
-    assert.equal(h.records.length, before + 1);
+    assert.equal(record.method, "POST");
+    assert.equal(record.path, `/v1/workspaces/${workspaceId}/reports/${reportId}/updateDefinition`);
+    const wire = JSON.stringify({ definition: { parts } });
+    assert.equal(record.sha256, sha256(wire));
+    assert.equal(record.bytes, Buffer.byteLength(wire));
     assert.deepEqual(await filesUnder(h.spoolAt), []);
   }
 });
@@ -555,31 +535,10 @@ test("a large review crosses the gateway as one complete review file and one sin
 test("the public gateway preserves every report part beyond the former request node limit", async (t) => {
   const h = await harness(t);
   const parts = manyParts(8192, 1);
-  const prepared = await h.upstream("operation_compose", inlineArguments(h, parts));
-  assert.ok(prepared.digest, JSON.stringify(prepared.error));
-  const review = JSON.parse(await readFile(prepared.review_file.path, "utf8"));
-  const payloads = new Map(parts.map(({ payload }) => [sha256(payload), JSON.stringify(payload)]));
-  const wire = expectedSegments(review.request.body, payloads).join("");
-  assert.deepEqual(JSON.parse(wire).definition.parts, parts);
-  assert.equal(h.records.length, 0);
-  const sent = await h.upstream("operation_send", { digest: prepared.digest });
+  const { sent } = await callOnce(h, inlineArguments(h, parts));
   assert.equal(sent.http_status, 200);
   assert.equal(h.records.length, 1);
-  assert.equal(h.records[0].sha256, sha256(wire));
-});
-
-test("a review file that cannot be saved issues no digest and releases the held input", async (t) => {
-  const h = await harness(t, { threshold: 32 });
-  const folder = join(h.configuration.data_home, settings.data.downloads_directory, "fabric");
-  await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, "573"), "blocked");
-  const refused = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
-    "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(1100, 1),
-  } });
-  assert.equal(refused.error?.code, "download_write_failed");
-  assert.equal(refused.digest, undefined);
-  assert.equal(h.records.length, 0);
-  assert.deepEqual(await filesUnder(h.spoolAt), []);
+  assert.equal(h.records[0].sha256, sha256(JSON.stringify(definitionBody(parts))));
 });
 
 test("the Azure SQL token gets the same verdict and the same bytes on the wire whether a text beside it is held in memory or spooled, and its placeholder text inside a spooled text is refused as it is in memory", async (t) => {
@@ -595,10 +554,10 @@ test("the Azure SQL token gets the same verdict and the same bytes on the wire w
       request.once("end", () => { bodies.push(Buffer.concat(chunks).toString("utf8")); response.writeHead(202, { "content-type": "application/json" }); response.end(JSON.stringify({ id: "job", status: "NotStarted" })); });
     };
     const sha = (await h.upstream("operation_form", { id: "power-bi/207" })).operation_sha256;
-    const composed = await h.upstream("operation_compose", { id: "power-bi/207", operation_sha256: sha, input: input("c".repeat(40)) });
-    assert.equal(composed.code, undefined, JSON.stringify(composed));
-    const sent = await h.upstream("operation_send", { digest: composed.digest, wait_for_completion: false });
-    const smuggled = await h.upstream("operation_compose", { id: "power-bi/207", operation_sha256: sha, input: input(`${marker.placeholder}${"z".repeat(20)}`) });
+    const sent = await h.upstream("operation_call", { id: "power-bi/207", operation_sha256: sha, input: input("c".repeat(40)), wait_for_completion: false });
+    assert.equal(sent.code, undefined, JSON.stringify(sent));
+    const smuggled = await h.upstream("operation_call", { id: "power-bi/207", operation_sha256: sha, input: input(`${marker.placeholder}${"z".repeat(20)}`) });
+    assert.equal(bodies.length, 1, "the refused request was not sent");
     outcomes.push({ status: sent.http_status, body: bodies[0], smuggled: smuggled.code });
     assert.deepEqual(await filesUnder(h.spoolAt), []);
   }
@@ -612,21 +571,22 @@ test("an XML text with a control character and a binary body that is not canonic
   const codes = [];
   for (const threshold of [undefined, 24]) {
     const h = await harness(t, threshold === undefined ? {} : { threshold });
-    const compose = async (id, input) => {
+    const call = async (id, input) => {
       const sha = (await h.upstream("operation_form", { id })).operation_sha256;
-      return (await h.upstream("operation_compose", { id, operation_sha256: sha, input })).code;
+      return (await h.upstream("operation_call", { id, operation_sha256: sha, input })).code;
     };
     codes.push([
-      await compose("onelake/11", { "path:workspaceGUID": workspaceId, "path:itemGUID": reportId, "path:itemRelativePath": "Files/data.csv", "body:QueryType": "SQL", "body:Expression": `SELECT \u0001 ${"s".repeat(40)}` }),
-      await compose("fabric/258", { "path:workspaceId": workspaceId, "path:environmentId": reportId, "body:$root": `@@@@${"A".repeat(40)}` }),
+      await call("onelake/11", { "path:workspaceGUID": workspaceId, "path:itemGUID": reportId, "path:itemRelativePath": "Files/data.csv", "body:QueryType": "SQL", "body:Expression": `SELECT \u0001 ${"s".repeat(40)}` }),
+      await call("fabric/258", { "path:workspaceId": workspaceId, "path:environmentId": reportId, "body:$root": `@@@@${"A".repeat(40)}` }),
     ]);
+    assert.equal(h.records.length, 0);
     assert.deepEqual(await filesUnder(h.spoolAt), []);
   }
   assert.deepEqual(codes[0], ["request_xml_invalid", "request_binary_invalid"]);
   assert.deepEqual(codes[1], codes[0]);
 });
 
-test("an opaque credential literal and a named binding produce identical reviews and wire bytes at both spool thresholds", async (t) => {
+test("an opaque credential literal and a named binding send the same wire bytes at both spool thresholds", async (t) => {
   const binding = "fixture-development-binding";
   const literal = '{"credentialData":[]}';
   const synthetic = "fixture-binding-value";
@@ -646,16 +606,14 @@ test("an opaque credential literal and a named binding produce identical reviews
         "body:credentialDetails.encryptedConnection": "Encrypted", "body:credentialDetails.encryptionAlgorithm": "None",
         "body:credentialDetails.privacyLevel": "Organizational", "body:credentialDetails.useCallerAADIdentity": true,
         "body:credentialDetails.useEndUserOAuth2Credentials": true };
-      const composed = await h.upstream("operation_compose", { id, operation_sha256: form.operation_sha256, input });
-      assert.equal(composed.code, undefined, JSON.stringify(composed));
-      assert.deepEqual(composed.request.body.credentialDetails.credentials, credential === literal ? literal : { binding, redacted: true, decoded_bytes: Buffer.byteLength(synthetic) });
       let body;
       h.receiver.respond = (_record, request, response) => {
         const chunks = [];
         request.on("data", (chunk) => chunks.push(chunk));
         request.once("end", () => { body = JSON.parse(Buffer.concat(chunks)); response.writeHead(200); response.end(); });
       };
-      await h.upstream("operation_send", { digest: composed.digest, wait_for_completion: false });
+      const sent = await h.upstream("operation_call", { id, operation_sha256: form.operation_sha256, input, wait_for_completion: false });
+      assert.equal(sent.code, undefined, JSON.stringify(sent));
       assert.equal(body.credentialDetails.credentials, credential === literal ? literal : synthetic);
     }
   }

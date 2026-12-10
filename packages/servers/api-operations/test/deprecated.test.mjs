@@ -76,7 +76,7 @@ test("a deprecated operation that holds every word does not hide live operations
   assert.ok(found.deprecated_matches.operations.some((item) => item.id === "fabric/71"));
 });
 
-test("a deprecated operation named explicitly is described, composed and called, each with its deprecated notice", async (t) => {
+test("a deprecated operation named explicitly is described and called, each with its deprecated notice", async (t) => {
   const runtime = await runtimeFor(t, await corpus(t));
   const described = await operationHandlers.operation_describe(runtime, { id: "fabric/71" }, signal);
   assert.equal(described.deprecated.retires_on, "2027-03-31");
@@ -85,15 +85,10 @@ test("a deprecated operation named explicitly is described, composed and called,
   assert.equal(typeof described.operation_sha256, "string");
   assert.ok(Array.isArray(described.form.slots));
   const pinned = { id: "fabric/71", operation_sha256: described.operation_sha256, input: {} };
-  const composed = await operationHandlers.operation_compose(runtime, pinned, signal);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  assert.deepEqual(composed.deprecated, described.deprecated);
   const called = await operationHandlers.operation_call(runtime, pinned, signal);
   assert.equal(called.error, undefined, JSON.stringify(called));
   assert.deepEqual(called.response.data, { id: "t-1" });
   assert.deepEqual(called.deprecated, described.deprecated);
-  const sent = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
-  assert.deepEqual(sent.deprecated, described.deprecated);
   const live = await operationHandlers.operation_describe(runtime, { id: "fabric/70" }, signal);
   assert.equal(Object.hasOwn(live, "deprecated"), false);
   const liveCall = await operationHandlers.operation_call(runtime, { id: "fabric/70", operation_sha256: live.operation_sha256, input: {} }, signal);

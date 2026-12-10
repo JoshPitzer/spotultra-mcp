@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 
-test("operation_compose exposes structured journal diagnostics and preserves no-send evidence", async () => {
+test("operation_call exposes structured journal diagnostics and preserves no-send evidence", async () => {
   const code = "write_journal_busy";
   const message = "The local write journal remained busy after waiting.";
   const text = JSON.stringify({
@@ -14,9 +14,9 @@ test("operation_compose exposes structured journal diagnostics and preserves no-
   const runtime = {
     catalog: { entry: () => entry },
     invocation: async () => ({ tenant_id: "fixture-tenant", account_id: "fixture-account" }),
-    executor: { compose: async () => ({ code, outcome: "refused", text, metrics }) },
+    executor: { send: async () => ({ code, outcome: "refused", text, metrics }) },
   };
-  const reply = await operationHandlers.operation_compose(runtime, { id: "onelake/60", operation_sha256: entry.contract_sha256, input: {} });
+  const reply = await operationHandlers.operation_call(runtime, { id: "onelake/60", operation_sha256: entry.contract_sha256, input: {} });
   assert.deepEqual(reply.error, { code, message });
   assert.equal(reply.storage_operation, "lookup");
   assert.equal(reply.sqlite_code, 5);

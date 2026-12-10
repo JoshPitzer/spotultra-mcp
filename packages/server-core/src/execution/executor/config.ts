@@ -25,7 +25,6 @@ export const executorConfig = {
   },
   codes: {
     api_response_invalid: codes.api_response_invalid,
-    digest_unknown: codes.digest_unknown,
     download_incomplete: codes.download_incomplete,
     executor_failure: codes.executor_failure,
     file_reference_invalid: codes.file_reference_invalid,
@@ -36,7 +35,6 @@ export const executorConfig = {
     result_unknown: codes.result_unknown,
     resume_token_unknown: codes.resume_token_unknown,
     timeout_or_cancelled: codes.timeout_or_cancelled,
-    write_requires_compose: codes.write_requires_compose,
   },
   downloads: {
     text_files: downloads.text_files,
@@ -56,7 +54,6 @@ export const executorConfig = {
   },
   results: {
     more: results.more,
-    review: results.review,
     next_request: results.next_request,
     placeholders: results.placeholders,
     precondition: results.precondition,

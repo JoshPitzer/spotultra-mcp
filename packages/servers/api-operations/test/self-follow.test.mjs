@@ -32,7 +32,7 @@ test("a status read that follows itself, called on its own, answers after that o
     assert.equal(typeof reply.resume_token, "string", id);
     const waited = [];
     const followed = await corpusRuntime(t, service(waited, contract, own, 2));
-    const done = await operationHandlers.operation_send(followed, { ...target, operation_sha256: followed.catalog.entry(id).contract_sha256, wait_for_completion: true }, signal);
+    const done = await operationHandlers.operation_call(followed, { ...target, operation_sha256: followed.catalog.entry(id).contract_sha256, wait_for_completion: true }, signal);
     assert.deepEqual([done.outcome, waited.length], ["completed", 3], `${id} ${JSON.stringify(done).slice(0, 300)}`);
   }
 });

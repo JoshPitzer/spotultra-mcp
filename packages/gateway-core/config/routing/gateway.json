@@ -1,6 +1,5 @@
 {
   "json_kind": "result",
-  "catalog_search_member": "catalog_search",
   "catalog_search_kind": "catalog_search",
   "read_only_annotation": "readOnlyHint",
   "text_content_type": "text",
@@ -11,17 +10,24 @@
   "codes": {
     "configuration_invalid": "configuration_invalid",
     "tool_not_found": "tool_not_found",
+    "tool_ambiguous": "tool_ambiguous",
     "catalog_search_refused": "catalog_search_refused",
-    "catalog_search_failed": "catalog_search_failed"
+    "catalog_search_failed": "catalog_search_failed",
+    "operations_unavailable": "operations_unavailable",
+    "operations_argument_unsupported": "operations_argument_unsupported"
   },
   "messages": {
     "limits_invalid": "Gateway limits must be positive integers.",
     "identifiers_duplicate": "Upstream identifiers must be unique.",
     "tool_not_found": "The selected tool is not present in the upstream's current catalog.",
+    "tool_ambiguous": "Several tools of this server have this name apart from case; give the exact name from matches.",
     "call_interrupted": "The upstream call was interrupted; its execution outcome is not established.",
     "call_unestablished": "The upstream call did not establish an execution outcome.",
     "upstream_failed": "The selected upstream could not complete this request.",
     "catalog_search_refused": "The server's declared search tool is missing or not marked read-only, so its catalog was not searched.",
-    "catalog_search_failed": "The server's catalog search refused the query; the tool list is complete."
-  }
+    "catalog_search_failed": "The operations search refused the query.",
+    "operations_unavailable": "No configured server offers an operations search.",
+    "operations_argument_unsupported": "The operations search does not take this field, so nothing was searched."
+  },
+  "detail_default": "names"
 }

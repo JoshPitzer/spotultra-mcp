@@ -76,14 +76,8 @@ async function runtime(t, documents, answer) {
   return { api, calls, downloads };
 }
 
-async function compose(api, operation) {
-  return operationHandlers.operation_compose(api, { id: operation.id, operation_sha256: api.catalog.entry(operation.id).contract_sha256, input: operation.input }, signal);
-}
-
-async function send(api, operation) {
-  const composed = await compose(api, operation);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  return operationHandlers.operation_send(api, { digest: composed.digest }, signal);
+async function send(api, operation, options = {}) {
+  return operationHandlers.operation_call(api, { id: operation.id, operation_sha256: api.catalog.entry(operation.id).contract_sha256, input: operation.input, ...options }, signal);
 }
 
 for (const operation of writes) {
@@ -107,9 +101,9 @@ for (const operation of writes) {
       assert.ok(aside.download.path.startsWith(join(downloads, "fabric", operation.id.split("/")[1])), aside.download.path);
       assert.equal(await readFile(aside.download.path, "utf8"), reply.body);
       assert.deepEqual(calls.map((call) => call.method), [operation.method]);
-      const again = await compose(api, operation);
+      const again = await send(api, operation);
       assert.equal(again.error, undefined, JSON.stringify(again));
-      assert.equal(typeof again.digest, "string");
+      assert.deepEqual(calls.map((call) => call.method), [operation.method, operation.method]);
     });
   }
 
@@ -142,7 +136,8 @@ for (const operation of writes) {
       { body: JSON.stringify({ id: 5 }), type: "application/json", code: "response_contract_violation" },
       { body: "not json", type: "application/json", code: "api_response_invalid" },
     ];
-    const queue = [...answers];
+    const settled = { body: JSON.stringify({ id: "t-1" }), type: "application/json" };
+    const queue = answers.flatMap((answer) => [answer, settled]);
     const { api, calls } = await runtime(t, [operation.contract(declared(operation.status))], () => { const next = queue.shift(); return new Response(next.body, { status: operation.status, headers: { "content-type": next.type } }); });
     for (const answer of answers) {
       const sent = await send(api, operation);
@@ -159,10 +154,10 @@ for (const operation of writes) {
         assert.equal(sent.diagnostic.path, "response:id");
         assert.equal(sent.diagnostic.constraint, "declared_response_shape");
       }
-      const again = await compose(api, operation);
+      const again = await send(api, operation);
       assert.equal(again.error, undefined, JSON.stringify(again));
     }
-    assert.equal(calls.length, answers.length);
+    assert.equal(calls.length, answers.length * 2);
   });
 
   test(`${operation.name} keeps its uncertain record only when the outcome is unknown, and a rejected write is not called applied`, async (t) => {
@@ -176,15 +171,16 @@ for (const operation of writes) {
       const sent = await send(api, operation);
       assert.equal(sent.successful_write_response, false);
       assert.notEqual(sent.error.message, applied);
-      const again = await compose(api, operation);
+      const again = await send(api, operation);
       if (index < 2) {
         assert.equal(again.error.code, "write_outcome_uncertain", JSON.stringify(again));
         assert.equal(again.error.message, uncertain);
+        assert.equal(calls.length, 1);
       } else {
         assert.equal(sent.error.code, "api_error_response");
-        assert.equal(again.error, undefined, JSON.stringify(again));
+        assert.equal(again.error.code, "api_error_response", JSON.stringify(again));
+        assert.equal(calls.length, 2);
       }
-      assert.equal(calls.length, 1);
     }
   });
 }
@@ -247,7 +243,9 @@ test("a status the contract does not declare is a contract violation with its di
   assert.equal(sent.http_status, 204);
   assert.equal(sent.successful_write_response, true);
   assert.deepEqual(sent.diagnostic, { path: "response", constraint: "declared_response_status", expected: "operation_contract", actual: "undeclared", observed: 204 });
-  assert.equal((await compose(api, create)).error, undefined);
+  const again = await send(api, create);
+  assert.equal(again.error.code, "response_contract_violation", JSON.stringify(again));
+  assert.equal(again.successful_write_response, true);
 });
 
 const followedId = "0b2c1f3e-1111-4222-8333-444455556666";
@@ -275,11 +273,10 @@ function longRunningService(result, states = ["Succeeded"]) {
 test("a long-running write followed by its operation id whose result breaks its contract is reported as applied, with the status, the outcome, the diagnostic and the saved result", async (t) => {
   for (const [result, broken] of [[{ id: 5 }, true], [{ id: "t-1" }, false]]) {
     const { api, calls } = await runtime(t, [longRunning.contract], longRunningService(result));
-    const composed = await compose(api, longRunning);
-    const accepted = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    const accepted = await send(api, longRunning, { wait_for_completion: false });
     assert.equal(accepted.error, undefined, JSON.stringify(accepted));
     assert.deepEqual([accepted.outcome, accepted.operation_id], ["in_progress", followedId]);
-    const followed = await operationHandlers.operation_send(api, { id: longRunning.id, operation_sha256: api.catalog.entry(longRunning.id).contract_sha256, lro_operation_id: followedId }, signal);
+    const followed = await operationHandlers.operation_call(api, { id: longRunning.id, operation_sha256: api.catalog.entry(longRunning.id).contract_sha256, lro_operation_id: followedId }, signal);
     assert.equal(followed.outcome, "completed", JSON.stringify(followed));
     if (broken) {
       assert.equal(followed.error.code, "response_contract_violation");
@@ -294,7 +291,9 @@ test("a long-running write followed by its operation id whose result breaks its 
       assert.deepEqual(followed.response.data, result);
     }
     assert.deepEqual(calls.map((call) => call.method), ["POST", "GET", "GET"]);
-    assert.equal((await compose(api, longRunning)).error, undefined);
+    const again = await send(api, longRunning, { wait_for_completion: false });
+    assert.equal(again.error, undefined, JSON.stringify(again));
+    assert.equal(calls.length, 4);
   }
 });
 

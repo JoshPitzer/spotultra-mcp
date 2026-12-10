@@ -36,7 +36,7 @@ export interface CatalogFilters {
   readonly provider?: string;
   readonly domain?: string;
   readonly area?: string;
-  readonly effect?: CatalogEffect;
+  readonly effect?: string;
   readonly method?: string;
   readonly path?: string;
 }

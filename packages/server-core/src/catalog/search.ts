@@ -6,11 +6,25 @@ import type { JsonObject } from "../shared/json.js";
 import { catalogConfig } from "./config.js";
 import type { CatalogEntry, CatalogFilters } from "./types.js";
 
-const { errors, limits, search } = catalogConfig;
+const { errors, search } = catalogConfig;
 const tokenSeparator = pattern(search.token_separator);
 
 const boundaries = search.word_boundaries.map(pattern);
 const worded = pattern(search.worded_value);
+const pathParameter = pattern(search.path_parameter);
+const filterIgnored = pattern(search.filter_ignored);
+
+function folded(value: string): string {
+  return value.normalize(shared.text.normalization).toLowerCase();
+}
+
+function nameKey(value: string): string {
+  return folded(value).replace(filterIgnored, "");
+}
+
+function pathShape(path: string): string {
+  return folded(path).replace(pathParameter, search.path_parameter_blank);
+}
 
 function normalized(value: string): string {
   return value.normalize(shared.text.normalization).toLowerCase().replace(tokenSeparator, search.token_joiner).trim();
@@ -73,12 +87,12 @@ function twinsInOrder(ordered: readonly CatalogEntry[], twins: readonly Twin[], 
 }
 
 export function filterCatalog(entries: readonly CatalogEntry[], filters: CatalogFilters = {}): readonly CatalogEntry[] {
-  return entries.filter((entry) => (filters.provider === undefined || entry.provider === filters.provider)
-    && (filters.domain === undefined || entry.domain === filters.domain)
-    && (filters.area === undefined || entry.area === filters.area)
-    && (filters.effect === undefined || entry.effect === filters.effect)
-    && (filters.method === undefined || entry.method === filters.method.toUpperCase())
-    && (filters.path === undefined || entry.path === filters.path));
+  return entries.filter((entry) => (filters.provider === undefined || nameKey(entry.provider) === nameKey(filters.provider))
+    && (filters.domain === undefined || nameKey(entry.domain) === nameKey(filters.domain))
+    && (filters.area === undefined || nameKey(entry.area) === nameKey(filters.area))
+    && (filters.effect === undefined || folded(entry.effect) === folded(filters.effect))
+    && (filters.method === undefined || folded(entry.method) === folded(filters.method))
+    && (filters.path === undefined || pathShape(entry.path) === pathShape(filters.path)));
 }
 
 export function catalogSummary(entry: CatalogEntry): JsonObject {
@@ -170,8 +184,8 @@ export interface ValueName {
   readonly value: string;
 }
 
-function pageValid(offset: number, limit: number): boolean {
-  return Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= limits.max_page_size;
+function pageValid(offset: number, limit: number | undefined): boolean {
+  return Number.isSafeInteger(offset) && offset >= 0 && (limit === undefined || Number.isSafeInteger(limit) && limit >= 1);
 }
 
 export function createCatalogSearch(entries: readonly CatalogEntry[], names: () => readonly ValueName[] = () => []): (query?: string, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
@@ -199,7 +213,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     }
     return best?.word;
   };
-  return async (query = "", offset = 0, limit = limits.default_page_size, filters = {}) => {
+  return async (query = "", offset = 0, limit, filters = {}) => {
     if (typeof query !== "string" || !pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
     const said = spoken(query);
     const stems = [...new Set(said.map(stem))];
@@ -237,7 +251,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     const offered = placed.filter((entry) => entry.deprecated === undefined);
     const withheld = placed.filter((entry) => entry.deprecated !== undefined);
     const matched = [...offered.filter((entry) => entry.retired === undefined), ...offered.filter((entry) => entry.retired !== undefined)];
-    const page = matched.slice(offset, offset + limit);
+    const page = matched.slice(offset, limit === undefined ? undefined : offset + limit);
     const items = page.map(catalogSummary);
     const next = offset + items.length;
     const scarce = every > 0 || tokens.length < search.partial.min_words_for_least || page.length === 0 ? undefined : tokens.map((token) => ({ token, count: page.filter((entry) => holds(text.get(entry.id)!, token)).length })).sort((left, right) => left.count - right.count)[0];
@@ -250,7 +264,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
         ...(suggested.length === 0 ? {} : { suggested_words: suggested.map((entry) => ({ word: entry.word, suggestion: entry.nearest, says: search.texts.suggested })) }),
         ...(scarceWord === undefined ? {} : { least_held_word: { word: scarceWord, held_by: scarce!.count, of: page.length, says: search.texts.least_held } }),
       }),
-      offset, limit, items, next_offset: next < matched.length ? next : null,
+      offset, ...(limit === undefined ? {} : { limit }), items, next_offset: next < matched.length ? next : null,
       ...(withheld.length === 0 ? {} : { deprecated_matches: { says: search.texts.deprecated, operations: withheld.map(deprecatedMatch) } }),
     };
   };

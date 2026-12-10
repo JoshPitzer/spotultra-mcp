@@ -3,8 +3,8 @@
     {
       "key": "operation_search",
       "name": "operation_search",
-      "catalog_search": { "query_argument": "query", "limit_argument": "limit" },
-      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. An operation Microsoft has deprecated is left out of items and listed under deprecated_matches with its replacements: use a replacement, or describe and call it by its ID only when the user wants that one. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
+      "catalog_search": { "query_argument": "query", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
+      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, path or effect; method plus path, with each parameter left blank as {} (/v1/workspaces/{}/reports), looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. An operation Microsoft has deprecated is left out of items and listed under deprecated_matches with its replacements: use a replacement, or describe and call it by its ID only when the user wants that one. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -20,9 +20,7 @@
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": {
-              "$limit": "catalog.max_page_size"
-            }
+            "description": "How many operations to return. Leave it out to return every match; total says how many matched."
           },
           "provider": {
             "type": "string",
@@ -41,14 +39,14 @@
             "minLength": 1
           },
           "effect": {
-            "enum": [
-              "read",
-              "write"
-            ]
+            "type": "string",
+            "minLength": 1,
+            "description": "read or write."
           },
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "An endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names differ between sources, so they are never compared; case does not matter, and everything else must match."
           }
         }
       },
@@ -62,7 +60,7 @@
     {
       "key": "operation_hierarchy",
       "name": "operation_hierarchy",
-      "description": "Browse the maintained provider, domain and area hierarchy with operation counts; retired and deprecated operations are counted apart and left out of the actions. Filter by provider, domain, area, method, exact path template or effect. Categories and membership come from the corpus.",
+      "description": "Browse the maintained provider, domain and area hierarchy with operation counts; retired and deprecated operations are counted apart and left out of the actions. Filter by provider, domain, area, method, path (each parameter left blank as {}, as in /v1/workspaces/{}/reports) or effect. Categories and membership come from the corpus.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -84,14 +82,14 @@
             "minLength": 1
           },
           "effect": {
-            "enum": [
-              "read",
-              "write"
-            ]
+            "type": "string",
+            "minLength": 1,
+            "description": "read or write."
           },
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "An endpoint's whole path with every parameter left blank as {}, for example /v1/workspaces/{}/reports. Parameter names differ between sources, so they are never compared; case does not matter, and everything else must match."
           }
         }
       },
@@ -667,10 +665,10 @@
       }
     },
     {
-      "key": "operation_compose",
-      "name": "operation_compose",
+      "key": "operation_call",
+      "name": "operation_call",
       "spooled_member": "input",
-      "description": "When a previous identical write has an unknown outcome, read retry_question to the person. Only their explicit consent to a possible duplicate authorizes retry_confirmation for one new reviewed send. A reply with earlier_write_verified reports the original attempt and needs no send. Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. By default, you can prepare the full set for review before sending any request. Earlier digests stay available in the running server regardless of elapsed time or the number prepared. Send the reviewed request once the user authorizes it. When the full review is saved in review_file, show the user its path and the intended change. The digest sends the original prepared request once after authorization. Composition sends no Microsoft write. A request-body input may be filled from a saved response instead of being pasted: name it under from_result with the result handle of the read and a response path. The value is copied unchanged from the saved response and never returned; the request shown for review gives each long text as its size in bytes and SHA-256 in place of the text. A request-body input may also be filled from a file in the folder for files to send (spotultra_status shows it as files_to_send): name it under from_file and give the text as {\"file\": \"<path>\"}; the review shows the file by path, size and SHA-256.",
+      "description": "Run one operation, a read or a write, by its corpus ID, current operation_sha256 and slot-keyed input from operation_form. Before a write, tell the user exactly what it will change and get their clear yes (spotultra_instructions topic calling/writes). The request is sent once; a write is never replayed. A body input may be filled from a saved response with from_result, or from a file in the folder for files to send (spotultra_status shows it as files_to_send) with from_file, instead of being pasted. When an identical earlier write has an unknown outcome the call is refused with retry_question: read it to the user; only their explicit consent to a possible duplicate authorizes retry_confirmation. A reply with earlier_write_verified reports the original attempt and sent nothing new. A reply with successful_write_response true means Microsoft applied the write, even beside an error: read the state, do not send it again. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -687,14 +685,9 @@
           "input": {
             "type": "object"
           },
-          "retry_confirmation": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$",
-            "description": "Use only after the user explicitly accepts retry_question for this exact uncertain write. Copy the token from its refusal. Review the new digest before sending. If the original is verified, the reply carries its status instead."
-          },
           "from_result": {
             "type": "object",
-            "description": "Body inputs filled from a saved response, keyed by slot key from operation_form, for example {\"body:definition.parts\": {\"result\": \"<handle>\", \"path\": \"response:definition.parts\"}}. Use a saved result handle from this account. The path is a selectable response path of that read, or the part of one before a member or [], and holds no []. A slot named here must not also be in input. The value must fit the input's declared shape, or composition is refused.",
+            "description": "Body inputs filled from a saved response, keyed by slot key from operation_form, for example {\"body:definition.parts\": {\"result\": \"<handle>\", \"path\": \"response:definition.parts\"}}. Use a saved result handle from this account. The path is a selectable response path of that read, or the part of one before a member or [], and holds no []. A slot named here must not also be in input. The value must fit the input's declared shape, or the call is refused before anything is sent.",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
@@ -716,108 +709,13 @@
           },
           "from_file": {
             "type": "object",
-            "description": "Body inputs filled from a file on this machine, keyed by slot key from operation_form. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}, for example {\"body:definition.parts\": [{\"path\": \"notebook-content.ipynb\", \"payloadType\": \"InlineBase64\", \"payload\": {\"file\": \"notebooks/big.ipynb\"}}]}. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (the path is relative to that folder, or absolute inside it); a path outside it, also elsewhere under spotultra-data or through a link or a parent folder, is refused. The server reads the file and writes it as the corpus says for the input (base64 where the input's sibling states it or the input takes bytes, text otherwise). The content is never returned: the request shown for review gives the file's path with its size in bytes and SHA-256. A slot named here must not also be in input or from_result.",
+            "description": "Body inputs filled from a file on this machine, keyed by slot key from operation_form. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}, for example {\"body:definition.parts\": [{\"path\": \"notebook-content.ipynb\", \"payloadType\": \"InlineBase64\", \"payload\": {\"file\": \"notebooks/big.ipynb\"}}]}. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (the path is relative to that folder, or absolute inside it); a path outside it, also elsewhere under spotultra-data or through a link or a parent folder, is refused. The server reads the file and writes it as the corpus says for the input (base64 where the input's sibling states it or the input takes bytes, text otherwise). The content is never returned. A slot named here must not also be in input or from_result.",
             "additionalProperties": {}
           },
-          "select": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": {
-                "$limit": "projection.maxPathBytes"
-              }
-            },
-            "uniqueItems": true,
-            "maxItems": {
-              "$limit": "projection.maxSelectPaths"
-            },
-            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
-          },
-          "max_items": {
-            "type": "integer",
-            "minimum": {
-              "$limit": "projection.minMaxItems"
-            },
-            "maximum": {
-              "$limit": "projection.maxMaxItems"
-            }
-          },
-          "max_bytes": {
-            "type": "integer",
-            "minimum": {
-              "$limit": "projection.minMaxBytes"
-            },
-            "maximum": {
-              "$limit": "projection.maxMaxBytes"
-            }
-          },
-          "match": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "path",
-              "equals"
-            ],
-            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
-            "properties": {
-              "path": {
-                "type": "string",
-                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
-              },
-              "equals": {
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ],
-                "description": "The member's value, compared exactly."
-              },
-              "slice_ms": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
-              }
-            }
-          }
-        },
-        "required": [
-          "id",
-          "operation_sha256",
-          "input"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "key": "operation_send",
-      "name": "operation_send",
-      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. A reply with successful_write_response true means Microsoft applied the write, even beside an error: read the state, do not send it again. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
+          "retry_confirmation": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Corpus operation ID <plane-directory>/<number> as returned by operation_search."
-          },
-          "operation_sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "input": {
-            "type": "object"
-          },
-          "digest": {
-            "description": "The digest a successful operation_compose returned for the composed request.",
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Use only after the user explicitly accepts retry_question for this exact uncertain write. Copy the token from its refusal. If the original write is verified, the reply carries its status instead and nothing new is sent."
           },
           "resume_token": {
             "type": "string",
@@ -829,7 +727,7 @@
           },
           "wait_for_completion": {
             "type": "boolean",
-            "description": "false: do not wait. On a first send (a digest, or id with input) return as soon as the service has accepted the request, with no follow-up read (stop_reason accepted_deferred). With resume_token or lro_operation_id make exactly one status read now, without pausing, and return what it shows: completed with the result, failed, or in_progress (stop_reason checked_once) with what is needed to ask again. With true or absent, SpotUltra follows the declared status reads in the same call until the service reports an outcome, tracking becomes unavailable, or the caller cancels. Absent on a status read that follows itself (its pending answer reads the same operation), the read answers after that one read (in_progress, stop_reason checked_once, with a resume token); only true waits on it. It changes nothing for an operation that is complete in its first response."
+            "description": "false: do not wait. On a first send (id with input) return as soon as the service has accepted the request, with no follow-up read (stop_reason accepted_deferred). With resume_token or lro_operation_id make exactly one status read now, without pausing, and return what it shows: completed with the result, failed, or in_progress (stop_reason checked_once) with what is needed to ask again. With true or absent, SpotUltra follows the declared status reads in the same call until the service reports an outcome, tracking becomes unavailable, or the caller cancels. Absent on a status read that follows itself (its pending answer reads the same operation), the read answers after that one read (in_progress, stop_reason checked_once, with a resume token); only true waits on it. It changes nothing for an operation that is complete in its first response."
           },
           "select": {
             "type": "array",
@@ -895,61 +793,6 @@
         },
         "oneOf": [
           {
-            "description": "Send a composed request: the digest a successful operation_compose returned.",
-            "required": [
-              "digest"
-            ],
-            "not": {
-              "anyOf": [
-                {
-                  "required": [
-                    "id"
-                  ]
-                },
-                {
-                  "required": [
-                    "operation_sha256"
-                  ]
-                },
-                {
-                  "required": [
-                    "input"
-                  ]
-                },
-                {
-                  "required": [
-                    "resume_token"
-                  ]
-                },
-                {
-                  "required": [
-                    "lro_operation_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "select"
-                  ]
-                },
-                {
-                  "required": [
-                    "max_items"
-                  ]
-                },
-                {
-                  "required": [
-                    "max_bytes"
-                  ]
-                },
-                {
-                  "required": [
-                    "match"
-                  ]
-                }
-              ]
-            }
-          },
-          {
             "description": "Follow an operation already sent: the resume_token an earlier reply returned.",
             "required": [
               "resume_token"
@@ -973,7 +816,17 @@
                 },
                 {
                   "required": [
-                    "digest"
+                    "from_result"
+                  ]
+                },
+                {
+                  "required": [
+                    "from_file"
+                  ]
+                },
+                {
+                  "required": [
+                    "retry_confirmation"
                   ]
                 },
                 {
@@ -1005,18 +858,13 @@
             }
           },
           {
-            "description": "Execute a declared read by corpus ID: id and operation_sha256 from operation_search or operation_form, with its input.",
+            "description": "Run an operation by corpus ID: id and operation_sha256 from operation_search or operation_form, with its input.",
             "required": [
               "id",
               "operation_sha256"
             ],
             "not": {
               "anyOf": [
-                {
-                  "required": [
-                    "digest"
-                  ]
-                },
                 {
                   "required": [
                     "resume_token"
@@ -1035,104 +883,9 @@
       }
     },
     {
-      "key": "operation_call",
-      "name": "operation_call",
-      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. No automatic replay; inspect completion and truncation evidence. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "operation_sha256",
-          "input"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Corpus operation ID <plane-directory>/<number> as returned by operation_search."
-          },
-          "operation_sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "input": {
-            "type": "object"
-          },
-          "max_items": {
-            "type": "integer",
-            "minimum": {
-              "$limit": "projection.minMaxItems"
-            },
-            "maximum": {
-              "$limit": "projection.maxMaxItems"
-            }
-          },
-          "select": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": {
-                "$limit": "projection.maxPathBytes"
-              }
-            },
-            "uniqueItems": true,
-            "maxItems": {
-              "$limit": "projection.maxSelectPaths"
-            },
-            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
-          },
-          "max_bytes": {
-            "type": "integer",
-            "minimum": {
-              "$limit": "projection.minMaxBytes"
-            },
-            "maximum": {
-              "$limit": "projection.maxMaxBytes"
-            }
-          },
-          "match": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "path",
-              "equals"
-            ],
-            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
-            "properties": {
-              "path": {
-                "type": "string",
-                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
-              },
-              "equals": {
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ],
-                "description": "The member's value, compared exactly."
-              },
-              "slice_ms": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
-              }
-            }
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
-      }
-    },
-    {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "Read a response that operation_call or operation_send already received and saved, without calling Microsoft again. Every reply that carries a result handle can be read this way; items says how many items the response holds and how many the reply returned. Page through a list with offset and max_items, choose fields with select, and find items with where (a selectable response path that equals a value or contains text; several entries must all hold, and entries on fields inside the same nested list are tested one by one, so different elements of that list may meet them, unlike a plan's set conditions, which one element must meet together) or search (text looked for in every field of each item, ignoring case). The reply's items gives total, matched, offset, returned and next_offset when more matched items remain. Use the selectable response paths that operation_form lists. A saved result handle belongs to the signed-in account and has no time limit by default. By default, collecting more results keeps earlier handles available. Restarting the server can make a handle unavailable. If the original version matters, use the original download before considering a fresh read.",
+      "description": "Read a response that operation_call already received and saved, without calling Microsoft again. Every reply that carries a result handle can be read this way; items says how many items the response holds and how many the reply returned. Page through a list with offset and max_items, choose fields with select, and find items with where (a selectable response path that equals a value or contains text; several entries must all hold, and entries on fields inside the same nested list are tested one by one, so different elements of that list may meet them, unlike a plan's set conditions, which one element must meet together) or search (text looked for in every field of each item, ignoring case). The reply's items gives total, matched, offset, returned and next_offset when more matched items remain. Use the selectable response paths that operation_form lists. A saved result handle belongs to the signed-in account and has no time limit by default. By default, collecting more results keeps earlier handles available. Restarting the server can make a handle unavailable. If the original version matters, use the original download before considering a fresh read.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

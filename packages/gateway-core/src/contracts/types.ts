@@ -20,6 +20,8 @@ export interface SearchToolDeclaration {
   readonly name: string;
   readonly query_argument: string;
   readonly limit_argument?: string;
+  readonly offset_argument?: string;
+  readonly filter_arguments?: Readonly<Record<string, string>>;
 }
 
 export interface ResolvedUpstream {
@@ -40,6 +42,7 @@ export interface UpstreamTool {
 
 export interface UpstreamProvider {
   listTools(target: ResolvedUpstream, signal?: AbortSignal): Promise<readonly UpstreamTool[]>;
+  serverInfo?(target: ResolvedUpstream, signal?: AbortSignal): Promise<JsonObject | undefined>;
   callTool(target: ResolvedUpstream, tool: string, input: JsonObject, signal?: AbortSignal, definition?: UpstreamTool): Promise<JsonObject>;
   close(): Promise<void>;
 }
@@ -69,7 +72,9 @@ export interface UpstreamLimits {
 }
 
 export interface GatewayRequest {
-  readonly mode: "search" | "describe" | "call";
+  readonly mode: "search" | "call" | "operations";
+  readonly server?: string;
+  readonly detail_level?: "names" | "summary" | "full";
   readonly query?: string;
   readonly server_id?: string;
   readonly tool?: string;
@@ -78,7 +83,9 @@ export interface GatewayRequest {
   readonly context?: Readonly<Record<string, string>>;
   readonly offset?: number;
   readonly limit?: number;
-  readonly tools?: readonly string[];
+  readonly path?: string;
+  readonly domain?: string;
+  readonly method?: string;
 }
 
 export interface Gateway {

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
@@ -45,15 +44,13 @@ test("a reviewed definition can be read and copied a day later after the source 
     const saved = await call("operation_result", { result, select });
     assert.deepEqual(saved.response?.data.definition.parts, reviewed.parts.map(({ path }) => ({ path })), JSON.stringify(saved.error));
   }
-  const composed = await call("operation_compose", {
+  const sent = await call("operation_call", {
     ...await operation("fabric/344"), input: { "path:workspaceId": guid(2), "body:displayName": "Sales copy", "body:type": "Report" }, from_result: {
       "body:definition.format": { result, path: "response:definition.format" },
       "body:definition.parts": { result, path: "response:definition.parts" },
     },
   });
-  assert.ok(composed.digest, JSON.stringify(composed));
-  const sent = await call("operation_send", { digest: composed.digest });
-  assert.equal(sent.error, undefined);
+  assert.equal(sent.error, undefined, JSON.stringify(sent));
   assert.equal(reads, 1);
   assert.deepEqual(sentDefinitions, [reviewed]);
 });
@@ -91,21 +88,19 @@ test("each reviewed result stays available after hundreds of later reads", async
     if (handles.size === 256 || handles.size === 257) await check(first);
   }
   for (const item of handles.keys()) await check(item);
-  const composed = await call("operation_compose", {
+  const reply = await call("operation_call", {
     ...await operation("fabric/344"), input: { "path:workspaceId": guid(2), "body:displayName": "Reviewed copy", "body:type": "Report" },
     from_result: {
       "body:definition.format": { result: handles.get(first), path: "response:definition.format" },
       "body:definition.parts": { result: handles.get(first), path: "response:definition.parts" },
     },
   });
-  assert.ok(composed.digest, JSON.stringify(composed.error));
-  const reply = await call("operation_send", { digest: composed.digest });
-  assert.equal(reply.error, undefined);
+  assert.equal(reply.error, undefined, JSON.stringify(reply.error));
   assert.equal(seen.size, handles.size);
   assert.deepEqual(sent, [definition(first)]);
 });
 
-test("a prepared report copy can wait for review and only its owner can send it once", async (t) => {
+test("a saved report definition can be copied after a wait, and only by its owner", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const invoker = { ...context };
@@ -131,71 +126,29 @@ test("a prepared report copy can wait for review and only its owner can send it 
   const create = await operation("fabric/344");
   for (const delay of [899000, 900000, 86400000]) {
     const displayName = "Sales copy " + delay;
-    const prepared = await call("operation_compose", {
+    const before = writes.length;
+    now += delay;
+    source = { ...reviewed, parts: [] };
+    const copy = () => call("operation_call", {
       ...create, input: { "path:workspaceId": guid(2), "body:displayName": displayName, "body:type": "Report" },
       from_result: {
         "body:definition.parts": { result, path: "response:definition.parts" },
         "body:definition.format": { result, path: "response:definition.format" },
       },
     });
-    assert.ok(prepared.digest, JSON.stringify(prepared.error));
-    const before = writes.length;
-    now += delay;
-    source = { ...reviewed, parts: [] };
-    const send = () => call("operation_send", { digest: prepared.digest });
     invoker.account_id = "another reviewer";
-    assert.equal((await send()).error?.code, "digest_unknown_or_expired");
+    assert.equal((await copy()).error?.code, "result_unknown_or_expired");
     invoker.account_id = context.account_id;
     assert.equal(writes.length, before);
-    const sent = await send();
+    const sent = await copy();
     assert.equal(sent.http_status, 201, JSON.stringify(sent.error));
     assert.deepEqual(writes[before], { displayName, type: "Report", definition: reviewed });
-    assert.equal((await send()).error?.code, "digest_unknown_or_expired");
     assert.equal(writes.length, before + 1);
-    assert.equal(Object.hasOwn(prepared, "expires_in_ms"), false);
   }
   assert.equal(reads, 1);
 });
 
-test("all prepared report writes remain available after the entire set is reviewed", async (t) => {
-  const owner = { ...context };
-  const received = [];
-  const runtime = await corpusRuntime(t, async (url, init) => {
-    assert.equal(init.method, "POST");
-    assert.equal(new URL(url).pathname, "/v1/workspaces/" + guid(1) + "/items");
-    const body = JSON.parse(await new Response(init.body).text());
-    received.push(body);
-    return json({ id: guid(received.length + 1), displayName: body.displayName, type: "Report", workspaceId: guid(1) }, 201);
-  }, { invocation: async () => ({ ...owner }) });
-  const { call, operation } = await connect(t, runtime);
-  const create = await operation("fabric/344");
-  const expected = [];
-  const handles = [];
-  for (let i = 1; i <= 513; i++) {
-    const displayName = "Migration report " + i;
-    const parts = [{ path: "report.json", payload: Buffer.from(displayName).toString("base64"), payloadType: "InlineBase64" }];
-    expected.push({ displayName, type: "Report", definition: { format: "PBIR-Legacy", parts } });
-    const prepared = await call("operation_compose", { ...create, input: {
-      "path:workspaceId": guid(1), "body:displayName": displayName, "body:type": "Report",
-      "body:definition.format": "PBIR-Legacy", "body:definition.parts": parts,
-    } });
-    assert.ok(prepared.digest, JSON.stringify(prepared.error));
-    handles.push(prepared.digest);
-  }
-  const send = (digest) => call("operation_send", { digest });
-  assert.equal(received.length, 0);
-  owner.account_id = "another reviewer";
-  assert.equal((await send(handles[0])).error?.code, "digest_unknown_or_expired");
-  owner.account_id = context.account_id;
-  assert.equal(received.length, 0);
-  const attempts = await Promise.all([send(handles[0]), send(handles[0])]);
-  assert.equal(attempts.filter((reply) => reply.http_status === 201).length, 1);
-  assert.equal(attempts.filter((reply) => reply.error?.code === "digest_unknown_or_expired").length, 1);
-  for (const handle of handles.slice(1)) assert.equal((await send(handle)).http_status, 201);
-  assert.deepEqual(received, expected);
-});
-
-test("a complete saved report definition can be reviewed and copied across the former review and input-count cutoffs", async (t) => {
+test("a complete saved report definition is copied across the former review and input-count cutoffs", async (t) => {
   let definition;
   let reads = 0;
   const writes = [];
@@ -205,7 +158,7 @@ test("a complete saved report definition can be reviewed and copied across the f
       return json({ definition });
     }
     assert.equal(new URL(url).pathname, "/v1/workspaces/" + guid(2) + "/items");
-    writes.push(JSON.parse(await new Response(init.body).text()).definition);
+    writes.push(JSON.parse(await new Response(init.body).text()));
     return json({ id: guid(4), displayName: "Sales copy", type: "Report", workspaceId: guid(2) }, 201);
   });
   const { call, operation } = await connect(t, runtime);
@@ -219,20 +172,17 @@ test("a complete saved report definition can be reviewed and copied across the f
     })) };
     const saved = await call("operation_call", { ...read, input: { "path:workspaceId": guid(1), "path:itemId": guid(3) }, select: ["response:definition.parts[].path"] });
     const before = writes.length;
-    const composed = await call("operation_compose", {
+    const sent = await call("operation_call", {
       ...create, input: { "path:workspaceId": guid(2), "body:displayName": "Sales copy", "body:type": "Report" },
       from_result: {
         "body:definition.format": { result: saved.result, path: "response:definition.format" },
         "body:definition.parts": { result: saved.result, path: "response:definition.parts" },
       },
     });
-    assert.ok(composed.digest, JSON.stringify(composed.error));
-    assert.equal(writes.length, before);
-    const review = JSON.parse(await readFile(composed.review_file.path, "utf8"));
-    assert.equal(review.request.body.displayName, "Sales copy");
-    assert.deepEqual(review.request.body.definition.parts.map(({ path }) => path), definition.parts.map(({ path }) => path));
-    assert.equal((await call("operation_send", { digest: composed.digest })).http_status, 201);
-    assert.deepEqual(writes[before], definition);
+    assert.equal(sent.http_status, 201, JSON.stringify(sent.error));
+    assert.equal(writes.length, before + 1);
+    assert.equal(writes[before].displayName, "Sales copy");
+    assert.deepEqual(writes[before].definition, definition);
   }
   assert.equal(reads, counts.length);
   assert.equal(writes.length, counts.length);
@@ -249,18 +199,13 @@ test("a long Fabric item list is validated through its last ID before one bulk w
   });
   const { call, operation } = await connect(t, runtime);
   const move = await operation("fabric/347");
-  const prepare = (ids) => call("operation_compose", { ...move, input: {
+  const send = (ids) => call("operation_call", { ...move, input: {
     "path:workspaceId": guid(1), "body:targetFolderId": guid(2), "body:items": ids,
   } });
-  const invalid = await prepare(items.with(-1, "invalid-id"));
-  assert.equal(invalid.digest, undefined);
+  const invalid = await send(items.with(-1, "invalid-id"));
   assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format" }]);
-  const prepared = await prepare(items);
-  assert.ok(prepared.digest, JSON.stringify(prepared.error));
   assert.equal(writes.length, 0);
-  const review = JSON.parse(await readFile(prepared.review_file.path, "utf8"));
-  assert.deepEqual(review.request.body.items, items);
-  const sent = await call("operation_send", { digest: prepared.digest });
+  const sent = await send(items);
   assert.equal(sent.http_status, 200, JSON.stringify(sent.error));
   assert.deepEqual(writes, [{ targetFolderId: guid(2), items }]);
 });

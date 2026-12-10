@@ -10,15 +10,15 @@ const variantsOf = (id) => contractOf(id).response.variants.filter((variant) => 
 const continued = liveOperations.flatMap((id) => variantsOf(id).filter((variant) => variant.lifecycle.continuation !== undefined).map((variant) => ({ id, variant })));
 const settledAtOnce = liveOperations.flatMap((id) => variantsOf(id).filter((variant) => variant.lifecycle.read?.initial !== undefined).map((variant) => ({ id, variant })));
 
-async function composed(api, id) {
+async function prepared(api, id) {
   const form = await operationHandlers.operation_form(api, { id });
   const input = {};
   for (const slot of form.slots ?? []) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-  const reply = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
-  return reply.digest === undefined ? undefined : { digest: reply.digest, input };
+  return { id, operation_sha256: form.operation_sha256, input };
 }
 
-const send = (api, digest) => operationHandlers.operation_send(api, { digest, wait_for_completion: false }, signal);
+const send = (api, made) => operationHandlers.operation_call(api, { ...made, wait_for_completion: false }, signal);
+const unsent = (reply, calls) => calls.length === 0 && reply.error !== undefined;
 
 test("a write whose contract declares a continuation: with the token the step succeeded and the action is not complete, the next request is named and nothing more is sent; without it the write is complete, for every such answer the corpus declares", async (t) => {
   const calls = [];
@@ -28,11 +28,11 @@ test("a write whose contract declares a continuation: with the token the step su
   for (const { id, variant } of continued) {
     const { header, to } = variant.lifecycle.continuation;
     for (const token of ["next-token", undefined]) {
-      const made = await composed(api, id);
-      if (made === undefined) continue;
+      const made = await prepared(api, id);
       Object.assign(state, { status: variant.status, headers: token === undefined ? {} : { [header]: token } });
       calls.length = 0;
-      const reply = await send(api, made.digest);
+      const reply = await send(api, made);
+      if (unsent(reply, calls)) continue;
       assert.equal(calls.length, 1, id);
       assert.equal(reply.resume_token, undefined, id);
       if (token === undefined) { assert.deepEqual([reply.outcome, reply.operation_complete, reply.next_request], ["completed", true, undefined], `${id} ${variant.status}`); continue; }
@@ -63,24 +63,23 @@ test("a followed answer that already gives a settled state is settled with no re
       put(read.initial, value);
       return { status: variant.status, body: Object.keys(body).length ? body : undefined, headers };
     };
-    const made = await composed(api, id);
-    if (made === undefined) continue;
+    const made = await prepared(api, id);
     Object.assign(state, answer(read.completion.succeeded_values[0]));
     calls.length = 0;
-    const done = await send(api, made.digest);
+    const done = await send(api, made);
+    if (unsent(done, calls)) continue;
     assert.deepEqual([done.outcome, done.operation_complete, done.follow_up_requests, done.resume_token, calls.length], ["completed", true, 0, undefined, 1], `${id} ${variant.status}: ${JSON.stringify(done).slice(0, 300)}`);
     const pendingValue = read.completion.pending_values[0];
     if (pendingValue !== undefined) {
-      const again = await composed(api, id);
       Object.assign(state, answer(pendingValue));
       calls.length = 0;
-      const waiting = await send(api, again.digest);
+      const waiting = await send(api, made);
       assert.deepEqual([waiting.outcome, waiting.operation_complete, waiting.follow_up_requests, typeof waiting.resume_token, calls.length], ["in_progress", false, 0, "string", 1], `${id} ${variant.status}`);
       assert.equal(typeof waiting.status_read?.id, "string", id);
     }
     proven.push(`${id} ${variant.status}`);
   }
-  t.diagnostic(`initial states proven: ${proven.join(", ") || "none declared"}; not composed: ${settledAtOnce.length - proven.length}`);
+  t.diagnostic(`initial states proven: ${proven.join(", ") || "none declared"}; not sent: ${settledAtOnce.length - proven.length}`);
 });
 
 test("every success status a wire policy admits beside the contract is reviewed: it names a declared answer, records what the source and the documentation say with evidence, and never lands on an answer that is followed or continued", (t) => {

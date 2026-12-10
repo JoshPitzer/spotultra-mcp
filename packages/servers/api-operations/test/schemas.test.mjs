@@ -62,7 +62,7 @@ test("every limit a tool schema names is advertised as the number its owner hold
       stated += 1;
     }
   }
-  assert.ok(stated >= 20, `${stated} limits are stated by name`);
+  assert.ok(stated >= 13, `${stated} limits are stated by name`);
 });
 
 test("every range a tool advertises is the range its handler enforces: the edges are taken and one step beyond is refused", async (t) => {
@@ -77,8 +77,6 @@ test("every range a tool advertises is the range its handler enforces: the edges
   const requests = {
     operation_search: (extra) => operationHandlers.operation_search(api, { query: "workspace", ...extra }, signal),
     operation_call: (extra) => operationHandlers.operation_call(api, { ...base, ...extra }, signal),
-    operation_send: (extra) => operationHandlers.operation_send(api, { ...base, ...extra }, signal),
-    operation_compose: (extra) => operationHandlers.operation_compose(api, { ...base, ...extra }, signal),
     operation_result: (extra) => operationHandlers.operation_result(api, { result: saved.result, ...extra }, signal),
     operation_plan: (extra) => operationHandlers.operation_plan(api, { goal: { ...goal, ...extra.goal }, answers: {} }),
   };
@@ -116,9 +114,7 @@ test("every range a tool advertises is the range its handler enforces: the edges
   }
   assert.deepEqual(probed, [
     "operation_search.offset", "operation_search.limit",
-    "operation_call.max_items", "operation_call.select", "operation_call.max_bytes",
-    "operation_send.select", "operation_send.max_items", "operation_send.max_bytes",
-    "operation_compose.select", "operation_compose.max_items", "operation_compose.max_bytes",
+    "operation_call.select", "operation_call.max_items", "operation_call.max_bytes",
     "operation_result.select", "operation_result.offset", "operation_result.max_items", "operation_result.max_bytes",
   ]);
 });

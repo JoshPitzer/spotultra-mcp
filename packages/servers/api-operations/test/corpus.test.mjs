@@ -142,27 +142,24 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   assert.equal(again.status, "stopped");
   assert.equal(again.stop.reason, "uncertain_earlier");
   const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
-  const composed = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
-  assert.equal(composed.error.code, "write_outcome_uncertain");
-  assert.match(composed.error.message, /Read the current state/u);
+  const called = await operationHandlers.operation_call(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  assert.equal(called.error.code, "write_outcome_uncertain");
+  assert.match(called.error.message, /Read the current state/u);
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
 });
 
-test("a write with an uncertain outcome on the single-operation path is refused by a later compose and by a run", async (t) => {
+test("a write with an uncertain outcome on the single-operation path is refused by a later call and by a run", async (t) => {
   const calls = [];
   const api = await runtime(calls, { dropWrites: true });
   t.after(() => api.close());
   const signal = new AbortController().signal;
   const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
-  const first = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
-  const second = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
-  const sent = await operationHandlers.operation_send(api, { digest: first.digest }, signal);
+  const call = () => operationHandlers.operation_call(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  const sent = await call();
   assert.equal(sent.error.code, "api_unavailable");
   assert.equal(sent.successful_write_response, false);
-  const resent = await operationHandlers.operation_send(api, { digest: second.digest }, signal);
+  const resent = await call();
   assert.equal(resent.error.code, "write_outcome_uncertain");
-  const third = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
-  assert.equal(third.error.code, "write_outcome_uncertain");
   const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(run.status, "stopped");

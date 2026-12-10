@@ -16,9 +16,7 @@ const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/op
 
 async function send(api, id, input, wait) {
   const sha = api.catalog.entry(id).contract_sha256;
-  const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: sha, input }, signal);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  return operationHandlers.operation_send(api, { digest: composed.digest, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
+  return operationHandlers.operation_call(api, { id, operation_sha256: sha, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {

@@ -1,9 +1,9 @@
-import { catalogConfig } from "../../catalog/config.js";
 import { contractsConfig } from "../../contracts/config.js";
 import type { CapabilityExecution } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
-import { composeOperation, deprecatedNotice, operationIdentity, requireOperationDigest } from "../compose.js";
+import { deprecatedNotice, operationIdentity, requireOperationDigest } from "../compose.js";
+import { prepareCall } from "./compose.js";
 import { executorConfig } from "./config.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
@@ -23,23 +23,10 @@ function text(value: unknown): string {
   return value;
 }
 
-const byDigest: Mode = async (parts, input, context, observation, signal) => {
-  const ticket = parts.digests.consume(text(input[args.digest]), context);
-  if (!ticket) throw new OperationExecutorError(codes.digest_unknown);
-  try {
-    const entry = ticket.operation.entry;
-    const current = await parts.resolver.load(entry.provider, entry.reference_id);
-    requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, current);
-    await verifyLinkedDigests(ticket.linked, parts.resolver);
-    const verified = { ...ticket, operation: { ...ticket.operation, contract: current.contract } };
-    return { ...await sendComposed(parts, verified, context, observation, input[args.wait_for_completion], signal), ...deprecatedNotice(ticket) };
-  } finally { await parts.release(ticket); }
-};
-
 const direct: Mode = async (parts, input, context, observation, signal) => {
-  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, [args.values]: input[args.values] ?? {} }, (operation) => {
-    if (operation.entry.effect !== catalogConfig.effects.read) throw new OperationExecutorError(codes.write_requires_compose);
-  });
+  const prepared = await prepareCall(parts, input, context, observation, signal);
+  if (prepared.outcome !== undefined) return prepared.outcome;
+  const ticket = prepared.ticket;
   try {
     return { ...await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal), ...deprecatedNotice(ticket) };
   } finally { await parts.release(ticket); }
@@ -69,7 +56,6 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
 };
 
 function mode(input: Record<string, unknown>): Mode {
-  if (args.digest in input) return byDigest;
   if (args.resume_token in input) return byResumeToken;
   if (args.lro_operation_id in input) return byOperationId;
   return direct;

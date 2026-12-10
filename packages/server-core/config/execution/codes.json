@@ -6,7 +6,6 @@
   "reference_invalid": "result_reference_invalid",
   "file_reference_invalid": "file_reference_invalid",
   "file_too_large": "file_too_large",
-  "write_requires_compose": "compose_required",
   "download_incomplete": "download_incomplete",
   "executor_failure": "operation_failed",
   "operation_cancelled": "operation_cancelled",

@@ -7,7 +7,7 @@ import test from "node:test";
 import { createOperationExecutor, digestHex, executorSettings } from "../dist/src/index.js";
 import journal from "../dist/config/storage/uncertain-writes.json" with { type: "json" };
 
-test("compose reports a busy journal lookup without sending the write", async (t) => {
+test("send reports a busy journal lookup without sending the write", async (t) => {
   t.mock.property(journal, "busy_timeout_ms", 10);
   const root = await mkdtemp(join(tmpdir(), "executor-journal-"));
   const contract = JSON.stringify({
@@ -20,7 +20,7 @@ test("compose reports a busy journal lookup without sending the write", async (t
     id: "onelake/60", provider: "onelake", plane: "OneLake", reference_id: "60",
     effect: "write", contract_path: "fixture.json", contract_sha256: digestHex(contract),
   };
-  const fetch = t.mock.fn(async () => assert.fail("Unexpected tenant request"));
+  const fetch = t.mock.fn(async () => new Response(null, { status: 200 }));
   let executor;
   let lock;
   try {
@@ -33,13 +33,13 @@ test("compose reports a busy journal lookup without sending the write", async (t
     }, root);
     const request = { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, values: {} };
     const context = { tenant_id: "fixture-tenant", account_id: "fixture-account" };
-    const ready = await executor.compose(request, context);
-    assert.equal(ready.outcome, "succeeded");
-    assert.equal(typeof JSON.parse(ready.text).digest, "string");
+    const ready = await executor.send(request, context);
+    assert.equal(ready.outcome, "succeeded", ready.text);
+    assert.equal(fetch.mock.callCount(), 1);
 
     lock = new DatabaseSync(join(root, journal.directory, journal.file));
     lock.exec("BEGIN EXCLUSIVE");
-    const reply = await executor.compose(request, context);
+    const reply = await executor.send(request, context);
     assert.equal(reply.outcome, "refused");
     assert.equal(reply.code, "write_journal_busy");
     const details = JSON.parse(reply.text);
@@ -50,7 +50,7 @@ test("compose reports a busy journal lookup without sending the write", async (t
     assert.equal(details.retry_after_ms, journal.retry_after_ms);
     assert.equal(details.requests_attempted, 0);
     assert.equal(details.successful_write_response, false);
-    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(fetch.mock.callCount(), 1);
   } finally {
     lock?.close();
     await executor?.close();

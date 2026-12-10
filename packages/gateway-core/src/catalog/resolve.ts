@@ -14,7 +14,7 @@ export function resolveUpstream(
   serverId: string,
   supplied: Readonly<Record<string, string>> | undefined,
 ): ResolvedUpstream {
-  const definition = definitions.find((server) => server.id === serverId);
+  const definition = definitions.find((server) => server.id.toLowerCase() === serverId.toLowerCase());
   if (!definition) throw new GatewayError(codes.server_not_found, messages.server_not_found);
   const context = supplied ?? {};
   if (Object.keys(context).some((key) => !definition.context.includes(key))) {

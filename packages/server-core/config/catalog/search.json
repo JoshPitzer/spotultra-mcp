@@ -93,5 +93,14 @@
   "worded_value": {
     "source": "\\p{L}",
     "flags": "u"
+  },
+  "path_parameter": {
+    "source": "\\{[^{}]*\\}",
+    "flags": "gu"
+  },
+  "path_parameter_blank": "{}",
+  "filter_ignored": {
+    "source": "[^\\p{L}\\p{N}]+",
+    "flags": "gu"
   }
 }

@@ -139,7 +139,7 @@ test("last-owner close gracefully drains a real HTTP body and new owners use a f
 });
 
 
-test("compose recovery reads accepted before and during close retain the last owner's dispatcher", async (t) => {
+test("write recovery reads accepted before and during close retain the last owner's dispatcher", async (t) => {
   const entered = [Promise.withResolvers(), Promise.withResolvers()];
   const release = [Promise.withResolvers(), Promise.withResolvers()];
   const agents = [];
@@ -168,11 +168,11 @@ test("compose recovery reads accepted before and during close retain the last ow
   t.after(() => owner.close());
   t.after(() => { for (const gate of release) gate.resolve(); });
   const input = { plane: refresh.provider, id: refresh.reference_id, operation_sha256: refresh.contract_sha256, values: { "path:groupId": workspace, "path:datasetId": workspace } };
-  const first = owner.compose(input, context);
+  const first = owner.send(input, context);
   await Promise.race([entered[0].promise, first.then((reply) => assert.fail(reply.text))]);
   let closed = false;
   const closing = owner.close().then(() => { closed = true; });
-  const second = owner.compose(input, context);
+  const second = owner.send(input, context);
   await Promise.race([entered[1].promise, second.then((reply) => assert.fail(reply.text))]);
   release[0].resolve();
   assert.equal((await first).outcome, "succeeded");
@@ -241,12 +241,10 @@ test("a call admitted as the previous call drains keeps close waiting", async ()
 test("disposed public executors preserve validation and unrecognized invocation response envelopes", async (t) => {
   const owner = executor(t, () => assert.fail("disposed executor sent a request"));
   await owner.close();
-  for (const method of ["send", "compose"]) {
-    const reply = await owner[method](null, context);
-    assert.equal(reply.outcome, "refused");
-    assert.equal(reply.code, "invalid_input");
-    assert.deepEqual(JSON.parse(reply.text), { code: "invalid_input", requests_attempted: 0, successful_write_response: false });
-  }
+  const reply = await owner.send(null, context);
+  assert.equal(reply.outcome, "refused");
+  assert.equal(reply.code, "invalid_input");
+  assert.deepEqual(JSON.parse(reply.text), { code: "invalid_input", requests_attempted: 0, successful_write_response: false });
   for (const method of ["send", "resume"]) {
     const reply = method === "send"
       ? await owner.invoker.send({}, context, undefined, {})

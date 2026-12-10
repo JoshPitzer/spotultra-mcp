@@ -117,20 +117,15 @@ test("a profile server cannot name a discovery setting", async (t) => {
   await assert.rejects(configuration(t, { additional_servers: [{ ...raw, id: "microsoft/onelake-copy" }] }), { code: "upstream_definition_invalid" });
 });
 
-test("offline server search finds OneLake and Learn, lists every server by default and hints when nothing matches", async (t) => {
+test("server search finds OneLake and Learn by like match and lists every server by default", async (t) => {
   const config = await configuration(t);
   const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream: { listTools: async () => [], callTool: async () => ({}), close: async () => {} } });
-  const ids = (result) => result.items.map((entry) => entry.server_id);
-  const lakehouse = ids(await gateway.execute({ mode: "search", query: "lakehouse" }));
-  assert.ok(lakehouse.includes("microsoft/onelake"));
-  assert.ok(lakehouse.includes("microsoft/warehouse"));
-  assert.ok(ids(await gateway.execute({ mode: "search", query: "docs" })).includes("microsoft/learn"));
+  const ids = (result) => result.servers.map((entry) => entry.server_id);
+  assert.ok(ids(await gateway.execute({ mode: "search", server: "OneLake" })).includes("microsoft/onelake"));
+  assert.ok(ids(await gateway.execute({ mode: "search", server: "learn" })).includes("microsoft/learn"));
   const all = await gateway.execute({ mode: "search" });
-  assert.ok(ids(all).includes("microsoft/learn"));
-  assert.ok(ids(all).includes("microsoft/onelake"));
+  assert.deepEqual(ids(all), config.definitions.map((entry) => entry.id));
   assert.equal(Object.hasOwn(all, "next_offset"), false);
-  assert.equal(all.hint, undefined);
-  const empty = await gateway.execute({ mode: "search", query: "zzzz-no-such-server" });
-  assert.equal(empty.items.length, 0);
-  assert.equal(typeof empty.hint, "string");
+  const empty = await gateway.execute({ mode: "search", server: "zzzz-no-such-server" });
+  assert.deepEqual(empty.servers, []);
 });

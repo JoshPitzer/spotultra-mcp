@@ -7,6 +7,7 @@ import { routingConfig } from "./config.js";
 import { validateArguments } from "./argument-validation.js";
 
 const shared = contractsConfig.errors.codes;
+const names = routingConfig.requests.arguments;
 const { catalog_search_kind: kind, read_only_annotation: readOnly, text_content_type: textType, codes, messages } = routingConfig.gateway;
 
 export interface CatalogSearchInput {
@@ -14,8 +15,10 @@ export interface CatalogSearchInput {
   readonly target: ResolvedUpstream;
   readonly tools: readonly UpstreamTool[];
   readonly declaration: SearchToolDeclaration;
-  readonly query: string;
+  readonly query?: string;
   readonly limit?: number;
+  readonly offset?: number;
+  readonly filters: Readonly<Record<string, string>>;
   readonly max_depth: number;
   readonly signal: AbortSignal | undefined;
 }
@@ -54,8 +57,15 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
   if (tool === undefined || tool.annotations?.[readOnly] !== true) {
     return fitted(input, failure(name, codes.catalog_search_refused, messages.catalog_search_refused));
   }
-  const limitArgument = input.declaration.limit_argument;
-  const parameters: JsonObject = { [input.declaration.query_argument]: input.query, ...(limitArgument === undefined || input.limit === undefined ? {} : { [limitArgument]: input.limit }) };
+  const { query_argument: queryArgument, limit_argument: limitArgument, offset_argument: offsetArgument, filter_arguments: filterArguments = {} } = input.declaration;
+  const unsupported = Object.keys(input.filters).find((field) => filterArguments[field] === undefined) ?? (input.offset !== undefined && offsetArgument === undefined ? names.offset : undefined);
+  if (unsupported !== undefined) return fitted(input, failure(name, codes.operations_argument_unsupported, messages.operations_argument_unsupported, { field: unsupported }));
+  const parameters: JsonObject = {
+    ...(input.query === undefined ? {} : { [queryArgument]: input.query }),
+    ...Object.fromEntries(Object.entries(input.filters).map(([field, value]) => [filterArguments[field]!, value])),
+    ...(input.offset === undefined ? {} : { [offsetArgument!]: input.offset }),
+    ...(input.limit === undefined || limitArgument === undefined ? {} : { [limitArgument]: input.limit }),
+  };
   try {
     validateArguments(tool, parameters);
   } catch (error) {

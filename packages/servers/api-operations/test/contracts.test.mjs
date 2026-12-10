@@ -32,6 +32,29 @@ const contract = {
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [member, member] }] },
 };
 
+const captured = new WeakMap();
+
+async function sendingRuntime(t, root, options = {}) {
+  const sent = [];
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async (url, init) => {
+    const body = init.body === undefined || init.body === null ? "" : await new Response(init.body).text();
+    sent.push({ url: String(url), method: init.method, body: body === "" ? undefined : JSON.parse(body) });
+    return new Response(JSON.stringify({ error: { code: "Captured" } }), { status: 400, headers: { "content-type": "application/json" } });
+  }, ...options });
+  t.after(() => runtime.close());
+  captured.set(runtime, sent);
+  return runtime;
+}
+
+async function built(runtime, values) {
+  const sent = captured.get(runtime);
+  const before = sent.length;
+  const reply = JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", values }, context)).text);
+  if (sent.length === before) return reply;
+  assert.equal(sent.length, before + 1);
+  return { ...reply, request: sent[before] };
+}
+
 async function corpus(t, document = contract) {
   const root = await mkdtemp(join(tmpdir(), "contract-corpus-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -92,9 +115,9 @@ const typed = [
   { value: "Date", members: [path], required: [], member_types: [{ path, type: "string", format: "date" }] },
 ];
 
-test("a request member typed per branch takes each branch's type at compose", async (t) => {
-  const runtime = await offlineRuntime(t, context, await corpus(t, typedByBranch(typed)));
-  const compose = async (parameters) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values: { "body:settings.parameters": parameters } }, context)).text);
+test("a request member typed per branch takes each branch's type when the request is built", async (t) => {
+  const runtime = await sendingRuntime(t, await corpus(t, typedByBranch(typed)));
+  const compose = async (parameters) => built(runtime, { "body:settings.parameters": parameters });
   assert.deepEqual((await compose([{ dataType: "Text", value: "https://example.com" }])).request.body.settings.parameters, [{ dataType: "Text", value: "https://example.com" }]);
   assert.deepEqual((await compose([{ dataType: "Boolean", value: true }])).request.body.settings.parameters, [{ dataType: "Boolean", value: true }]);
   assert.deepEqual((await compose([{ dataType: "Date", value: "2026-01-31" }])).request.body.settings.parameters, [{ dataType: "Date", value: "2026-01-31" }]);
@@ -126,8 +149,8 @@ test("a discriminator with one branch loads, and an enum value with no listed br
     },
     response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
   };
-  const runtime = await offlineRuntime(t, context, await corpus(t, scoped));
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const runtime = await sendingRuntime(t, await corpus(t, scoped));
+  const compose = async (values) => built(runtime, values);
   assert.deepEqual((await compose({ "body:scopeType": "Tenant" })).request.body, { scopeType: "Tenant" });
   assert.deepEqual((await compose({ "body:scopeType": "Capacity", "body:capacityId": "c-1" })).request.body, { scopeType: "Capacity", capacityId: "c-1" });
   assert.deepEqual((await compose({ "body:scopeType": "Tenant", "body:capacityId": "c-1" })).violations.map((violation) => violation.code), ["unknown_member"]);
@@ -161,12 +184,12 @@ function wrapped(when) {
 }
 
 test("a discriminator is required only when its parent object is present or required", async (t) => {
-  const optional = await offlineRuntime(t, context, await corpus(t, wrapped("parent_present")));
-  const compose = async (runtime, values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const optional = await sendingRuntime(t, await corpus(t, wrapped("parent_present")));
+  const compose = async (runtime, values) => built(runtime, values);
   assert.deepEqual((await compose(optional, { "body:displayName": "Sales" })).request.body, { displayName: "Sales" });
   assert.deepEqual((await compose(optional, { "body:displayName": "Sales", "body:payload.reference.itemId": "i-1" })).violations.map((violation) => violation.path), ["payload.reference.kind"]);
   assert.deepEqual((await compose(optional, { "body:displayName": "Sales", "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" })).request.body, { displayName: "Sales", payload: { reference: { kind: "ById", itemId: "i-1" } } });
-  const always = await offlineRuntime(t, context, await corpus(t, wrapped("always")));
+  const always = await sendingRuntime(t, await corpus(t, wrapped("always")));
   assert.ok((await compose(always, { "body:displayName": "Sales" })).violations.some((violation) => violation.path === "payload.reference.kind" && violation.code === "missing_required"));
 });
 
@@ -174,8 +197,8 @@ test("a required wrapper on a scalar requires it in each object that is present,
   const contract = wrapped("parent_present");
   contract.body.members.push({ name: "scale.enabled", type: "boolean", required: false }, { name: "scale.minimum", type: "integer", required: false }, { name: "links", type: "array", required: false, items: { type: "object", members: [{ name: "name", type: "string", required: true }, { name: "target.itemId", type: "string", required: false }, { name: "target.path", type: "string", required: false }] } });
   contract.body.required_wrappers.push({ path: "scale.enabled", when: "parent_present" }, { path: "scale.minimum", when: "parent_present" }, { path: "links[].target.itemId", when: "parent_present" });
-  const runtime = await offlineRuntime(t, context, await corpus(t, contract));
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const runtime = await sendingRuntime(t, await corpus(t, contract));
+  const compose = async (values) => built(runtime, values);
   const refused = async (values) => (await compose(values)).violations?.map((violation) => `${violation.path} ${violation.code}`);
   assert.deepEqual((await compose({ "body:displayName": "Sales" })).request.body, { displayName: "Sales" });
   assert.deepEqual((await compose({ "body:displayName": "Sales", "body:scale.enabled": true, "body:scale.minimum": 1 })).request.body, { displayName: "Sales", scale: { enabled: true, minimum: 1 } });
@@ -209,8 +232,8 @@ function grouped(groups) {
 test("a member group lets a request send exactly one of its members, checks the one sent, and the form states the rule", async (t) => {
   const root = await corpus(t, grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]));
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
-  const runtime = await offlineRuntime(t, context, root);
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const runtime = await sendingRuntime(t, root);
+  const compose = async (values) => built(runtime, values);
   const refused = async (values) => (await compose(values)).violations?.map((violation) => `${violation.path} ${violation.code} ${(violation.members ?? []).join(",")}`);
   const definition = { "body:definition.parts": [{ path: "a" }] };
   const reference = { "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" };
@@ -229,8 +252,7 @@ test("a member group is decided on a body whose members were spooled, by their p
   const spool = await mkdtemp(join(tmpdir(), "contract-spool-"));
   t.after(() => rm(spool, { recursive: true, force: true }));
   const registered = new Map();
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, spool_root: spool, spool_registry: { sha256: (value) => registered.get(value), owns: (location) => registered.has(location), claim: async (value) => registered.has(value) ? value : undefined, release: (location) => rm(location, { force: true }), check_max_bytes: 1048576 }, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => { throw new Error("no network in this test"); } });
-  t.after(() => runtime.close());
+  const runtime = await sendingRuntime(t, root, { spool_root: spool, spool_registry: { sha256: (value) => registered.get(value), owns: (location) => registered.has(location), claim: async (value) => registered.has(value) ? value : undefined, release: (location) => rm(location, { force: true }), check_max_bytes: 1048576 } });
   const spooled = async (text) => {
     const path = join(spool, String(registered.size));
     await writeFile(path, text);
@@ -242,11 +264,12 @@ test("a member group is decided on a body whose members were spooled, by their p
   t.mock.method(fs, "readFileSync", (path, ...rest) => { if (String(path).startsWith(spool)) reads.push(path); return readSync(path, ...rest); });
   syncBuiltinESMExports();
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const compose = async (values) => built(runtime, values);
   const format = "f".repeat(70000);
   const taken = await compose({ "body:displayName": "Sales", "body:definition.format": await spooled(format), "body:definition.parts": [{ path: "a" }] });
-  assert.equal(taken.error, undefined, JSON.stringify(taken.violations));
-  assert.deepEqual(taken.request.body.definition.format, { bytes: format.length, sha256: createHash("sha256").update(format).digest("hex") });
+  assert.equal(taken.requests_attempted, 1, JSON.stringify(taken.violations));
+  assert.equal(taken.request.body.definition.format, format);
+  reads.length = 0;
   const both = await compose({ "body:displayName": "Sales", "body:definition.format": await spooled(format), "body:definition.parts": [{ path: "a" }], "body:payload.reference.kind": "ById", "body:payload.reference.itemId": await spooled("i".repeat(70000)) });
   assert.deepEqual(both.violations.map((violation) => `${violation.path} ${violation.code}`), ["definition members_exclusive", "payload members_exclusive"]);
   assert.deepEqual(reads, [], "no spooled member is read back to decide the group");
@@ -286,8 +309,8 @@ test("a member group may not hold a member the contract requires whenever its pa
 test("a request with no body at all sends none of a top-level member group, and is refused when the body is optional", async (t) => {
   const document = grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]);
   document.body.required = false;
-  const runtime = await offlineRuntime(t, context, await corpus(t, document));
-  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const runtime = await sendingRuntime(t, await corpus(t, document));
+  const compose = async (values) => built(runtime, values);
   assert.deepEqual((await compose({})).violations.map((violation) => `${violation.path} ${violation.code} ${violation.members.join(",")}`), ["definition member_group_missing definition,payload", "payload member_group_missing definition,payload"]);
   assert.deepEqual((await compose({ "body:displayName": "Sales", "body:definition.parts": [{ path: "a" }] })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
 });
@@ -329,13 +352,13 @@ function scopedCredentials(scope = { path: "connectivityType", values: cloud }) 
 
 function composer(runtime) {
   return async (values) => {
-    const reply = JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+    const reply = await built(runtime, values);
     return reply.violations === undefined ? reply : [...new Set(reply.violations.map((violation) => `${violation.code} ${violation.path}`))].sort();
   };
 }
 
 test("a discriminator scoped to branches of another applies only under them, and under the others that branch's own members govern", async (t) => {
-  const compose = composer(await offlineRuntime(t, context, await corpus(t, scopedCredentials())));
+  const compose = composer(await sendingRuntime(t, await corpus(t, scopedCredentials())));
   const given = (connectivityType, credentialType, members = {}) => ({ "body:connectivityType": connectivityType, [`body:${credential("credentialType")}`]: credentialType, ...Object.fromEntries(Object.entries(members).map(([name, value]) => [name === "gatewayId" ? `body:${name}` : `body:${credential(name)}`, value])) });
   const values = [{ gatewayId: "g-1", encryptedCredentials: "e-1" }];
   assert.deepEqual((await compose(given("ShareableCloud", "Basic", { username: "u-1" }))).request.body, { connectivityType: "ShareableCloud", credentialDetails: { credentials: { credentialType: "Basic", username: "u-1" } } });
@@ -378,7 +401,7 @@ function schedule() {
 }
 
 test("a discriminator inside an object member applies only under the branch of the enclosing one its scope names", async (t) => {
-  const compose = composer(await offlineRuntime(t, context, await corpus(t, schedule())));
+  const compose = composer(await sendingRuntime(t, await corpus(t, schedule())));
   const configured = (type, more) => ({ "body:enabled": true, "body:configuration": { type, startDateTime: "2026-12-01T08:00:00Z", times: ["08:00"], ...more } });
   assert.deepEqual((await compose(configured("Monthly", { occurrence: { occurrenceType: "DayOfMonth", dayOfMonth: 5 } }))).request.body.configuration.occurrence, { occurrenceType: "DayOfMonth", dayOfMonth: 5 });
   assert.deepEqual(await compose(configured("Monthly", { occurrence: { occurrenceType: "DayOfMonth" } })), ["missing_required configuration.occurrence.dayOfMonth"]);
@@ -419,7 +442,7 @@ function pipeline(discriminators) {
 }
 
 test("a scoped discriminator in array elements reads its enclosing value in the same or an enclosing element, through a chain of scopes", async (t) => {
-  const compose = composer(await offlineRuntime(t, context, await corpus(t, pipeline())));
+  const compose = composer(await sendingRuntime(t, await corpus(t, pipeline())));
   const given = (mode, ...elements) => ({ "body:mode": mode, "body:rules": elements });
   const accepted = [{ kind: "Copy", target: { targetType: "Table", table: "t-1" } }, { kind: "Filter", expression: "x > 1", target: { targetType: "Table" } }];
   assert.deepEqual((await compose(given("Rules", ...accepted))).request.body.rules, accepted);
@@ -688,7 +711,7 @@ test("a deprecated response member loads, reaches the agent through operation_de
   }
 });
 
-test("a deprecated request field loads, the form shows it, and compose and send name every deprecated field the request sends", async (t) => {
+test("a deprecated request field loads, the form shows it, and a call names every deprecated field the request sends", async (t) => {
   const deprecated = { reason: "Microsoft ignores this field when it updates a workspace.", replacements: [{ plane: "PowerBI", spotultra_id: "52" }] };
   const marked = (marker) => (marker === undefined ? {} : { deprecated: marker });
   const sources = (marker) => ({ name: "datasources", type: "array", required: false, items: { type: "object", members: [{ ...text("name"), ...marked(marker) }, text("kind")] } });
@@ -704,15 +727,13 @@ test("a deprecated request field loads, the form shows it, and compose and send 
   assert.deepEqual(slot("body:datasources").items.members.find((member) => member.name === "name").deprecated, deprecated);
   assert.equal(Object.hasOwn(slot("body:displayName"), "deprecated"), false);
 
-  const composed = async (values) => JSON.parse((await runtime.executor.compose({ ...request, values }, context)).text);
-  const sending = await composed({ "body:displayName": "Sales", "body:note": "n", "body:datasources": [{ name: "a", kind: "Sql" }, { name: "b" }] });
-  assert.deepEqual(sending.deprecated_inputs, [{ input: "body:note", ...deprecated }, { input: "body:datasources[].name", ...deprecated }]);
-  const clean = await composed({ "body:displayName": "Sales", "body:datasources": [{ kind: "Sql" }] });
+  const call = async (values) => JSON.parse((await runtime.executor.send({ ...request, values }, context)).text);
+  const sent = await call({ "body:displayName": "Sales", "body:note": "n", "body:datasources": [{ name: "a", kind: "Sql" }, { name: "b" }] });
+  assert.equal(sent.code, undefined, JSON.stringify(sent));
+  assert.deepEqual(sent.deprecated_inputs, [{ input: "body:note", ...deprecated }, { input: "body:datasources[].name", ...deprecated }]);
+  const clean = await call({ "body:displayName": "Sales", "body:datasources": [{ kind: "Sql" }] });
   assert.equal(clean.code, undefined, JSON.stringify(clean));
   assert.equal(Object.hasOwn(clean, "deprecated_inputs"), false);
-  const sent = JSON.parse((await runtime.executor.send({ digest: sending.digest }, context)).text);
-  assert.equal(sent.code, undefined, JSON.stringify(sent));
-  assert.deepEqual(sent.deprecated_inputs, sending.deprecated_inputs);
 
   const refused = JSON.parse((await (await setUp(create({ reason: "" }))).executor.form(request)).text);
   assert.equal(refused.code, "operation_contract_invalid");
@@ -737,9 +758,10 @@ test("a deprecated enum value stays accepted in requests and responses, and the 
   const described = await operationHandlers.operation_describe(runtime, { id });
   assert.deepEqual(described.form.slots.find((slot) => slot.key === "query:kind").descriptor.deprecated_values, [retired]);
   assert.deepEqual(described.deprecated_values, { 1: [retired] });
-  const composed = JSON.parse((await runtime.executor.compose({ ...request, values: { "query:kind": "Workspace" } }, context)).text);
-  assert.equal(composed.violations, undefined, JSON.stringify(composed));
-  const unknown = JSON.parse((await runtime.executor.compose({ ...request, values: { "query:kind": "Personal" } }, context)).text);
+  const asked = JSON.parse((await runtime.executor.send({ ...request, values: { "query:kind": "Workspace" } }, context)).text);
+  assert.equal(asked.violations, undefined, JSON.stringify(asked));
+  assert.equal(asked.code, undefined, JSON.stringify(asked));
+  const unknown = JSON.parse((await runtime.executor.send({ ...request, values: { "query:kind": "Personal" } }, context)).text);
   assert.deepEqual(unknown.violations.map((violation) => violation.code), [requestsConfig.violations.codes.value_not_permitted]);
   const read = JSON.parse((await runtime.executor.send({ ...request, operation_sha256: form.operation_sha256, values: {} }, context)).text);
   assert.equal(read.code, undefined, JSON.stringify(read));
@@ -857,8 +879,8 @@ const anyScalar = (members, parameters) => ({ ...writeContract("Things_Run", { m
 
 test("a member of an array element typed as any scalar takes text, a number or true/false as given and refuses an object; elsewhere the type is refused", async (t) => {
   const element = [{ name: "parameters", type: "array", required: true, items: { type: "object", members: [{ name: "name", type: "string", required: true }, { name: "value", type: "dynamic_scalar", required: true }] } }];
-  const runtime = await offlineRuntime(t, context, await corpus(t, anyScalar(element)));
-  const compose = async (value) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values: { "body:parameters": [{ name: "Region", value }] } }, context)).text);
+  const runtime = await sendingRuntime(t, await corpus(t, anyScalar(element)));
+  const compose = async (value) => built(runtime, { "body:parameters": [{ name: "Region", value }] });
   for (const value of ["west", 25, true]) { const reply = await compose(value); assert.deepEqual(reply.request?.body?.parameters, [{ name: "Region", value }], JSON.stringify(reply).slice(0, 600)); }
   assert.equal((await compose({ v: "west" })).code, "compose_refused");
   const topLevel = [{ name: "value", type: "dynamic_scalar", required: true }];

@@ -80,18 +80,20 @@ async function setup(t, largest = 30000, extend = async () => {}) {
     corpus_root: root, downloads_root: downloads, files_root: data, invocation: async () => ({ tenant_id: tenant, account_id: state.account }), credentials: { acquire: async () => "test-token" },
     fetch: async (url, init) => {
       if (new URL(String(url)).pathname.endsWith("/getDefinition")) return new Response(JSON.stringify({ definition: state.definition }), { status: 200, headers: { "content-type": "application/json" } });
-      state.sent.push({ url: String(url), body: JSON.parse(await new Response(init.body).text()) });
+      const text = await new Response(init.body).text();
+      state.sent.push({ url: String(url), body: text === "" ? null : JSON.parse(text), length: new Headers(init.headers).get("content-length") });
+      if (new URL(String(url)).pathname.endsWith("/refreshes")) return new Response(null, { status: 202 });
       return new Response(JSON.stringify({ id: "new-item" }), { status: 201, headers: { "content-type": "application/json" } });
     },
   });
   t.after(() => runtime.close());
   const sha = (id) => runtime.catalog.entry(id).contract_sha256;
   const read = async () => operationHandlers.operation_call(runtime, { id: "fabric/365", operation_sha256: sha("fabric/365"), input: { "path:workspaceId": workspaceA, "path:itemId": item }, select: ["response:definition.parts[].path"] }, signal);
-  const compose = async (from_result, input = {}) => operationHandlers.operation_compose(runtime, {
+  const call = async (from_result, input = {}) => operationHandlers.operation_call(runtime, {
     id: "fabric/344", operation_sha256: sha("fabric/344"), input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
   }, signal);
   const whole = (result) => ({ "body:definition.format": { result, path: "response:definition.format" }, "body:definition.parts": { result, path: "response:definition.parts" } });
-  return { runtime, state, read, compose, whole, data, dataRoot, root };
+  return { runtime, state, read, call, whole, data, dataRoot, root };
 }
 
 function shown(text) {
@@ -106,81 +108,76 @@ test("a read that selects only part paths returns a result handle and no payload
   for (const entry of state.definition.parts) assert.equal(JSON.stringify(reply).includes(entry.payload), false);
 });
 
-test("a body filled from a saved response is reviewed by path, size and SHA-256, and sent unchanged", async (t) => {
-  const { state, read, compose, whole, runtime } = await setup(t);
+test("a body filled from a saved response is sent unchanged, and the reply never echoes it", async (t) => {
+  const { state, read, call, whole } = await setup(t);
   const { result } = await read();
-  const composed = await compose(whole(result));
-  assert.equal(composed.error, undefined);
-  assert.deepEqual(composed.request.body, {
-    displayName: "Sales copy", type: "Report",
-    definition: { format: "PBIR-Legacy", parts: state.definition.parts.map((entry) => ({ path: entry.path, payload: shown(entry.payload), payloadType: entry.payloadType })) },
-  });
+  const sent = await call(whole(result));
+  assert.equal(sent.error, undefined);
   for (const entry of state.definition.parts) {
     assert.ok(Buffer.byteLength(entry.payload) > limits.display_max_text_bytes);
-    assert.equal(JSON.stringify(composed).includes(entry.payload), false);
+    assert.equal(JSON.stringify(sent).includes(entry.payload), false);
   }
-  const sent = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
-  assert.equal(sent.error, undefined);
   assert.equal(state.sent.length, 1);
   assert.ok(state.sent[0].url.includes(workspaceB));
   assert.deepEqual(state.sent[0].body, { displayName: "Sales copy", type: "Report", definition: state.definition });
 });
 
-test("a prepared write is refused if its operation contract changes before send", async (t) => {
-  const { runtime, state, read, compose, whole, root } = await setup(t);
+test("a write is refused, and nothing is sent, if its operation contract changed after its operation_sha256 was read", async (t) => {
+  const { state, read, call, whole, root } = await setup(t);
   const { result } = await read();
-  const prepared = await compose(whole(result));
-  assert.ok(prepared.digest);
   await write(root, "fabric/344/operation-contract/operation-contract.json", { ...consumer, path: "/v1/changed" });
-  const refused = await operationHandlers.operation_send(runtime, { digest: prepared.digest }, signal);
+  const refused = await call(whole(result));
   assert.equal(refused.error?.code, "operation_contract_changed");
   assert.equal(refused.requests_attempted, 0);
   assert.equal(state.sent.length, 0);
 });
 
-test("the same content through two handles gives the same reviewed request", async (t) => {
-  const { read, compose, whole } = await setup(t);
+test("the same content through two handles gives the same sent request", async (t) => {
+  const { state, read, call, whole } = await setup(t);
   const first = await read();
   const second = await read();
   assert.notEqual(first.result, second.result);
-  assert.deepEqual((await compose(whole(first.result))).request, (await compose(whole(second.result))).request);
+  await call(whole(first.result));
+  await call(whole(second.result));
+  assert.equal(state.sent.length, 2);
+  assert.deepEqual(state.sent[1], state.sent[0]);
 });
 
 test("a handle from another account is refused", async (t) => {
-  const { state, read, compose, whole } = await setup(t);
+  const { state, read, call, whole } = await setup(t);
   const { result } = await read();
   state.account = "someone-else";
-  const refused = await compose(whole(result));
+  const refused = await call(whole(result));
   assert.equal(refused.error.code, "result_unknown_or_expired");
-  assert.equal(refused.request, undefined);
+  assert.equal(state.sent.length, 0);
   state.account = "tester";
-  assert.equal((await compose(whole(result))).error, undefined);
+  assert.equal((await call(whole(result))).error, undefined);
+  assert.equal(state.sent.length, 1);
 });
 
 test("a saved value that does not fit the input's declared shape is refused", async (t) => {
-  const { read, compose } = await setup(t);
+  const { state, read, call } = await setup(t);
   const { result } = await read();
-  const refused = await compose({ "body:definition.parts": { result, path: "response:definition.format" } });
+  const refused = await call({ "body:definition.parts": { result, path: "response:definition.format" } });
   assert.equal(refused.error.code, "compose_refused");
   assert.deepEqual(refused.violations.map((violation) => [violation.key, violation.code]), [["body:definition.parts", "wrong_type"]]);
+  assert.equal(state.sent.length, 0);
 });
 
-test("a definition past the former 1 MiB request limit is composed and sent whole", async (t) => {
-  const { state, read, compose, whole, runtime } = await setup(t, 2 * 1048576);
+test("a definition past the former 1 MiB request limit is sent whole", async (t) => {
+  const { state, read, call, whole } = await setup(t, 2 * 1048576);
   const { result } = await read();
-  const composed = await compose(whole(result));
-  assert.equal(composed.error, undefined);
-  assert.equal(JSON.stringify(composed).includes(state.definition.parts[1].payload), false);
-  assert.equal(Object.hasOwn(limits, "max_value_bytes"), false);
-  const sent = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+  const sent = await call(whole(result));
   assert.equal(sent.error, undefined);
+  assert.equal(JSON.stringify(sent).includes(state.definition.parts[1].payload), false);
+  assert.equal(Object.hasOwn(limits, "max_value_bytes"), false);
   assert.deepEqual(state.sent[0].body.definition, state.definition);
 });
 
 test("a reference is refused when its slot is given twice, is not a body input, or its path is not a path of the saved response", async (t) => {
-  const { read, compose } = await setup(t);
+  const { read, call } = await setup(t);
   const { result } = await read();
-  const refusal = async (from_result, input) => { const reply = await compose(from_result, input); return [reply.error.code, reply.message ?? reply.error.message]; };
+  const refusal = async (from_result, input) => { const reply = await call(from_result, input); return [reply.error.code, reply.message ?? reply.error.message]; };
   assert.deepEqual(await refusal({ "body:definition.format": { result, path: "response:definition.format" } }, { "body:definition.format": "PBIR" }), ["result_reference_invalid", references.slot_twice]);
   assert.deepEqual(await refusal({ "path:workspaceId": { result, path: "response:definition.format" } }), ["result_reference_invalid", references.not_body]);
   assert.deepEqual(await refusal({ "body:definition.parts": { result, path: "response:definition.parts[].payload" } }), ["result_reference_invalid", references.path]);
@@ -267,17 +264,17 @@ async function withRefresh(t) {
 }
 
 test("a required member of an optional body is demanded only when a body is sent, and the form says so", async (t) => {
-  const { runtime } = await withRefresh(t);
+  const { runtime, state } = await withRefresh(t);
   const sha = runtime.catalog.entry("fabric/900").contract_sha256;
-  const compose = (input) => operationHandlers.operation_compose(runtime, { id: "fabric/900", operation_sha256: sha, input: { "path:workspaceId": workspaceA, ...input } }, signal);
-  const bare = await compose({});
-  assert.equal(bare.error, undefined);
-  assert.equal(bare.request.body ?? null, null);
-  const full = await compose({ "body:notifyOption": "NoNotification" });
-  assert.deepEqual(full.request.body, { notifyOption: "NoNotification" });
-  const partial = await compose({ "body:retryCount": 2 });
+  const call = (input) => operationHandlers.operation_call(runtime, { id: "fabric/900", operation_sha256: sha, input: { "path:workspaceId": workspaceA, ...input } }, signal);
+  const bare = await call({});
+  assert.equal(bare.error, undefined, JSON.stringify(bare));
+  const full = await call({ "body:notifyOption": "NoNotification" });
+  assert.equal(full.error, undefined, JSON.stringify(full));
+  assert.deepEqual(state.sent.map((entry) => entry.body), [null, { notifyOption: "NoNotification" }]);
+  const partial = await call({ "body:retryCount": 2 });
   assert.match(JSON.stringify(partial), /"key":"body:notifyOption","path":"notifyOption","code":"missing_required"/u);
-  assert.equal(partial.request, undefined);
+  assert.equal(state.sent.length, 2);
   const form = await operationHandlers.operation_form(runtime, { id: "fabric/900" }, signal);
   const slot = form.slots.find((entry) => entry.key === "body:notifyOption");
   assert.deepEqual([slot.required, slot.required_when_body_sent], [false, true]);
@@ -351,21 +348,19 @@ const notebook = JSON.stringify({ nbformat: 4, cells: [{ cell_type: "code", sour
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const partsFrom = (file) => ({ "body:definition.parts": [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file } }] });
 
-test("a body input is filled from a file in the folder for files to send, encoded as the corpus says for the input, reviewed by path, size and SHA-256, and never echoed", async (t) => {
+test("a body input is filled from a file in the folder for files to send, encoded as the corpus says for the input, sent, and never echoed", async (t) => {
   const { runtime, state, data } = await setup(t, 30000, withSources);
   await write(data, "notebooks/big.ipynb", notebook);
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
+  const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
+  assert.equal(sent.error, undefined, JSON.stringify(sent));
   const encoded = Buffer.from(notebook).toString("base64");
-  assert.deepEqual(composed.request.body.definition.parts, [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: "notebooks/big.ipynb", bytes: encoded.length, sha256: sha256(encoded), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) } }]);
-  assert.equal(JSON.stringify(composed).includes(encoded), false);
-  assert.equal(JSON.stringify(composed).includes("print('x')"), false);
-  const sent = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
   assert.equal(JSON.stringify(sent).includes(encoded), false);
-  assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
-  const absolute = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: join(data, "notebooks/big.ipynb") } } }, signal);
-  assert.deepEqual(absolute.request.body.displayName, { file: "notebooks/big.ipynb", bytes: Buffer.byteLength(notebook), sha256: sha256(notebook), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) });
+  assert.equal(JSON.stringify(sent).includes("print('x')"), false);
+  assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts), [[{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: encoded }]]);
+  const absolute = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: join(data, "notebooks/big.ipynb") } } }, signal);
+  assert.equal(absolute.error, undefined, JSON.stringify(absolute));
+  assert.equal(state.sent[1].body.displayName, notebook);
 });
 
 test("a text file is streamed into the request as text, escaped as the request needs, whatever characters it holds and wherever a piece of it ends", async (t) => {
@@ -374,12 +369,10 @@ test("a text file is streamed into the request as text, escaped as the request n
   const line = "é \"quoted\" \\ back\tslash 𝄞 \u0001 end\r\n";
   for (const text of ["", line, "x" + line.repeat(9000), line.repeat(70000)]) {
     await write(data, "long.txt", text);
-    const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: "long.txt" } } }, signal);
-    assert.equal(composed.error, undefined, JSON.stringify(composed.error));
-    assert.deepEqual(composed.request.body.displayName, { file: "long.txt", bytes: Buffer.byteLength(text), sha256: sha256(text), file_bytes: Buffer.byteLength(text), file_sha256: sha256(text) });
-    await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+    const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: "long.txt" } } }, signal);
+    assert.equal(sent.error, undefined, JSON.stringify(sent.error));
     assert.equal(state.sent.at(-1).body.displayName, text);
-    assert.equal(composed.request.headers["Content-Length"], String(Buffer.byteLength(JSON.stringify(state.sent.at(-1).body))));
+    assert.equal(state.sent.at(-1).length, String(Buffer.byteLength(JSON.stringify(state.sent.at(-1).body))));
   }
 });
 
@@ -389,26 +382,25 @@ test("a file is written as base64 wherever the corpus says a sibling states it: 
   await writeFile(join(data, "cover.bin"), bytes);
   await write(data, "note.txt", "plain words");
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const compose = (input, from_file) => operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
+  const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
   const encoded = bytes.toString("base64");
-  const top = await compose({ "body:coverType": "InlineBase64" }, { "body:cover": { file: "cover.bin" } });
+  const top = await call({ "body:coverType": "InlineBase64" }, { "body:cover": { file: "cover.bin" } });
   assert.equal(top.error, undefined, JSON.stringify(top));
-  assert.equal(top.request.body.cover.sha256, sha256(encoded));
-  const nested = await compose({}, { "body:attachments": [{ contentType: "InlineBase64", content: { file: "cover.bin" } }, { contentType: "InlineBase64", content: { file: "note.txt" } }] });
-  assert.deepEqual(nested.request.body.attachments.map((entry) => entry.content.sha256), [sha256(encoded), sha256(Buffer.from("plain words").toString("base64"))]);
-  await operationHandlers.operation_send(runtime, { digest: nested.digest }, signal);
-  assert.deepEqual(state.sent[0].body.attachments.map((entry) => entry.content), [encoded, Buffer.from("plain words").toString("base64")]);
-  const unmarked = await compose({}, { "body:cover": { file: "note.txt" } });
-  assert.equal(unmarked.request.body.cover.sha256, sha256("plain words"));
-  const unmarkedBytes = await compose({}, { "body:cover": { file: "cover.bin" } });
+  assert.equal(state.sent[0].body.cover, encoded);
+  await call({}, { "body:attachments": [{ contentType: "InlineBase64", content: { file: "cover.bin" } }, { contentType: "InlineBase64", content: { file: "note.txt" } }] });
+  assert.deepEqual(state.sent[1].body.attachments.map((entry) => entry.content), [encoded, Buffer.from("plain words").toString("base64")]);
+  await call({}, { "body:cover": { file: "note.txt" } });
+  assert.equal(state.sent[2].body.cover, "plain words");
+  const unmarkedBytes = await call({}, { "body:cover": { file: "cover.bin" } });
   assert.match(unmarkedBytes.message ?? unmarkedBytes.error?.message, /not valid UTF-8 text/u);
+  assert.equal(state.sent.length, 3);
 });
 
 test("without the corpus's value sources for the operation, a file for a text input is refused, because its encoding is not known", async (t) => {
   const { runtime, state, data } = await setup(t);
   await write(data, "notebooks/big.ipynb", notebook);
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
+  const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
   assert.equal(reply.error?.code, "file_reference_invalid");
   assert.match(reply.message ?? reply.error?.message, /value sources, which are unavailable for this operation/u);
   assert.equal(state.sent.length, 0);
@@ -422,13 +414,13 @@ test("a file is read only from the folder for files to send: the installed corpu
     await write(dataRoot, `${folder}/kept.txt`, "kept");
     await symlink(join(dataRoot, folder), join(data, `link-${folder}`));
     for (const file of [join(dataRoot, folder, "kept.txt"), `../${folder}/kept.txt`, `link-${folder}/kept.txt`]) {
-      const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
+      const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
       assert.equal(reply.error?.code, "file_reference_invalid", file);
       assert.match(reply.message ?? reply.error?.message, outsideOf, file);
     }
   }
   await write(dataRoot, "top.txt", "top");
-  const top = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
+  const top = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
   assert.match(top.message ?? top.error?.message, outsideOf);
   assert.equal(state.sent.length, 0);
 });
@@ -445,7 +437,7 @@ test("a file outside the folder for files to send is refused with a readable rea
   await writeFile(join(data, "bytes.bin"), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const refusal = async (from_file, input = {}) => {
-    const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
+    const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];
   };
   const outsideOf = /outside the folder for files to send, or reaches outside it through a link or a parent folder/u;
@@ -499,17 +491,6 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const { "g1/body:definition.parts[].path": _path, "g1/body:definition.parts[].payloadType": _type, "g1/body:definition.parts[].payload": _payload, ...rest } = request.answers;
   const blankFile = { ...rest, "g1/body:definition.parts": { each: [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: " " } }] } };
   await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answer_form_invalid" && /the answer's text is empty/u.test(error.message));
-});
-
-test("a text the corpus says is encoded is shown by size and SHA-256 however short it is, and a short text of another input is shown as it is", async (t) => {
-  const { runtime } = await setup(t, 30000, withSources);
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
-  const short = Buffer.from("tiny").toString("base64");
-  const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Small", "body:type": "Notebook", "body:definition.parts": [{ path: "a.txt", payloadType: "InlineBase64", payload: short }], "body:cover": short } }, signal);
-  assert.equal(composed.error, undefined, JSON.stringify(composed));
-  assert.deepEqual(composed.request.body.definition.parts[0].payload, { bytes: short.length, sha256: sha256(short) });
-  assert.equal(composed.request.body.definition.parts[0].path, "a.txt");
-  assert.equal(composed.request.body.displayName, "Small");
 });
 
 test("several values given to an input that takes one are refused with that reason", async (t) => {

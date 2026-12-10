@@ -39,7 +39,7 @@ test("a long-running operation resumed by its operation id with wait_for_complet
       state.statuses = [pending];
       calls.length = 0;
       const started = Date.now();
-      const reply = await operationHandlers.operation_send(api, request, signal);
+      const reply = await operationHandlers.operation_call(api, request, signal);
       assert.deepEqual([reply.outcome, reply.stop_reason, reply.polls_fetched, reply.follow_up_requests], ["in_progress", "checked_once", 1, 1], `${id} ${pending}: ${JSON.stringify(reply.code)}`);
       assert.deepEqual(calls, [`GET ${statusPath}`], id);
       assert.equal(reply.operation_id, guid(7));
@@ -48,13 +48,13 @@ test("a long-running operation resumed by its operation id with wait_for_complet
     }
     state.statuses = policy.failed_values.slice(0, 1);
     calls.length = 0;
-    const failed = await operationHandlers.operation_send(api, request, signal);
+    const failed = await operationHandlers.operation_call(api, request, signal);
     assert.deepEqual([failed.outcome, failed.stop_reason, calls.length], ["failed", "operation_failed", 1], id);
     state.statuses = policy.succeeded_values.slice(0, 1);
     state.result = expected === undefined ? {} : answerBody(contractOf(id), expected) ?? {};
     calls.length = 0;
     const started = Date.now();
-    const succeeded = await operationHandlers.operation_send(api, request, signal);
+    const succeeded = await operationHandlers.operation_call(api, request, signal);
     assert.ok(Date.now() - started < quick, `${id} fetched its result without pausing`);
     if (expected === undefined) assert.deepEqual([succeeded.outcome, succeeded.stop_reason, calls.length], ["completed", "succeeded_no_result", 1], id);
     else {
@@ -72,7 +72,7 @@ test("without the flag, and with it true, a resume keeps reading until the opera
   for (const flag of [{}, { wait_for_completion: true }]) {
     const calls = [];
     const api = await corpusRuntime(t, longRunningService(calls, { statuses: ["Running", "Succeeded"], result: {} }));
-    const reply = await operationHandlers.operation_send(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), ...flag }, signal);
+    const reply = await operationHandlers.operation_call(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), ...flag }, signal);
     assert.deepEqual([reply.outcome, reply.polls_fetched, calls.length], ["completed", 2, 2], JSON.stringify(flag));
   }
 });
@@ -124,16 +124,15 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
-    if (read === undefined || composed.digest === undefined) { skipped.push(id); continue; }
+    if (read === undefined) { skipped.push(id); continue; }
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
-    const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    const sent = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) { skipped.push(id); continue; }
     assert.deepEqual([sent.outcome, sent.stop_reason, sent.follow_up_requests, calls.length], ["in_progress", "accepted_deferred", 0, 1], id);
     calls.length = 0;
     let started = Date.now();
-    const pending = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+    const pending = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
     assert.deepEqual([pending.outcome, pending.stop_reason, pending.polls_fetched, calls.length], ["in_progress", "checked_once", 1, 1], `${id}: ${JSON.stringify(pending.code)}`);
     assert.equal(calls[0], `GET ${new URL(state.location).pathname}`);
     assert.ok(Date.now() - started < quick, `${id} answered without pausing`);
@@ -142,15 +141,15 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     state.value = read.completion.succeeded_values[0];
     calls.length = 0;
     started = Date.now();
-    const done = await operationHandlers.operation_send(api, { resume_token: pending.resume_token, wait_for_completion: false }, signal);
+    const done = await operationHandlers.operation_call(api, { resume_token: pending.resume_token, wait_for_completion: false }, signal);
     assert.equal(calls.length, 1, id);
     assert.ok(Date.now() - started < quick, `${id} answered without pausing`);
     assert.notEqual(done.outcome, "in_progress", `${id}: ${JSON.stringify(done.code)}`);
     assert.equal(done.resume_token, undefined);
     proven.push(id);
   }
-  t.diagnostic(`read once on resume: ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ") || "none"}`);
-  assert.ok(proven.length >= reconciled.length - 2, `proven ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ")}`);
+  t.diagnostic(`read once on resume: ${proven.length} of ${reconciled.length}; not sent or not tracked: ${skipped.join(", ") || "none"}`);
+  assert.ok(proven.length >= reconciled.length - 2, `proven ${proven.length} of ${reconciled.length}; not sent or not tracked: ${skipped.join(", ")}`);
 });
 
 test("a write followed by a read that ends failed reports the code and message the read gives in failureReason, for every such write whose read returns one", async (t) => {
@@ -174,12 +173,10 @@ test("a write followed by a read that ends failed reports the code and message t
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
-    if (composed.digest === undefined) continue;
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
-    const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    const sent = await operationHandlers.operation_call(api, { id, operation_sha256: form.operation_sha256, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
-    const ended = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+    const ended = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
     assert.equal(ended.outcome, "failed", `${id}: ${JSON.stringify(ended)}`);
     assert.deepEqual([ended.operation_error?.error_code, ended.operation_error?.error_message], [reason.errorCode, reason.message], `${id}: ${JSON.stringify(ended.operation_error)}`);
     proven.push(id);
@@ -220,7 +217,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
   assert.ok(proven.length >= reconciled.length - 2, `${proven.length} of ${reconciled.length}`);
 });
 
-test("review and follow-up lifetimes are independent by default and an explicit ticket lifetime is honored", async (t) => {
+test("a follow-up resume token lasts the default lifetime and an explicit ticket lifetime is honored", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const input = { "path:workspaceId": guid(1), "path:dataBuildToolJobId": guid(2) };
@@ -232,21 +229,19 @@ test("review and follow-up lifetimes are independent by default and an explicit 
     return json(undefined, 202, { location: String(address) + "/" + guid(3), "retry-after": "1" });
   };
   const api = await corpusRuntime(t, accepted);
-  const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, input };
-  const prepared = await operationHandlers.operation_compose(api, request, signal);
-  now += 86400000;
-  const sent = await operationHandlers.operation_send(api, { digest: prepared.digest, wait_for_completion: false }, signal);
+  const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, input, wait_for_completion: false };
+  const sent = await operationHandlers.operation_call(api, request, signal);
   assert.ok(sent.resume_token, JSON.stringify(sent.error));
   now += 900000;
-  const expired = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+  const expired = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
   assert.equal(expired.error?.code, "resume_token_unknown_or_expired");
 
   t.mock.property(settings, "limits", { ...settings.limits, ticket_ttl_ms: 2000 });
   const timed = await corpusRuntime(t, accepted);
-  const preview = await operationHandlers.operation_compose(timed, request, signal);
-  assert.equal(preview.expires_in_ms, 2000);
+  const started = await operationHandlers.operation_call(timed, { ...request, input: { ...input, "path:dataBuildToolJobId": guid(4) } }, signal);
+  assert.ok(started.resume_token, JSON.stringify(started.error));
   now += 2000;
-  const refused = await operationHandlers.operation_send(timed, { digest: preview.digest }, signal);
-  assert.equal(refused.error?.code, "digest_unknown_or_expired");
-  assert.equal(writes.length, 1);
+  const refused = await operationHandlers.operation_call(timed, { resume_token: started.resume_token, wait_for_completion: false }, signal);
+  assert.equal(refused.error?.code, "resume_token_unknown_or_expired");
+  assert.equal(writes.length, 2);
 });

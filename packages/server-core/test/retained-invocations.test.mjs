@@ -83,10 +83,10 @@ test("overlapping retained invocations pool with another owner and release only 
   await other.close();
   assert.equal(agent.closed, false);
   release[0].resolve();
-  assert.equal((await first).status, "completed");
+  assert.equal((await Promise.race([first, second])).status, "completed");
   assert.equal(agent.closed, false);
   release[1].resolve();
-  assert.equal((await second).status, "completed");
+  assert.deepEqual((await Promise.all([first, second])).map((reply) => reply.status), ["completed", "completed"]);
   assert.equal(agent.closed, true);
 });
 
@@ -116,7 +116,7 @@ test("invalid, unknown and already cancelled calls after close allocate no scope
   const invocation = await composed(owner);
   await owner.close();
   const close = t.mock.method(Agent.prototype, "close");
-  for (const method of ["send", "compose"]) assert.equal((await owner[method](null, context)).code, "invalid_input");
+  assert.equal((await owner.send(null, context)).code, "invalid_input");
   assert.deepEqual(await owner.invoker.send({}, context, undefined, {}), { status: "refused", sent: false, error: { code: "digest_unknown_or_expired" } });
   const abort = new AbortController();
   abort.abort();

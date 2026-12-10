@@ -12,7 +12,6 @@ import type { WriteGuardDependencies } from "../write-guard.js";
 export interface ExecutorParts extends WriteGuardDependencies {
   readonly release: (ticket: PreparedTicket) => Promise<void>;
   readonly requestMember: (key: string) => string;
-  readonly digests: TicketStore<PreparedTicket>;
   readonly resumes: TicketStore<ResumeTicket>;
   readonly results: SavedResultStore;
   readonly uncertain: UncertainWrites;

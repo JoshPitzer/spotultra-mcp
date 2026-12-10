@@ -92,7 +92,8 @@ async function upstreamGateway(t, response, limits = {}) {
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const [gatewayTool] = (await client.listTools()).tools;
   const call = async (input) => JSON.parse((await client.callTool({ name: gatewayTool.name, arguments: input }, { toolDefinition: gatewayTool })).content[0].text);
-  const described = await call({ mode: "describe", server_id: definition.id, tool: fixtureTool.name });
+  const found = await call({ mode: "search", server: definition.id, tool: fixtureTool.name, detail_level: "full" });
+  const described = found.servers[0].tools.find((entry) => entry.tool === fixtureTool.name);
   const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, schema_sha256: described.schema_sha256, arguments: {} } }, { toolDefinition: gatewayTool });
   return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
 }
@@ -184,7 +185,7 @@ test("a tool-returned error reaches the caller unchanged except for redacted cre
   assert.equal(saved.result.structuredContent.large.length, 8192);
 });
 
-test("configuration assigns provenance and offline search does not call an upstream", async (t) => {
+test("configuration assigns provenance, and a server that cannot be listed still shows it", async (t) => {
   const base = await configuration(t);
   const learn = base.definitions.find((entry) => entry.resource === null);
   assert.ok(learn);
@@ -199,9 +200,9 @@ test("configuration assigns provenance and offline search does not call an upstr
     callTool: async () => { calls += 1; throw new Error("unexpected upstream request"); },
     close: async () => {},
   } });
-  const result = await gateway.execute({ mode: "search", query: added.id });
-  assert.equal(result.items[0].source, "user");
-  assert.equal(calls, 0);
+  const result = await gateway.execute({ mode: "search", server: added.id, detail_level: "summary" });
+  assert.deepEqual(result.servers.map((entry) => [entry.server_id, entry.source, entry.error.code]), [[added.id, "user", "upstream_unavailable"]]);
+  assert.equal(calls, 1);
 });
 
 test("profile cannot manufacture shipped provenance", async (t) => {
@@ -235,7 +236,7 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   const { tool } = await pair(t, (input) => gateway.execute(input));
   const schema = tool.inputSchema;
   assert.equal(["offset", "limit"].some((name) => schema.properties[name].maximum !== undefined), false);
-  assert.equal(schema.properties.tools.maxItems, undefined);
+  assert.equal(Object.hasOwn(schema.properties, "tools"), false);
   const refused = async (request) => {
     try { await gateway.execute(request); return false; }
     catch (error) { assert.equal(error.code, "invalid_request", JSON.stringify(request)); return true; }
@@ -251,9 +252,10 @@ test("the gateway tool advertises the range the gateway enforces for every bound
       probed.push(name);
     }
     if (declared.type === "string" && declared.minLength !== undefined) {
-      assert.equal(await refused({ mode: "describe", server_id: "microsoft/test", tool: "synthetic", [name]: "".padEnd(declared.minLength - 1, "x") }), true, `${name} shorter than its minimum`);
+      const request = ["query", "path", "domain", "method"].includes(name) ? { mode: "operations" } : name === "server_id" ? { mode: "call", tool: "synthetic", arguments: {} } : { mode: "search" };
+      assert.equal(await refused({ ...request, [name]: "".padEnd(declared.minLength - 1, "x") }), true, `${name} shorter than its minimum`);
       probed.push(name);
     }
   }
-  assert.deepEqual(probed, ["server_id", "tool", "offset", "limit"]);
+  assert.deepEqual(probed, ["server", "tool", "query", "path", "domain", "method", "server_id", "offset", "limit"]);
 });

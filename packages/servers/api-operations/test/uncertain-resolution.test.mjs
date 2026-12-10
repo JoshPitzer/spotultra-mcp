@@ -14,11 +14,11 @@ async function tools(t, fetch, extra = {}) {
     const reply = await client.callTool({ name, arguments: args });
     return decodeToolReply(reply);
   };
-  async function prepare(id, input, choice = {}) {
+  async function send(id, input, options = {}) {
     const form = await call("operation_form", { id });
-    return call("operation_compose", { id, operation_sha256: form.operation_sha256, input, ...choice });
+    return call("operation_call", { id, operation_sha256: form.operation_sha256, input, ...options });
   }
-  return { prepare, send: (digest, options = {}) => call("operation_send", { digest, ...options }), close: () => api.close() };
+  return { send, close: () => api.close() };
 }
 
 const job = "fabric/196";
@@ -35,7 +35,7 @@ test("a lost job-start reply remains protected across the old cutoff and restart
     return json(undefined, 202, { location: String(url) + "/" + guid(4), "retry-after": "1" });
   };
   const first = await tools(t, fetch, { runs_root: runs });
-  const lost = await first.send((await first.prepare(job, input)).digest);
+  const lost = await first.send(job, input);
   assert.equal(lost.outcome_uncertain, true);
   assert.ok(lost.retry_confirmation);
   await first.close();
@@ -43,22 +43,21 @@ test("a lost job-start reply remains protected across the old cutoff and restart
   const identity = { ...context };
   const second = await tools(t, fetch, { runs_root: runs, invocation: async () => ({ ...identity }) });
   t.after(() => rm(runs, { recursive: true, force: true }));
-  const pending = await second.prepare(job, input);
+  const pending = await second.send(job, input);
   assert.equal(pending.error.code, "write_outcome_uncertain");
   assert.equal(pending.retry_confirmation, lost.retry_confirmation);
   assert.match(pending.retry_question, /twice/);
   const choice = { retry_confirmation: pending.retry_confirmation };
   identity.account_id = "other";
-  assert.equal((await second.prepare(job, input, choice)).error.code, "retry_confirmation_invalid");
+  assert.equal((await second.send(job, input, choice)).error.code, "retry_confirmation_invalid");
   identity.account_id = context.account_id;
-  assert.equal((await second.prepare(job, { ...input, "path:dataBuildToolJobId": guid(3) }, choice)).error.code, "retry_confirmation_invalid");
-  const reviews = await Promise.all([second.prepare(job, input, choice), second.prepare(job, input, choice)]);
-  assert.ok(reviews.every((r) => r.digest && r.retry_warning));
+  assert.equal((await second.send(job, { ...input, "path:dataBuildToolJobId": guid(3) }, choice)).error.code, "retry_confirmation_invalid");
   assert.equal(writes, 1);
-  const sends = await Promise.all(reviews.map((r) => second.send(r.digest, { wait_for_completion: false })));
+  const retry = { ...choice, wait_for_completion: false };
+  const sends = await Promise.all([second.send(job, input, retry), second.send(job, input, retry)]);
   assert.equal(sends.filter((r) => r.http_status === 202 && !r.error).length, 1);
   assert.equal(writes, 2);
-  assert.equal((await second.prepare(job, input, choice)).error.code, "retry_confirmation_invalid");
+  assert.equal((await second.send(job, input, choice)).error.code, "retry_confirmation_invalid");
 });
 
 test("a Fabric acceptance with a tracking location follows the original job even if its reply body is lost", async (t) => {
@@ -71,7 +70,7 @@ test("a Fabric acceptance with a tracking location follows the original job even
     assert.ok(String(url).endsWith("/instances/" + guid(4)));
     return json({ id: guid(4), itemId: guid(2), status: "Completed", jobType: "Execute", invokeType: "Manual" });
   });
-  const result = await api.send((await api.prepare(job, input)).digest);
+  const result = await api.send(job, input);
   assert.equal(result.outcome, "completed", JSON.stringify(result));
   assert.deepEqual(calls, ["POST", "GET"]);
 });
@@ -80,13 +79,12 @@ test("a definitive refusal permits a fresh authorized request immediately", asyn
   let writes = 0;
   const api = await tools(t, (url) => ++writes === 1 ? json({ errorCode: "InvalidRequest", message: "Job not accepted" }, 400)
     : json(undefined, 202, { location: String(url) + "/" + guid(4) }));
-  const rejected = await api.send((await api.prepare(job, input)).digest);
+  const rejected = await api.send(job, input);
   assert.equal(rejected.http_status, 400);
   assert.equal(rejected.retry_confirmation, undefined);
-  const fresh = await api.prepare(job, input);
-  assert.ok(fresh.digest);
   assert.equal(writes, 1);
-  assert.equal((await api.send(fresh.digest, { wait_for_completion: false })).http_status, 202);
+  assert.equal((await api.send(job, input, { wait_for_completion: false })).http_status, 202);
+  assert.equal(writes, 2);
 });
 
 for (const initiallyVisible of [true, false]) {
@@ -100,19 +98,18 @@ for (const initiallyVisible of [true, false]) {
       reads++;
       return visible ? json({ status: "Completed" }) : json({ error: { code: "NotFound" } }, 404);
     });
-    const first = await api.send((await api.prepare(refresh, args)).digest);
+    const first = await api.send(refresh, args);
     if (initiallyVisible) {
       assert.equal(first.earlier_write_verified, true, JSON.stringify(first));
       assert.equal(first.outcome, "completed");
     } else {
       assert.equal(first.http_status, 503);
       assert.ok(first.retry_confirmation);
-      assert.equal((await api.prepare(refresh, args)).error.code, "write_outcome_uncertain");
+      assert.equal((await api.send(refresh, args)).error.code, "write_outcome_uncertain");
       visible = true;
-      const recovered = await api.prepare(refresh, args);
+      const recovered = await api.send(refresh, args);
       assert.equal(recovered.earlier_write_verified, true, JSON.stringify(recovered));
       assert.equal(recovered.outcome, "completed");
-      assert.equal(recovered.digest, undefined);
     }
     assert.ok(reads >= 1);
     assert.equal(writes, 1);
@@ -129,7 +126,7 @@ test("a pending or throttled evidence read returns after one check and never res
       if (calls.length > 2) return json({ status: "Completed" });
       return json(status === 202 ? { status: "InProgress" } : { error: { code: "Throttled" } }, status, { "retry-after": "1" });
     });
-    const answer = await api.send((await api.prepare("power-bi/184", args)).digest);
+    const answer = await api.send("power-bi/184", args);
     assert.deepEqual(calls, ["POST", "GET"]);
     if (status === 202) {
       assert.equal(answer.earlier_write_verified, true);
@@ -149,11 +146,10 @@ test("newly visible evidence prevents even a previously authorized repeat", asyn
     if (init.method === "POST") { writes++; return json({}, 503, { "x-ms-request-id": guid(4) }); }
     return visible ? json({ status: "Completed" }) : json({}, 404);
   });
-  const first = await api.send((await api.prepare("power-bi/184", args)).digest);
-  const retry = await api.prepare("power-bi/184", args, { retry_confirmation: first.retry_confirmation });
-  assert.ok(retry.digest);
+  const first = await api.send("power-bi/184", args);
+  assert.ok(first.retry_confirmation);
   visible = true;
-  const observed = await api.send(retry.digest);
+  const observed = await api.send("power-bi/184", args, { retry_confirmation: first.retry_confirmation });
   assert.equal(observed.outcome, "completed");
   assert.equal(observed.earlier_write_verified, true);
   assert.equal(writes, 1);
