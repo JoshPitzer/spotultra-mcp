@@ -55,7 +55,7 @@ For a single call with inputs already known, your assistant calls the operation 
 
 ### Three tools, not about 120
 
-Your assistant sees three tools: `spotultra_status`, `spotultra_instructions` and `spotultra_gateway`. Those three stay the same however many servers and items it reaches. A server's tools enter the conversation only when your assistant searches that server, and a tool's schema only when it is about to call it. Each call is checked against that live schema, so your assistant doesn't guess endpoints or argument names.
+Your assistant sees three tools: `spotultra_status`, `spotultra_search` and `spotultra_call`. Those three stay the same however many servers and items it reaches. A server's tools and instructions enter the conversation only when your assistant looks them up with `spotultra_search`. Each call is checked against the tool's live schema, so your assistant doesn't guess endpoints or argument names.
 
 Compare that with adding Microsoft's servers to your client yourself. An MCP client reads the tool list of every server you add and sends each tool's name, description and full input schema to the model with every request. As of 2 December 2026, this is what your assistant would carry:
 

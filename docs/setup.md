@@ -20,7 +20,7 @@ The installed `spotultra-mcp` command reports and completes each setup stage:
 | MCP client registration | `spotultra-mcp status` | The client is registered with the `server` `name`, `command` and `args` reported by `status` |
 | Optional CLI | `spotultra-mcp onboarding --section setup/cli` | The CLI checks pass, or the user defers the CLI |
 
-In the MCP client, `spotultra_status` reports `operational: true` once setup is complete, and `spotultra_instructions` is the operating guide.
+In the MCP client, `spotultra_status` reports `operational: true` once setup is complete, and `spotultra_search` finds the servers, their instructions and the REST operations.
 
 ## Corpus setup diagnostics and recovery
 
