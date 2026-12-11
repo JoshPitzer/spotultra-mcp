@@ -1,6 +1,6 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, RuntimeSettings, ValueOption } from "../configuration/types.js";
+import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, ValueOption } from "../configuration/types.js";
 import { relocationChoice, type RelocationChoice } from "../data/relocation.js";
 import { cliConfig } from "./config.js";
 import { followingChoices, isListOption, selectedLists, type ListValues } from "./lists.js";

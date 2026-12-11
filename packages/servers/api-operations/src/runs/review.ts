@@ -12,7 +12,6 @@ import type { FileRun, RecordRun, PendingWrite, ReviewedStage, ReviewedWrite } f
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
 
-export { clearStage, clearFileStage } from "./stage.js";
 
 const { codes, limits, members, texts } = runsConfig;
 const phases = codes.phases;

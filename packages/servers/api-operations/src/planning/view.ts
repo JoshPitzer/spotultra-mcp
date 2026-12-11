@@ -1,7 +1,7 @@
 import { KEYS, deprecationView, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, effects, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanRequest, PlanStep } from "./types.js";
+import type { Plan, PlanStep } from "./types.js";
 import { conditionForms } from "./catalog.js";
 import { repeatsPerRecord } from "./repeats.js";
 import { ref } from "./step-context.js";

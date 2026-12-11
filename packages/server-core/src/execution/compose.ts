@@ -65,15 +65,3 @@ export function deprecatedNotice(ticket: { readonly request: ComposedOperationRe
   const sent = deprecatedInputs(ticket.request.slots, ticket.request.bound_values);
   return sent.length === 0 ? {} : { deprecated_inputs: sent };
 }
-
-export function compositionDocument(ticket: ComposedTicket) {
-  return {
-    plane: ticket.operation.entry.provider, id: ticket.operation.entry.reference_id,
-    operation_sha256: ticket.operation.entry.contract_sha256,
-    request: ticket.request.display, execution_identity: ticket.operation.contract.executionIdentity,
-    effect: ticket.operation.entry.effect, response_policy: ticket.policy,
-    linked_contracts: ticket.linked,
-    ...(ticket.operation.contract.concurrency ? { server_managed_concurrency: ticket.operation.contract.concurrency } : {}),
-    ...deprecatedNotice(ticket),
-  };
-}

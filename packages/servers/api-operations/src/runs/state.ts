@@ -33,7 +33,6 @@ export type SelectionLookupCapability = RunCapability<"plan", "notes">;
 export type SelectionMatchingCapability = RunCapability<"origins" | "plan", "childMatches" | "notes" | "recordConditions" | "selections" | "unreadable">;
 export type SelectionTraversalCapability = RunCapability<"items" | "on_failure" | "once" | "plan" | "selections", "childMatches" | "childReads" | "gone" | "goneParents" | "matched" | "nestedSelection" | "notes" | "recordConditions">;
 
-export type ExecutionCapability = ReturnType<RunStateOwner["execution"]>;
 
 export class RunSelectionState {
   constructor(private readonly run: RunCapability<"plan", "selections" | "chosen" | "picks">) {}

@@ -1,4 +1,4 @@
-import { canonicalJson, compareModes, digestHex, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { canonicalJson, compareModes, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { requestInvalid } from "./request.js";
 import type { ListChild, Plan } from "./types.js";

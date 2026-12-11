@@ -15,9 +15,3 @@ export function selectionShortMember(set: PlannedSet, member: string): string {
 export function levelsOf(member: string, marker: string): number {
     return member.split(marker).length - 1;
   }
-
-export { readPrerequisites, goalsBefore } from "./graph-queries.js";
-
-export { enclosingAddress, containerOf, listedValues, elementValue, elementKey, leaves, reshaped, filterText, baseInput } from "./input-facts.js";
-
-export { conditionKey, inChildList, fragmentOperators, perRecord, arrayOf, resourceSteps, conditionName, comparisonsCompatible } from "./condition-facts.js";

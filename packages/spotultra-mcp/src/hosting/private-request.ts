@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import type { RequestListener, ServerResponse } from "node:http";
 import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import type { RuntimeSettings } from "../configuration/types.js";

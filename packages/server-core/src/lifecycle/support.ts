@@ -8,11 +8,7 @@ import { LifecycleError } from "./errors.js";
 import { own } from "./paths.js";
 import type { LifecycleResult } from "./types.js";
 
-export { failureCode, LifecycleError } from "./errors.js";
-export { header, withBody } from "./headers.js";
-export { deletePath, own, readPath, setPath } from "./paths.js";
-export { active, delay, pause, statedThrottle, statedWait } from "./timing.js";
-export { cleanHttps, trackingUrl } from "./urls.js";
+export { trackingUrl } from "./urls.js";
 
 const { errors } = lifecycleConfig;
 const controlCharacters = pattern(shared.patterns.control_characters);

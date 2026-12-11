@@ -1,4 +1,4 @@
-import { ApiOperationsError, isObject, type JsonObject, type ReplacingWriter, type WorkRegistry } from "@spotultra/server-core";
+import { ApiOperationsError, type JsonObject, type ReplacingWriter, type WorkRegistry } from "@spotultra/server-core";
 import type { PayloadReader } from "../layout/payloads.js";
 import { subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
@@ -155,8 +155,4 @@ export function heldRunning(environment: Environment, subject: Subject, outcome:
 export function requireSubject(step: StepContext): Subject {
   if (step.subject === undefined) refuse(errors.subject_required);
   return step.subject;
-}
-
-export function isRecord(value: unknown): value is JsonObject {
-  return isObject(value);
 }

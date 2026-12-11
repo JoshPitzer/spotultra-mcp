@@ -1,4 +1,3 @@
-import { type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { stepFolder } from "../layout/paths.js";
 import { errors, refuse } from "../shared/errors.js";
@@ -26,8 +25,4 @@ export async function fileAnswer(step: StepContext, inStep: readonly string[], p
 export function textOf(value: unknown, name: string): string {
   if (typeof value !== "string" || value.length === 0) refuse(errors.input_invalid, name);
   return value;
-}
-
-export function valuesOf(entries: Readonly<Record<string, JsonValue | undefined>>): JsonObject {
-  return Object.fromEntries(Object.entries(entries).filter((entry): entry is [string, JsonValue] => entry[1] !== undefined));
 }

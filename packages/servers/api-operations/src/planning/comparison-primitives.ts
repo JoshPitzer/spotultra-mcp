@@ -68,10 +68,6 @@ export function takesOperators(compare: CompareMode): boolean {
   return ordered.includes(compare) && operatorsFor(compare).some((word) => !listsValues(word) && fragmentCheck(word) === undefined);
 }
 
-export function absentWord(compare: CompareMode): string | undefined {
-  return operatorsFor(compare).find(isAbsent);
-}
-
 export function formsFor(compare: CompareMode): readonly string[] {
   return operatorsFor(compare);
 }
