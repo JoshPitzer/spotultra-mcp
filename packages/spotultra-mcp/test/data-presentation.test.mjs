@@ -35,7 +35,7 @@ test("data inspection and transfer services never reach instruction or presentat
       await visit(target);
     }
   }
-  for (const file of ["status", "relocation", "diagnostics", "cli-discovery", "sync-notice", "long-paths", "corpus-presentation"]) await visit(join(root, "data", `${file}.ts`));
+  for (const file of ["status", "relocation", "diagnostics", "cli-registration", "sync-notice", "long-paths", "corpus-presentation"]) await visit(join(root, "data", `${file}.ts`));
   await visit(join(root, "shared", "launcher.ts"));
 });
 

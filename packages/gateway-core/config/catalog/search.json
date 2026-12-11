@@ -1,5 +1,0 @@
-{
-  "normalization": "NFKC",
-  "term_separator": { "source": "\\s+", "flags": "u" },
-  "compact_strip": { "source": "[^\\p{L}\\p{N}]+", "flags": "gu" }
-}
