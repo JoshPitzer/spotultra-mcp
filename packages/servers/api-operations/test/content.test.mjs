@@ -87,7 +87,6 @@ async function setup(t, largest = 30000, extend = async () => {}) {
     },
   });
   t.after(() => runtime.close());
-  const sha = (id) => runtime.catalog.entry(id).contract_sha256;
   const read = async () => operationHandlers.operation_call(runtime, { id: "fabric/365", input: { "path:workspaceId": workspaceA, "path:itemId": item }, select: ["response:definition.parts[].path"] }, signal);
   const call = async (from_result, input = {}) => operationHandlers.operation_call(runtime, {
     id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
@@ -227,7 +226,7 @@ test("a plan that reads a definition and then creates an item is runnable and pr
 
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {
   const { runtime, request, state } = await planned(t);
-  const plan = await operationHandlers.operation_plan(runtime, request, signal);
+  await operationHandlers.operation_plan(runtime, request, signal);
   const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.sent.length, 0);
@@ -265,7 +264,6 @@ async function withRefresh(t) {
 
 test("a required member of an optional body is demanded only when a body is sent, and the form says so", async (t) => {
   const { runtime, state } = await withRefresh(t);
-  const sha = runtime.catalog.entry("fabric/900").contract_sha256;
   const call = (input) => operationHandlers.operation_call(runtime, { id: "fabric/900", input: { "path:workspaceId": workspaceA, ...input } }, signal);
   const bare = await call({});
   assert.equal(bare.error, undefined, JSON.stringify(bare));
@@ -332,14 +330,14 @@ test("the format the read was asked for is carried into the copied definition wh
 
 test("a format the read returned is never replaced by the one it was asked for, and nothing is added when the read was not asked for one", async (t) => {
   const returned = await withFormat(t);
-  const plan = await operationHandlers.operation_plan(returned.runtime, returned.request, signal);
+  await operationHandlers.operation_plan(returned.runtime, returned.request, signal);
   const pending = await settledRun(returned.runtime, { ...returned.request }, signal);
   assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "PBIR-Legacy");
   const plain = await withFormat(t);
   plain.state.definition = { parts: plain.state.definition.parts };
   const { "g1/query_parameters:format": _format, ...answers } = plain.request.answers;
   const request = { ...plain.request, answers };
-  const made = await operationHandlers.operation_plan(plain.runtime, request, signal);
+  await operationHandlers.operation_plan(plain.runtime, request, signal);
   const waiting = await settledRun(plain.runtime, { ...request }, signal);
   assert.equal(waiting.confirmation.writes[0].shown[0].body.definition.format, undefined);
 });
@@ -351,7 +349,6 @@ const partsFrom = (file) => ({ "body:definition.parts": [{ path: "notebook-conte
 test("a body input is filled from a file in the folder for files to send, encoded as the corpus says for the input, sent, and never echoed", async (t) => {
   const { runtime, state, data } = await setup(t, 30000, withSources);
   await write(data, "notebooks/big.ipynb", notebook);
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
   assert.equal(sent.error, undefined, JSON.stringify(sent));
   const encoded = Buffer.from(notebook).toString("base64");
@@ -365,7 +362,6 @@ test("a body input is filled from a file in the folder for files to send, encode
 
 test("a text file is streamed into the request as text, escaped as the request needs, whatever characters it holds and wherever a piece of it ends", async (t) => {
   const { runtime, state, data } = await setup(t, 30000, withSources);
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const line = "é \"quoted\" \\ back\tslash 𝄞 \u0001 end\r\n";
   for (const text of ["", line, "x" + line.repeat(9000), line.repeat(70000)]) {
     await write(data, "long.txt", text);
@@ -381,7 +377,6 @@ test("a file is written as base64 wherever the corpus says a sibling states it: 
   const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80, 0x41]);
   await writeFile(join(data, "cover.bin"), bytes);
   await write(data, "note.txt", "plain words");
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
   const encoded = bytes.toString("base64");
   const top = await call({ "body:coverType": "InlineBase64" }, { "body:cover": { file: "cover.bin" } });
@@ -399,7 +394,6 @@ test("a file is written as base64 wherever the corpus says a sibling states it: 
 test("without the corpus's value sources for the operation, a file for a text input is refused, because its encoding is not known", async (t) => {
   const { runtime, state, data } = await setup(t);
   await write(data, "notebooks/big.ipynb", notebook);
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
   assert.equal(reply.error?.code, "file_reference_invalid");
   assert.match(reply.message ?? reply.error?.message, /value sources, which are unavailable for this operation/u);
@@ -408,7 +402,6 @@ test("without the corpus's value sources for the operation, a file for a text in
 
 test("a file is read only from the folder for files to send: the installed corpus, the user folder, the downloads and the data folder itself are refused, by a relative path, an absolute one and a link", async (t) => {
   const { runtime, state, data, dataRoot } = await setup(t, 30000, withSources);
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const outsideOf = /outside the folder for files to send/u;
   for (const folder of ["_operations", "user", "downloads", "anything-else"]) {
     await write(dataRoot, `${folder}/kept.txt`, "kept");
@@ -435,7 +428,6 @@ test("a file outside the folder for files to send is refused with a readable rea
   await symlink(join(outside, "secret.txt"), join(data, "link.txt"));
   await symlink(outside, join(data, "linked-folder"));
   await writeFile(join(data, "bytes.bin"), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
-  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const refusal = async (from_file, input = {}) => {
     const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];

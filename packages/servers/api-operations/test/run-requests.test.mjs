@@ -16,7 +16,7 @@ test("start projection validation precedes admission and repeated starts bypass 
   t.after(() => runner.close());
   const goal = { operations: ["fabric/2"] };
   const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
-  const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   const request = { goal, answers, start_token: "projection" };
   await assert.rejects(runner.handle({ ...request, select: ["response:missing"] }, context, signal), { code: "run_select_invalid" });
   assert.equal(created, 0);

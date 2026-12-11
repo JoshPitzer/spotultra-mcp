@@ -1,13 +1,12 @@
 import type { RunProgressState, ItemsCapability } from "./state.js";
 import { jointCollectionItems } from "./joint-collections.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, shared } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave } from "@spotultra/server-core";
 import { appliesToItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { bindings, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { OuterRecord, RunItem, Selection, Withheld } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { chosen } from "./tokens.js";
 import { inventoryFileSelection } from "./file-inventory.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunInputs } from "./execution-inputs.js";
@@ -15,7 +14,7 @@ import type { RunSelection } from "./execution-selection.js";
 import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionScopes } from "./execution-facts.js";
 import { executionWorkBudget } from "./execution-interruption.js";
 
-const { codes, limits, members, texts } = runsConfig;
+const { codes, limits, texts } = runsConfig;
 
 const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;

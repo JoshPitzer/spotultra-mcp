@@ -199,7 +199,7 @@ test("tenant JSON uses the private JSON encoding and preserves an identical reco
 
 test("JSON encoding aliases round-trip and unsupported policies leave storage intact", async (t) => {
   const { configurationConfig } = await import("../dist/configuration/config.js");
-  const { readJson, writePrivateJson } = await import("../dist/configuration/files.js");
+  const { readJson, writePrivateJson } = await import("../dist/configuration/json.js");
   const { recordTenant } = await import("../dist/data/tenant.js");
   const root = await mkdtemp(join(tmpdir(), "tenant-alias-"));
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -60,7 +60,7 @@ async function both(t, chunks, reader = { threshold_bytes: 8, chunk_bytes: 5 }) 
 
 const line = (message) => `${JSON.stringify(message)}\n`;
 const request = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "echo", arguments: { value } } });
-const gatewayCall = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", arguments: { value } } } });
+const gatewayCall = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { arguments: { value } } } });
 const bytesOf = (...parts) => Buffer.concat(parts.map((part) => Buffer.isBuffer(part) ? part : Buffer.from(part)));
 
 test("ordinary small messages, several in one chunk, blank lines and CRLF endings arrive exactly as the SDK reader delivers them", async (t) => {
@@ -92,7 +92,7 @@ test("a message split at every byte arrives exactly as before, with long strings
 test("a byte-order mark at the start of a long value, after an escape and in the middle is kept, in the spool file and in the message", async (t) => {
   const values = [`\u{FEFF}${"a".repeat(40)}`, `${"a".repeat(20)}\n\u{FEFF}${"b".repeat(20)}`, `${"a".repeat(20)}\u{FEFF}${"b".repeat(20)}`];
   for (const value of values) {
-    for (const text of [line(gatewayCall(7, value)), `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"mode":"call","arguments":{"value":"${JSON.stringify(value).slice(1, -1).replace("\u{FEFF}", "\\ufeff")}"}}}}\n`]) {
+    for (const text of [line(gatewayCall(7, value)), `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"arguments":{"value":"${JSON.stringify(value).slice(1, -1).replace("\u{FEFF}", "\\ufeff")}"}}}}\n`]) {
       const { before, after, seen } = await both(t, [Buffer.from(text)], { threshold_bytes: 32, chunk_bytes: 5 });
       assert.deepEqual(after, before);
       assert.equal(before[0][1].params.arguments.arguments.value, value);
@@ -112,7 +112,7 @@ test("long object keys stay in the message, long values are spooled, and escaped
 });
 
 const escapedUnits = (value) => Array.from({ length: value.length }, (_, at) => `\\u${value.charCodeAt(at).toString(16).padStart(4, "0")}`).join("");
-const gatewayText = (id, spelled) => `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"mode":"call","arguments":{"value":"${spelled}"}}}}\n`;
+const gatewayText = (id, spelled) => `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"arguments":{"value":"${spelled}"}}}}\n`;
 
 test("a value is spooled by the size of its decoded text, never by the length of its escapes, at every split position", async (t) => {
   const reader = { threshold_bytes: 32, chunk_bytes: 5 };
@@ -176,8 +176,8 @@ test("a long value outside the gateway's call arguments reaches the message as i
   await transport.start();
   const long = "t".repeat(100);
   stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_status", arguments: { topics: [long] } } }));
-  stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", tool: long } } }));
-  stdin.write(line({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", arguments: { value: long } } } }));
+  stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { tool: long } } }));
+  stdin.write(line({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: gatewayTool, arguments: { arguments: { value: long } } } }));
   await arrived(3);
   assert.equal(received[0].message.params.arguments.topics[0], long);
   assert.equal(received[1].message.params.arguments.tool, long);
@@ -242,7 +242,7 @@ test("a cancellation releases nothing while its call runs; the content goes when
   assert.equal(await spool.within(received[0].scope, () => expandSpooled(path, spool)), "q".repeat(100));
   await spool.settle(received[0].scope);
   await assert.rejects(stat(path));
-  stdin.write(`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"mode":"call","arguments":{"value":"${"r".repeat(200)}`);
+  stdin.write(`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"arguments":{"value":"${"r".repeat(200)}`);
   stdin.end();
   await closed;
   await assert.rejects(stat(spool.folder));
@@ -292,7 +292,7 @@ async function gatedGateway(t) {
   stdin.write(line({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stdio-calls", version: "0.0.0" } } }));
   await until(() => replies.length === 1);
   stdin.write(line({ jsonrpc: "2.0", method: "notifications/initialized" }));
-  const call = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", arguments: { value } } } });
+  const call = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { server_id: "spotultra/api-operations", tool: "operation_compose", arguments: { value } } } });
   return { spool, calls, replies, stdin, until, call };
 }
 

@@ -198,7 +198,7 @@ test("cancelling an operation_call while the receiver holds the stream back ends
   };
   const payload = await big(256, 3);
   const { parts, pieces } = withBig(payload, fixture);
-  const sending = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
+  const sending = h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
   await first;
   assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
   await h.write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: sending.id } })}\n`]);
@@ -223,7 +223,7 @@ test("an operation_call refused after its content was spooled sends nothing, lea
   assert.notEqual(refused.error, undefined);
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
-  const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } } });
+  const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } } });
   const quoted = JSON.stringify("\u0000big\u0000").slice(1, -1);
   await h.write([text.slice(0, text.indexOf(quoted))]);
   let written = 0;
@@ -245,7 +245,7 @@ test("a long string in a gateway member other than the call's arguments reaches 
   const h = await harness(t);
   const query = `${"report ".repeat(12000)}definition`;
   assert.ok(Buffer.byteLength(query) > settings.stdio.spool.threshold_bytes);
-  const reply = await h.gateway({ mode: "call", server_id: "spotultra/api-operations", tool: query, arguments: {} });
+  const reply = await h.gateway({ server_id: "spotultra/api-operations", tool: query, arguments: {} });
   assert.equal(reply.error.code, "tool_not_found", JSON.stringify(reply.error).slice(0, 400));
   assert.ok(query.startsWith(reply.error.details.tool), JSON.stringify(reply.error).slice(0, 400));
   assert.equal(JSON.stringify(reply).includes(h.spoolAt), false);
@@ -269,7 +269,7 @@ const reproduced = [
 ];
 
 async function calledWith(h, spec, value, pieces) {
-  const form = await h.upstream("operation_form", { id: spec.id });
+  await h.upstream("operation_form", { id: spec.id });
   const args = { id: spec.id, input: { ...spec.base, [spec.slot]: value }, wait_for_completion: false };
   const before = h.records.length;
   const reply = await h.called("operation_call", args, pieces);
@@ -377,7 +377,7 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
   const pieceBound = settings.stdio.spool.chunk_bytes;
   for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
   assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
-  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  await h.upstream("operation_form", { id: "fabric/411" });
   const proven = await h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
   assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
   assert.equal(h.records.length, 1, "only the value that fits the ceiling was sent");
@@ -420,7 +420,7 @@ function keepBodies(h) {
 test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
   const h = await harness(t, { threshold: 64 });
   keepBodies(h);
-  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  await h.upstream("operation_form", { id: "fabric/411" });
   const call = (input) => h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
   const within = await call({ "body:description": "d".repeat(200) });
   assert.equal(within.http_status, 201, JSON.stringify(within.error ?? within.violations));
@@ -438,7 +438,7 @@ test("a spooled body text is held to its contract's max_length, and one for a me
 
 test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
   const h = await harness(t, { threshold: 64 });
-  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  await h.upstream("operation_form", { id: "fabric/411" });
   const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
   keepBodies(h);
   const sent = await h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
@@ -476,9 +476,9 @@ test("an operation_call whose JSON-RPC id another call reuses while it runs send
   payloads.set(payload.sha256, payload);
   const { parts, pieces } = withBig(payload, fixture);
   const gate = h.holdPrivate("operation_call");
-  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
-  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_search", arguments: { query: "report" } } }, undefined, composing.id);
+  h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_search", arguments: { query: "report" } } }, undefined, composing.id);
   const [searched] = await h.answersTo(composing.id, 1);
   assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
   gate.open();
@@ -495,7 +495,7 @@ test("an operation_call cancelled while it waits at the private hop sends nothin
   const payload = await big(32, 8);
   const { parts, pieces } = withBig(payload, fixture);
   const gate = h.holdPrivate("operation_call");
-  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
   assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
   await h.write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: composing.id } })}\n`]);
@@ -548,7 +548,7 @@ test("the Azure SQL token gets the same verdict and the same bytes on the wire w
       request.on("data", (chunk) => chunks.push(chunk));
       request.once("end", () => { bodies.push(Buffer.concat(chunks).toString("utf8")); response.writeHead(202, { "content-type": "application/json" }); response.end(JSON.stringify({ id: "job", status: "NotStarted" })); });
     };
-    const sha = (await h.upstream("operation_form", { id: "power-bi/207" })).operation_sha256;
+    await h.upstream("operation_form", { id: "power-bi/207" });
     const sent = await h.upstream("operation_call", { id: "power-bi/207", input: input("c".repeat(40)), wait_for_completion: false });
     assert.equal(sent.code, undefined, JSON.stringify(sent));
     const smuggled = await h.upstream("operation_call", { id: "power-bi/207", input: input(`${marker.placeholder}${"z".repeat(20)}`) });
@@ -567,7 +567,7 @@ test("an XML text with a control character and a binary body that is not canonic
   for (const threshold of [undefined, 24]) {
     const h = await harness(t, threshold === undefined ? {} : { threshold });
     const call = async (id, input) => {
-      const sha = (await h.upstream("operation_form", { id })).operation_sha256;
+      await h.upstream("operation_form", { id });
       return (await h.upstream("operation_call", { id, input })).code;
     };
     codes.push([
@@ -594,7 +594,7 @@ test("an opaque credential literal and a named binding send the same wire bytes 
   for (const threshold of [undefined, 16]) {
     const h = await harness(t, { threshold, binding });
     const id = "power-bi/127";
-    const form = await h.upstream("operation_form", { id });
+    await h.upstream("operation_form", { id });
     for (const credential of [literal, binding]) {
       const input = { "path:gatewayId": workspaceId, "path:datasourceId": reportId,
         "body:credentialDetails.credentials": credential, "body:credentialDetails.credentialType": "OAuth2",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, dataFolder, guid, json, project, projectAnswers, readJson, server, tenant, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);

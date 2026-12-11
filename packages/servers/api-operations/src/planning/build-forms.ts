@@ -136,7 +136,7 @@ export class PlanForms {
     return [...inputs, ...others, ...instead, ...reads] as unknown as JsonValue;
   }
 
-  withRecordForm(stepKey: string, question: Question, group: readonly PlannedSet[]): Question {
+  withRecordForm(question: Question, group: readonly PlannedSet[]): Question {
     const set = group.at(-1);
     if (set === undefined) return question;
     const ancestors = group.slice(0, -1);

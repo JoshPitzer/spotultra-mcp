@@ -6,7 +6,7 @@ import { corpusMaintenanceValues, corpusSetupValues, formatCorpusFailure, format
 import { createCorpusWorkflows } from "./corpus-workflows.js";
 import type { CorpusInspector, CorpusMaintenanceInput, CorpusSetupInput } from "./corpus-types.js";
 
-export type { CorpusInspection, CorpusRevision, CorpusChange, CorpusInspector, CorpusMaintenanceInput, CorpusSetupInput } from "./corpus-types.js";
+export type { CorpusInspector } from "./corpus-types.js";
 export { corpusInstallStep } from "./corpus-presentation.js";
 
 export async function checkCorpus(input: CorpusMaintenanceInput): Promise<JsonObject> {

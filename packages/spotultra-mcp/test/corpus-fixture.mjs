@@ -67,7 +67,7 @@ export async function emptyRepository(t) {
   return root;
 }
 
-export function isolatedGit(env, { protocols = "file", config = {} } = {}) {
+function isolatedGit(env, { protocols = "file", config = {} } = {}) {
   const result = { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ALLOW_PROTOCOL: protocols };
   for (const name of Object.keys(result)) if (/^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/u.test(name)) delete result[name];
   const entries = Object.entries(config);

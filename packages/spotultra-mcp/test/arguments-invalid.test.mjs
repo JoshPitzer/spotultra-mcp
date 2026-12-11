@@ -49,7 +49,7 @@ async function publicGateway(t, listed, name = toolName) {
   const identity = { server_id: metadata.id, tool: name };
   const invoke = async (args) => client.callTool({ name: tool.name, arguments: args }, { toolDefinition: tool });
   const send = async (args) => {
-    const result = await invoke({ mode: "call", ...identity, arguments: args });
+    const result = await invoke({ ...identity, arguments: args });
     return { result, serialized: JSON.stringify(result), body: JSON.parse(result.content[0].text) };
   };
   return { send, calls };

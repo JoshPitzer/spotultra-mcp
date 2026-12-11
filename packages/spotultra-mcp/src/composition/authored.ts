@@ -3,7 +3,6 @@ import { GatewayError, redacted, type JsonObject, type SearchToolDeclaration } f
 import type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 import type { ServerDataPaths } from "../data/setup.js";
 
-export type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 
 export interface AuthoredServerRoots {
   readonly user_root?: string;

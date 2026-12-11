@@ -29,7 +29,6 @@ const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 
-export type { Matching } from "./selection-relations.js";
 
 export class RunSelection {
   private readonly matches: RunSelectionMatching;

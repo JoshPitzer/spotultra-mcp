@@ -60,7 +60,7 @@ test("public runtime close waits for an eviction release already absent from the
   state.gateRead = (path) => path.at(-1) === "holder.json" && !gated && (gated = true);
   const runtime = await createApiOperationsRuntime({ corpus_root: "/unused", downloads_root: root, runs_root: root, credentials: {}, invocation: async () => context });
   const goal = { operations: ["fabric/46"] };
-  const plan = await buildPlan(corpus, parsePlanRequest({ goal }));
+  await buildPlan(corpus, parsePlanRequest({ goal }));
   for (let index = 0; index < 33; index++) {
     assert.equal((await runtime.runner.handle({ goal}, context, new AbortController().signal)).status, "completed");
   }

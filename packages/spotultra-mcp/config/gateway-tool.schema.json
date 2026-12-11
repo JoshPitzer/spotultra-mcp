@@ -2,34 +2,28 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "mode"
+    "server_id",
+    "tool"
   ],
   "properties": {
-    "mode": {
-      "type": "string",
-      "enum": [
-        "call"
-      ],
-      "description": "call runs a tool."
-    },
     "tool": {
       "type": "string",
       "minLength": 1,
-      "description": "In mode call, the exact tool name."
+      "description": "The exact tool name, for example \"tool\":\"list_workspaces\" or \"tool\":\"operation_call\"."
     },
     "server_id": {
       "type": "string",
       "minLength": 1,
-      "description": "In mode call, the exact server_id from a search result."
+      "description": "The exact server id, for example microsoft/fabric-core or spotultra/api-operations."
     },
     "arguments": {
       "type": "object",
-      "description": "In mode call, the tool's arguments, matching its schema."
+      "description": "The tool's arguments, matching its schema. Without arguments: {\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\"}. With arguments: {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}."
     },
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Workspace and item for servers that need them.",
+      "description": "Workspace and item for servers that need them: {\"server_id\":\"microsoft/warehouse-item\",\"tool\":\"execute_query\",\"context\":{\"workspaceId\":\"<workspace id>\",\"itemId\":\"<warehouse id>\"},\"arguments\":{\"workspaceId\":\"<workspace id>\",\"itemId\":\"<warehouse id>\",\"query\":\"SELECT TOP 100 * FROM dbo.Sales\"}}. spotultra/api-operations takes none: its IDs go in arguments.",
       "properties": {
         "workspaceId": {
           "type": "string",
@@ -39,7 +33,7 @@
         "itemId": {
           "type": "string",
           "format": "uuid",
-          "description": "Fabric item ID in that workspace."
+          "description": "Fabric item ID in that workspace, for example \"itemId\":\"<warehouse id>\"."
         }
       }
     }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { canonicalJson, digestHex } from "@spotultra/server-core";
+import { canonicalJson } from "@spotultra/server-core";
 import { buildPlan, conditionForms, parsePlanRequest, planView, requestAnswers } from "../dist/src/planning/index.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";

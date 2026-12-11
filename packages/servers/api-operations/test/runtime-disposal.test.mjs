@@ -87,7 +87,7 @@ test("authored close drains an operation_run admitted before its invocation cont
   await client.connect(requestTransport);
   const goal = { operations: ["fabric/45"] };
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
-  const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   const call = client.callTool({ name: "operation_run", arguments: { goal, answers} });
   await identifying.promise;
   const closing = authored.close();
@@ -178,7 +178,7 @@ for (const overlap of [false, true]) {
     state.invoker.send = async (_entry, _context, signal) => { cut = signal; executing.resolve(); await finalize.promise; signal.throwIfAborted(); };
     const goal = { operations: ["fabric/45"] };
     const answers = { "g1/path_parameters:stageId": { set: "all" } };
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     await runtime.runner.handle({ goal, answers}, context, new AbortController().signal);
     await executing.promise;
     const second = runtime.close();
@@ -209,7 +209,7 @@ for (const background of [false, true]) {
     const runtime = await createApiOperationsRuntime({ ...input, wait: async () => {} });
     const goal = { operations: [background ? "fabric/45" : "fabric/46"] };
     const request = background ? { goal, answers: { "g1/path_parameters:stageId": { set: "all" } } } : { goal };
-    const plan = await buildPlan(corpus, parsePlanRequest(request));
+    await buildPlan(corpus, parsePlanRequest(request));
     const executing = Promise.withResolvers();
     const finish = Promise.withResolvers();
     const send = state.invoker.send;

@@ -20,9 +20,9 @@ async function configuration(t, profile) {
   return loadConfiguration(cli.href, { home, profile: path, auth_mode: "own-app" });
 }
 
-async function pair(t, execute, operations = async () => ({})) {
+async function pair(t, execute, operations = async () => ({}), search = async () => ({})) {
   const config = await configuration(t);
-  const server = createGatewayServer(config, { execute, operations });
+  const server = createGatewayServer(config, { execute, operations, search });
   const client = new Client({ name: "gateway-regression", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -34,7 +34,7 @@ async function pair(t, execute, operations = async () => ({})) {
 }
 
 function request() {
-  return { mode: "call", server_id: "microsoft/test", tool: "synthetic", arguments: {} };
+  return { server_id: "microsoft/test", tool: "synthetic", arguments: {} };
 }
 
 test("broker propagates upstream tool failure to top-level isError without changing its body", async (t) => {
@@ -58,11 +58,11 @@ test("broker preserves typed gateway error and does not publish raw unexpected e
     if (input.server_id === "typed") throw new GatewayError("synthetic_error", "Safe error", { safe: true });
     throw new Error("synthetic-private-diagnostic");
   });
-  const typed = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: "typed", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
+  const typed = await client.callTool({ name: tool.name, arguments: { server_id: "typed", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
   assert.equal(typed.isError, true);
   assert.equal(typed.content[0].type, "text");
   assert.equal(typed.content[0].text, '{"error":{"code":"synthetic_error","message":"Safe error","details":{"safe":true}}}');
-  const unknown = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: "untyped", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
+  const unknown = await client.callTool({ name: tool.name, arguments: { server_id: "untyped", tool: "synthetic", arguments: {} } }, { toolDefinition: tool });
   assert.equal(unknown.isError, true);
   assert.equal(unknown.content[0].type, "text");
   assert.equal(unknown.content[0].text, '{"error":{"code":"gateway_unavailable","message":"The gateway could not complete the request."}}');
@@ -91,7 +91,7 @@ async function upstreamGateway(t, response, limits = {}) {
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const [gatewayTool] = (await client.listTools()).tools;
-  const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, arguments: {} } }, { toolDefinition: gatewayTool });
+  const result = await client.callTool({ name: gatewayTool.name, arguments: { server_id: definition.id, tool: fixtureTool.name, arguments: {} } }, { toolDefinition: gatewayTool });
   return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
 }
 
@@ -232,7 +232,7 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   for (const [name, declared] of Object.entries(schema.properties)) {
     assert.notEqual(declared.type, "integer", `${name} is an integer the gateway takes no bounds for`);
     if (declared.type === "string" && declared.minLength !== undefined) {
-      const request = { mode: "call", server_id: "synthetic/server", tool: "synthetic", arguments: {} };
+      const request = { server_id: "synthetic/server", tool: "synthetic", arguments: {} };
       assert.equal(await refused({ ...request, [name]: "".padEnd(declared.minLength - 1, "x") }), true, `${name} shorter than its minimum`);
       probed.push(name);
     }
@@ -256,4 +256,19 @@ test("spotultra_search sends operations mode to the gateway's operations search 
   assert.equal(crossed.isError, true);
   assert.equal(JSON.parse(crossed.content[0].text).error.details.field, "query");
   assert.equal(asked.length, 1);
+});
+
+test("spotultra_search servers mode alone lists every server through the gateway's server listing, and with server_id reads instructions", async (t) => {
+  const searched = [];
+  const { client, search } = await pair(t, async () => ({}), async () => ({}), async (input) => { searched.push(input); return { kind: "search", servers: [] }; });
+  const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
+  for (const field of ["server", "detail_level", "context"]) assert.equal(Object.hasOwn(search.inputSchema.properties, field), false, field);
+  const listed = await call({ mode: "servers" });
+  assert.equal(listed.isError, undefined);
+  assert.deepEqual(JSON.parse(listed.content[0].text), { kind: "search", servers: [] });
+  assert.deepEqual(searched, [{}]);
+  const read = JSON.parse((await call({ mode: "servers", server_id: "spotultra/api-operations" })).content[0].text);
+  assert.equal(read.server_id, "spotultra/api-operations");
+  assert.equal(typeof read.instructions, "string");
+  assert.equal(searched.length, 1);
 });

@@ -22,7 +22,7 @@ test("direct and planned Fabric catalog searches send only the service token aft
     });
   });
   const id = "fabric/14";
-  const form = await operationHandlers.operation_form(api, { id });
+  await operationHandlers.operation_form(api, { id });
   const input = Object.fromEntries(Object.entries(first).map(([key, value]) => ["body:" + key, value]));
   const direct = await operationHandlers.operation_call(api, { id, input }, signal);
   assert.deepEqual(requests, expected);
@@ -67,7 +67,7 @@ test("one Fabric inventory follows service-issued tokens on either side of 8 KiB
     return decodeToolReply(result);
   };
   const id = "fabric/106";
-  const form = await call("operation_form", { id });
+  await call("operation_form", { id });
   const args = { id, input: {}, select: ["response:value[].displayName"] };
   const long = "財務+A/B=%&".repeat(4096);
   for ([mode, token] of [["token", "a".repeat(8192)], ["token", "a".repeat(8193)], ["token", long], ["link", long], ["fallback", long], ["refused", long], ["match", long], ["repeated", long]]) {

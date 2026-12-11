@@ -11,7 +11,7 @@ export { absentOnly, boundedAfter, conditionLeaves, conditionMembers, countRange
 export { conditionForms, isChildRow } from "./catalog.js";
 export { pathParameter, parentPathParameter } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
-export { inputReference, referenceMember, itemReference, ownListRef } from "./references.js";
-export { planRequestMembers, type PlanRequestMembers } from "./protocol.js";
-export { runRequestMembers, runReadMembers, type RunRequestMembers, type RunModeMembers, type RunReadMembers } from "../protocol/runs.js";
+export { inputReference, itemReference, ownListRef } from "./references.js";
+export { planRequestMembers } from "./protocol.js";
+export { runRequestMembers, runReadMembers } from "../protocol/runs.js";
 export type { Answer, Binding, OwnSource, Plan, PlanInput, PlanningCorpus, PlanningForm, PlanningOperation, PlanRequest, PlanSet, PlanStep, Question, ReaderKind, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";

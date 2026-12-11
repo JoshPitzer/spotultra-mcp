@@ -15,7 +15,6 @@ const datasets = [{ id: "dddddddd-0000-4000-8000-000000000001", name: "Sales" },
 const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/operation-contract/operation-contract.json"), "utf8")).response.variants.some((variant) => variant.lifecycle.kind === "accepted_with_reconciliation_read");
 
 async function send(api, id, input, wait) {
-  const sha = api.catalog.entry(id).contract_sha256;
   return operationHandlers.operation_call(api, { id, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 

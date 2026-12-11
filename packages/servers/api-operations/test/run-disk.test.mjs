@@ -40,7 +40,7 @@ async function setup(t, { now, handlers = {} } = {}) {
   const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(answers = deleteAll) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
     return runner.handle({ goal: deleteGoal, answers }, context, signal);
   }
   const call = (request) => runner.handle(request, context, signal);
@@ -189,7 +189,7 @@ async function instance(root, invoker, now) {
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ goal, answers, ...extra }, as, signal);
   }
   const call = (request, as = context) => runner.handle(request, as, signal);

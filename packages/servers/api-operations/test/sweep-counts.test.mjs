@@ -27,7 +27,7 @@ test("a reply that holds fewer records than the list has says how many there are
   assert.ok(plain.length >= 20, `${plain.length} lists need no input`);
   const counts = { lists: 0, checks: 0 };
   for (const id of plain) {
-    const form = await operationHandlers.operation_form(api, { id });
+    await operationHandlers.operation_form(api, { id });
     state.size = 3;
     const probe = await operationHandlers.operation_call(api, { id, input: {} }, signal);
     if (probe.items?.total !== 3) continue;

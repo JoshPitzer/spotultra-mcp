@@ -1,7 +1,6 @@
 import { validationConfig } from "./config.js";
 import type { OperationContractErrorCode } from "../model/types.js";
 
-export type { OperationContractErrorCode } from "../model/types.js";
 
 export const OPERATION_CONTRACT_ERROR_MESSAGES: Readonly<Record<OperationContractErrorCode, string>> = validationConfig.codes.messages;
 

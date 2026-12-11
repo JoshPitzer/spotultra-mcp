@@ -39,7 +39,7 @@ test("a run sends a single member value as a one-element list", async (t) => {
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
   t.after(() => runner.close());
   const answers = { "g1/body:labels[].text": { value: "Alpha" } };
-  const made = await plan(answers);
+  await plan(answers);
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   const sent = invoker.sent.filter((call) => call.id === "power-bi/82");

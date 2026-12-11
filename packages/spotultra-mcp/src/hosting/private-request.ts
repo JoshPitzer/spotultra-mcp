@@ -6,7 +6,6 @@ import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
 import { admitPrivateRequest, headerCount, type HostWire, type Refusal } from "./private-admission.js";
 
-export type { HostWire } from "./private-admission.js";
 
 const { errors, http } = hostingConfig;
 const refusals = errors.refusals;

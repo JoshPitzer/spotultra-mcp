@@ -7,7 +7,7 @@ import { dataConfig } from "./config.js";
 import { createSpoolFiles, missing, verified } from "./spool-files.js";
 import type { SpooledFacts, SpoolWriter } from "./spool-types.js";
 
-export type { SpooledFacts, SpoolWriter } from "./spool-types.js";
+export type { SpoolWriter } from "./spool-types.js";
 
 const abortEvent = contractsConfig.platform.events.abort;
 const settings = dataConfig.spool;

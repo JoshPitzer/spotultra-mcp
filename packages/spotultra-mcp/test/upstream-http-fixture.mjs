@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createMcpHandler, Server } from "@modelcontextprotocol/server";
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
 
-export const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
+const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
 export const tool = {
   name: "fixture_echo",
@@ -89,18 +89,18 @@ export async function localServer(t, handle) {
   return { endpoint, close, sockets };
 }
 
-export async function jsonBody(request) {
+async function jsonBody(request) {
   const parts = [];
   for await (const part of request) parts.push(part);
   return JSON.parse(Buffer.concat(parts).toString("utf8"));
 }
 
-export function jsonResponse(response, id, result, headers = {}) {
+function jsonResponse(response, id, result, headers = {}) {
   response.writeHead(200, { "content-type": "application/json", ...headers });
   response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
 }
 
-export function rpcFailure(response, id, code, message, data) {
+function rpcFailure(response, id, code, message, data) {
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data }) } }));
 }

@@ -153,7 +153,7 @@ for (const write of [false, true]) for (const reverse of [false, true]) {
     const choose = { set: { where: { $or: statuses.map((status) => ({ "power-bi/183": { count_where: { where: { status, startTime: { after: "2026-11-23" } }, count: { equal: 1 } } } })) } } };
     const goal = { operations: [write ? "power-bi/184" : "power-bi/160"] };
     const answers = { ...group, [write ? "g1/path_parameters:datasetId" : "g1/list"]: choose };
-    const plan = await operationHandlers.operation_plan(api, { goal, answers });
+    await operationHandlers.operation_plan(api, { goal, answers });
     const view = await settledRun(api, { goal, answers}, signal);
     const selected = write ? view.confirmation.set.targets : view.result.records;
     assert.deepEqual(selected.map((record) => record.id), [records[0].id]);

@@ -30,7 +30,7 @@ test("a run that takes more answers keeps the element answers it started with, a
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   const changed = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:format": { value: "PNG" } } }, signal);
   assert.equal(changed.status, "needs_confirmation", JSON.stringify(changed.stop ?? changed.questions));
-  const replanned = await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": { value: "PNG" } } });
+  await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": { value: "PNG" } } });
 });
 
 test("a saved run with element answers is restored after a restart and plans again with them", async (t) => {
@@ -39,7 +39,7 @@ test("a saved run with element answers is restored after a restart and plans aga
   let second;
   t.after(async () => { await first?.close(); await second?.close(); await rm(runs_root, { recursive: true, force: true }); });
   first = await corpusRuntime(t, reply, { runs_root });
-  const plan = await operationHandlers.operation_plan(first, { goal, answers });
+  await operationHandlers.operation_plan(first, { goal, answers });
   const pending = await settledRun(first, { goal, answers}, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   await first.close();
@@ -53,7 +53,7 @@ test("an approval given after a long pause rechecks the run with its element ans
   const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
   let time = 1000;
   const runner = settledRunner(createRunner({ corpus: runtime.planning, invoker: runtime.executor.invoker, store: createRunStore(() => time), sleep: async () => {}, now: () => time }));
-  const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
+  await operationHandlers.operation_plan(runtime, { goal, answers });
   const pending = await runner.handle({ goal, answers}, context, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   time += limits.review_recheck_ms + 1;

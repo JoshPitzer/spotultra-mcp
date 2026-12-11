@@ -86,7 +86,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     if (options.read_limits === undefined) return parts;
     return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
   }
-  function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext, signal?: AbortSignal): InvocationOutcome {
+  function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, signal?: AbortSignal): InvocationOutcome {
     const raw = errorDetails(error);
     const details = { ...raw, ...observation.retry_decision, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === effects.write;
@@ -123,7 +123,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
       ...(result.pages_fetched === undefined ? {} : { pages: result.pages_fetched }),
     };
   }
-  async function attempt(composed: ComposedInvocation, context: InvocationContext, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {
+  async function attempt(composed: ComposedInvocation, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {
     const ticket = tickets.get(composed);
     if (ticket === undefined) return { status: statuses.refused as InvocationStatus, sent: false, error: { code: codes.digest_unknown } };
     return run(async (dispatcher) => {
@@ -134,7 +134,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
         await verifyLinkedDigests(ticket.linked, local.resolver);
         return await step(local, ticket, observation);
       } catch (error) {
-        return failure(local.input, ticket, observation, error, context, signal);
+        return failure(local.input, ticket, observation, error, signal);
       } finally {
         await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
       }
@@ -165,7 +165,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
       }
     },
     send(composed, context, signal, options) {
-      return attempt(composed, context, options, signal, async (local, ticket, observation) => {
+      return attempt(composed, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, operation.entry.effect === effects.write, local.dispatcher);
         const values = ticket.request.bound_values;
@@ -185,7 +185,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
       });
     },
     resume(continuation, context, signal, options) {
-      return attempt(continuation.composed, context, options, signal, async (local, ticket, observation) => {
+      return attempt(continuation.composed, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, false, local.dispatcher);
         const tracking = continuation.tracking as ReconciliationTracking | undefined;

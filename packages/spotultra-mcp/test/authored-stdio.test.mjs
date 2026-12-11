@@ -38,7 +38,7 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
     const result = await client.callTool({ name: broker.name, arguments: request }, { toolDefinition: broker });
     return { isError: result.isError, body: JSON.parse(result.content[0].text) };
   };
-  const selected = await execute({ mode: "call", server_id: settings.authored_servers["api-operations"].id, tool: "operation_search", arguments: { query: "refresh history" } });
+  const selected = await execute({ server_id: settings.authored_servers["api-operations"].id, tool: "operation_search", arguments: { query: "refresh history" } });
   assert.equal(selected.isError, true);
   assert.equal(selected.body.error.code, "corpus_root_unconfigured");
   assert.ok(selected.body.error.message.includes(`setup --data-home ${data}`), selected.body.error.message);
@@ -91,7 +91,7 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
   assert.equal(report.data_state, "missing");
   assert.equal(report.to_do[0].pending, "data");
-  const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { mode: "call", server_id: settings.authored_servers["api-operations"].id, tool: "operation_search", arguments: { query: "refresh history" } } })).content[0].text);
+  const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { server_id: settings.authored_servers["api-operations"].id, tool: "operation_search", arguments: { query: "refresh history" } } })).content[0].text);
   assert.equal(refused.error.code, "data_folder_required");
   assert.ok(refused.error.message.includes(data));
 });

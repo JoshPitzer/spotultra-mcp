@@ -14,7 +14,7 @@ export function setup(handlers, now, corpus = planningCorpus(), disk) {
   const sleeps = [];
   const runner = settledRunner(createRunner({ corpus, invoker, ...(disk ? { disk } : {}), store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
   async function start(goal, answers, extra = {}) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ goal, answers, ...extra }, context, signal);
   }
   const call = (request, as = context) => runner.handle(request, as, signal);

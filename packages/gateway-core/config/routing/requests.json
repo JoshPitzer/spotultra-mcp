@@ -1,12 +1,7 @@
 {
   "json_kind": "request",
   "code": "invalid_request",
-  "modes": {
-    "call": "call",
-    "operations": "operations"
-  },
   "arguments": {
-    "mode": "mode",
     "tool": "tool",
     "query": "query",
     "server_id": "server_id",
@@ -19,8 +14,9 @@
     "method": "method"
   },
   "accepted": {
-    "call": ["mode", "server_id", "tool", "arguments", "context"],
-    "operations": ["mode", "query", "path", "domain", "method", "offset", "limit"]
+    "call": ["server_id", "tool", "arguments", "context"],
+    "operations": ["query", "path", "domain", "method", "offset", "limit"],
+    "search": []
   },
   "identifiers": ["server_id", "tool", "path", "domain", "method"],
   "required": {
@@ -32,18 +28,16 @@
   "operations_filters": ["path", "domain", "method"],
   "list_separator": ", ",
   "messages": {
-    "invalid_request_parts": ["The gateway request does not match the selected mode: ", ""],
+    "invalid_request_parts": ["The request is not valid: ", ""],
     "not_object": "the request must be an object.",
-    "mode_parts": ["mode must be one of ", "."],
-    "not_accepted_parts": ["", " is not accepted in ", " mode. Accepted fields: ", "."],
+    "not_accepted_parts": ["", " is not accepted. Accepted fields: ", "."],
     "non_empty_parts": ["", " must be a non-empty string."],
     "query": "query must be a non-empty string.",
     "context": "context must be an object whose values are strings.",
-    "context_server": "context needs server_id.",
     "offset": "offset must be an integer of 0 or more.",
     "limit": "limit must be an integer of 1 or more.",
-    "requires_parts": ["", " mode requires ", "."],
-    "any_of_parts": ["", " mode requires at least one of ", "."],
-    "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
+    "requires_parts": ["", " is required."],
+    "any_of_parts": ["At least one of ", " is required."],
+    "arguments": "arguments must be an object; leave it out when the tool takes none."
   }
 }

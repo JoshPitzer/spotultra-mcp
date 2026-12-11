@@ -306,7 +306,7 @@ syncBuiltinESMExports();`);
 
 test("cleanup failure does not mask a corpus promotion error", { skip }, async (t) => {
   const repo = await corpusRepository(t);
-  const { directory, state, parent, data } = await place(t);
+  const { directory, state, parent } = await place(t);
   const hook = join(directory, "cleanup-failure.mjs");
   await writeFile(hook, `import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";

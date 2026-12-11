@@ -203,7 +203,7 @@ test("a run writes to exactly the records the earlier read selected, in each wor
   const invoker = fakeInvoker(listHandlers(handlers));
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
   t.after(() => runner.close());
-  const made = await plan(answers);
+  await plan(answers);
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   assert.equal(invoker.sent.filter((call) => call.id === "fabric/98").length, 2);

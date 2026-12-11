@@ -1,5 +1,4 @@
-export type { Plane, OperationMethod, ScalarType, ScalarCoercion, DescriptorType, ResponseDescriptorType, RequestDescriptorType, JsonScalar, ExecutionIdentity, CredentialSensitivity, UnsupportedCredentialInput, RequestDescriptor, RequestMember, RequestSection, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, MemberDeprecation, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ResponseLocationTarget, ReconciliationRead, ReconciliationReadCandidate, ReconciliationResult, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorMemberType, DiscriminatorDefinition, DiscriminatorScope, RequiredWrapper, ResponseVariant, AbsentResponse, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenDeclaration, SqlTokenField, SqlTokenSet } from './model/types.js';
-export type { OperationContractErrorCode } from './validation/errors.js';
+export type { ScalarType, ScalarCoercion, JsonScalar, ExecutionIdentity, RequestDescriptor, RequestMember, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, MemberDeprecation, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorDefinition, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenField } from './model/types.js';
 export { OperationContractError } from './validation/errors.js';
 export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { requestDescriptorAt, responseDescriptorAt } from './controls/paths.js';
@@ -7,6 +6,5 @@ export { contextRead, discriminatorApplies, enclosingPaths, membersOutsideScope 
 export type { ScopeLookup, ScopeRead } from './controls/scopes.js';
 export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';
-export type { ResponseMemberLookup } from './validation/json.js';
 export { hasLoaderProvenance, loadOperationContractJson } from './loader/index.js';
-export type { ContractLimits, ContractLoaderOptions } from './validation/options.js';
+export type { ContractLoaderOptions } from './validation/options.js';

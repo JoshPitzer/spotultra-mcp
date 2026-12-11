@@ -39,7 +39,7 @@ async function shutdown(api, root, id) {
 
 async function finish(api) {
   const goal = { operations: ["fabric/106"] };
-  const plan = await operationHandlers.operation_plan(api, { goal, answers: {} }, signal);
+  await operationHandlers.operation_plan(api, { goal, answers: {} }, signal);
   const run = await operationHandlers.operation_run(api, { goal, answers: {}}, signal);
   assert.equal(run.status, "completed");
   return run.run_id;

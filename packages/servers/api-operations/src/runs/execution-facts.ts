@@ -35,7 +35,7 @@ export function executionFailedRecord(run: Pick<RunView, "on_failure">, item: Ru
   return [...item.steps.values()].some((result) => executionPassed(run, result));
 }
 
-export function executionSettled(run: Pick<RunView, never>, result: StepResult | undefined): boolean {
+export function executionSettled(result: StepResult | undefined): boolean {
   return result !== undefined && (result.outcome === invoked.completed || ending.includes(result.outcome));
 }
 

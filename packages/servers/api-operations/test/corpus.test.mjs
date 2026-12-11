@@ -132,7 +132,7 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   const api = await runtime(calls, { dropWrites: true });
   t.after(() => api.close());
   const signal = new AbortController().signal;
-  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const pending = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   const stopped = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(stopped.status, "stopped");
@@ -141,7 +141,7 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   const again = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(again.status, "stopped");
   assert.equal(again.stop.reason, "uncertain_earlier");
-  const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
+  await operationHandlers.operation_describe(api, { id: "fabric/347" });
   const called = await operationHandlers.operation_call(api, { id: "fabric/347", input: moveValues }, signal);
   assert.equal(called.error.code, "write_outcome_uncertain");
   assert.match(called.error.message, /Read the current state/u);
@@ -153,14 +153,14 @@ test("a write with an uncertain outcome on the single-operation path is refused 
   const api = await runtime(calls, { dropWrites: true });
   t.after(() => api.close());
   const signal = new AbortController().signal;
-  const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
+  await operationHandlers.operation_describe(api, { id: "fabric/347" });
   const call = () => operationHandlers.operation_call(api, { id: "fabric/347", input: moveValues }, signal);
   const sent = await call();
   assert.equal(sent.error.code, "api_unavailable");
   assert.equal(sent.successful_write_response, false);
   const resent = await call();
   assert.equal(resent.error.code, "write_outcome_uncertain");
-  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const run = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(run.status, "stopped");
   assert.equal(run.stop.reason, "uncertain_earlier");
@@ -174,7 +174,7 @@ test("a run's folder holds its record, its reads and its progress, and no access
   t.after(() => api.close());
   t.after(() => rm(runs, { recursive: true, force: true }));
   const signal = new AbortController().signal;
-  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const pending = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done));

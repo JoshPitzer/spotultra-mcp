@@ -18,7 +18,6 @@ import { fakeService } from "./support/service.mjs";
 
 const runs = JSON.parse(readFileSync(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 const { authentication_block_bytes: blockBytes } = executionConfig.files;
-const settings = executionConfig.settings;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_, index) => (index * 31 + seed) % 251));
 const root = "g1/body:$root";

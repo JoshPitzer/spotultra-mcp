@@ -15,7 +15,7 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
     return decodeToolReply(result);
   };
   const id = "power-bi/198";
-  const form = await call("operation_form", { id });
+  await call("operation_form", { id });
   const match = { path: "response:value[].name", equals: "Quarterly Sales" };
   const base = { id, input: { "path:groupId": guid(1) }, match, select: [match.path], max_items: 1 };
   const records = (count, hits) => Array.from({ length: count }, (_, index) => ({
@@ -57,7 +57,7 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
   }
 
   const fabric = "fabric/106";
-  const fabricForm = await call("operation_form", { id: fabric });
+  await call("operation_form", { id: fabric });
   body = { value: Array.from({ length: 4500 }, (_, index) => ({ id: guid(index + 1), displayName: index ? "Other" : "Sales", type: "Workspace" })), continuationToken: "more" };
   const partial = await call("operation_call", { id: fabric, input: {}, match: { path: "response:value[].displayName", equals: "Sales" } });
   assert.equal(partial.response.match_outcome, "match_incomplete");
@@ -96,7 +96,7 @@ test("one direct search follows Fabric pages to a verified outcome beyond all th
     return decodeToolReply(result);
   };
   const id = "fabric/106";
-  const form = await call("operation_form", { id });
+  await call("operation_form", { id });
   const path = "response:value[].displayName";
   const args = { id, input: {}, match: { path, equals: "Finance" }, select: [path] };
   for (const [mode, outcome] of [["unique", "unique"], ["duplicate", "multiple_matches"], ["absent", "no_match"], ["unavailable", "match_incomplete"], ["early", "multiple_matches"]]) {

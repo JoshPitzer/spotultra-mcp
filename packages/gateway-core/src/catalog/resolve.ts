@@ -17,8 +17,13 @@ export function resolveUpstream(
   const definition = definitions.find((server) => server.id.toLowerCase() === serverId.toLowerCase());
   if (!definition) throw new GatewayError(codes.server_not_found, messages.server_not_found);
   const context = supplied ?? {};
-  if (Object.keys(context).some((key) => !definition.context.includes(key))) {
-    throw new GatewayError(codes.context_invalid, messages.context_invalid);
+  const refused = Object.keys(context).find((key) => !definition.context.includes(key));
+  if (refused !== undefined) {
+    throw new GatewayError(codes.context_invalid, definition.context.length === 0 ? messages.context_none : messages.context_invalid, {
+      server_id: definition.id,
+      field: refused,
+      accepted_context: [...definition.context],
+    });
   }
   for (const key of definition.context) {
     if (!Object.hasOwn(context, key) || !UUID.test(context[key]!)) {

@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
 import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
-const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
 function setup(handlers) {
   const corpus = planningCorpus();

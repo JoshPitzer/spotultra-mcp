@@ -84,10 +84,6 @@
     "), which supplies ",
     "."
   ],
-  "why_branch": [
-    "Required because ",
-    " chooses this branch."
-  ],
   "why_qualifies": [
     "It changes the meaning of ",
     ", which is supplied; ask for it rather than leave it out."

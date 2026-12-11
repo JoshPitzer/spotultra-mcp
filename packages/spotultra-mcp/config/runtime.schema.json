@@ -9,6 +9,7 @@
     "upstream_transport",
     "upstream_limits",
     "profile_max_bytes",
+    "server_directory",
     "instructions_files",
     "default_auth_mode",
     "environment",
@@ -643,6 +644,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "server_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpus",
+        "package"
+      ],
+      "properties": {
+        "corpus": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "package": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }

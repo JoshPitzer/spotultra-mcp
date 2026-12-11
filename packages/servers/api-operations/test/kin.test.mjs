@@ -21,7 +21,7 @@ async function setup(handlers, document = kinDocument(), options = {}) {
   const invoker = fakeInvoker(handlers);
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, ...(options.now === undefined ? {} : { now: options.now }) }));
   async function start(goal, answers = {}, extra = {}) {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ goal, answers, ...extra }, context, options.signal ?? signal);
   }
   const call = (request) => runner.handle(request, context, signal);
@@ -224,7 +224,7 @@ test("without a join file a list read is exactly the list", async () => {
   const invoker = fakeInvoker(connectionHandlers());
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"]), answers: {} };
-  const plan = await buildPlan(corpus, parsePlanRequest(request));
+  await buildPlan(corpus, parsePlanRequest(request));
   const result = await runner.handle({ ...request }, context, signal);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);

@@ -1,11 +1,11 @@
 import { inputReference, parentPathParameter, bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
-import { memberValue, memberValues, recordName } from "./match.js";
+import { memberValue, recordName } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";

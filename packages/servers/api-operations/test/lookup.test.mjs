@@ -212,7 +212,7 @@ test("with the lookup chosen, a sign-in name resolves the object ID through the 
 test("a single quote in a name is doubled in the filter, and the record is still matched by the name the person gave", async (t) => {
   const { plan, run, state } = await setup(t, both);
   const request = grant(asKind("User", { match: { displayName: "Pat O'Brien" } }));
-  const made = await plan(request);
+  await plan(request);
   const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.directory[0].filter, "displayName eq 'Pat O''Brien'");
@@ -237,7 +237,7 @@ test("a name no principal carries stops the run and nothing is sent", async (t) 
   const { plan, run, state } = await setup(t, both);
   const request = grant(asKind("User", { match: { mail: "nobody@example.com" } }));
   request.answers["g1/body:principal.id"] = { match: { mail: "nobody@example.com" } };
-  const made = await plan(request);
+  await plan(request);
   const asked = await run({ ...request });
   assert.equal(asked.status, "needs_answer");
   assert.deepEqual(state.directory.map((entry) => entry.filter), ["mail eq 'nobody@example.com'"]);

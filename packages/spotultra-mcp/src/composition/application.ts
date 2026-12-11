@@ -27,8 +27,8 @@ import { createEndpointDiscovery } from "./discovery.js";
 import { createApplicationProvider } from "./provider.js";
 import { corpusInspector } from "./corpus.js";
 import { createHostedServerStarter, type HostedServer } from "./hosted.js";
+import { serverDirectory } from "./directory.js";
 
-export { corpusInspector } from "./corpus.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
 const abortEvent = contractsConfig.platform.events.abort;
@@ -176,7 +176,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   try {
-    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
+    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), directory: serverDirectory(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
         const refused = await dataRequired();
@@ -187,6 +187,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
         const refused = await dataRequired();
         if (refused !== undefined) throw refused;
         return inner.operations(request, signal);
+      },
+      async search(request, signal) {
+        const refused = await dataRequired();
+        if (refused !== undefined) throw refused;
+        return inner.search(request, signal);
       },
     };
     const directs = await openDirects();

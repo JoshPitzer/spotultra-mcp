@@ -22,7 +22,7 @@ function gateway({ callTool, save = async () => "/saved/diagnostic.json", limits
 }
 
 async function call(selected) {
-  return selected.execute({ mode: "call", server_id: definition.id, tool: cases.tool.name, arguments: structuredClone(cases.valid_arguments) });
+  return selected.execute({ server_id: definition.id, tool: cases.tool.name, arguments: structuredClone(cases.valid_arguments) });
 }
 
 async function protocolDetails(data, options = {}) {

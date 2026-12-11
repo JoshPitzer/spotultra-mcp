@@ -106,7 +106,6 @@
       " when ",
       ""
     ],
-    "branch_unknown": "branch must be one of: ",
     "same_as_target": "same_as must name another identity input of this plan that is read from the same list, with the same scope and context: ",
     "relationship_answer": "Specify all_combinations or a nonempty list of parent and child pairs.",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",

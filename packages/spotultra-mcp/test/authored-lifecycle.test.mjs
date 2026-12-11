@@ -23,7 +23,7 @@ async function configured(t) {
 const apiId = settings.authored_servers["api-operations"].id;
 
 async function selectionError(application) {
-  return application.gateway.execute({ mode: "call", server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } }).then(() => assert.fail("expected a refusal"), (error) => error);
+  return application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } }).then(() => assert.fail("expected a refusal"), (error) => error);
 }
 
 test("an unconfigured corpus root fails only on selection and leaves other upstreams available", async (t) => {
@@ -67,7 +67,7 @@ const catalogErrors = JSON.parse(await readFile(new URL("../../gateway-core/conf
 
 async function assertNotOffered(application, id) {
   const unknown = { code: catalogErrors.codes.server_not_found };
-  await assert.rejects(application.gateway.execute({ mode: "call", server_id: id, tool: "deploy_item", arguments: {} }), unknown);
+  await assert.rejects(application.gateway.execute({ server_id: id, tool: "deploy_item", arguments: {} }), unknown);
 }
 
 test("an offered authored server is hosted and called by its own id, and a hidden one is not offered", async (t) => {
@@ -75,7 +75,7 @@ test("an offered authored server is hosted and called by its own id, and a hidde
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const api = await application.gateway.execute({ mode: "call", server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
+  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
   assert.equal(api.kind, "tool_result");
   assert.equal(api.server_id, apiId);
 });
@@ -98,6 +98,6 @@ test("a server turned off in the profile is left out, and the other authored ser
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const api = await application.gateway.execute({ mode: "call", server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
+  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
   assert.equal(api.kind, "tool_result");
 });

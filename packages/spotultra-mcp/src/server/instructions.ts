@@ -56,7 +56,7 @@ export function serverInstructions(configuration: ApplicationConfiguration): (re
   };
 }
 
-export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations">): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {
+export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations" | "search">): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {
   const settings = configuration.settings.instructions_files;
   const { modes, arguments: names, reply, errors } = settings;
   const choices = Object.values(modes);
@@ -70,6 +70,7 @@ export function searchTool(configuration: ApplicationConfiguration, gateway: Pic
     if (mode === modes.operations) return gateway.operations(fields, signal);
     const unknown = Object.keys(request).find((key) => !accepted.includes(key));
     if (unknown !== undefined) throw new GatewayError(errors.not_accepted.code, errors.not_accepted.message, { [reply.field]: unknown, [reply.accepted_fields]: accepted });
+    if (Object.keys(fields).length === 0) return gateway.search({}, signal);
     return instructions(fields);
   };
 }

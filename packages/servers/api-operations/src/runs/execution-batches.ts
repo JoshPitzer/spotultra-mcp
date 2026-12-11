@@ -3,7 +3,7 @@ import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, BatchesCapability, StateView, StageProgress } from "./state.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { catalogConfig, executionConfig, interleave, shared, type FileSet } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, type FileSet } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, ReviewedStage } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -43,7 +43,7 @@ export class RunBatches {
         if (stalled === undefined) return;
         if (files.phase === phases.review && files.reviewed.length) { this.review.confirmReviewed(files); return; }
         if (files.phase === phases.send) this.assertStageConsumed(files, once, goals, true);
-        if (stalled || goals.some((goal) => runsOnce(this.run, goal.key) && !executionSettled(this.run, executionHeld(this.run, once, goal.key)))) {
+        if (stalled || goals.some((goal) => runsOnce(this.run, goal.key) && !executionSettled(executionHeld(this.run, once, goal.key)))) {
           if (files.phase === phases.send) { this.review.resetFile(files); throw new RunStop(limits.paused_reason, texts.budget_pause); }
           this.finishWalk(goals, items, true);
           return;
@@ -71,7 +71,7 @@ export class RunBatches {
         return;
       }
       if (files.approved.size) throw new RunStop(stops.compose_refused, executionConfig.files.messages.changed);
-      if (items.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(this.run, executionHeld(this.run, item, goal.key))) || executionFailedRecord(this.run, item))) {
+      if (items.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))) || executionFailedRecord(this.run, item))) {
         this.finishWalk(goals, items, false);
         this.review.clearApproved(files);
         return;
@@ -102,7 +102,7 @@ export class RunBatches {
             if (await this.dispatch.walkRange(goals, [item], once, stage) === undefined) return;
             if (stage.phase === phases.send) {
               this.assertStageConsumed(stage, item, goals, onceStage);
-              if (!onceStage && (executionFailedRecord(this.run, item) || goals.every((goal) => !appliesToItem(goal, item) || executionSettled(this.run, executionHeld(this.run, item, goal.key))))) {
+              if (!onceStage && (executionFailedRecord(this.run, item) || goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))))) {
                 for (const result of item.steps.values()) {
                   delete result.body;
                   delete result.headers;
@@ -115,13 +115,13 @@ export class RunBatches {
         this.selection.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
         if (stage.phase === phases.review && stage.reviewed.length) { this.review.confirmReviewed(stage); return; }
         if (onceStage) {
-          const complete = goals.every((goal) => !runsOnce(this.run, goal.key) || executionSettled(this.run, executionHeld(this.run, once, goal.key)));
+          const complete = goals.every((goal) => !runsOnce(this.run, goal.key) || executionSettled(executionHeld(this.run, once, goal.key)));
           if (complete || stage.phase === phases.send) {
             this.review.reset(stage);
             stage.onceDone = complete;
             continue;
           }
-        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !executionFailedRecord(this.run, item) && goals.some((goal) => appliesToItem(goal, item) && !executionSettled(this.run, executionHeld(this.run, item, goal.key))))) {
+        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !executionFailedRecord(this.run, item) && goals.some((goal) => appliesToItem(goal, item) && !executionSettled(executionHeld(this.run, item, goal.key))))) {
           this.review.reset(stage);
           continue;
         }
@@ -173,8 +173,8 @@ export class RunBatches {
         }
         if (stage.phase === phases.review && stage.reviewed.length) { this.review.confirmReviewed(stage); return; }
         const remaining = goals.some((goal) => runsOnce(this.run, goal.key)
-          ? !executionSettled(this.run, executionHeld(this.run, once, goal.key))
-          : items.some((item) => appliesToItem(goal, item) && item.withheld === undefined && !executionFailedRecord(this.run, item) && !executionSettled(this.run, executionHeld(this.run, item, goal.key))));
+          ? !executionSettled(executionHeld(this.run, once, goal.key))
+          : items.some((item) => appliesToItem(goal, item) && item.withheld === undefined && !executionFailedRecord(this.run, item) && !executionSettled(executionHeld(this.run, item, goal.key))));
         if (stage.phase === phases.send && remaining) { this.review.reset(stage); continue; }
         this.finishWalk(goals, items, stalled);
         this.review.clearApproved(stage);
@@ -246,7 +246,7 @@ export class RunBatches {
       this.lifecycle.stop({ reason: stops.in_kind_only, detail: interleave(texts.withheld_all, [String(this.run.withheld.length)]) });
       return;
     }
-    const done = active.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(this.run, executionHeld(this.run, item, goal.key)))) && goals.filter((goal) => runsOnce(this.run, goal.key)).every((goal) => executionSettled(this.run, executionHeld(this.run, this.run.once, goal.key)));
+    const done = active.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key)))) && goals.filter((goal) => runsOnce(this.run, goal.key)).every((goal) => executionSettled(executionHeld(this.run, this.run.once, goal.key)));
     const failed = active.filter((item) => executionFailedRecord(this.run, item));
     if (!done && failed.length) {
       this.lifecycle.status(statuses.failed);
@@ -254,7 +254,7 @@ export class RunBatches {
       return;
     }
     this.lifecycle.status(done ? statuses.completed : statuses.stopped);
-    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(executionHeld(this.run, item, goal.key)?.outcome ?? "")) && !goals.every((goal) => !appliesToItem(goal, item) || executionSettled(this.run, executionHeld(this.run, item, goal.key))));
+    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(executionHeld(this.run, item, goal.key)?.outcome ?? "")) && !goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))));
     if (!done && unfollowed.length) this.lifecycle.stop({ reason: stops.steps_after_accepted, detail: interleave(texts.steps_after_accepted, [String(unfollowed.length), String(active.length)]) });
     else if (!done && stalled) this.lifecycle.stop({ reason: stops.stalled, detail: texts.not_sent });
   }

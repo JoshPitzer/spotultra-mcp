@@ -26,7 +26,7 @@ function setup(parameters, key, copied) {
   const invoker = fakeInvoker({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));
   const start = async (answers) => {
-    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ goal, answers }, context, signal);
   };
   const call = (request) => runner.handle(request, context, signal);

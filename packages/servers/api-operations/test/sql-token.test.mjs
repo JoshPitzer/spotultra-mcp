@@ -22,7 +22,6 @@ async function setup(t, reply = () => new Response(null, { status: 200 }), resou
   const runtime = await corpusRuntime(t, async (url, init) => { sent.push({ url: String(url), body: init.body, headers: init.headers }); return state.reply(); }, {
     credentials: { acquire: async (resource) => { acquired.push(resource); return resource === "sql" ? resourceToken() : "test-token"; } },
   });
-  const sha = (operation) => runtime.catalog.entry(operation).contract_sha256;
   const call = (operation, input, options) => operationHandlers.operation_call(runtime, { id: operation, input, ...options }, signal);
   return { runtime, sent, acquired, state, call };
 }
@@ -282,7 +281,6 @@ async function wireServer(t) {
 test("item 1: the bytes written to the wire match the length declared with them, for both encodings", async (t) => {
   const { received, forward } = await wireServer(t);
   const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
-  const sha = (operation) => runtime.catalog.entry(operation).contract_sha256;
   const cases = [
     ["power-bi/127", update(marker), (body) => JSON.parse(JSON.parse(body).credentialDetails.credentials).credentialData[0].value],
     ["power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), (body) => JSON.parse(body).paginatedReportConfiguration.identities[0].identityBlob.value],

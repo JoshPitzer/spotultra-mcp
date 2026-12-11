@@ -227,7 +227,7 @@ test("stdio rejects a call without context before touching an upstream", async (
   const { client, tool, home } = await clientFor(t);
   const bound = catalog.upstreams.filter((entry) => entry.context.length > 0 && entry.id.endsWith("-item"));
   assert.ok(bound.length >= 1);
-  const missing = await client.callTool({ name: tool.name, arguments: { mode: "call", server_id: bound[0].id, tool: "any", arguments: {} } }, { toolDefinition: tool });
+  const missing = await client.callTool({ name: tool.name, arguments: { server_id: bound[0].id, tool: "any", arguments: {} } }, { toolDefinition: tool });
   assert.equal(missing.isError, true);
   assert.equal(JSON.parse(missing.content[0].text).error.code, "context_required");
   assert.deepEqual(await readdir(home), []);

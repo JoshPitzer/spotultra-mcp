@@ -17,7 +17,7 @@ function setup(handlers) {
     return buildPlan(corpus, parsePlanRequest({ goal, answers }));
   }
   async function start(goal, answers) {
-    const planned = await plan(goal, answers);
+    await plan(goal, answers);
     return runner.handle({ goal, answers }, context, signal);
   }
   const call = (request) => runner.handle(request, context, signal);

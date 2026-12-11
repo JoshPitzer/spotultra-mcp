@@ -1,9 +1,8 @@
-export { assemblyConfig, createCorpusExecutor, loadOperationCorpus, openCorpusCatalog, type CorpusExecutorInput, type OperationCorpus, type OperationCorpusInput } from "./assembly/index.js";
-export { createOperationCatalog, type CatalogEffect, type CatalogEntry, type CatalogFilters, type OperationCatalog } from "./catalog/index.js";
+export { assemblyConfig, createCorpusExecutor, loadOperationCorpus, openCorpusCatalog, type OperationCorpus } from "./assembly/index.js";
+export { type CatalogEntry, type CatalogFilters, type OperationCatalog } from "./catalog/index.js";
 export { catalogConfig } from "./catalog/config.js";
-export { inventoryOf, readInventory, type InventoryIndex } from "./catalog/indexes.js";
-export { corpusChange, corpusRevision, type CorpusChange, type CorpusRevision, type CorpusTextReader } from "./catalog/revision.js";
-export { corpusFile } from "./catalog/reader.js";
+export { readInventory } from "./catalog/indexes.js";
+export { corpusChange, corpusRevision } from "./catalog/revision.js";
 export { retiredError } from "./catalog/retired.js";
 export { createCatalogSearch } from "./catalog/search.js";
 export { contractsConfig } from "./contracts/config.js";
@@ -16,10 +15,9 @@ export { documentedScopes, executorSettings, holdsAny } from "./execution/index.
 export { scopeAdvice } from "./execution/scopes.js";
 export { ownerKey } from "./execution/tickets.js";
 export { heldBody } from "./execution/transport.js";
-export { lifecycleConfig } from "./lifecycle/config.js";
 export type * from "./ports/index.js";
 export { requestsConfig } from "./requests/config.js";
-export { acceptedValues, credentialAccepted, deprecationView, enumChoices, enumChoicesView, enumRefs, holdsPlaceholder, readCorpusEnum, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, validateValue, type RequestViolation, type SecretInput, type ResolvedDescriptor, type SensitiveInputBindings, type CorpusEnum, type EnumChoices, type EnumDeprecation } from "./requests/index.js";
+export { acceptedValues, credentialAccepted, deprecationView, enumChoices, enumChoicesView, enumRefs, holdsPlaceholder, readCorpusEnum, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, validateValue, type RequestViolation, type SecretInput, type ResolvedDescriptor, type SensitiveInputBindings, type CorpusEnum, type EnumChoices } from "./requests/index.js";
 export type { MemberDeprecation } from "./contracts/index.js";
 export { responsesConfig } from "./responses/config.js";
 export { addressValue, addressValues, allMet, listAddress, valuesAt, type PathTest } from "./shared/addresses.js";

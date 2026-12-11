@@ -10,7 +10,8 @@
     "catalog_search_refused": "catalog_search_refused",
     "catalog_search_failed": "catalog_search_failed",
     "operations_unavailable": "operations_unavailable",
-    "operations_argument_unsupported": "operations_argument_unsupported"
+    "operations_argument_unsupported": "operations_argument_unsupported",
+    "directory_unavailable": "directory_unavailable"
   },
   "messages": {
     "limits_invalid": "Gateway limits must be positive integers.",
@@ -23,6 +24,7 @@
     "catalog_search_refused": "The server's declared search tool is missing or not marked read-only, so its catalog was not searched.",
     "catalog_search_failed": "The operations search refused the query.",
     "operations_unavailable": "No configured server offers an operations search.",
-    "operations_argument_unsupported": "The operations search does not take this field, so nothing was searched."
+    "operations_argument_unsupported": "The operations search does not take this field, so nothing was searched.",
+    "directory_unavailable": "The server directory could not be read."
   }
 }

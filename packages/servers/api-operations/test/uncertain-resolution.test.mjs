@@ -15,7 +15,7 @@ async function tools(t, fetch, extra = {}) {
     return decodeToolReply(reply);
   };
   async function send(id, input, options = {}) {
-    const form = await call("operation_form", { id });
+    await call("operation_form", { id });
     return call("operation_call", { id, input, ...options });
   }
   return { send, close: () => api.close() };

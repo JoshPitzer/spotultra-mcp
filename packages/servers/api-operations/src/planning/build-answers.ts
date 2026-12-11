@@ -10,13 +10,12 @@ import { CredentialInputs } from "./credential-inputs.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanFeedback } from "./build-state.js";
-import { elementValue, elementKey, leaves } from "./input-facts.js";
+import { elementValue, elementKey } from "./input-facts.js";
 import type { ChoiceStatus, Known } from "./build-types.js";
 
 const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 const writable: readonly string[] = [valueKinds.person, valueKinds.fixed_values, valueKinds.option];
-const answered = { answered: true } as const;
 
 export class PlanAnswers {
   private readonly _given: Record<string, Answer>;

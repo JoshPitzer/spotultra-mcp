@@ -73,7 +73,6 @@ export interface UpstreamLimits {
 }
 
 export interface GatewayRequest {
-  readonly mode: "call" | "operations";
   readonly query?: string;
   readonly server_id?: string;
   readonly tool?: string;
@@ -89,4 +88,5 @@ export interface GatewayRequest {
 export interface Gateway {
   execute(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
   operations(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
+  search(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
 }

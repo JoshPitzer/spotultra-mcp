@@ -17,7 +17,6 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 const { errors, refs } = planningConfig;
 
 export { enclosingAddress } from "./input-facts.js";
-export { readPrerequisites, goalsBefore } from "./graph-queries.js";
 
 class Planner {
   private readonly registry = new PlanInputRegistry();
@@ -74,7 +73,7 @@ class Planner {
     this.inputPlanner.finishBeforeSets();
     this.sets.finishSet();
     this.inputPlanner.finishAfterSets();
-    for (const pending of this.inputPlanner.personQuestions) this.feedback.ask(this.forms.withRecordForm(pending.step, pending.question, this.sets.groupOf(pending.step)));
+    for (const pending of this.inputPlanner.personQuestions) this.feedback.ask(this.forms.withRecordForm(pending.question, this.sets.groupOf(pending.step)));
     for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, this.answers.writtenListQuestion(question));
     const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key));
     if (unknown !== undefined) refuse(errors.ref_unknown, [unknown], { valid_refs: this.forms.validRefs(this.registry.inputs, this.inputPlanner.proposals, this.feedback.questions, this.inputPlanner.readConditions, this.inputPlanner.answeredReads) });

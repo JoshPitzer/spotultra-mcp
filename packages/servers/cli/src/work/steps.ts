@@ -10,8 +10,8 @@ import { errors, stepError } from "../shared/errors.js";
 import { context, finalOf, heldRunning, launch, workKey, type Environment, type ToolDefinition, type ToolWork } from "./step-lifecycle.js";
 import { recoverEntry } from "./step-recovery.js";
 
-export { ownArguments, replyOf, type Final } from "./wire.js";
-export { StepFailure, failed, completed, uncertain, requireSubject, type Environment, type StepContext, type Work, type Resume, type Ends, type Settle, type ToolWork, type ToolDefinition } from "./step-lifecycle.js";
+export { type Final } from "./wire.js";
+export { StepFailure, failed, completed, uncertain, requireSubject, type Environment, type StepContext, type Resume, type Ends, type ToolWork, type ToolDefinition } from "./step-lifecycle.js";
 
 const statuses = outcomesConfig.statuses;
 

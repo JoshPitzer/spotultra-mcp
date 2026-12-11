@@ -41,7 +41,7 @@ test("a run sends every id the producer returned as the list input of the later 
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
   t.after(() => runner.close());
   const goal = { operations: ["fabric/95", "fabric/96"] };
-  const made = await plan(goal.operations, applyAnswers);
+  await plan(goal.operations, applyAnswers);
   const result = await confirmedRun(runner, { goal, answers: applyAnswers}, context, signal);
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   const applied = invoker.sent.filter((call) => call.id === "fabric/96");

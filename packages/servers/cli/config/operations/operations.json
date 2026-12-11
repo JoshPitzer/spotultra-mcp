@@ -1,5 +1,4 @@
 {
-  "corpus_separator": "/",
   "admin_path": {
     "source": "/admin(?:/|$)",
     "flags": "iu"

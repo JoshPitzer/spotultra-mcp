@@ -1,7 +1,7 @@
 import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
-import { assertJson, isObject, jsonObject } from "../contracts/json.js";
+import { jsonObject } from "../contracts/json.js";
 import type { DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
@@ -16,7 +16,7 @@ import { callTool } from "./call-tool.js";
 const shared = contractsConfig.errors.codes;
 const { kinds, sources } = contractsConfig.replies;
 const { json_kind: jsonKind, codes, messages } = routingConfig.gateway;
-const { modes, operations_filters: operationsFilters } = routingConfig.requests;
+const { operations_filters: operationsFilters } = routingConfig.requests;
 
 export interface GatewayInput {
   readonly definitions: readonly UpstreamDefinition[];
@@ -24,6 +24,7 @@ export interface GatewayInput {
   readonly upstream: UpstreamProvider;
   readonly spooled?: SpooledStrings;
   readonly diagnostics: DiagnosticStore;
+  readonly directory?: () => Promise<readonly JsonObject[] | undefined>;
 }
 
 function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
@@ -63,6 +64,13 @@ export function createGateway(input: GatewayInput): Gateway {
     }
   }
 
+  async function search(signal: AbortSignal | undefined): Promise<JsonObject> {
+    const entries = await input.directory?.();
+    assertActive(signal);
+    if (entries === undefined) throw new GatewayError(codes.directory_unavailable, messages.directory_unavailable);
+    return { kind: kinds.search, servers: [...entries] };
+  }
+
   async function operations(request: GatewayRequest, signal: AbortSignal | undefined): Promise<JsonObject> {
     const definition = definitions.find((entry) => entry.search_tool !== undefined);
     if (definition === undefined) throw new GatewayError(codes.operations_unavailable, messages.operations_unavailable);
@@ -84,15 +92,20 @@ export function createGateway(input: GatewayInput): Gateway {
 
   async function searchOperations(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
-    assertJson(value, undefined, limits.json_max_depth, routingConfig.requests.json_kind);
-    const fields = isObject(value) ? { ...value, [routingConfig.requests.arguments.mode]: modes.operations } : value;
-    const request = parseRequest(fields, limits, [modes.operations]);
+    const request = parseRequest(value, limits, "operations");
     return finisher(signal)(await operations(request, signal));
+  }
+
+  async function searchServers(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
+    assertActive(signal);
+    parseRequest(value, limits, "search");
+    return finisher(signal)(await search(signal));
   }
 
   async function run(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
-    const request = parseRequest(value, limits, [modes.call]);
+    const request = parseRequest(value, limits, "call");
+    const args = request.arguments ?? {};
     const finish = finisher(signal);
     const target = resolveUpstream(definitions, request.server_id!, request.context);
     try {
@@ -100,8 +113,8 @@ export function createGateway(input: GatewayInput): Gateway {
       assertActive(signal);
       const origin = { server_id: target.definition.id, source: target.definition.source ?? sources.unknown };
       const tool = chosen(tools, request.tool!);
-      if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
-      return await callTool({ services: input, target, tool, arguments: request.arguments!, origin, limits, signal, finish });
+      if (!validatedSpooled(tool, args, input.spooled)) validateArguments(tool, args);
+      return await callTool({ services: input, target, tool, arguments: args, origin, limits, signal, finish });
     } catch (error) {
       throw unavailable(error, signal);
     }
@@ -119,5 +132,6 @@ export function createGateway(input: GatewayInput): Gateway {
   return {
     execute: (value: unknown, signal?: AbortSignal) => diagnosed(() => run(value, signal)),
     operations: (value: unknown, signal?: AbortSignal) => diagnosed(() => searchOperations(value, signal)),
+    search: (value: unknown, signal?: AbortSignal) => diagnosed(() => searchServers(value, signal)),
   };
 }

@@ -13,7 +13,6 @@ import type { RunItems } from "./execution-items.js";
 import { executionGoals, executionPassed, executionScopes, executionStagedScopes, executionFileSet } from "./execution-facts.js";
 import { executionWorkBudget } from "./execution-interruption.js";
 
-export type { Restored } from "./recovery-contracts.js";
 
 const { codes, limits, texts } = runsConfig;
 const statuses = codes.statuses;

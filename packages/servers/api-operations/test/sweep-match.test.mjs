@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
-import { contractOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
 
@@ -73,7 +73,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     assert.equal(selected?.selected, 1, `${entry.id} ${entry.short}: ${JSON.stringify(selected)} ${JSON.stringify(run.stop)}`);
     counts[compare] += 1;
     const none = { ...made.answers, [ref]: { match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
-    const missing = await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });
+    await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });
     const absent = await settledRun(api, { goal: made.goal, answers: none }, signal);
     assert.equal(absent.status, "needs_answer", `${entry.id} ${entry.short}: no record has it`);
   }

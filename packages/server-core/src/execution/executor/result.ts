@@ -8,9 +8,8 @@ import { attachedServiceError, errorFields } from "../service-error.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
 import { store, type ResponseTarget, type StoredResponse } from "./response-storage/index.js";
 
-export { store, type ResponseTarget, type StoredResponse } from "./response-storage/index.js";
-export { createPager, type Pager } from "./response-storage/paging.js";
-export { inline, scanCollection } from "./response-storage/saved.js";
+export { store } from "./response-storage/index.js";
+export { createPager } from "./response-storage/paging.js";
 
 const results = executorConfig.results;
 

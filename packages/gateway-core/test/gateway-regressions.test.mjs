@@ -10,7 +10,7 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, directory } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     async listTools(target, signal) {
@@ -23,7 +23,7 @@ function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limi
     },
     async close() {},
   };
-  return { gateway: createGateway({ definitions, limits, upstream }), requests };
+  return { gateway: createGateway({ definitions, limits, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
 }
 
 function target(definition = defaultDefinition, name = cases.tool.name) {
@@ -32,7 +32,6 @@ function target(definition = defaultDefinition, name = cases.tool.name) {
 
 function callRequest(description, argumentsValue = cases.valid_arguments, extra = {}) {
   return {
-    mode: "call",
     server_id: description.server_id,
     tool: description.tool,
     arguments: structuredClone(argumentsValue),
@@ -120,11 +119,11 @@ test("operations needs at least one of query, path, domain or method, refuses a 
   assert.equal(requests.calls.length, 0);
 });
 
-test("the gateway's execute no longer takes operations mode", async () => {
+test("the gateway's execute takes no operations search fields and names the fields it accepts", async () => {
   const { gateway, requests } = catalogFixture();
-  const error = await gateway.execute(catalogRequest({ mode: "operations" })).then(() => undefined, (caught) => caught);
+  const error = await gateway.execute(catalogRequest()).then(() => undefined, (caught) => caught);
   assert.equal(error?.code, "invalid_request");
-  assert.deepEqual(error.details.modes, ["call"]);
+  assert.deepEqual(error.details, { field: "query", accepted_fields: ["server_id", "tool", "arguments", "context"] });
   assert.equal(requests.calls.length, 0);
 });
 
@@ -306,7 +305,7 @@ test("read-only and write tools are both called without schema_sha256", async ()
   const reader = { ...structuredClone(cases.tool), name: "reader", annotations: { readOnlyHint: true } };
   const { gateway, requests } = fixture({ tools: [reader, structuredClone(cases.tool)] });
   for (const name of [reader.name, cases.tool.name]) {
-    const result = await gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool: name, arguments: cases.valid_arguments });
+    const result = await gateway.execute({ server_id: defaultDefinition.id, tool: name, arguments: cases.valid_arguments });
     assert.equal(result.kind, "tool_result");
   }
   assert.deepEqual(requests.calls.map((call) => call.name), [reader.name, cases.tool.name]);
@@ -343,11 +342,23 @@ test("an unsupported schema fails safely before calling the upstream", async () 
 for (const entry of cases.invalid_context) {
   test(`item context rejects ${entry.name} on a call before contacting an upstream`, async () => {
     const { gateway, requests } = fixture({ definitions: [itemDefinition] });
-    const request = { mode: "call", server_id: itemDefinition.id, tool: cases.tool.name, arguments: {}, ...(entry.value === undefined ? {} : { context: entry.value }) };
+    const request = { server_id: itemDefinition.id, tool: cases.tool.name, arguments: {}, ...(entry.value === undefined ? {} : { context: entry.value }) };
     await rejectsCode(gateway.execute(request), entry.code, entry.code === "context_required" ? { required_context: itemDefinition.context } : undefined);
     assert.deepEqual(requests, { lists: [], calls: [] });
   });
 }
+
+test("context refused by a server names the field, the server and the context it accepts", async () => {
+  const context = { ...cases.context, tenantId: cases.context.workspaceId };
+  const plain = fixture();
+  await rejectsCode(plain.gateway.execute(callRequest(target(), cases.valid_arguments, { context: cases.context })), "context_invalid", { server_id: defaultDefinition.id, field: "workspaceId", accepted_context: [] });
+  const item = fixture({ definitions: [itemDefinition] });
+  const refused = await item.gateway.execute(callRequest(target(itemDefinition), cases.valid_arguments, { context })).then(() => undefined, (error) => error);
+  assert.equal(refused.code, "context_invalid");
+  assert.deepEqual(refused.details, { server_id: itemDefinition.id, field: "tenantId", accepted_context: itemDefinition.context });
+  assert.notEqual(refused.message, (await plain.gateway.execute(callRequest(target(), cases.valid_arguments, { context: cases.context })).catch((error) => error)).message);
+  assert.deepEqual([plain.requests, item.requests], [{ lists: [], calls: [] }, { lists: [], calls: [] }]);
+});
 
 test("valid UUID context binds endpoints and isolates item connection keys", async () => {
   const { gateway, requests } = fixture({ definitions: [itemDefinition] });
@@ -398,7 +409,7 @@ test("request nesting accepts the configured depth and rejects the next level be
 test("non JSON request values reject without invoking accessors or upstreams", async () => {
   const { gateway, requests } = fixture();
   let getterCalls = 0;
-  const call = { mode: "call", server_id: defaultDefinition.id, arguments: {} };
+  const call = { server_id: defaultDefinition.id, arguments: {} };
   const getter = { ...call };
   Object.defineProperty(getter, "tool", { enumerable: true, get() { getterCalls += 1; return "untrusted"; } });
   const cyclic = { ...call, tool: cases.tool.name };
@@ -416,17 +427,28 @@ test("invalid request shapes reject before discovery", async () => {
     { mode: "search" },
     { mode: "search", server: defaultDefinition.id },
     { mode: "describe", server_id: defaultDefinition.id, tool: cases.tool.name },
-    { mode: "call", tool: cases.tool.name, arguments: {} },
-    { mode: "call", server: defaultDefinition.id, tool: cases.tool.name, arguments: {} },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, schema_sha256: "unreviewed", arguments: {} },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: [] },
+    { tool: cases.tool.name, arguments: {} },
+    { server: defaultDefinition.id, tool: cases.tool.name, arguments: {} },
+    { server_id: defaultDefinition.id, tool: cases.tool.name, schema_sha256: "unreviewed", arguments: {} },
+    { server_id: defaultDefinition.id, tool: cases.tool.name, arguments: [] },
     { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, unexpected: true },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, limit: 1 },
-    { mode: "call", server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, detail_level: "full" },
+    { server_id: defaultDefinition.id },
+    { server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, unexpected: true },
+    { server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, limit: 1 },
+    { server_id: defaultDefinition.id, tool: cases.tool.name, arguments: {}, detail_level: "full" },
   ];
   for (const value of inputs) await rejectsCode(gateway.execute(value), "invalid_request");
   assert.deepEqual(requests, { lists: [], calls: [] });
+});
+
+test("a call without arguments sends the tool an empty object, and a tool with required inputs refuses it", async () => {
+  const bare = { ...structuredClone(cases.tool), name: "list_things", inputSchema: { type: "object", properties: { page: { type: "string" } } } };
+  const { gateway, requests } = fixture({ tools: [bare, structuredClone(cases.tool)] });
+  const reply = await gateway.execute({ server_id: defaultDefinition.id, tool: bare.name });
+  assert.equal(reply.kind, "tool_result");
+  assert.deepEqual(requests.calls.map((call) => [call.name, call.input]), [[bare.name, {}]]);
+  await rejectsCode(gateway.execute({ server_id: defaultDefinition.id, tool: cases.tool.name }), "arguments_invalid");
+  assert.equal(requests.calls.length, 1);
 });
 
 test("large completed results reach the caller intact after a single call", async () => {
@@ -518,10 +540,10 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   assert.equal(requests.calls.length, 0);
 });
 
-test("mode, server_id and tool values ignore case; the upstream gets the tool's own name", async () => {
+test("server_id and tool values ignore case; the upstream gets the tool's own name", async () => {
   const { gateway, requests } = fixture();
   const description = target();
-  const result = await gateway.execute(callRequest(description, undefined, { mode: "Call", server_id: description.server_id.toUpperCase(), tool: description.tool.toUpperCase() }));
+  const result = await gateway.execute(callRequest(description, undefined, { server_id: description.server_id.toUpperCase(), tool: description.tool.toUpperCase() }));
   assert.equal(result.kind, "tool_result");
   assert.equal(result.server_id, defaultDefinition.id);
   assert.equal(result.tool, cases.tool.name);
@@ -532,7 +554,7 @@ test("a call naming a tool that differs only by case from two tools is refused w
   const lower = { ...cases.tool, annotations: { ...cases.tool.annotations, readOnlyHint: true } };
   const upper = { ...lower, name: lower.name.toUpperCase() };
   const { gateway, requests } = fixture({ tools: [lower, upper] });
-  const call = (tool) => gateway.execute({ mode: "call", server_id: defaultDefinition.id, tool, arguments: structuredClone(cases.valid_arguments) });
+  const call = (tool) => gateway.execute({ server_id: defaultDefinition.id, tool, arguments: structuredClone(cases.valid_arguments) });
   const mixed = lower.name[0].toUpperCase() + lower.name.slice(1);
   await rejectsCode(call(mixed), "tool_ambiguous", { tool: mixed, matches: [lower.name, upper.name] });
   assert.equal(requests.calls.length, 0);
@@ -629,3 +651,12 @@ test("an in-flight call uses the diagnostics store current when its error result
   assert.equal(reply.diagnostic_file, "/current.json");
 });
 
+test("search returns the server directory without contacting any upstream, refuses it unread, and takes no fields", async () => {
+  const entries = [{ server_id: "fixture/default", name: "Fixture", when: "Fixture work.", tools: [cases.tool.name] }];
+  const read = fixture({ directory: async () => entries });
+  assert.deepEqual(await read.gateway.search({}), { kind: "search", servers: entries });
+  assert.equal(read.requests.lists.length, 0);
+  await rejectsCode(read.gateway.search({ tool: cases.tool.name }), "invalid_request");
+  await rejectsCode(fixture({ directory: async () => undefined }).gateway.search({}), "directory_unavailable");
+  await rejectsCode(fixture().gateway.search({}), "directory_unavailable");
+});

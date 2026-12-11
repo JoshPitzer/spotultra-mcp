@@ -121,7 +121,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       return body;
     }
     async function called(tool, args, pieces) {
-      return gateway({ mode: "call", server_id: "spotultra/api-operations", tool, arguments: args }, pieces);
+      return gateway({ server_id: "spotultra/api-operations", tool, arguments: args }, pieces);
     }
     async function upstream(tool, args, pieces) {
       const body = await called(tool, args, pieces);
@@ -148,7 +148,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       privateGate.tool = tool;
       return { reached, open };
     }
-    const form = await upstream("operation_form", { id: operation });
+    await upstream("operation_form", { id: operation });
     const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate};
     return h;
   };

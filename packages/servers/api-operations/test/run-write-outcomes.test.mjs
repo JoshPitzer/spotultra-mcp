@@ -178,7 +178,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
     return outcome;
   };
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
-  const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+  await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
   const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
   assert.equal(started.status, running);
   await runner.idle();

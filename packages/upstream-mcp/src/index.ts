@@ -4,5 +4,3 @@ import { streamableHttpConfig } from "./transports/streamable-http/config.js";
 
 export { streamableHttpConfig };
 export const lifecycleConfig = { ...lifecycle, pool: streamableHttpConfig.session };
-export type { UpstreamProviderInput } from "./clients/provider.js";
-export type { PrivateRequestAuthorizer } from "./transports/streamable-http/fetch.js";

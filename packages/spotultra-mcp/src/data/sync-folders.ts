@@ -5,7 +5,6 @@ import { fill } from "../configuration/text.js";
 import { dataConfig } from "./config.js";
 import { localSystem, type System as SyncSystem } from "./system.js";
 
-export { localSystem, type System as SyncSystem } from "./system.js";
 
 const settings = dataConfig.sync_folders;
 const parentSegment = configurationConfig.files.parent_segment;

@@ -32,7 +32,3 @@ export async function fullList(api, request, view, key) {
   const expanded = await expandedList(api, request, key, childMembers(list));
   return { ...list, conditions: resolveValues(list.conditions, view.value_sets).map((row) => expanded.get(row.member) ?? row) };
 }
-
-export function formTexts(view) {
-  return view.condition_forms?.texts ?? {};
-}

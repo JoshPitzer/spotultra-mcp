@@ -25,14 +25,11 @@ test("references preserve nested owners, member punctuation and item keys withou
       const reference = contract.inputReference(owner, member);
       assert.equal(reference, owner + "/" + member);
       assert.equal(reference, ref(owner, member));
-      assert.equal(contract.referenceMember(reference, owner), member);
     }
     assert.equal(contract.ownListRef(owner), ownListRef(owner));
     assert.equal(contract.itemReference(owner, 0), owner + "/0");
     assert.equal(contract.itemReference(owner, -1), owner + "/-1");
   }
-  assert.equal(contract.referenceMember("g10/body:id", "g1"), undefined);
-  assert.equal(contract.referenceMember("g1", "g1"), undefined);
 });
 
 test("selection validation and condition truth use the planner's single implementations", () => {

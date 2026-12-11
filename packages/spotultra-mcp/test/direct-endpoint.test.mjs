@@ -153,7 +153,7 @@ test("a direct endpoint whose server cannot start refuses each call with the sta
   const error = JSON.parse(refused.body).error;
   assert.equal(error.code, "corpus_root_missing");
   assert.ok(error.message.includes(missing), error.message);
-  await assert.rejects(application.gateway.execute({ mode: "call", server_id: "no-such/server", tool: "any", arguments: {} }), { code: "server_not_found" });
+  await assert.rejects(application.gateway.execute({ server_id: "no-such/server", tool: "any", arguments: {} }), { code: "server_not_found" });
 });
 
 test("an endpoint file or temporary file left by a process that has ended is removed when the application opens its own, and a live process's files are kept", async (t) => {

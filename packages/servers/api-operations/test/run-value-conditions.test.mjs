@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completed, items, listHandlers, refreshHandlers, roleHandlers } from "./fixtures/chains.mjs";
+import { items, refreshHandlers, roleHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
 import { connectionsBy, itemsBy, workspacesBy } from "./support/run-scenario-builders.mjs";
-import { workspaceAnswers, typedConnections, namedWorkspaces, taggedItems, failedRefreshAnswers, buildRefreshGoal } from "./fixtures/run-scenarios.mjs";
+import { typedConnections, namedWorkspaces, taggedItems, failedRefreshAnswers, buildRefreshGoal } from "./fixtures/run-scenarios.mjs";
 
-const abc = workspaceAnswers();
 
 const tagged = taggedItems();
 

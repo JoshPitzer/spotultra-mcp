@@ -29,7 +29,7 @@ function fixture(properties, contents, required = []) {
   };
   const gateway = createGateway({ definitions: [definition], limits: limitsFixture, upstream, spooled });
   const call = async (args) => {
-    return gateway.execute({ mode: "call", server_id: definition.id, tool: tool.name, arguments: args });
+    return gateway.execute({ server_id: definition.id, tool: tool.name, arguments: args });
   };
   return { call, calls };
 }
