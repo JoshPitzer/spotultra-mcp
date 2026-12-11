@@ -45,13 +45,14 @@ test("a gaps file naming a retired or unknown operation is refused with the reas
 
 test("a search carries no gap answer, and reports a gaps file that could not be used", async () => {
   const catalog = { search: async (query) => ({ query, filters: {}, total: 1, offset: 0, limit: 20, items: [{ id: "fabric/71" }], next_offset: null }) };
+  const sources = { status: "unavailable", failures: [], operation: () => undefined };
   const gaps = await loadGaps(corpusReader(file, gapsDocument()), live);
-  const result = await operationHandlers.operation_search({ gaps, catalog }, { query: "share connection with a user" });
+  const result = await operationHandlers.operation_search({ gaps, catalog, sources }, { query: "share connection with a user" });
   assert.equal(result.capability_gaps, undefined);
   assert.deepEqual(result.items, [{ id: "fabric/71" }]);
   assert.equal(result.capability_gaps_unavailable, undefined);
   const broken = await loadGaps(corpusReader(file, "{"), live);
-  const refused = await operationHandlers.operation_search({ gaps: broken, catalog }, { query: "share connection with a user" });
+  const refused = await operationHandlers.operation_search({ gaps: broken, catalog, sources }, { query: "share connection with a user" });
   assert.equal(typeof refused.capability_gaps_unavailable, "string");
 });
 

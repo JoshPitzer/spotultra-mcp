@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { operationChain } from "../dist/src/server/chain.js";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { sharedRuntime } from "./support/corpus.mjs";
+
+const signal = new AbortController().signal;
+
+const entry = (id, operation, marks = {}) => ({ id, operation, ...marks });
+const identity = (member, operation, required = true) => ({ member, required, kind: "identity", source: { operation, collection: "c", scope: "tenant", records: "response:value", identity: "response:value[].id", name: null, match_on: [], paging: { by: "none" } }, basis: "b" });
+const handle = (member, producer, required = true) => ({ member, required, kind: "runtime", source: { handled_by: "h", produced_by: producer, returns: "response:id" }, basis: "b" });
+
+function layer(documents) {
+  return { status: "available", failures: [], operation: (id) => documents[id] === undefined ? undefined : { id, file: `${id}/f.json`, sha256: "", document: { members: documents[id] } } };
+}
+
+const entries = [
+  entry("fabric/1", "Things_Act"), entry("fabric/2", "Parents_List"), entry("fabric/3", "Roots_List"),
+  entry("fabric/4", "Extras_List"), entry("fabric/5", "Old_List", { retired: { replaced_by: [] } }), entry("fabric/6", "Fading_List", { deprecated: { retires_on: null } }),
+  entry("fabric/7", "Things_GetState"), entry("fabric/8", "Things_GetStateOld", { deprecated: { retires_on: null } }), entry("fabric/9", "Things_Peek"),
+  entry("fabric/10", "Lonely_Get"),
+];
+const sources = layer({
+  "fabric/1": [identity("path_parameters:parentId", "fabric/2"), identity("query:extra", "fabric/4", false), identity("path_parameters:oldId", "fabric/5"), identity("path_parameters:fadingId", "fabric/6"), identity("path_parameters:selfId", "fabric/1")],
+  "fabric/2": [identity("path_parameters:rootId", "fabric/3")],
+  "fabric/3": [identity("path_parameters:thingId", "fabric/1"), identity("path_parameters:parentId", "fabric/2")],
+  "fabric/7": [identity("path_parameters:parentId", "fabric/2"), handle("path_parameters:jobId", "fabric/1")],
+  "fabric/8": [handle("path_parameters:jobId", "fabric/1")],
+  "fabric/9": [handle("path_parameters:jobId", "fabric/1", false)],
+  "fabric/10": [{ member: "body:name", required: true, kind: "person", basis: "b" }],
+});
+
+test("a chain follows required identity inputs to the operations that supply them, through a cycle, and names whose input each supplies", () => {
+  assert.deepEqual(operationChain(sources, entries, "fabric/1").sources, [
+    { id: "fabric/2", operation: "Parents_List", input: "path_parameters:parentId" },
+    { id: "fabric/3", operation: "Roots_List", input: "path_parameters:rootId", for: "fabric/2" },
+  ]);
+  assert.deepEqual(operationChain(sources, entries, "fabric/3").sources, [
+    { id: "fabric/1", operation: "Things_Act", input: "path_parameters:thingId" },
+    { id: "fabric/2", operation: "Parents_List", input: "path_parameters:parentId" },
+  ]);
+});
+
+test("a chain leaves out optional inputs, retired and deprecated sources, and the operation itself", () => {
+  const named = operationChain(sources, entries, "fabric/1").sources.map((link) => link.id);
+  for (const left of ["fabric/1", "fabric/4", "fabric/5", "fabric/6"]) assert.equal(named.includes(left), false, left);
+});
+
+test("the operations that require a handle an operation produces follow it, without deprecated or optional takers", () => {
+  assert.deepEqual(operationChain(sources, entries, "fabric/1").produced_for, [{ id: "fabric/7", operation: "Things_GetState", input: "path_parameters:jobId" }]);
+  assert.equal(operationChain(sources, entries, "fabric/7").produced_for, undefined);
+});
+
+test("an operation with no links, or without a value-source file, carries no chain fields", () => {
+  assert.deepEqual(operationChain(sources, entries, "fabric/10"), {});
+  assert.deepEqual(operationChain(sources, entries, "fabric/5"), {});
+});
+
+test("across the real corpus, a search hit carries the operations its inputs are read from and those that take its handle, and the items are unchanged otherwise", async () => {
+  const api = await sharedRuntime();
+  const chain = async (query, id) => {
+    const found = await operationHandlers.operation_search(api, typeof query === "string" ? { query, limit: 20 } : query, signal);
+    const item = found.items.find((candidate) => candidate.id === id);
+    assert.ok(item, id);
+    return item;
+  };
+  const exported = await chain("export report to file in group", "power-bi/207");
+  assert.deepEqual(exported.sources.map((link) => link.id), ["power-bi/132", "power-bi/198"]);
+  assert.deepEqual(exported.produced_for.map((link) => link.id), ["power-bi/212", "power-bi/213"]);
+  assert.equal(exported.sources[0].operation, "Groups_GetGroups");
+  const refreshed = await chain("refresh dataset in group", "power-bi/184");
+  assert.deepEqual(refreshed.sources.map((link) => link.id), ["power-bi/132", "power-bi/160"]);
+  const groups = await chain({ method: "GET", path: "/v1.0/myorg/groups" }, "power-bi/132");
+  assert.equal(Object.hasOwn(groups, "sources"), false);
+  const plain = await api.catalog.search("export report to file in group", 0, 20, {});
+  const shown = await operationHandlers.operation_search(api, { query: "export report to file in group", limit: 20 }, signal);
+  assert.deepEqual(shown.items.map(({ sources: _s, produced_for: _p, ...rest }) => rest), plain.items);
+});

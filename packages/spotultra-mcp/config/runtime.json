@@ -74,7 +74,7 @@
           "query": {
             "type": "string",
             "minLength": 1,
-            "description": "In mode operations, words describing the operation, for example list reports. Optional, but operations needs at least one of query, path, domain or method."
+            "description": "Search for the action the task needs, not for its lookups: 2–4 words, e.g. export report file. Each item's \"sources\" names the operations that supply its required ids, and \"produced_for\" those that follow it, e.g. \"sources\":[{\"id\":\"power-bi/132\",\"operation\":\"Groups_GetGroups\",\"input\":\"path_parameters:groupId\"}]. Use those ids as given; do not search for them. Matches names, descriptions, paths and search terms, ignoring case and plurals. Operations holding every word come first, and each extra word can drop some, so start short. Without a change verb (create, run, delete...), reads rank above writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit."
           },
           "path": {
             "type": "string",
