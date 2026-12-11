@@ -18,7 +18,7 @@
   "execute_mode_mask": 73,
   "descriptor_encoding": "utf8",
   "windows_platform": "win32",
-  "notice": "Use the spotultra cli {invocation} for semantic model and interactive report development, interactive report templates and image-based styling. Follow its workflow guidance and use spotultra mcp for tenant operations as directed.",
+  "notice": "Use the spotultra cli {invocation} for semantic model and interactive report development, interactive report templates and image-based styling.",
   "errors": {
     "launcher_invalid": { "code": "cli_discovery_launcher_invalid", "message": "Use the absolute path of the selected SpotUltra CLI executable." },
     "discovery_failed": { "code": "cli_discovery_failed", "message": "The selected CLI executable did not return supported discovery information." },
