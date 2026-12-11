@@ -5,8 +5,6 @@ import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
-export { errorResult } from "../presentation/error-result.js";
-
 const { format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
 
@@ -15,7 +13,7 @@ export interface CallServices {
   ended(): Promise<void>;
 }
 
-export interface ServerServices {
+interface ServerServices {
   readonly instructions?: string;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;

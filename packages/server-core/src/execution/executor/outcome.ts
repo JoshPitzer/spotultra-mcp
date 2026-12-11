@@ -7,7 +7,7 @@ import { scopeAdvice } from "../scopes.js";
 import { appliedWrite } from "../uncertain.js";
 import type { ExecutorParts } from "./parts.js";
 
-export type ExecutorStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
+type ExecutorStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
 
 function errorCode(error: unknown): string {
   const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;

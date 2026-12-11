@@ -20,7 +20,7 @@ export type BranchOwnership = "person_owned" | "derived";
 
 export type ManyFill = "either" | "named";
 
-export type AcceptsFrom = "person" | "gap";
+type AcceptsFrom = "person" | "gap";
 
 export type ChoiceApplies = "always" | "when-present";
 
@@ -38,12 +38,12 @@ export interface Paging {
   readonly next?: string;
 }
 
-export interface StateBinding {
+interface StateBinding {
   readonly input: string;
   readonly from_producer: string;
 }
 
-export interface StateResult {
+interface StateResult {
   readonly operation: string;
   readonly context: readonly StateBinding[];
   readonly evidence: string;
@@ -61,7 +61,7 @@ export interface JobState {
   readonly basis?: string;
 }
 
-export type UnboundReason = "producer-path-differs" | "not-in-path";
+type UnboundReason = "producer-path-differs" | "not-in-path";
 
 export interface HandOver {
   readonly operation: string;
@@ -73,7 +73,7 @@ export interface HandOver {
   readonly reason?: string;
 }
 
-export interface HeldRecords {
+interface HeldRecords {
   readonly operation: string;
   readonly records: string;
   readonly identity: string;
@@ -83,7 +83,7 @@ export interface HeldRecords {
   readonly reason?: string;
 }
 
-export interface ContextBinding {
+interface ContextBinding {
   readonly input: string;
   readonly from?: string;
   readonly from_member?: string;
@@ -92,13 +92,13 @@ export interface ContextBinding {
   readonly fallback?: string;
 }
 
-export interface SelectBy {
+interface SelectBy {
   readonly member: string;
   readonly enum_ref: number;
   readonly filter: string;
 }
 
-export interface RecordMatch {
+interface RecordMatch {
   readonly record_member: string;
   readonly equals: string;
 }
@@ -137,12 +137,12 @@ export interface IdentitySource {
   readonly basis?: string;
 }
 
-export interface ComposedIdentity {
+interface ComposedIdentity {
   readonly parts: readonly string[];
   readonly separator: string;
 }
 
-export interface GapResource {
+interface GapResource {
   readonly gap: string;
   readonly basis: string;
   readonly lookup?: Lookup;
@@ -191,7 +191,7 @@ export interface RecordRules {
   readonly reason: string;
 }
 
-export interface SignInName {
+interface SignInName {
   readonly for: string;
   readonly operations: readonly string[];
   readonly basis: string;
@@ -207,14 +207,14 @@ export interface Encoded {
   readonly when: { readonly member: string; readonly values: readonly string[] };
 }
 
-export interface Accepts {
+interface Accepts {
   readonly form: string;
   readonly from: AcceptsFrom;
   readonly when?: string;
   readonly gap?: string;
 }
 
-export interface PersonForm {
+interface PersonForm {
   readonly evidence: string;
   readonly named?: string;
 }
@@ -239,7 +239,7 @@ export interface ValueMember {
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
 
-export interface ConditionFilter {
+interface ConditionFilter {
   readonly input: string;
   readonly with?: readonly { readonly input: string; readonly value: JsonValue }[];
 }
@@ -290,7 +290,7 @@ export interface ListCondition {
   readonly reason?: string;
 }
 
-export interface ListReach {
+interface ListReach {
   readonly input: string;
   readonly default: JsonValue;
   readonly default_basis: string;
@@ -311,7 +311,7 @@ export interface ListEntry {
   readonly match_on?: readonly string[];
 }
 
-export interface ChoiceBranch {
+interface ChoiceBranch {
   readonly name?: string;
   readonly value?: string | number | boolean;
   readonly members: readonly string[];
@@ -346,7 +346,7 @@ export interface ValueSourceDocument {
   readonly service_refusals?: readonly ServiceRefusal[];
 }
 
-export interface ServiceRefusal {
+interface ServiceRefusal {
   readonly member: string;
   readonly values: readonly (string | number | boolean)[];
   readonly http_status: number;
@@ -355,7 +355,7 @@ export interface ServiceRefusal {
   readonly evidence?: string;
 }
 
-export interface ContentEntry {
+interface ContentEntry {
   readonly input: string;
   readonly handed_over_by: readonly { readonly operation: string; readonly returns: string; readonly carries?: readonly ContentCarry[] }[];
 }

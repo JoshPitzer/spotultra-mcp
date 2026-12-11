@@ -10,7 +10,6 @@ export { requestDescriptorAt, requiredWrapperResolves } from "./contracts/contro
 export { discriminatorApplies, enclosingPaths, loadOperationContractJson, membersOutsideScope, type DiscriminatorDefinition, type LoadedOperationContract, type ScopeLookup } from "./contracts/index.js";
 export { executionConfig } from "./execution/config.js";
 export { retainOperationDispatcher } from "./execution/dispatcher.js";
-export { createOperationExecutor } from "./assembly/executor.js";
 export { documentedScopes, executorSettings, holdsAny } from "./execution/index.js";
 export { scopeAdvice } from "./execution/scopes.js";
 export { ownerKey } from "./execution/tickets.js";
@@ -37,7 +36,6 @@ export * from "./sources/index.js";
 export { sourcesConfig } from "./sources/config.js";
 export { readCredentialBindings } from "./storage/bindings.js";
 export { storageConfig } from "./storage/config.js";
-export { createDownloadWriter } from "./storage/downloads.js";
 export { createFileReader } from "./storage/local.js";
 export { createSpool } from "./storage/spool.js";
 export { createReplacingWriter, type ReplacingWriter } from "./storage/replace.js";

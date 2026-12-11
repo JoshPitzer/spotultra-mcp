@@ -8,8 +8,6 @@ import { LifecycleError } from "./errors.js";
 import { own } from "./paths.js";
 import type { LifecycleResult } from "./types.js";
 
-export { trackingUrl } from "./urls.js";
-
 const { errors } = lifecycleConfig;
 const controlCharacters = pattern(shared.patterns.control_characters);
 

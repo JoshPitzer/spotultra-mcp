@@ -7,13 +7,13 @@ import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 import type { LoadedValueSource, ValueSourceDocument, ValueSourceFailure, ValueSourceLayer, ValueSourceStatus } from "./types.js";
 
-export interface ValueSourceOperation {
+interface ValueSourceOperation {
   readonly id: string;
   readonly plane: string;
   readonly reference_id: string;
 }
 
-export type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
+type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
 const statuses = sourcesConfig.statuses as { readonly [K in ValueSourceStatus]: K };

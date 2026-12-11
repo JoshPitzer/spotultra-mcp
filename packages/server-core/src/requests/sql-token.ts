@@ -12,7 +12,7 @@ const errors = requestsConfig.errors;
 const codes = requestsConfig.violations.codes;
 const { credential_modes: credentialModes, sql_token_encodings: tokenEncodings } = contractsConfig.grammar;
 
-export interface SqlTokenPlan {
+interface SqlTokenPlan {
   readonly wire: ReadonlyMap<string, unknown>;
   readonly preview: ReadonlyMap<string, unknown>;
   readonly filled: ReadonlySet<string>;

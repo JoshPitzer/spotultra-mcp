@@ -26,7 +26,7 @@ import type { Arguments } from "./arguments.js";
 const { indent, line_end: lineEnd } = presentationConfig.format;
 const corpusStates = dataConfig.corpus.states;
 
-export interface CommandResult {
+interface CommandResult {
   readonly output: string;
   readonly exitCode?: 1;
 }

@@ -84,7 +84,7 @@ function secretFreeEntry(entry: unknown): boolean {
   });
 }
 
-export function secretFreeCredential(value: unknown, maxBytes: number): boolean {
+function secretFreeCredential(value: unknown, maxBytes: number): boolean {
   if (typeof value !== "string" || Buffer.byteLength(value, textEncoding) > maxBytes) return false;
   if (empty(value)) return true;
   let parsed: unknown;

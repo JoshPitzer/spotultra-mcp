@@ -335,7 +335,6 @@ test("around the shipping threshold a spooled value is checked as the same value
   ];
   for (const [spec, value, spelling] of cases) {
     const field = spec === retention ? (body) => body.executionData.vacuumSettings.retentionPeriod : spec === relative ? (body) => body.relativePath : spec === shortcut ? (body) => body.target.amazonS3.location : (body) => body.fileUrl;
-    // The last harness's fetch stands in for both, so the in-memory call is sent before the spooled call's receiver listens.
     const inMemory = await called(kept, spec, value, spelling, 4093);
     const received = receivedField(spooled, field);
     const onDisk = await called(spooled, spec, value, spelling, 4093);

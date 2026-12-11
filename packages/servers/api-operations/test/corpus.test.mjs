@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRoot, corpusRuntime } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";

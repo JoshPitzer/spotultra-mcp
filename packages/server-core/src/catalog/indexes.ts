@@ -19,7 +19,7 @@ export interface OperationReference {
   readonly deprecated?: DeprecatedRecord;
 }
 
-export interface InventoryReference {
+interface InventoryReference {
   readonly provider: string;
   readonly reference_id: string;
   readonly retired: unknown;

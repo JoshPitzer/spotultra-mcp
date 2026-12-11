@@ -5,7 +5,7 @@ import test from "node:test";
 const options = [];
 const runtimes = [];
 let failure;
-mock.module("../dist/src/index.js", {
+mock.module("../dist/src/runtime.js", {
   namedExports: {
     createApiOperationsRuntime: async (input) => {
       options.push(input);

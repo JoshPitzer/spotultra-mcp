@@ -26,7 +26,7 @@ const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = responseConfig.
 
 const METHODS = shared.http.methods;
 
-export function loadResponseVariant(context: ContractValidationContext, obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
+function loadResponseVariant(context: ContractValidationContext, obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
   requireClosedKeys(obj, CLOSED_KEYS.response_variant);
   const statusRaw = readOwnDataValue(obj, KEYS.status);
   if (!statusRaw.present || !isSuccessStatus(statusRaw.value)) {
@@ -171,7 +171,7 @@ export function loadResponseVariant(context: ContractValidationContext, obj: obj
 
 const ABSENT = responseConfig.grammar.absent_lifecycle;
 
-export interface LoadedResponses {
+interface LoadedResponses {
   readonly variants: readonly ResponseVariant[];
   readonly absent: readonly AbsentResponse[];
 }

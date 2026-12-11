@@ -35,9 +35,9 @@ export function accountScalar(ctx: ProjectionContext, value: string | number | b
   addScalarBytes(ctx, JSON.stringify(value).length);
 }
 
-export const TRUE_JSON_BYTES = projection.literal_bytes.true;
+const TRUE_JSON_BYTES = projection.literal_bytes.true;
 
-export const FALSE_JSON_BYTES = projection.literal_bytes.false;
+const FALSE_JSON_BYTES = projection.literal_bytes.false;
 
 export const NULL_JSON_BYTES = projection.literal_bytes.null;
 

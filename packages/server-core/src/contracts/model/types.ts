@@ -7,7 +7,7 @@ export type ScalarType = "string" | "integer" | "number" | "boolean";
 
 export type DescriptorType = ScalarType | "array" | "object" | "binary";
 
-export type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record";
+type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record";
 
 export type RequestDescriptorType = ScalarType | "array" | "object" | "binary" | "dynamic_scalar" | "discriminated_scalar";
 

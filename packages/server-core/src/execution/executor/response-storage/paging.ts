@@ -9,7 +9,7 @@ import { inline, scanCollection } from "./saved.js";
 
 const { page_filename: pageFilename, page_placeholder: pagePlaceholder } = executorConfig.downloads;
 
-export interface Pager {
+interface Pager {
   readonly files: DownloadedFile[];
   page(response: LifecycleResponse, number: number): Promise<LifecycleResponse>;
 }

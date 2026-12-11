@@ -52,7 +52,7 @@ export type MicrosoftFailure = {
   readonly microsoft_code?: string;
 };
 
-export type InspectionReason = "not_configured" | "not_signed_in" | "not_granted" | "account_unavailable" | "interaction_required" | "token_unavailable";
+type InspectionReason = "not_configured" | "not_signed_in" | "not_granted" | "account_unavailable" | "interaction_required" | "token_unavailable";
 
 export type InspectionRefusal = MicrosoftFailure & { readonly refused: InspectionReason };
 

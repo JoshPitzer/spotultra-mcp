@@ -21,7 +21,7 @@ import type { Arguments } from "./arguments.js";
 
 const corpusStates = dataConfig.corpus.states;
 
-export interface SetupOutcome {
+interface SetupOutcome {
   readonly reply: JsonObject;
   readonly complete: boolean;
 }

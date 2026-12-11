@@ -7,7 +7,7 @@ import { quoteArgument } from "../shared/launcher.js";
 
 const settings = dataConfig.relocation;
 
-export interface RelocationInput extends DataRelocationInput {
+interface RelocationInput extends DataRelocationInput {
   readonly record: string;
   readonly program: string;
   readonly flags: CliSettings["flags"];
@@ -15,7 +15,7 @@ export interface RelocationInput extends DataRelocationInput {
   readonly cli?: string;
 }
 
-export interface Relocation {
+interface Relocation {
   readonly moved?: JsonObject;
   readonly previous_data_root?: JsonObject;
 }

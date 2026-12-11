@@ -1,5 +1,6 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createCliRuntime, createCliServer } from "../../dist/src/index.js";
+import { createCliRuntime } from "../../dist/src/runtime.js";
+import { createCliServer } from "../../dist/src/server/index.js";
 import { context, sleep } from "./config.mjs";
 import { dataFolder } from "./fixtures.mjs";
 

@@ -9,7 +9,9 @@ import test from "node:test";
 import { createOperationExecutor as assembleExecutor } from "../dist/src/execution/index.js";
 import { requestMember } from "../dist/src/sources/index.js";
 import { acquireDispatcher } from "../dist/src/execution/dispatcher.js";
-import { createCorpusExecutor, createDownloadWriter, createOperationExecutor, executorSettings, loadOperationCorpus } from "../dist/src/index.js";
+import { createCorpusExecutor, executorSettings, loadOperationCorpus } from "../dist/src/index.js";
+import { createOperationExecutor } from "../dist/src/assembly/executor.js";
+import { createDownloadWriter } from "../dist/src/storage/downloads.js";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const workspace = "00000000-0000-4000-8000-000000000010";

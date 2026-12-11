@@ -1,4 +1,4 @@
-export interface WatchedBody {
+interface WatchedBody {
   readonly stream: ReadableStream<Uint8Array>;
   failed(): boolean;
 }

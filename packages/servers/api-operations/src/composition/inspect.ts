@@ -3,7 +3,7 @@ import { openCorpusCatalog, gapLayerView, kinLayerView, readInventory, shared, s
 
 const { statuses } = sourcesConfig;
 
-export interface CorpusInspection {
+interface CorpusInspection {
   readonly valid: boolean;
   readonly operations_usable: boolean;
   readonly operations: number;

@@ -5,7 +5,7 @@ import { writeJson } from "./json-writer.js";
 import { selectionKey } from "./selection.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
-export type OptionalGrants = Readonly<Record<string, readonly string[]>>;
+type OptionalGrants = Readonly<Record<string, readonly string[]>>;
 
 interface GrantsRecord {
   readonly selection: string;

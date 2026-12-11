@@ -30,7 +30,7 @@ export interface StepContext {
   record(handle: JsonObject): Promise<void>;
 }
 
-export type Work = (context: StepContext) => Promise<Final>;
+type Work = (context: StepContext) => Promise<Final>;
 export interface Resume {
   readonly resume: Work;
 }
@@ -41,7 +41,7 @@ export interface Ends {
   unseen(values: JsonObject, wait?: Resume): Final | Resume;
 }
 
-export type Settle = (context: StepContext, ends: Ends) => Promise<Final | Resume>;
+type Settle = (context: StepContext, ends: Ends) => Promise<Final | Resume>;
 
 export interface ToolWork {
   readonly work: Work;

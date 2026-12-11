@@ -10,7 +10,7 @@ import { createSavedResultStore } from "../storage/results.js";
 import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
 
-export interface CorpusExecutorInput {
+interface CorpusExecutorInput {
   readonly corpus: OperationCorpus;
   readonly downloads_root: string;
   readonly uncertain_root?: string;

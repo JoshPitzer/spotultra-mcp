@@ -9,7 +9,7 @@ const paragraphBreak = pattern(markdown.paragraph_break);
 const searchTerm = pattern(markdown.search_term);
 const whitespaceRun = pattern(markdown.whitespace_run);
 
-export interface MarkdownDocument {
+interface MarkdownDocument {
   readonly fields: Readonly<Record<string, string>>;
   readonly body: string;
 }

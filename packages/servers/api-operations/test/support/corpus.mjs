@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createApiOperationsRuntime } from "../../dist/src/index.js";
+import { createApiOperationsRuntime } from "../../dist/src/runtime.js";
 
 import { context, json, sleep } from "./fixtures.mjs";
 

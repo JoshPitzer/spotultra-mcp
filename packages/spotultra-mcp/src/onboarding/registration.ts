@@ -1,7 +1,7 @@
 import type { JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 
-export interface ServerEntry {
+interface ServerEntry {
   readonly name: string;
   readonly command: string;
   readonly args: readonly string[];

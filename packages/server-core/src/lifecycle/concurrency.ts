@@ -15,20 +15,20 @@ import { linkedValues, requireLinkedRead } from "./bindings.js";
 const { errors } = lifecycleConfig;
 const etagSources = contractsConfig.grammar.concurrency.etag_sources as { readonly [K in EtagConcurrencyPolicy["read"]["etag"]["source"]]: K };
 
-export interface AppliedEtag {
+interface AppliedEtag {
   readonly etag: string;
   readonly plane: string;
   readonly spotultraId: string;
 }
 
-export interface AbsentRead {
+interface AbsentRead {
   readonly status: number;
   readonly errorCode: string;
   readonly plane: string;
   readonly spotultraId: string;
 }
 
-export interface ConcurrencyResult {
+interface ConcurrencyResult {
   readonly request: LifecycleRequest;
   readonly requests: number;
   readonly read_contract_digest?: string;

@@ -7,7 +7,7 @@ import { programFor } from "../shared/launcher.js";
 import { consentConfig } from "./config.js";
 import { permissionName } from "../credentials/policy.js";
 
-export type ConsentState = "consented" | "incomplete" | "unverified" | "not_applicable";
+type ConsentState = "consented" | "incomplete" | "unverified" | "not_applicable";
 type ScopeState = "granted" | "not_granted" | "unverified";
 type ApiState = "checked" | "unverified";
 
@@ -17,7 +17,7 @@ interface CheckedApi {
   readonly states: ReadonlyMap<string, ScopeState>;
 }
 
-export interface ConsentReport extends JsonObject {
+interface ConsentReport extends JsonObject {
   readonly state: ConsentState;
 }
 

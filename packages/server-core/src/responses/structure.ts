@@ -34,7 +34,7 @@ export function isSingleCollection(data: unknown, maximumContainers: number): bo
   return arrays === 1;
 }
 
-export function insertStructuralPath(
+function insertStructuralPath(
   target: Record<string, unknown>,
   name: string,
   value: unknown,

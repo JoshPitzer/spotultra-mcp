@@ -8,7 +8,6 @@ import { promisify } from "node:util";
 import { GatewayError } from "@spotultra/gateway-core";
 import { errorResult } from "../dist/presentation/error-result.js";
 import { presentationConfig } from "../dist/presentation/config.js";
-import { errorResult as serverErrorResult } from "../dist/server/create-server.js";
 import { serverConfig } from "../dist/server/config.js";
 import { launcherFor } from "../dist/shared/launcher.js";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
@@ -33,8 +32,7 @@ test("unknown failures use the same safe fallback without exposing their propert
   }
 });
 
-test("server exports retain the shared projection and their existing config shape and order", () => {
-  assert.equal(serverErrorResult, errorResult);
+test("server config keeps its existing shape and order", () => {
   assert.deepEqual(presentationConfig.format, { indent: 2, line_end: "\n" });
   assert.equal(JSON.stringify(serverConfig), JSON.stringify({
     errors: {

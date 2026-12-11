@@ -35,12 +35,12 @@ export function controlSegments(path: string): readonly { readonly name: string;
   }));
 }
 
-export type DescriptorResolution<T> =
+type DescriptorResolution<T> =
   | { readonly kind: "none" }
   | { readonly kind: "one"; readonly descriptor: T }
   | { readonly kind: "ambiguous" };
 
-export function resolveDescriptorReference<
+function resolveDescriptorReference<
   TMember extends { readonly name: string; readonly type: string; readonly items?: TDescriptor },
   TDescriptor extends { readonly type: string; readonly members?: readonly TMember[] },
 >(

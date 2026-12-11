@@ -2,7 +2,7 @@ import { boundedAfter, countRange, type SetCondition, readable, orderedReading }
 import { canonicalJson, sameNameKey, compareModes } from "@spotultra/server-core";
 import { memberValue, satisfies, type SelectionTruth } from "./match.js";
 
-export interface ChildEvaluation {
+interface ChildEvaluation {
   readonly truth: SelectionTruth;
   readonly meeting: readonly unknown[];
   readonly matching: number;

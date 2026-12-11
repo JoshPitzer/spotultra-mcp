@@ -16,7 +16,7 @@ const { errors } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
-export interface FixedBindingsContext {
+interface FixedBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly catalog: Pick<PlanCatalog, "allowedValues">;
   readonly forms: Pick<PlanForms, "fixedQuestion" | "offeredValues" | "clarify">;

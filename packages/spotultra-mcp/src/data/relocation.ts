@@ -19,7 +19,7 @@ export interface RelocationInput {
   readonly layout: DataLayoutSettings;
 }
 
-export interface Relocation {
+interface Relocation {
   readonly moved?: { readonly state: "moved"; readonly from: string; readonly to: string; readonly method: Method; readonly old_folder: OldFolder; readonly reason?: RelocationReason };
   readonly previous_data_root?: { readonly path: string; readonly user_content: readonly string[]; readonly safe_to_delete: boolean };
 }
@@ -79,7 +79,7 @@ async function holdsFile(path: string): Promise<boolean> {
   return entries.some((entry) => !entry.isDirectory());
 }
 
-export async function userContent(root: string, layout: DataLayoutSettings): Promise<readonly string[]> {
+async function userContent(root: string, layout: DataLayoutSettings): Promise<readonly string[]> {
   const reproducible = new Set(settings.reproducible.map((key) => layout[key as keyof DataLayoutSettings]));
   const names = (await readdir(root)).filter((name) => !reproducible.has(name));
   const held = await Promise.all(names.map(async (name) => await holdsFile(join(root, name)) ? name : undefined));

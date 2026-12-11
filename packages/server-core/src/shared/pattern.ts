@@ -1,4 +1,4 @@
-export interface PatternSource {
+interface PatternSource {
   readonly source: string;
   readonly flags: string;
 }

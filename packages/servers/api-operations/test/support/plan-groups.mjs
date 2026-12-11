@@ -1,5 +1,5 @@
 import { planningConfig } from "../../dist/src/planning/config.js";
-import { roles } from "../../dist/src/planning/index.js";
+import { roles } from "../../dist/src/planning/codes.js";
 
 const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, all_goals: allGoals, goal_step: goalStep } = planningConfig.refs;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

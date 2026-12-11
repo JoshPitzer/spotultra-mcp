@@ -165,11 +165,9 @@ test("directory presence follows symlinks, rejects files and treats stat failure
   await fs.writeFile(file, "content");
   await fs.symlink(root, link, "dir");
   const { isDirectory } = await import("../dist/data/directory.js");
-  const { present } = await import("../dist/data/corpus-workflow-access.js");
-  assert.equal(present, isDirectory);
   const workflows = createCorpusWorkflows({});
   for (const [path, expected] of [[root, true], [link, true], [file, false], [missing, false], [join(file, "child"), false]]) {
-    assert.equal(await present(path), expected);
+    assert.equal(await isDirectory(path), expected);
     assert.equal(await workflows.available({ corpus_root: path }), expected);
   }
 });

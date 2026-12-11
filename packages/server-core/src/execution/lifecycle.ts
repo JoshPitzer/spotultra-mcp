@@ -39,7 +39,7 @@ export type AppliedPrecondition =
   | { readonly applied: true; readonly etag: string; readonly plane: string; readonly id: string }
   | { readonly applied: false; readonly http_status: number; readonly error_code: string; readonly plane: string; readonly id: string };
 
-export interface PreparedRequest {
+interface PreparedRequest {
   readonly request: LifecycleRequest;
   readonly precondition?: AppliedPrecondition;
 }

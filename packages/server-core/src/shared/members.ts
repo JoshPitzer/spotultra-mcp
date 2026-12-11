@@ -1,6 +1,6 @@
 import { isObject } from "./json.js";
 
-export interface MemberMatch {
+interface MemberMatch {
   readonly name?: string;
   readonly ambiguous: boolean;
 }

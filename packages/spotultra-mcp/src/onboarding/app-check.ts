@@ -5,7 +5,7 @@ import { appSettings, lookupKinds, optionalScopes, permissionApis, permissionIds
 import { fill } from "../configuration/text.js";
 import { appCheckConfig } from "./config.js";
 
-export type AppCheckState = "compatible" | "incompatible" | "run_command";
+type AppCheckState = "compatible" | "incompatible" | "run_command";
 type Comparison = "value" | "set" | "count";
 
 interface SettingRule {
@@ -20,7 +20,7 @@ interface Configured {
   readonly type: unknown;
 }
 
-export interface AppCheckReport extends JsonObject {
+interface AppCheckReport extends JsonObject {
   readonly state: AppCheckState;
 }
 

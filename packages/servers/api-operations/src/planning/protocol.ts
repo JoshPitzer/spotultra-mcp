@@ -1,6 +1,6 @@
 import { planningConfig } from "./config.js";
 
-export interface PlanRequestMembers {
+interface PlanRequestMembers {
   readonly goal: string;
   readonly answers: string;
   readonly expand: string;

@@ -2,9 +2,9 @@ import { validationConfig } from "./config.js";
 import type { OperationContractErrorCode } from "../model/types.js";
 
 
-export const OPERATION_CONTRACT_ERROR_MESSAGES: Readonly<Record<OperationContractErrorCode, string>> = validationConfig.codes.messages;
+const OPERATION_CONTRACT_ERROR_MESSAGES: Readonly<Record<OperationContractErrorCode, string>> = validationConfig.codes.messages;
 
-export type OperationContractCheck = keyof typeof validationConfig.codes.checks;
+type OperationContractCheck = keyof typeof validationConfig.codes.checks;
 
 export const CHECKS = Object.fromEntries(Object.keys(validationConfig.codes.checks).map((check) => [check, check])) as { readonly [K in OperationContractCheck]: K };
 

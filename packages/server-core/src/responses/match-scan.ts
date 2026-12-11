@@ -10,7 +10,7 @@ const { codes } = responsesConfig;
 const outcomes = codes.match_outcomes as Readonly<Record<keyof typeof codes.match_outcomes, ProjectionMatchOutcome>>;
 const stops = codes.stop_reasons as Readonly<Record<keyof typeof codes.stop_reasons, ProjectionMatchStopReason>>;
 
-export function matchMetadata(
+function matchMetadata(
   matchOutcome: ProjectionMatchOutcome,
   scannedItems: number,
   scanComplete: boolean,
@@ -19,7 +19,7 @@ export function matchMetadata(
   return Object.freeze({ matchOutcome, scannedItems, scanComplete, stopReason });
 }
 
-export function declaredNullAt(
+function declaredNullAt(
   value: unknown,
   path: string,
   logicalPrefix: string,
@@ -40,7 +40,7 @@ export function declaredNullAt(
   return false;
 }
 
-export function cloneDataObject(value: object): Record<string, unknown> {
+function cloneDataObject(value: object): Record<string, unknown> {
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const key of ownEnumerableDataKeys(value)) {
     const found = readOwnDataValue(value, key);
@@ -50,7 +50,7 @@ export function cloneDataObject(value: object): Record<string, unknown> {
   return output;
 }
 
-export function replaceCollection(rawResponse: unknown, path: string, item: unknown): unknown {
+function replaceCollection(rawResponse: unknown, path: string, item: unknown): unknown {
   if (path === ADDRESS_ROOT) {return [item];}
   if (!isPlainJsonObject(rawResponse)) {throw new ContractViolation();}
   const exact = readOwnDataValue(rawResponse, path);
@@ -74,7 +74,7 @@ export function replaceCollection(rawResponse: unknown, path: string, item: unkn
   return replace(rawResponse, 0);
 }
 
-export function rawScalarForMatch(
+function rawScalarForMatch(
   item: unknown,
   match: NormalizedResponseMatch,
   nullableContainers: ReadonlySet<string>,

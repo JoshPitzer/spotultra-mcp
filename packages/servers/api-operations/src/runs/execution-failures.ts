@@ -24,7 +24,7 @@ export function executionViolationsSay(error: Readonly<Record<string, unknown>>)
   }).join(texts.sentence_separator);
 }
 
-export function executionAnswer(operation: string, outcome: InvocationOutcome, error: Readonly<Record<string, unknown>>): { readonly facts: JsonObject; readonly http: string; readonly code: string; readonly message: string } {
+function executionAnswer(operation: string, outcome: InvocationOutcome, error: Readonly<Record<string, unknown>>): { readonly facts: JsonObject; readonly http: string; readonly code: string; readonly message: string } {
   const stated = error[errorMembers.http_status];
   const errorCode = error[errorMembers.error_code];
   const plainCode = error[errorMembers.code];

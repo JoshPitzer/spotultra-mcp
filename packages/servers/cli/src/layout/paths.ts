@@ -2,7 +2,7 @@ import { isObject, pattern, shared } from "@spotultra/server-core";
 import { errors, refuse } from "../shared/errors.js";
 import { layoutConfig as layout } from "./config.js";
 
-export type SubjectKind = keyof typeof layout.subjects;
+type SubjectKind = keyof typeof layout.subjects;
 
 export interface Subject {
   readonly kind: SubjectKind;
@@ -35,7 +35,7 @@ export function parseSubject(value: unknown, name: string): Subject {
   return { kind, identity };
 }
 
-export function subjectFolder(subject: Subject): readonly string[] {
+function subjectFolder(subject: Subject): readonly string[] {
   return [...layout.subjects[subject.kind].downloads, ...subject.identity];
 }
 
@@ -43,11 +43,11 @@ export function subjectKey(subject: Subject): string {
   return subjectFolder(subject).join(layout.path_separator);
 }
 
-export function workFolder(subject: Subject): readonly string[] {
+function workFolder(subject: Subject): readonly string[] {
   return [...layout.subjects[subject.kind].catalog, ...subject.identity, layout.work_folder];
 }
 
-export function stepName(step: number): string {
+function stepName(step: number): string {
   return String(step).padStart(layout.step_digits, layout.step_pad);
 }
 

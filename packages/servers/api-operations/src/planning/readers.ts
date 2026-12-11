@@ -7,7 +7,7 @@ const settings = planningConfig.readers;
 const parameter = pattern(settings.parameter_segment);
 const prefix = settings.path_section + sourcesConfig.addresses.separator;
 
-export interface ReaderOperation {
+interface ReaderOperation {
   readonly id: string;
   readonly path: string;
   readonly method: string;

@@ -7,13 +7,13 @@ import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from
 
 const { executor: outcomes, item_not_found: notFound, collection_member: collection, failure_details: failureDetails } = operationsConfig;
 
-export interface CallSession {
+interface CallSession {
   readonly executor: OperationExecutor;
   readonly context: InvocationContext;
   readonly sleep: Sleep;
 }
 
-export interface CallSessionFactory {
+interface CallSessionFactory {
   withSession<T>(filesRoot: string | undefined, work: (session: CallSession) => Promise<T>): Promise<T>;
 }
 
@@ -116,7 +116,7 @@ export function notFoundReply(answer: Reply): boolean {
   return answer.document.http_status === notFound.http_status && notFound.codes.includes(String(answer.document.error_code));
 }
 
-export function tenantMessage(answer: Reply): string | undefined {
+function tenantMessage(answer: Reply): string | undefined {
   const document = answer.failure;
   const nested = isObject(document.operation_error) ? document.operation_error : isObject(document.poll_error) ? document.poll_error : undefined;
   const candidates = [document.error_message, nested?.error_message, document.message];

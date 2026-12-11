@@ -3,9 +3,9 @@ import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../p
 import type { runsConfig } from "./config.js";
 import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
 
-export type RunStatus = (typeof runsConfig.codes.statuses)[keyof typeof runsConfig.codes.statuses] | typeof runsConfig.limits.running_status;
+type RunStatus = (typeof runsConfig.codes.statuses)[keyof typeof runsConfig.codes.statuses] | typeof runsConfig.limits.running_status;
 
-export type StepOutcome = InvocationStatus | (typeof runsConfig.codes.outcomes)[keyof typeof runsConfig.codes.outcomes];
+type StepOutcome = InvocationStatus | (typeof runsConfig.codes.outcomes)[keyof typeof runsConfig.codes.outcomes];
 
 type Phase = (typeof runsConfig.codes.phases)[keyof typeof runsConfig.codes.phases];
 
@@ -61,7 +61,7 @@ export interface ListRead {
   readonly beside?: JsonObject;
 }
 
-export type Parent = {
+type Parent = {
   readonly name: string;
   readonly id: JsonValue;
 };
@@ -106,7 +106,7 @@ export interface Selection {
   readonly gone?: readonly Gone[];
 }
 
-export interface MatchedChild {
+interface MatchedChild {
   readonly condition_ref: string;
   readonly says?: string;
   readonly lower_bound?: number;
@@ -120,7 +120,7 @@ export interface MatchedChild {
   readonly records: readonly JsonObject[];
 }
 
-export interface Picked {
+interface Picked {
   readonly selection: Selection;
   readonly source: IdentitySource;
   readonly list?: ListEntry;
@@ -158,7 +158,7 @@ export interface Excluded {
   readonly reason: string;
 }
 
-export interface ChildReads {
+interface ChildReads {
   readonly step: string;
   readonly reads: number;
   readonly records_read: number;
@@ -197,7 +197,7 @@ export interface Returned {
   readonly value: JsonValue;
 }
 
-export interface Chosen {
+interface Chosen {
   readonly ref: string;
   readonly name: string;
 }
@@ -335,7 +335,7 @@ export interface OffsetReadProgress {
   beside?: JsonObject;
 }
 
-export interface Approval {
+interface Approval {
   readonly digest: string;
   readonly skip_digest?: string;
   readonly evidence: string;
@@ -347,7 +347,7 @@ export interface Confirmation extends Approval {
   readonly reviewed?: readonly ReviewedWrite[];
 }
 
-export interface RunStop {
+interface RunStop {
   readonly reason: string;
   readonly detail: string;
   readonly facts?: JsonObject;

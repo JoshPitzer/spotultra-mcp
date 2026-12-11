@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createCliServer } from "../dist/src/index.js";
+import { createCliServer } from "../dist/src/server/index.js";
 import { serverConfig } from "../dist/src/server/config.js";
 import { checkOperations } from "../dist/src/operations/table.js";
 import { errors } from "./support/config.mjs";

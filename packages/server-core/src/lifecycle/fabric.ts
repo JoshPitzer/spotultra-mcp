@@ -11,7 +11,7 @@ import { readPath } from "./paths.js";
 
 const { errors, fabric, stopReasons } = lifecycleConfig;
 
-export interface FabricLroInput extends LifecycleInput {
+interface FabricLroInput extends LifecycleInput {
   readonly policy: FabricLroPolicy;
   readonly operation_id?: string;
   readonly defer_polling?: boolean;

@@ -18,7 +18,7 @@ const answered = { answered: true } as const;
 
 export type PersonBinding = (context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string) => void;
 
-export interface PersonBindingsContext {
+interface PersonBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly sets: Pick<PlanSets, "select">;

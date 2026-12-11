@@ -20,7 +20,7 @@ export function readBinaryFormat(obj: object): boolean {
   return format === shared.formats.names.binary;
 }
 
-export function loadResponseItemsDescriptor(
+function loadResponseItemsDescriptor(
   context: ContractValidationContext,
   obj: object,
   allowedKeys: ReadonlySet<string>,

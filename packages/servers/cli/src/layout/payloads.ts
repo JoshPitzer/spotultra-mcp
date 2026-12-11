@@ -4,7 +4,7 @@ import { plainSegments } from "./paths.js";
 
 const manifest = layoutConfig.payload_parts;
 
-export interface PayloadPart {
+interface PayloadPart {
   readonly path: string;
   readonly file: string;
 }

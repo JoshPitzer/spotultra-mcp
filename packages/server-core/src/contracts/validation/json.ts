@@ -114,14 +114,14 @@ export function readOwnDataValue(obj: object, key: string): { present: boolean; 
   return { present: true, value: descriptor.value };
 }
 
-export type ResponseMemberLookup =
+type ResponseMemberLookup =
   | { readonly kind: "present"; readonly value: unknown }
   | { readonly kind: "absent" }
   | { readonly kind: "container_mismatch" };
 
-export const LOOKUP_ABSENT: ResponseMemberLookup = Object.freeze({ kind: "absent" as const });
+const LOOKUP_ABSENT: ResponseMemberLookup = Object.freeze({ kind: "absent" as const });
 
-export const LOOKUP_CONTAINER_MISMATCH: ResponseMemberLookup = Object.freeze({
+const LOOKUP_CONTAINER_MISMATCH: ResponseMemberLookup = Object.freeze({
   kind: "container_mismatch" as const,
 });
 

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
+import { inspectCorpus } from "../dist/src/index.js";
+import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 

@@ -30,11 +30,6 @@ async function saved(configuration) {
   return JSON.parse(await readFile(configuration.profile_path, "utf8"));
 }
 
-test("loader keeps the named state operations as compatibility exports", () => {
-  for (const name of ["saveTenant", "saveAuthenticationProfile"]) assert.equal(loader[name], profile[name]);
-  for (const name of ["recordedDataRoot", "saveDataLocation"]) assert.equal(loader[name], location[name]);
-});
-
 test("profile writes create private files and reread current state before tenant changes", async (t) => {
   const configuration = await fixture(t);
   await profile.saveAuthenticationProfile(configuration);
@@ -84,7 +79,7 @@ test("data-location records preserve missing, invalid and absolute-root handling
   assert.deepEqual(await location.recordedDataHome(path, 65536), { invalid: false });
   assert.equal(await location.recordedDataRoot(configuration), undefined);
   await location.saveDataLocation(configuration, configuration.root);
-  assert.equal(await loader.recordedDataRoot(configuration), configuration.root);
+  assert.equal(await location.recordedDataRoot(configuration), configuration.root);
   if (process.platform !== "win32") assert.equal((await stat(path)).mode & 0o777, 0o600);
   assert.deepEqual(await location.recordedDataHome(path, 1), { invalid: true });
   for (const bytes of ['{"data_root":"relative"}', '{}', '{']) {

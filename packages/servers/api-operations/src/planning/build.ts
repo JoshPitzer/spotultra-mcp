@@ -16,8 +16,6 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 
 const { errors, refs } = planningConfig;
 
-export { enclosingAddress } from "./input-facts.js";
-
 class Planner {
   private readonly registry = new PlanInputRegistry();
   private readonly feedback = new PlanFeedback();

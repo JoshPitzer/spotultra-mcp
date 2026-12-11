@@ -44,7 +44,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
   return server;
 }
 
-export interface AuthoredServerStart {
+interface AuthoredServerStart {
   readonly corpus_root: string;
   readonly user_root?: string;
   readonly uncertain_root?: string;
@@ -58,7 +58,7 @@ export interface AuthoredServerStart {
   readonly wait_limit?: ApiOperationsRuntimeInput["wait_limit"];
 }
 
-export interface StartedAuthoredServer {
+interface StartedAuthoredServer {
   createServer(): McpServer;
   close(): Promise<void>;
 }

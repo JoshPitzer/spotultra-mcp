@@ -104,7 +104,7 @@ export interface NormalizedProjectionRequest {
   readonly maxBytes: number;
 }
 
-export interface ProjectionBudget {
+interface ProjectionBudget {
   workUnits: number;
   scalarBytes: number;
 }

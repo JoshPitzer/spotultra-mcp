@@ -5,8 +5,6 @@ import { abortable } from "../../lifecycle/abort.js";
 import { streamableHttpConfig } from "./config.js";
 import { streamingResponse } from "./response.js";
 
-export { admittedEndpoint } from "./admission.js";
-
 const { codes, messages } = streamableHttpConfig.errors;
 
 const callSignals = new AsyncLocalStorage<AbortSignal>();

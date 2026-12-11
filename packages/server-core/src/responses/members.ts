@@ -6,11 +6,11 @@ import { MEMBER_SEPARATOR } from "../shared/addresses.js";
 
 const literalNames = contractsConfig.grammar.name_semantics.literal;
 
-export type ProjectionMemberLookup =
+type ProjectionMemberLookup =
   | ReturnType<typeof readResponseMemberValue>
   | { readonly kind: "inactive_nullable" };
 
-export const INACTIVE_NULLABLE: ProjectionMemberLookup = Object.freeze({ kind: "inactive_nullable" as const });
+const INACTIVE_NULLABLE: ProjectionMemberLookup = Object.freeze({ kind: "inactive_nullable" as const });
 
 export function readCandidateWithNullableContainer(
   container: unknown,

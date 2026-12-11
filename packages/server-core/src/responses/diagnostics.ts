@@ -25,7 +25,7 @@ export function refused(code: ProjectionRefusalCode, diagnostic?: ProjectionDiag
   return Object.freeze(result);
 }
 
-export function jsonShape(value: unknown): string {
+function jsonShape(value: unknown): string {
   if (value === null) {return diagnostics.shapes.null;}
   if (Array.isArray(value)) {return diagnostics.shapes.array;}
   return typeof value;

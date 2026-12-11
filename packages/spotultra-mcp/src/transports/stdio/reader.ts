@@ -15,7 +15,7 @@ const ARRAY_CLOSE = byteOf(grammar.array_close);
 const MEMBER = byteOf(grammar.member_separator);
 const NAME = byteOf(grammar.name_separator);
 
-export interface ReadLine {
+interface ReadLine {
   readonly text: string;
   readonly spooled: readonly string[];
   readonly valid: boolean;

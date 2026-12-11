@@ -16,7 +16,7 @@ export function replayKey(once: boolean, item: number, step: string): string {
   return JSON.stringify([once, item, step]);
 }
 
-export function lineKey(line: ProgressLine): string {
+function lineKey(line: ProgressLine): string {
   return replayKey(line.once === true, line.item, line.step);
 }
 

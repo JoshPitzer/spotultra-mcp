@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { assemblyConfig, executionConfig } from "@spotultra/server-core";
-import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
 import { running, settledRun } from "./support/runs.mjs";

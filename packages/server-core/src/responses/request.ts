@@ -5,7 +5,7 @@ import { isPlainJsonArray, isPlainJsonObject } from "../contracts/index.js";
 
 const REQUEST_SHAPE: Readonly<Record<keyof ProjectionRequest, true>> = { select: true, maxItems: true, maxBytes: true };
 
-export const REQUEST_KEYS: ReadonlySet<string> = new Set(Object.keys(REQUEST_SHAPE));
+const REQUEST_KEYS: ReadonlySet<string> = new Set(Object.keys(REQUEST_SHAPE));
 
 export function normalizeProjectionRequest(request: unknown, limits: ProjectionLimits, stored = false): NormalizedProjectionRequest | null {
   try {

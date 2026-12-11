@@ -23,7 +23,7 @@ export interface RunReadMembers {
   readonly not_completed: string;
 }
 
-export interface RunRequestMembers {
+interface RunRequestMembers {
   readonly run_id: string;
   readonly plan_sha256: string;
   readonly start_token: string;

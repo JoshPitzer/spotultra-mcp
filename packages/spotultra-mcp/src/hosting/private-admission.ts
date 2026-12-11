@@ -17,7 +17,7 @@ export interface HostWire {
   readonly authorization_prefix: string;
 }
 
-export interface PrivateHostRejection {
+interface PrivateHostRejection {
   readonly status: number;
   readonly refusal: Refusal;
   readonly headers?: Readonly<Record<string, string>>;

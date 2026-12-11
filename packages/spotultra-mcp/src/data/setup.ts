@@ -12,7 +12,7 @@ const segmentPattern = new RegExp(setup.segment.pattern.source, setup.segment.pa
 const serverIdPattern = new RegExp(setup.server_id.pattern.source, setup.server_id.pattern.flags);
 const corpusDirectoryPattern = new RegExp(setup.corpus_directory_pattern.source, setup.corpus_directory_pattern.flags);
 
-export interface DataSetupReport {
+interface DataSetupReport {
   readonly data_root: string;
   readonly downloads: string;
   readonly files: string;

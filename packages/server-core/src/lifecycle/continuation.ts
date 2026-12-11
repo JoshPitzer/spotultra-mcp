@@ -15,7 +15,7 @@ const { continuation, errors, patterns } = lifecycleConfig;
 const quotedTokenForbidden = pattern(patterns.quoted_token_forbidden);
 const paging = contractsConfig.grammar.pagination;
 
-export interface ContinuationControls {
+interface ContinuationControls {
   readonly uri: string | null;
   readonly token: string | null;
 }

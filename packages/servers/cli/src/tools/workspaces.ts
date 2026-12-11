@@ -24,7 +24,7 @@ function nameOf(record: Record<string, unknown>): string {
   return record[nameMember] as string;
 }
 
-export function matchesOf(records: readonly unknown[], displayName: string): JsonObject[] {
+function matchesOf(records: readonly unknown[], displayName: string): JsonObject[] {
   return named(records, displayName).map((record) => ({ [keys.id]: record[idMember] as string, [keys.name]: nameOf(record) }));
 }
 

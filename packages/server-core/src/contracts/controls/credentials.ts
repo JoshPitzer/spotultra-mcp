@@ -23,7 +23,7 @@ export function requestMemberPaths(members: readonly RequestMember[], prefix = "
   return paths;
 }
 
-export function collectRequestCredentialDescriptor(
+function collectRequestCredentialDescriptor(
   descriptor: RequestDescriptor,
   path: string,
   required: boolean,
@@ -101,11 +101,11 @@ function rootCovers(candidate: string, path: string): boolean {
     candidate === RESPONSE_ROOT && path.startsWith(RESPONSE_PREFIX);
 }
 
-export function credentialPathOverlaps(paths: readonly string[], path: string): boolean {
+function credentialPathOverlaps(paths: readonly string[], path: string): boolean {
   return paths.some((candidate) => pathsOverlap(candidate, path) || rootCovers(candidate, path));
 }
 
-export function credentialPathContains(paths: readonly string[], path: string): boolean {
+function credentialPathContains(paths: readonly string[], path: string): boolean {
   return paths.some((candidate) => candidate === path || path.startsWith(memberPrefix(candidate)) || rootCovers(candidate, path));
 }
 

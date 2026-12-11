@@ -28,7 +28,6 @@ export class PlanSets {
   get once(): readonly string[] { return this._once; }
   get relations(): ReadonlyMap<string, SetRelation> { return this._relations; }
   get collections(): ReadonlyMap<string, readonly string[]> { return this._collections; }
-  get listInputs(): ReadonlySet<string> { return this._listInputs; }
   get identitySources(): ReadonlyMap<string, IdentitySource> { return this._identitySources; }
 
   constructor(private readonly graph: Pick<PlanGraph, "contentReads" | "goalSteps" | "repeat" | "steps">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "replace">, private readonly answers: Pick<PlanAnswers, "answer">, private readonly forms: Pick<PlanForms, "relationshipQuestion">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "replaceAt">) {}

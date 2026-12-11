@@ -9,7 +9,7 @@ export type StepError = {
   readonly details?: JsonObject;
 };
 
-export interface ErrorDefinition {
+interface ErrorDefinition {
   readonly code: string;
   readonly message: string | readonly string[];
 }

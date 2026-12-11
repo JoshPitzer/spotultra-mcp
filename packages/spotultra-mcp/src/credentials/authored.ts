@@ -24,7 +24,7 @@ export interface AuthoredCredentialAdapter {
   credentialsFor(selected: CredentialServer): CredentialFunctions;
 }
 
-export interface AuthoredCredentialAdapterInput {
+interface AuthoredCredentialAdapterInput {
   readonly authentication: Pick<Authentication, "context" | "acquire" | "granted" | "optional">;
   readonly applicationAuthentication: Pick<ApplicationAuthentication, "context" | "acquire">;
   readonly configuration: ApplicationConfiguration;

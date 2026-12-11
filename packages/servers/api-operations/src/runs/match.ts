@@ -68,7 +68,7 @@ export function equalValue(recordValue: unknown, given: unknown): boolean {
 
 type Named = Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">> & Partial<Pick<OwnSource, "label">>;
 
-export interface RecordNaming {
+interface RecordNaming {
   readonly name: string;
   readonly member: string;
   readonly unnamed: boolean;
@@ -109,7 +109,7 @@ export function recordShow(record: unknown, records: string, members: readonly s
   return shown;
 }
 
-export interface Shown {
+interface Shown {
   readonly show: Readonly<Record<string, JsonValue>>;
   readonly naming: RecordNaming;
 }
@@ -137,7 +137,7 @@ export function kinComplete(read: { readonly in_kind?: readonly { readonly failu
   return (read.in_kind ?? []).every((report) => report.failures.length === 0 && !report.incomplete && report.skipped === 0 && report.unavailable === undefined);
 }
 
-export interface LookupSpec {
+interface LookupSpec {
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;
 }
@@ -218,7 +218,7 @@ function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonV
 }
 
 export type SelectionTruth = boolean | undefined;
-export type ChildResults = ReadonlyMap<string, ReadonlyMap<unknown, SelectionTruth>>;
+type ChildResults = ReadonlyMap<string, ReadonlyMap<unknown, SelectionTruth>>;
 
 export function selectionTruth(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue | undefined>, children: ChildResults = new Map(), unavailable: ReadonlySet<string> = new Set()): SelectionTruth {
   const grouped = conditions.find((condition) => condition.branches !== undefined);

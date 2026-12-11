@@ -28,13 +28,13 @@ const MATCH_INPUT_KEYS: readonly string[] = Object.values(matchInput);
 
 export const NORMALIZED_MATCHES = new WeakSet<object>();
 
-export interface ResponseMatchRefusal {
+interface ResponseMatchRefusal {
   readonly refused: string;
 }
 
 const refused: Readonly<Record<keyof typeof responsesConfig.diagnostics.match_refused, ResponseMatchRefusal>> = Object.freeze(Object.fromEntries(Object.entries(responsesConfig.diagnostics.match_refused).map(([key, reason]) => [key, Object.freeze({ refused: reason })])) as Record<keyof typeof responsesConfig.diagnostics.match_refused, ResponseMatchRefusal>);
 
-export function matchFormat(value: string | number | boolean, descriptor: ResponseDescriptor | ResponseMember): boolean {
+function matchFormat(value: string | number | boolean, descriptor: ResponseDescriptor | ResponseMember): boolean {
   const format = descriptor.format;
   const names = shared.formats.names;
   if (format === undefined || format === names.unconstrained_string) {return true;}

@@ -6,9 +6,9 @@ import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray } from "../validation/json.js";
 
-export type NullableContainerResolution = "none" | "one" | "ambiguous";
+type NullableContainerResolution = "none" | "one" | "ambiguous";
 
-export function mergeNullableContainerResolution(
+function mergeNullableContainerResolution(
   left: NullableContainerResolution,
   right: NullableContainerResolution,
 ): NullableContainerResolution {
@@ -18,7 +18,7 @@ export function mergeNullableContainerResolution(
   return left === "one" || right === "one" ? "one" : "none";
 }
 
-export function resolveNullableContainerInMembers(
+function resolveNullableContainerInMembers(
   members: readonly ResponseMember[],
   segments: readonly { readonly name: string; readonly array: boolean }[],
   position: number,
@@ -67,7 +67,7 @@ export function resolveNullableContainerInMembers(
   return mergeNullableContainerResolution(structured, implicit);
 }
 
-export function nullableContainerResolves(root: ResponseDescriptor, path: string): boolean {
+function nullableContainerResolves(root: ResponseDescriptor, path: string): boolean {
   if (path === ADDRESS_ROOT || path === ROOT_ITEMS) {return false;}
   if (root.type === TYPES.object && root.members !== undefined) {
     return resolveNullableContainerInMembers(root.members, controlSegments(path), 0) === "one";

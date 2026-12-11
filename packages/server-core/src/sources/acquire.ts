@@ -1,8 +1,8 @@
 import { sourcesConfig } from "./config.js";
 
-export type SourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
+type SourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
-export type SourceAcquisition =
+type SourceAcquisition =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly content?: string }
   | { readonly kind: "parsed"; readonly content: string; readonly value: unknown };

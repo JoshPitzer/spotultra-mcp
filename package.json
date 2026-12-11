@@ -15,7 +15,7 @@
     "build": "tsc -b && node scripts/bundle.mjs && npm run link:bin",
     "link:bin": "npm rebuild --workspace spotultra-mcp --ignore-scripts --cache .cache/npm",
     "check:boundaries": "node scripts/check-boundaries.mjs && node --test scripts/test/check-boundaries.test.mjs",
-    "check:source": "node scripts/check-source.mjs",
+    "check:source": "node scripts/check-source.mjs && node --test scripts/test/check-scanners.test.mjs",
     "check:literals": "node scripts/check-literals.mjs",
     "start": "node packages/spotultra-mcp/dist/cli.mjs"
   },
@@ -23,9 +23,7 @@
     "@babel/parser": "8.1.2",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2",
-    "@spotultra/server-api-operations": "0.0.0",
-    "@spotultra/server-cli": "0.0.0"
+    "typescript": "7.0.2"
   },
   "workspaces": [
     "packages/spotultra-mcp",

@@ -13,7 +13,7 @@ const { errors } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
-export interface OptionBindingsContext {
+interface OptionBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly person: PersonBinding;

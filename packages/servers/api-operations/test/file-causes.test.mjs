@@ -30,7 +30,7 @@ const watched = Object.fromEntries(["realpath", "lstat", "stat", "readlink", "re
   }
 }]));
 mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ...realNamed, ...watched } });
-const { createApiOperationsRuntime } = await import("../dist/src/index.js");
+const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
 const { createFileReader, sourcesConfig } = await import("@spotultra/server-core");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 

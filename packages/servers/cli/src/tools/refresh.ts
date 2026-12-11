@@ -18,7 +18,7 @@ function idOf(entry: JsonObject): unknown {
   return entry[settings.id_member];
 }
 
-export function ownRefresh(entries: readonly unknown[], requestId: unknown, after: unknown): JsonObject | undefined {
+function ownRefresh(entries: readonly unknown[], requestId: unknown, after: unknown): JsonObject | undefined {
   const records = entries.filter(isObject);
   if (typeof requestId === "string" && requestId.length) {
     const match = records.find((entry) => String(entry[settings.request_id_member] ?? "").toLowerCase() === requestId.toLowerCase());

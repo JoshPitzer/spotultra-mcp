@@ -70,12 +70,12 @@ export interface SetCondition {
   readonly ref: string;
 }
 
-export interface ConditionAlternatives {
+interface ConditionAlternatives {
   readonly operator: string;
   readonly of: readonly SetCondition[];
 }
 
-export interface ChildCondition {
+interface ChildCondition {
   readonly count?: SetCondition;
   readonly distinct_by?: string;
   readonly distinct_compare?: CompareMode;
@@ -144,7 +144,7 @@ export interface ProposedBinding {
   readonly content?: { readonly from: string; readonly instead: readonly string[] };
 }
 
-export interface OptionalInput {
+interface OptionalInput {
   readonly ref: string;
   readonly kind: ValueKind;
   readonly match?: readonly string[];
@@ -308,7 +308,7 @@ export interface Fitted {
   readonly misfit?: boolean;
 }
 
-export interface RequiredGroup {
+interface RequiredGroup {
   readonly address: string;
   readonly always: boolean;
 }

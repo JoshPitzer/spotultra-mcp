@@ -16,9 +16,9 @@ import { callTool } from "./call-tool.js";
 const shared = contractsConfig.errors.codes;
 const { kinds, sources } = contractsConfig.replies;
 const { json_kind: jsonKind, codes, messages } = routingConfig.gateway;
-const { operations_filters: operationsFilters } = routingConfig.requests;
+const { kinds: requestKinds, operations_filters: operationsFilters } = routingConfig.requests;
 
-export interface GatewayInput {
+interface GatewayInput {
   readonly definitions: readonly UpstreamDefinition[];
   readonly limits: GatewayLimits;
   readonly upstream: UpstreamProvider;
@@ -92,19 +92,19 @@ export function createGateway(input: GatewayInput): Gateway {
 
   async function searchOperations(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
-    const request = parseRequest(value, limits, "operations");
+    const request = parseRequest(value, limits, requestKinds.operations);
     return finisher(signal)(await operations(request, signal));
   }
 
   async function searchServers(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
-    parseRequest(value, limits, "search");
+    parseRequest(value, limits, requestKinds.search);
     return finisher(signal)(await search(signal));
   }
 
   async function run(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
-    const request = parseRequest(value, limits, "call");
+    const request = parseRequest(value, limits, requestKinds.call);
     const args = request.arguments ?? {};
     const finish = finisher(signal);
     const target = resolveUpstream(definitions, request.server_id!, request.context);

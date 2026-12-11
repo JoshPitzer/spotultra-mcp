@@ -13,7 +13,7 @@ import type { PersonBinding } from "./bind-person.js";
 const { runtime, texts } = planningConfig;
 const answered = { answered: true } as const;
 
-export interface RuntimeBindingsContext {
+interface RuntimeBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly graph: Pick<PlanGraph, "earlierProducer">;

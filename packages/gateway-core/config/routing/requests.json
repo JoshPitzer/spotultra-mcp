@@ -1,6 +1,11 @@
 {
   "json_kind": "request",
   "code": "invalid_request",
+  "kinds": {
+    "call": "call",
+    "operations": "operations",
+    "search": "search"
+  },
   "arguments": {
     "tool": "tool",
     "query": "query",

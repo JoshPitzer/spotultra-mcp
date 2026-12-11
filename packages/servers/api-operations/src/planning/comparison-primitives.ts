@@ -38,7 +38,7 @@ export function operatorsFor(compare: CompareMode): readonly string[] {
   return Object.entries(operators).filter(([, operator]) => operator.compare.includes(compare)).map(([word]) => word);
 }
 
-export function listsValues(word: string): boolean {
+function listsValues(word: string): boolean {
   return listPrimitives.includes(operators[word]?.primitive as Primitive);
 }
 

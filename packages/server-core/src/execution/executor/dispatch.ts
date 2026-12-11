@@ -20,7 +20,7 @@ import { store, type StoredResponse } from "./response-storage/index.js";
 import { createPager } from "./response-storage/paging.js";
 import { describeStored } from "./stored.js";
 
-export interface Continuation {
+interface Continuation {
   readonly operation_id?: string;
   readonly resume?: ReconciliationTracking;
   readonly once?: boolean;

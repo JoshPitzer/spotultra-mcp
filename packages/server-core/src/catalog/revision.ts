@@ -2,14 +2,14 @@ import { shared } from "../shared/config.js";
 import { inventoryOf, type InventoryIndex } from "./indexes.js";
 import { corpusFile } from "./reader.js";
 
-export type CorpusTextReader = (relativePath: string) => Promise<string>;
+type CorpusTextReader = (relativePath: string) => Promise<string>;
 
-export interface CorpusRevision {
+interface CorpusRevision {
   readonly operations: readonly string[];
   readonly retired: readonly string[];
 }
 
-export interface CorpusChange {
+interface CorpusChange {
   readonly added: readonly string[];
   readonly removed: readonly string[];
   readonly changed: readonly string[];

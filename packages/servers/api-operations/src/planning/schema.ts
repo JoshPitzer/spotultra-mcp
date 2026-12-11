@@ -4,7 +4,7 @@ import { planningConfig } from "./config.js";
 const relationships: Readonly<Record<string, Partial<ChildList>>> = planningConfig.expressions.relationships;
 const comparisons: Readonly<Record<string, Readonly<Record<string, ComparisonSemantics>>>> = planningConfig.expressions.comparisons;
 
-export function relationshipSchema(child: ChildList): ChildList {
+function relationshipSchema(child: ChildList): ChildList {
   return { ...relationships[child.operation], ...child };
 }
 

@@ -4,7 +4,7 @@ import type { CredentialFunctions, InvocationIdentity } from "../credentials/aut
 import type { ServerDataPaths } from "../data/setup.js";
 
 
-export interface AuthoredServerRoots {
+interface AuthoredServerRoots {
   readonly user_root?: string;
   readonly downloads_root?: string;
   readonly files_root?: string;
@@ -14,7 +14,7 @@ export interface AuthoredServerRoots {
   readonly uncertain_root?: string;
 }
 
-export interface SpoolRegistry {
+interface SpoolRegistry {
   sha256(value: string): string | undefined;
   owns(location: string): boolean;
   claim(value: string): Promise<string | undefined>;
@@ -48,7 +48,7 @@ export interface AuthoredServerPackage {
   readonly spooled?: Readonly<Record<string, string>>;
 }
 
-export interface CompositionError {
+interface CompositionError {
   readonly code: string;
   readonly message: string;
 }

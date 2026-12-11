@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { assertJson, createGateway, GatewayError } from "@spotultra/gateway-core";
+import { createGateway, GatewayError } from "@spotultra/gateway-core";
+import { assertJson } from "../dist/contracts/json.js";
 
 import limitsFixture from "./fixtures/limits.json" with { type: "json" };
 import definitions from "./fixtures/catalog.json" with { type: "json" };

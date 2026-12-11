@@ -41,7 +41,7 @@ export function validateName(context: ContractValidationContext, name: string): 
   }
 }
 
-export function namePrefixes(name: string): readonly string[] {
+function namePrefixes(name: string): readonly string[] {
   const segments = name.split(MEMBER_SEPARATOR);
   const prefixes: string[] = [];
   let current = "";

@@ -11,13 +11,13 @@ import { readCandidateWithNullableContainer } from "./members.js";
 
 const memberTypes = shared.contract.member_types;
 
-export type DiscriminatorContext = { readonly container: object; readonly elements: ReadonlyMap<string, object> } & (
+type DiscriminatorContext = { readonly container: object; readonly elements: ReadonlyMap<string, object> } & (
   | { readonly state: "active"; readonly value: unknown }
   | { readonly state: "inactive_optional" }
   | { readonly state: "inactive_nullable" }
 );
 
-export function memberLeafContainer(container: object, memberName: string): object {
+function memberLeafContainer(container: object, memberName: string): object {
   if (readOwnDataValue(container, memberName).present || !memberName.includes(MEMBER_SEPARATOR)) {
     return container;
   }
@@ -49,7 +49,7 @@ export function discriminatedScalarType(
   return ctx.discriminatedScalars.get(leafContainer)?.get(memberName);
 }
 
-export function discriminatorDescriptor(root: ResponseDescriptor, path: string): ResponseMember | null {
+function discriminatorDescriptor(root: ResponseDescriptor, path: string): ResponseMember | null {
   let members = root.type === memberTypes.object ? root.members : undefined;
   let remaining = path;
   while (members !== undefined) {
@@ -68,7 +68,7 @@ export function discriminatorDescriptor(root: ResponseDescriptor, path: string):
   return null;
 }
 
-export function discriminatorContexts(
+function discriminatorContexts(
   rawResponse: unknown,
   path: string,
   descriptor: ResponseMember,
@@ -132,7 +132,7 @@ function responseLookup(container: unknown, path: string): ScopeLookup {
   return found.kind === "present" ? { present: true, value: found.value } : { present: false, value: undefined };
 }
 
-export function branchMemberValue(rawResponse: unknown, context: DiscriminatorContext, discriminatorPath: string, memberPath: string): ReturnType<typeof readResponseMemberValue> {
+function branchMemberValue(rawResponse: unknown, context: DiscriminatorContext, discriminatorPath: string, memberPath: string): ReturnType<typeof readResponseMemberValue> {
   const arrayBoundary = discriminatorPath.lastIndexOf(ARRAY_SUFFIX);
   const contextPrefix = arrayBoundary < 0 ? "" : discriminatorPath.slice(0, arrayBoundary + ARRAY_SUFFIX.length);
   if (contextPrefix.length > 0 && memberPath.startsWith(`${contextPrefix}${MEMBER_SEPARATOR}`)) {

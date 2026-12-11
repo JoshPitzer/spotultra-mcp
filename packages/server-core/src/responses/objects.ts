@@ -12,7 +12,7 @@ import { shared } from "../shared/config.js";
 
 const memberTypes = shared.contract.member_types;
 
-export type MemberProjector = (
+type MemberProjector = (
   prefix: string,
   member: ResponseMember,
   rawValue: unknown,

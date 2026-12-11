@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
-import { admittedEndpoint } from "../dist/transports/streamable-http/fetch.js";
+import { admittedEndpoint } from "../dist/transports/streamable-http/admission.js";
 
 const pattern = /^https:\/\/([a-z0-9]+-)?onelake\.dfs\.fabric\.microsoft\.com$/u;
 const path = "/v1.0/workspaces/w/items/i/mcp";

@@ -1,6 +1,6 @@
 import { GatewayError } from "@spotultra/gateway-core";
 
-export interface ConfiguredError {
+interface ConfiguredError {
   readonly code: string;
   readonly message: string;
 }

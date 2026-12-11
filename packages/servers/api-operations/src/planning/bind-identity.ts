@@ -18,7 +18,7 @@ import type { PlannedSet } from "./build-types.js";
 const { texts } = planningConfig;
 const answered = { answered: true } as const;
 
-export interface IdentityBindingsContext {
+interface IdentityBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "enumChoices" | "valueSource">;
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "steps" | "unfilter">;

@@ -14,7 +14,7 @@ export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" 
 export type DataSource = "option" | "environment" | "record";
 export type { OnboardingStep } from "./onboarding.js";
 
-export interface OfferedServer {
+interface OfferedServer {
   readonly id: string;
   readonly name: string;
   readonly description: string;
@@ -22,7 +22,7 @@ export interface OfferedServer {
   readonly requirements: readonly string[];
 }
 
-export interface HiddenServer {
+interface HiddenServer {
   readonly id: string;
   readonly gateway: false;
 }
@@ -77,7 +77,7 @@ export interface CorpusSettings {
   };
 }
 
-export interface ToolSettings {
+interface ToolSettings {
   readonly name: string;
   readonly description: string;
   readonly annotations: Record<string, boolean>;
@@ -112,7 +112,7 @@ export interface EndpointDiscoverySettings {
   readonly max_bytes: number;
 }
 
-export interface InstructionsFiles {
+interface InstructionsFiles {
   readonly package: Readonly<Record<string, string>>;
   readonly corpus: Readonly<Record<string, string>>;
   readonly separator: string;

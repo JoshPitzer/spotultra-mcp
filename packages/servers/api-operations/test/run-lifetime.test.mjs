@@ -3,11 +3,8 @@ import test from "node:test";
 import { runsConfig } from "../dist/src/runs/config.js";
 import { expiresAt, runLifetime } from "../dist/src/runs/lifetime.js";
 import { removeExpired } from "../dist/src/runs/retention.js";
-import { expiresAt as publicExpiresAt, removeExpired as publicRemoveExpired } from "../dist/src/runs/index.js";
 
 test("lifetime policy preserves terminal statuses, timestamps, defaults and infinity", () => {
-  assert.equal(publicExpiresAt, expiresAt);
-  assert.equal(publicRemoveExpired, removeExpired);
   for (const status of Object.values(runsConfig.codes.statuses)) {
     const ended = ["completed", "failed", "stopped"].includes(status);
     assert.equal(runLifetime(status), ended ? runsConfig.limits.finished_run_ttl_ms : Infinity);

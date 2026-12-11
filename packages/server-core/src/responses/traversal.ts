@@ -14,7 +14,7 @@ import { shared } from "../shared/config.js";
 
 const memberTypes = shared.contract.member_types;
 
-export function projectArray(
+function projectArray(
   arrayPath: string,
   itemDescriptor: ResponseDescriptor,
   rawValue: unknown,
@@ -57,7 +57,7 @@ function nullAccepted(nullable: boolean | undefined, alwaysPresent: boolean | nu
   return nullable === true || nullable === undefined && alwaysPresent !== true;
 }
 
-export function projectDescriptorAsElement(
+function projectDescriptorAsElement(
   prefix: string,
   descriptor: ResponseDescriptor,
   rawValue: unknown,
@@ -85,7 +85,7 @@ export function projectDescriptorAsElement(
   throw new ContractViolation();
 }
 
-export function projectMember(
+function projectMember(
   prefix: string,
   member: ResponseMember,
   rawValue: unknown,

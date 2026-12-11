@@ -46,7 +46,7 @@ export function serviceErrorCodes(response: LifecycleResponse, maxDepth: number)
   return [...new Set(carried.filter((code): code is string => typeof code === "string" && code.length > 0))];
 }
 
-export function serviceErrorCode(response: LifecycleResponse, maxDepth: number): string | number | undefined {
+function serviceErrorCode(response: LifecycleResponse, maxDepth: number): string | number | undefined {
   return first(document(response.body, maxDepth), settings.code_paths) ?? settings.code_headers.map((name) => header(response, name)).find((value) => value);
 }
 

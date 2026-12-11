@@ -8,7 +8,7 @@ import { writeUserOnlyJson } from "./user-access.js";
 
 type DirectSettings = RuntimeSettings["direct_host"];
 
-export interface EndpointRecord {
+interface EndpointRecord {
   readonly endpoint: string;
   readonly key: string;
   readonly pid: number;

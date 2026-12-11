@@ -9,8 +9,6 @@ const texts = requests.messages;
 const separator = requests.list_separator;
 const named = (fields: readonly string[]): readonly string[] => fields.map((field) => names[field as keyof typeof names]);
 
-export type RequestKind = keyof typeof requests.accepted;
-
 const KEYS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.accepted).map(([kind, fields]) => [kind, named(fields)]));
 const IDENTIFIERS = named(requests.identifiers);
 const REQUIRED: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.required).map(([kind, fields]) => [kind, named(fields)]));
@@ -20,7 +18,7 @@ function interleave(parts: readonly string[], values: readonly string[]): string
   return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
 }
 
-export function parseRequest(value: unknown, limits: GatewayLimits, kind: RequestKind): GatewayRequest {
+export function parseRequest(value: unknown, limits: GatewayLimits, kind: string): GatewayRequest {
   const allowed = KEYS.get(kind) ?? [];
   const invalid = (problem: string, field?: string): never => {
     throw new GatewayError(requests.code, interleave(texts.invalid_request_parts, [problem]), {

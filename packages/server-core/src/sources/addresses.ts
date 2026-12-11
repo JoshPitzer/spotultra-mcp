@@ -3,7 +3,7 @@ import { sourcesConfig } from "./config.js";
 const { addresses } = sourcesConfig;
 const sections: Readonly<Record<string, string>> = addresses.request_sections;
 
-export interface RequestAddress {
+interface RequestAddress {
   readonly section: string;
   readonly location: string;
   readonly path: string;
@@ -56,7 +56,7 @@ export function memberWithin(slotKey: string, member: string): readonly string[]
   return rest.split(addresses.member_separator).filter((segment) => segment.length > 0);
 }
 
-export function responsePath(member: string): string | undefined {
+function responsePath(member: string): string | undefined {
   const prefix = addresses.response_section + addresses.separator;
   return member.startsWith(prefix) ? member.slice(prefix.length) : undefined;
 }

@@ -16,9 +16,6 @@ import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, ValueOption } from "./types.js";
 
-export { recordedDataRoot, saveDataLocation } from "./data-location.js";
-export { saveAuthenticationProfile, saveTenant } from "./profile.js";
-
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
 

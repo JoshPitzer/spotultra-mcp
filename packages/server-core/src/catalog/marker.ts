@@ -3,7 +3,7 @@ import type { JsonObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import { interleave } from "../shared/interleave.js";
 
-export interface MarkerSettings {
+interface MarkerSettings {
   readonly record_keys: readonly string[];
   readonly required_keys: readonly string[];
   readonly replacement_keys: readonly string[];
@@ -14,7 +14,7 @@ export interface MarkerSettings {
   readonly errors: { readonly record: { readonly code: string; readonly parts: readonly string[] }; readonly reasons: { readonly shape: string; readonly date: string; readonly evidence: string; readonly replaced_by: string; readonly no_replacement: string; readonly replacement_unknown: string; readonly replacement_self: string } };
 }
 
-export interface MarkerReplacementRecord {
+interface MarkerReplacementRecord {
   readonly operation: string;
   readonly when?: string;
 }

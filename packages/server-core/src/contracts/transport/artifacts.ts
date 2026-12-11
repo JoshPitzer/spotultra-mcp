@@ -23,7 +23,7 @@ export function isPrivateArtifactMediaType(value: unknown, explicitLimits?: Pick
     && PATTERNS.private_media_type.test(value);
 }
 
-export function readSortedUniqueStrings(
+function readSortedUniqueStrings(
   context: ContractValidationContext,
   obj: object,
   key: string,

@@ -231,7 +231,7 @@ export function discriminatedScalarPaths(root: ScalarShape): readonly string[] {
   return Object.freeze(paths);
 }
 
-export function parentControlPath(path: string): string {
+function parentControlPath(path: string): string {
   const separator = path.lastIndexOf(MEMBER_SEPARATOR);
   return separator < 0 ? "" : path.slice(0, separator);
 }

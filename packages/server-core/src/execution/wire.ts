@@ -1,7 +1,7 @@
 import type { ResponseIntake } from "../lifecycle/index.js";
 import { executionConfig } from "./config.js";
 
-export interface ResponseWirePolicy {
+interface ResponseWirePolicy {
   readonly response_body?: "none";
   readonly response_media_types?: readonly string[];
 }

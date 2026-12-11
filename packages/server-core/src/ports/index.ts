@@ -21,7 +21,7 @@ export interface OperationEntry {
   readonly summary?: string;
 }
 
-export interface OperationCatalogSource {
+interface OperationCatalogSource {
   resolve(provider: string, id: string): Promise<OperationEntry>;
   readText(relativePath: string, maxBytes: number): Promise<string>;
 }
@@ -146,7 +146,7 @@ export interface OperationExecutorInput {
   readonly sleep?: Sleep;
 }
 
-export interface CapabilityMetrics {
+interface CapabilityMetrics {
   readonly durationMs: number;
   readonly inputBytes: number;
   readonly outputBytes: number;

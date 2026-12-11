@@ -4,7 +4,9 @@ import test from "node:test";
 import * as contract from "../dist/src/planning/execution-contract.js";
 import { selectSpec } from "../dist/src/planning/identity-inputs.js";
 import { ref, ownListRef } from "../dist/src/planning/step-context.js";
-import { testsMet, countRange, conditionMembers } from "../dist/src/planning/where.js";
+import { countRange } from "../dist/src/planning/where.js";
+import { conditionMembers, testsMet } from "../dist/src/planning/condition-evaluation.js";
+import { runReadMembers, runRequestMembers } from "../dist/src/protocol/runs.js";
 
 test("runs consumes only the explicit planning execution contract", async () => {
   const runs = new URL("../src/runs/", import.meta.url);
@@ -58,12 +60,12 @@ test("selection validation and condition truth use the planner's single implemen
 
 test("the shared request protocol exposes only the unchanged execution member names", () => {
   assert.deepEqual(contract.planRequestMembers, { goal: "goal", answers: "answers", expand: "expand" });
-  assert.deepEqual(contract.runRequestMembers, {
+  assert.deepEqual(runRequestMembers, {
     run_id: "run_id", plan_sha256: "plan_sha256", start_token: "start_token",
     modes: { confirm: "confirm", continue: "continue", discard: "discard", read: "read", status: "status", wait: "wait", cancel: "cancel" },
     read: { offset: "offset", limit: "limit", step: "step", records_read: "records_read", choices: "choices", evidence: "evidence", targets: "targets", confirmation: "confirmation", items: "items", not_completed: "not_completed" },
   });
-  assert.equal(contract.runReadMembers, contract.runRequestMembers.read);
+  assert.equal(runReadMembers, runRequestMembers.read);
   assert.equal(contract.pathParameter("path_parameters:workspaceId"), true);
   assert.equal(contract.pathParameter("body:workspaceId"), false);
   assert.equal(contract.parentPathParameter("/workspaces/{workspaceId}/items/{itemId}", "path_parameters:workspaceId"), true);

@@ -3,7 +3,7 @@ import test from "node:test";
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRoot, json, signal } from "./support/corpus.mjs";
 

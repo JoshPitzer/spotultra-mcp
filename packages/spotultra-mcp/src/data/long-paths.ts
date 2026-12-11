@@ -4,9 +4,9 @@ import { localSystem, type System } from "./system.js";
 const settings = dataConfig.long_paths;
 const enabledSetting = new RegExp(settings.enabled_pattern.source, settings.enabled_pattern.flags);
 
-export type LongPathState = keyof typeof settings.states;
+type LongPathState = keyof typeof settings.states;
 
-export interface LongPathInput {
+interface LongPathInput {
   readonly data_root: string;
   readonly system?: System;
 }

@@ -1,7 +1,7 @@
 import type { JsonObject } from "@spotultra/gateway-core";
 import type { AuthenticationSettings } from "../types.js";
 
-export interface ApplicationCertificateConfiguration {
+interface ApplicationCertificateConfiguration {
   readonly private_key_file: string;
   readonly thumbprint_sha256: string;
   readonly passphrase_env?: string;

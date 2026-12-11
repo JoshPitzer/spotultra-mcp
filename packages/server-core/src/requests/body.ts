@@ -17,7 +17,7 @@ const policy = requestsConfig.wire.policy;
 const memberTypes = shared.contract.member_types;
 const textEncoding = shared.text.encoding as BufferEncoding;
 
-export interface RequestBody {
+interface RequestBody {
   readonly wire?: string | Uint8Array;
   readonly preview: unknown;
   readonly content_type?: string;

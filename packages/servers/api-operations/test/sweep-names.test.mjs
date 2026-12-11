@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fittingValues, mapAllowedValue } from "../dist/src/planning/index.js";
+import { mapAllowedValue } from "../dist/src/planning/index.js";
+import { fittingValues } from "../dist/src/planning/words.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { allLists, consumersOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";

@@ -8,44 +8,44 @@ import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 import { isIdentitySource, isLoaded, type ValueSourceLayer } from "./types.js";
 
-export type KinStatus = "absent" | "available" | "unavailable";
+type KinStatus = "absent" | "available" | "unavailable";
 
-export interface KinList {
+interface KinList {
   readonly operation: string;
   readonly records: string;
   readonly key: string;
 }
 
-export interface KinInput {
+interface KinInput {
   readonly input: string;
   readonly from_records?: string;
   readonly and_own_source?: boolean;
   readonly from_input?: string;
 }
 
-export interface KinWhere {
+interface KinWhere {
   readonly member: string;
   readonly equals_input: string;
 }
 
-export interface KinValue {
+interface KinValue {
   readonly from: JsonValue;
   readonly to: JsonValue;
   readonly evidence: string;
 }
 
-export interface KinMember {
+interface KinMember {
   readonly to: string;
   readonly from: string;
   readonly values?: readonly KinValue[];
 }
 
-export interface KinWrite {
+interface KinWrite {
   readonly operation: string;
   readonly evidence: string;
 }
 
-export interface KinReadDocument {
+interface KinReadDocument {
   readonly list: KinList;
   readonly with: KinList;
   readonly inputs?: readonly KinInput[];
@@ -82,13 +82,13 @@ export interface KinLayer {
   reads(operation: string, records: string): readonly KinRead[];
 }
 
-export interface KinOperation {
+interface KinOperation {
   readonly id: string;
   readonly effect: string;
   readonly retired: boolean;
 }
 
-export type KinReader = (relativePath: string, maxBytes: number) => Promise<string>;
+type KinReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
 const reasons = errors.kin.reasons;

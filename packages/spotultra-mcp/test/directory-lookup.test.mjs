@@ -11,7 +11,8 @@ import { everySection } from "./setup-guidance.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
 import { permissionValues } from "../dist/onboarding/values.js";
-import { directoryLookup, lookupScopes } from "../dist/onboarding/state.js";
+import { lookupScopes } from "../dist/credentials/policy.js";
+import { directoryLookup } from "../dist/onboarding/collector.js";
 import { launcherFor } from "../dist/shared/launcher.js";
 
 const run = promisify(execFile);

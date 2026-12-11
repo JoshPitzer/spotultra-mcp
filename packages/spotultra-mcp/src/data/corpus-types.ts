@@ -1,7 +1,7 @@
 import type { JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration, CorpusSettings } from "../configuration/types.js";
 
-export interface CorpusInspection {
+interface CorpusInspection {
   readonly valid: boolean;
   readonly operations_usable: boolean;
   readonly operations: number;
@@ -16,7 +16,7 @@ export interface CorpusRevision {
   readonly retired: readonly string[];
 }
 
-export interface CorpusChange {
+interface CorpusChange {
   readonly added: readonly string[];
   readonly removed: readonly string[];
   readonly changed: readonly string[];
@@ -74,7 +74,7 @@ export type CorpusRepositoryState =
   | { readonly kind: "foreign_origin"; readonly repository: string; readonly origin: string }
   | { readonly kind: "managed"; readonly state: CorpusManaged };
 
-export interface CorpusRepositoryDetails {
+interface CorpusRepositoryDetails {
   readonly commit: string;
   readonly date: string;
   readonly ref: string;

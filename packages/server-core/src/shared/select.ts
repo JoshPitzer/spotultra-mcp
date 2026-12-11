@@ -1,6 +1,6 @@
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, locationPrefix } from "./addresses.js";
 
-export interface SelectResolution {
+interface SelectResolution {
   readonly paths: readonly string[];
   readonly unknown: readonly string[];
 }

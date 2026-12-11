@@ -6,7 +6,7 @@ import { createLineReader, type LineReader, type LineReaderSettings } from "./re
 
 const { messages, events, line_end: lineEnd } = stdioConfig.reader;
 
-export type MessageProcessor = (value: unknown, spooled: readonly string[]) => Promise<readonly string[]>;
+type MessageProcessor = (value: unknown, spooled: readonly string[]) => Promise<readonly string[]>;
 
 export class SpoolingStdioTransport implements Transport {
   onclose?: () => void;

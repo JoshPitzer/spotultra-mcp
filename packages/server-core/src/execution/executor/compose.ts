@@ -20,16 +20,10 @@ async function textsOutsideValues(parts: ExecutorParts, request: Record<string, 
   return { ...await parts.input.spool.expand(rest) as Record<string, unknown>, ...Object.hasOwn(request, args.values) ? { [args.values]: values } : {} };
 }
 
-export type Prepared =
+type Prepared =
   | { readonly ticket: ComposedTicket; readonly outcome?: undefined }
   | { readonly ticket?: undefined; readonly outcome: Readonly<Record<string, unknown>> };
 
-/**
- * Builds the request a single operation call sends: its stated input, values copied from saved results
- * (from_result), local files (from_file) and spooled texts. For a write it first settles an earlier attempt
- * of the same request whose outcome was unknown: a verified earlier write is returned as the outcome, and an
- * unsettled one is refused unless the call carries its retry_confirmation.
- */
 export async function prepareCall(parts: ExecutorParts, request: Record<string, unknown>, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Prepared> {
   const { [args.retry_confirmation]: approval, [args.from_result]: references, [args.from_file]: fromFile, ...input } = await textsOutsideValues(parts, request);
   const stated = input[args.values];

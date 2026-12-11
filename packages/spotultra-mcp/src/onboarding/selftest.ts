@@ -10,7 +10,7 @@ import { serverEntry, serverRegistration } from "./state.js";
 const { stages, states } = selftestConfig;
 const spawnSyscall = new RegExp(selftestConfig.spawn_syscall.source, selftestConfig.spawn_syscall.flags);
 
-export interface SelftestReport extends JsonObject {
+interface SelftestReport extends JsonObject {
   readonly state: string;
 }
 

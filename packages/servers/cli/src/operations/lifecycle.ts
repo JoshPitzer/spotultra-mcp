@@ -1,4 +1,4 @@
-export type OperationStatus = "pending" | "failed" | "succeeded" | "unknown";
+type OperationStatus = "pending" | "failed" | "succeeded" | "unknown";
 
 export interface OperationStatusClassifier {
   classify(body: unknown): OperationStatus;

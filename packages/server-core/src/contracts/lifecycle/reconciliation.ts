@@ -18,7 +18,7 @@ export function loadReconciliationResult(context: ContractValidationContext, val
   return Object.freeze({ ...identity, bindings: loadBindings(context, readOwnDataValue(value, KEYS.bindings).value, false) });
 }
 
-export function loadScalarSet(context: ContractValidationContext, value: unknown, emptyAllowed = false): readonly JsonScalar[] {
+function loadScalarSet(context: ContractValidationContext, value: unknown, emptyAllowed = false): readonly JsonScalar[] {
   if (!isPlainJsonArray(value, context.limits.maxScalarSetItems) || value.length === 0 && !emptyAllowed) {
     fail();
   }

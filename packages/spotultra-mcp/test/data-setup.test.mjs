@@ -161,7 +161,8 @@ test("a failed setup retries without losing downloads", async (t) => {
 });
 
 test("an explicit alias to the data home gives ingress and server storage the canonical directory", async (t) => {
-  const { loadConfiguration, saveDataLocation } = await import("../dist/configuration/load.js");
+  const { loadConfiguration } = await import("../dist/configuration/load.js");
+  const { saveDataLocation } = await import("../dist/configuration/data-location.js");
   const f = await fixture(t);
   const canonical = join(f.directory, "development-data");
   await mkdir(canonical);

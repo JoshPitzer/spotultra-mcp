@@ -11,7 +11,7 @@ import { errors, refuse, stepError } from "./shared/errors.js";
 import { CliWorkLifetime } from "./work/lifetime.js";
 import type { Environment } from "./work/steps.js";
 
-export interface CliRuntimeInput {
+interface CliRuntimeInput {
   readonly corpus_root: string;
   readonly catalog_root?: string;
   readonly downloads_root?: string;
@@ -24,7 +24,7 @@ export interface CliRuntimeInput {
   readonly sleep?: Sleep;
 }
 
-export interface CliRuntimeEnvironment extends Environment {
+interface CliRuntimeEnvironment extends Environment {
   readonly corpus: OperationCorpus;
   readonly credentials: OperationCredentialSource;
   readonly invocation: () => Promise<InvocationContext>;

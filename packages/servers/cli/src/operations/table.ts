@@ -2,7 +2,7 @@ import { pattern, retiredError, type OperationCatalog } from "@spotultra/server-
 import { errors, refuse } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
 
-export type DeployType = keyof typeof operationsConfig.deploy_types;
+type DeployType = keyof typeof operationsConfig.deploy_types;
 export type ScheduleType = keyof typeof operationsConfig.schedules;
 
 export interface ConfiguredOperation {
@@ -48,7 +48,7 @@ export function operationFor(columns: Columns, personal: boolean): ConfiguredOpe
   return personal && columns.personal !== undefined ? columns.personal : columns.workspace;
 }
 
-export interface DeployRoles {
+interface DeployRoles {
   readonly create: Columns;
   readonly update: Columns | undefined;
   readonly format: string | undefined;

@@ -18,7 +18,7 @@ const filenameText = pattern(shared.patterns.safe_filename);
 const inputFields = framing.input_fields;
 const requiredInputFields = Object.values(inputFields);
 
-export interface BinaryRequest {
+interface BinaryRequest {
   readonly body: Uint8Array;
   readonly content_type: string;
   readonly preview: unknown;
@@ -36,7 +36,7 @@ export function overLimit(actual: number, limit: number): RequestCompositionErro
   return new RequestCompositionError(errors.binary_limit, [{ key: BODY_ROOT, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_decoded_bytes, actual, limit }]);
 }
 
-export function decodeBase64(value: unknown, maximum: number | undefined): Uint8Array {
+function decodeBase64(value: unknown, maximum: number | undefined): Uint8Array {
   if (typeof value !== "string") throw new RequestCompositionError(errors.binary_invalid);
   if (maximum !== undefined && value.length > Math.ceil(maximum / base64.quantum_bytes) * base64.quantum_chars) throw overLimit(Buffer.byteLength(value, base64Encoding), maximum);
   const decoded = Buffer.from(value, base64Encoding);
@@ -45,7 +45,7 @@ export function decodeBase64(value: unknown, maximum: number | undefined): Uint8
   return Uint8Array.from(decoded);
 }
 
-export function multipartBody(boundary: string, partName: string, filename: string, contentType: string, bytes: Uint8Array): Uint8Array {
+function multipartBody(boundary: string, partName: string, filename: string, contentType: string, bytes: Uint8Array): Uint8Array {
   const delimiter = framing.boundary_delimiter + boundary;
   const header = Buffer.from(delimiter + framing.line_break
     + framing.disposition_start + partName + framing.disposition_filename + filename + framing.disposition_end + framing.line_break
@@ -54,7 +54,7 @@ export function multipartBody(boundary: string, partName: string, filename: stri
   return Uint8Array.from(Buffer.concat([header, bytes, footer]));
 }
 
-export function multipartContentType(boundary: string): string {
+function multipartContentType(boundary: string): string {
   return shared.http.media_types.multipart_form + framing.boundary_parameter + boundary;
 }
 

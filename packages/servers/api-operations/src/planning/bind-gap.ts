@@ -18,7 +18,7 @@ const { errors, texts, words } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
-export interface GapBindingsContext {
+interface GapBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "lookupEnabled" | "operation">;
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly answers: Pick<PlanAnswers, "answer" | "given" | "lookupKind" | "markUsed">;

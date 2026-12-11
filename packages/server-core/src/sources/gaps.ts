@@ -5,24 +5,24 @@ import { acquireSource } from "./acquire.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 
-export type GapStatus = "absent" | "available" | "unavailable";
+type GapStatus = "absent" | "available" | "unavailable";
 
-export interface GapEvidence {
+interface GapEvidence {
   readonly source: string;
   readonly says: string;
 }
 
-export interface GapNearest {
+interface GapNearest {
   readonly operation: string;
   readonly gives: string;
 }
 
-export interface GapNot {
+interface GapNot {
   readonly operation: string;
   readonly is: string;
 }
 
-export interface CapabilityGap {
+interface CapabilityGap {
   readonly id: string;
   readonly capability: string;
   readonly phrases: readonly string[];
@@ -46,12 +46,12 @@ export interface GapLayer {
   readonly count: number;
 }
 
-export interface GapOperation {
+interface GapOperation {
   readonly id: string;
   readonly retired: boolean;
 }
 
-export type GapReader = (relativePath: string, maxBytes: number) => Promise<string>;
+type GapReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
 const reasons = errors.gaps.reasons;

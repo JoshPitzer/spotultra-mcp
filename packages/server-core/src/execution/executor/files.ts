@@ -17,9 +17,9 @@ import type { ExecutorParts } from "./parts.js";
 const codes = executorConfig.codes;
 const files = executorConfig.files;
 
-export type HeldFiles = Map<string, BodyFile>;
+type HeldFiles = Map<string, BodyFile>;
 
-export interface FileValues {
+interface FileValues {
   readonly values: Record<string, unknown>;
   readonly shown: ShownFiles;
   readonly held: HeldFiles;

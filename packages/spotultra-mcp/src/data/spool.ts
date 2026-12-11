@@ -12,7 +12,7 @@ export type { SpoolWriter } from "./spool-types.js";
 const abortEvent = contractsConfig.platform.events.abort;
 const settings = dataConfig.spool;
 
-export interface SpoolScope {
+interface SpoolScope {
   readonly id: string;
   readonly request: string | number;
   readonly entries: ReadonlyMap<string, SpooledFacts>;

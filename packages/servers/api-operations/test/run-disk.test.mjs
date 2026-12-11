@@ -5,7 +5,9 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired } from "../dist/src/runs/index.js";
+import { createRunDisk, createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { expiresAt } from "../dist/src/runs/lifetime.js";
+import { removeExpired } from "../dist/src/runs/retention.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
 import { running } from "./support/runs.mjs";
 

@@ -16,7 +16,7 @@ const statuses = outcomesConfig.statuses;
 const controls = workConfig.controls;
 const controlNames: readonly string[] = Object.values(controls);
 
-export function ownArguments(request: JsonObject): JsonObject {
+function ownArguments(request: JsonObject): JsonObject {
   return Object.fromEntries(Object.entries(request).filter(([key]) => !controlNames.includes(key)));
 }
 

@@ -6,7 +6,7 @@ import { withCallSignal } from "../transports/streamable-http/fetch.js";
 import { clientsConfig } from "./config.js";
 import { UpstreamClient } from "./results.js";
 
-export interface UpstreamProviderInput extends HttpTransportInput {
+interface UpstreamProviderInput extends HttpTransportInput {
   readonly limits: UpstreamLimits;
   readonly identity: { readonly name: string; readonly version: string };
 }

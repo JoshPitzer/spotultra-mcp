@@ -2,8 +2,6 @@ import type { CorpusSettings } from "../configuration/types.js";
 import { classifyGitFailure, CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable } from "./corpus-errors.js";
 import type { CorpusInspector, CorpusRef, CorpusRepository, CorpusValues as Values } from "./corpus-types.js";
 
-export { isDirectory as present } from "./directory.js";
-
 class ContentUnreadable extends Error {}
 
 export function createCorpusWorkflowAccess(repositoryAccess: CorpusRepository) {

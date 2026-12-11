@@ -19,7 +19,7 @@ function listed(words: readonly string[]): string {
   return words.join(texts.list_separator);
 }
 
-export interface ChildForm {
+interface ChildForm {
   readonly none: boolean;
   readonly where: Readonly<Record<string, JsonValue>>;
 }
@@ -35,7 +35,7 @@ export function parseChild(given: JsonValue, ref: string, compare: CompareMode, 
   return { none, where: inner as Readonly<Record<string, JsonValue>> };
 }
 
-export interface ValueList {
+interface ValueList {
   readonly operator: string;
   readonly values: readonly JsonValue[];
 }

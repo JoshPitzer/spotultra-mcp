@@ -24,12 +24,12 @@ mock.module("../dist/data/long-paths.js", { namedExports: {
 } });
 mock.module("../dist/data/corpus.js", { namedExports: { corpusStatus: async () => { calls.push("corpus"); return corpus; } } });
 const state = await import("../dist/onboarding/state.js");
+const { onboardingPending } = await import("../dist/onboarding/collector.js");
+const { onboardingStatus } = await import("../dist/onboarding/report.js");
 
-test("state forwards the existing registration and presentation exports", () => {
+test("state forwards the existing registration exports", () => {
   assert.equal(state.serverRegistration, serverRegistration);
   assert.equal(state.serverEntry, serverEntry);
-  assert.equal(state.operationalStatus, operationalStatus);
-  assert.equal(state.onboardingNotice, onboardingNotice);
 });
 
 test("registration keeps location option order and excludes defaults and absent values", () => {
@@ -64,7 +64,7 @@ test("status gathers each live observation once in the existing order and presen
   assert.equal(restart.restart_required, true);
   assert.deepEqual(restart.to_do, [{ pending: settings.onboarding.restart_step, action: settings.onboarding.restart }]);
   for (const [authentication, expected] of [[{}, ["data", "sign_in"]], [{ configured: true }, ["data", "account"]]]) {
-    const pending = state.onboardingPending({ state: "missing" }, authentication);
+    const pending = onboardingPending({ state: "missing" }, authentication);
     assert.deepEqual(pending, expected);
     const incomplete = operationalStatus(configuration, { ...report, onboarding: { pending } }, true);
     assert.deepEqual(incomplete.to_do.map((step) => step.pending), [...expected, settings.onboarding.restart_step]);
@@ -90,7 +90,7 @@ test("reporting keeps absent values, nulls, configured text and warnings", async
   assert.equal(shown.files_to_send, null);
   assert.equal(shown.corpus_root, null);
   for (const field of ["account", "tenant_id", "client_id", "sign_in_option"]) assert.equal(Object.hasOwn(shown, field), false);
-  assert.deepEqual(report.onboarding, state.onboardingStatus(configuration, ["sign_in"]));
+  assert.deepEqual(report.onboarding, onboardingStatus(configuration, ["sign_in"]));
   assert.equal(report.onboarding.next_step, onboardingNotice(configuration, ["sign_in"]));
   const chosen = operationalStatus(configuration, {
     ...supplied, onboarding: { pending: [] },

@@ -10,7 +10,7 @@ const shared = contractsConfig.errors.codes;
 const names = routingConfig.requests.arguments;
 const { catalog_search_kind: kind, read_only_annotation: readOnly, text_content_type: textType, codes, messages } = routingConfig.gateway;
 
-export interface CatalogSearchInput {
+interface CatalogSearchInput {
   readonly upstream: UpstreamProvider;
   readonly target: ResolvedUpstream;
   readonly tools: readonly UpstreamTool[];

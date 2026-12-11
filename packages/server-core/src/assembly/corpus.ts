@@ -2,7 +2,7 @@ import { createOperationCatalog, type OperationCatalog } from "../catalog/index.
 import { shared } from "../shared/config.js";
 import { isLoaded, KEYS, loadValueSources, type ValueSourceLayer } from "../sources/index.js";
 
-export interface OperationCorpusInput {
+interface OperationCorpusInput {
   readonly corpus_root: string;
 }
 

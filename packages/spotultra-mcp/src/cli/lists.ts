@@ -33,7 +33,7 @@ function refused(option: ListOption, tokens: readonly string[], choices: ListCho
   return new GatewayError(cliConfig.errors.argument_invalid, empty === undefined ? message : message + fill(cli.messages.list_empty, { empty }));
 }
 
-export function selectedList(option: ListOption, tokens: readonly string[], choices: ListChoices, cli: CliSettings): readonly string[] {
+function selectedList(option: ListOption, tokens: readonly string[], choices: ListChoices, cli: CliSettings): readonly string[] {
   const items = listItems(tokens, cli);
   const { empty } = cli.lists.options[option];
   if (empty !== undefined && items.length === 1 && items.includes(empty)) return [];

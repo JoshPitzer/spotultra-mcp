@@ -83,7 +83,7 @@ export function normalizeDescriptorScalar(
   return projected;
 }
 
-export function dynamicRecordKeys(record: object): readonly string[] {
+function dynamicRecordKeys(record: object): readonly string[] {
   let rawKeys: readonly (string | symbol)[];
   try {
     rawKeys = Reflect.ownKeys(record);
@@ -109,7 +109,7 @@ export function dynamicRecordKeys(record: object): readonly string[] {
   return keys;
 }
 
-export function projectDynamicScalar(value: unknown, ctx: ProjectionContext): JsonScalar {
+function projectDynamicScalar(value: unknown, ctx: ProjectionContext): JsonScalar {
   if (value === null) {
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;

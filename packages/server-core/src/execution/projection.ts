@@ -63,7 +63,7 @@ function headerValue(value: string, member: ResponseMember): unknown {
   throw new OperationExecutorError(codes.api_response_invalid, { header: member.name });
 }
 
-export function projectHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): Readonly<Record<string, unknown>> {
+function projectHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): Readonly<Record<string, unknown>> {
   const result: Record<string, unknown> = {};
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   for (const member of variant?.headers ?? []) {
@@ -81,7 +81,7 @@ export function projectHeaders(contract: LoadedOperationContract, response: Life
   return result;
 }
 
-export function absentHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): readonly string[] {
+function absentHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): readonly string[] {
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (variant === undefined || !projection.absent_headers_named_for.includes(variant.lifecycle.kind)) return [];
   const sent = new Set(Object.keys(response.headers).map((name) => name.toLowerCase()));

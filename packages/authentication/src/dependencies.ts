@@ -6,9 +6,9 @@ import { cacheProtection } from "./configuration.js";
 
 const { dependencies, platforms } = authenticationConfig;
 
-export type DependencyState = "loaded" | "failed" | "unsupported";
+type DependencyState = "loaded" | "failed" | "unsupported";
 
-export interface DependencyHealth {
+interface DependencyHealth {
   readonly state: DependencyState;
   readonly protection: string | null;
   readonly reason?: string;

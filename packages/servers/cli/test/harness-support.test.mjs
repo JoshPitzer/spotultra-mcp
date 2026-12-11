@@ -15,7 +15,8 @@ test("CLI support imports independently while the integration facade still requi
     import assert from "node:assert/strict";
     import { mock } from "node:test";
     const modules = ${JSON.stringify(modules)};
-    mock.module(${JSON.stringify(new URL("../dist/src/index.js", import.meta.url).href)}, { namedExports: { createCliRuntime: () => assert.fail("runtime created during import"), createCliServer: () => assert.fail("server created during import") } });
+    mock.module(${JSON.stringify(new URL("../dist/src/runtime.js", import.meta.url).href)}, { namedExports: { createCliRuntime: () => assert.fail("runtime created during import") } });
+    mock.module(${JSON.stringify(new URL("../dist/src/server/index.js", import.meta.url).href)}, { namedExports: { createCliServer: () => assert.fail("server created during import") } });
     const ids = await import(modules.ids);
     const fixtures = await import(modules.fixtures);
     const config = await import(modules.config);

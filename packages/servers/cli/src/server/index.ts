@@ -58,7 +58,7 @@ export function createCliServer(runtime: CliRuntime): McpServer {
   return server;
 }
 
-export interface AuthoredServerStart {
+interface AuthoredServerStart {
   readonly corpus_root: string;
   readonly user_root?: string;
   readonly uncertain_root?: string;
@@ -69,7 +69,7 @@ export interface AuthoredServerStart {
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
-export interface StartedAuthoredServer {
+interface StartedAuthoredServer {
   createServer(): McpServer;
   close(): Promise<void>;
 }

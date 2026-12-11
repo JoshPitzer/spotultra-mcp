@@ -7,7 +7,7 @@ const unsafeCharacters = pattern(downloads.patterns.unsafe_characters);
 const leadingDots = pattern(downloads.patterns.leading_dots);
 const trailingDots = pattern(downloads.patterns.trailing_dots);
 
-export interface StoredName {
+interface StoredName {
   readonly name: string;
   readonly source?: string;
 }

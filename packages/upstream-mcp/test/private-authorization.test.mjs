@@ -3,7 +3,8 @@ import transportSettings from "./fixtures/transport.json" with { type: "json" };
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
 import { Agent } from "undici";
-import { admittedEndpoint, createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
+import { createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
+import { admittedEndpoint } from "../dist/transports/streamable-http/admission.js";
 
 const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 test.after(() => dispatcher.close());

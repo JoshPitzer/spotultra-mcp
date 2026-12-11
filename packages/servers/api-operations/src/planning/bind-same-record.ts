@@ -10,7 +10,7 @@ import { baseInput } from "./input-facts.js";
 const { errors } = planningConfig;
 const reasons = errors.reasons;
 
-export interface SameRecordBindingsContext {
+interface SameRecordBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "byRef" | "record">;
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly unanswerable: Set<string>;
