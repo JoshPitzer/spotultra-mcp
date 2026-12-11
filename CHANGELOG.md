@@ -4,6 +4,12 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Breaking
+
+- The client-facing tools are now `spotultra_call`, `spotultra_search` and `spotultra_status`. `spotultra_gateway` is renamed `spotultra_call` and only calls tools; it takes no `mode`. `spotultra_instructions` is replaced by `spotultra_search`, which returns the server directory or a server's, tool's or parameter's instructions (`"mode":"servers"`) and searches REST operations (`"mode":"operations"`).
+- `operation_call` runs reads and writes in one step; `operation_compose` and `operation_send` are removed.
+- The `schema_sha256`, `operation_sha256` and `plan_sha256` digests are no longer sent or returned.
+
 ### Added
 
 - An identity source may carry `held_by`: when an earlier goal step of the plan read and selected the records an input needs, the input takes them from that read instead of reading again. The holder must be a read with exactly one list whose context maps the input's context; the first confirmation already shows the held records.
@@ -13,6 +19,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- Shorter server instructions and tool descriptions, with call and search examples.
+- REST operation search has no default page size; a path matches with its parameters left blank as `{}`, and filters ignore case.
 - A single value given for a written-list member is taken as a one-element list, and a written list whose elements hold a list of their own is answered as the whole list.
 - A plan whose read selects records by a fragment of a value says what else that condition also selects.
 - A lookup whose context comes from a filled list is read with one element's value, not the whole list.
@@ -24,6 +32,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Fixed
 
+- Upstream tool results with `null` optional fields, such as the Microsoft Eventhouse server's, are accepted, and an unrecognised upstream error reports its details instead of `upstream_unavailable`.
 - A body that the wire policy never sends is left out instead of blocked as a secret.
 - An input whose records depend on several context inputs is held whatever their order.
 - A confirmation that sends one request no longer says it is sent as several requests, and an item combined with element-list records is named "<item> with <records>" instead of as if one were inside the other.
