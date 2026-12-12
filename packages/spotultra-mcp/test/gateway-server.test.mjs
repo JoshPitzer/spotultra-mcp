@@ -302,7 +302,7 @@ const slimDeprecated = {
     },
   },
 };
-const itemColumns = ["id", "operation", "area", "method", "path", "sources"];
+const itemColumns = ["id", "operation", "method", "path", "sources"];
 const sharedGroupList = { source_lists: { 1: groupPairs } };
 const replacementNames = { "power-bi/174": "Datasets_GetDatasourcesInGroup", "power-bi/175": "Datasets_GetDatasources" };
 const linkedOperations = { linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", "power-bi/200": "Reports_GetExportToFileStatusInGroup", ...replacementNames } };
@@ -345,16 +345,16 @@ async function operationsPair(t, reply) {
   return { asked, call };
 }
 
-test("spotultra_search operations with a query returns items as columns id, operation, area, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list and linked operation name once, and keeps everything else", async (t) => {
+test("spotultra_search operations with a query returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list and linked operation name once, and keeps everything else", async (t) => {
   const { asked, call } = await operationsPair(t, fullReply(fullItems()));
   const found = await call({ mode: "operations", query: "list workspaces" });
   assert.equal(found.isError, undefined);
   const expected = fullReply({
     columns: itemColumns,
     rows: [
-      ["power-bi/198", "Reports_GetReportsInGroup", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
-      ["fabric/41", "Workspaces_ListWorkspaces", "workspaces", "GET", "/v1/workspaces", 1],
-      ["power-bi/132", "Groups_GetGroups", "groups", "GET", "/v1.0/myorg/groups", null],
+      ["power-bi/198", "Reports_GetReportsInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
+      ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
+      ["power-bi/132", "Groups_GetGroups", "GET", "/v1.0/myorg/groups", null],
     ],
   }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
@@ -370,8 +370,8 @@ test("spotultra_search operations with a query, filters and paging applies the s
   const expected = fullReply({
     columns: itemColumns,
     rows: [
-      ["power-bi/198", "Reports_GetReportsInGroup", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
-      ["fabric/41", "Workspaces_ListWorkspaces", "workspaces", "GET", "/v1/workspaces", 1],
+      ["power-bi/198", "Reports_GetReportsInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
+      ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
     ],
   }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
@@ -424,7 +424,7 @@ test("spotultra_search operations with a query passes gateway errors, upstream f
 test("spotultra_search operations with a query gives a missing item field null in its row", async (t) => {
   const { call } = await operationsPair(t, fullReply([{ id: "fabric/2", description: "dropped" }]));
   const found = await call({ mode: "operations", query: "list workspaces" });
-  const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
+  const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
 });
 
@@ -433,7 +433,7 @@ test("spotultra_search operations with a query keeps a list of items when some a
   const { call } = await operationsPair(t, fullReply(items));
   const found = await call({ mode: "operations", query: "list workspaces" });
   const expected = fullReply(
-    ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", area: "reports", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
+    ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
     { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", ...replacementNames } },
   );
   assert.deepEqual(JSON.parse(found.content[0].text), expected);

@@ -109,10 +109,10 @@ function sharedList(list: unknown, shared: Shared): unknown {
 
 function itemFields(shared: Shared): Fields {
   return (item) => {
-    const { id, operation, area, method, path } = item;
+    const { id, operation, method, path } = item;
     const followers = linksOf(item.produced_for, shared);
     if (followers !== undefined) shared.followers.set(String(id), followers);
-    return { id, operation, area, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
+    return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
   };
 }
 
