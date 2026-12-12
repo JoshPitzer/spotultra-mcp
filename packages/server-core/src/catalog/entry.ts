@@ -3,7 +3,7 @@ import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { catalogConfig } from "./config.js";
 import type { OperationReference } from "./indexes.js";
-import { parseMarkdown, searchTermsOf, summaryOf } from "./markdown.js";
+import { parseMarkdown, summaryOf } from "./markdown.js";
 import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
 import type { CatalogEffect, CatalogEntry, FixedQueryValue } from "./types.js";
 
@@ -46,9 +46,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
   const id = corpusFile(reference.provider, reference.reference_id);
   const file = (name: string): string => corpusFile(id, name);
   const contract_path = file(layout.documents.contract);
-  const [contractBytes, overview, terms] = await Promise.all([
-    readCorpusBytes(root, contract_path), readCorpusBytes(root, file(layout.documents.what_it_does)), readCorpusBytes(root, file(layout.documents.search_terms)),
-  ]);
+  const [contractBytes, overview] = await Promise.all([readCorpusBytes(root, contract_path), readCorpusBytes(root, file(layout.documents.what_it_does))]);
   const contract = JSON.parse(decodeText(contractBytes)) as ContractHead;
   const description = parseMarkdown(decodeText(overview));
   const capability = description.fields[markdown.keys.capability] ?? "";
@@ -61,7 +59,6 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),
-    search_terms: searchTermsOf(parseMarkdown(decodeText(terms))),
     documents: Object.fromEntries(Object.entries(layout.documents).map(([kind, name]) => [kind, file(name)])),
   };
 }

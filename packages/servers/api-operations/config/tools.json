@@ -3,38 +3,38 @@
     {
       "key": "operation_search",
       "name": "operation_search",
-      "catalog_search": { "query_argument": "query", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by intent, {\"query\":{\"action\":\"list\",\"resource\":\"reports\"},\"limit\":10}, or by words, {\"query\":\"list reports\",\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
+      "catalog_search": { "dimensions_argument": "dimensions", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
+      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by its dimensions, {\"dimensions\":[<action>,<resource>,<part>,<parent>,<scope>,<selection>,<access>],\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
       "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "query": {
-            "anyOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "anyOf": [{ "required": ["action"] }, { "required": ["resource"] }],
-                "properties": {
-                  "action": { "type": "string" },
-                  "resource": { "type": "string" },
-                  "scope": { "type": "string" }
-                }
-              },
-              { "type": "string", "pattern": "^\\s*\\{" },
-              { "type": "string", "pattern": "^\\s*[^\\s{]" }
-            ],
-            "description": "Use when you know the task, not the endpoint. Prefer one goal as an object: action (verb) and resource (what it acts on) when known, and scope only when the request gives a container or coverage, e.g. {\"action\":\"list\",\"resource\":\"reports\",\"scope\":\"workspace\"}; omit names, IDs and values of the user's own items. Plain words also work: 2–4 words for the task, e.g. delete semantic model. Words match names, descriptions, paths and search terms, ignoring case and plurals. For text searches, operations holding every word come first. For objects, the action and resource determine candidates. Scope helps order them. holding_every_word counts lexical matches across all supplied fields. Without a change verb (create, run, delete...), reads get a ranking boost over writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit. Leave out to list every operation the filters keep."
+          "dimensions": {
+            "type": "array",
+            "description": "Think of the operation that fulfils the user's request, and give its seven dimensions, in this order. Give exactly one value for each dimension. Use the definition, and use the default where nothing applies. Values are lowercase, at most 4 words, and no IDs or names of particular items. A default of null is JSON null.",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": false,
+            "prefixItems": [
+              { "type": ["string", "null"], "description": "1 action: What is done to it? The verb practitioners use for the effect, including what it is assigned or bound to. Not the HTTP method, and not a step's resource: checking an export's status is get on the export. No default: always give one." },
+              { "type": ["string", "null"], "description": "2 resource: What thing does it act on? The most specific thing the operation addresses that has its own identity, meaning its own ID, named as practitioners name it. Not a property, setting or representation of that thing, and not its owner. No default: always give one." },
+              { "type": ["string", "null"], "description": "3 part: Which part of it? The property, setting, content, state or representation of the resource that the operation reads, changes or produces, when that part has no ID of its own. Not a child thing with its own ID: that is the resource. Default: whole." },
+              { "type": ["string", "null"], "description": "4 parent: What does it belong to? The thing with its own ID directly above the resource, below the scope. Not the scope (workspace, app, tenant), and not something it's assigned or bound to. Default: null." },
+              { "type": ["string", "null"], "description": "5 scope: Where is it addressed? The outermost container the operation is addressed within. Not the caller's access: an admin call can still address one workspace. No default: always give one." },
+              { "type": ["string", "null"], "description": "6 selection: Which of them? A restriction or reach that the operation itself applies to the instances it covers, beyond plain one or all. Not an optional filter, and not paging. Default: null." },
+              { "type": ["string", "null"], "description": "7 access: As whom? Whether the operation belongs to the administrator APIs, and which administrator, or to the regular APIs any authorized user calls. Not the scope, not the sign-in method, and not which product's API. Default: user." }
+            ]
           },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "Use to page: the number of matches to skip, e.g. the reply's next_offset, or 8 for page 3 at limit 4. Resend the same query and filters. next_offset null means no more matches."
+            "description": "Use to page: the number of matches to skip, e.g. the reply's next_offset, or 8 for page 3 at limit 4. Resend the same dimensions and filters. next_offset null means no more matches."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "description": "Set it on word and filter searches, e.g. 10: replies without it can run to hundreds of operations; a path search usually needs none. total counts retired operations (listed last, marked retired) but not deprecated ones, which deprecated_matches lists. limit 1 keeps the reply small when you only need total. Otherwise page with offset."
+            "description": "Set it on dimension and filter searches, e.g. 10: replies without it can run to hundreds of operations; a path search usually needs none. total counts retired operations (listed last, marked retired) but not deprecated ones, which deprecated_matches lists. limit 1 keeps the reply small when you only need total. Otherwise page with offset."
           },
           "provider": {
             "type": "string",
@@ -44,7 +44,7 @@
           "domain": {
             "type": "string",
             "minLength": 1,
-            "description": "Use to trim a noisy query to one resource family. Pass the exact name from an item's domain field, e.g. semantic-models; case and separators are ignored, plurals are not, and a wrong name returns total 0. Operations shared across resources, such as jobs or access roles, have their own domains, so this filter can hide them."
+            "description": "Use to trim a noisy search to one resource family. Pass the exact name from an item's domain field, e.g. semantic-models; case and separators are ignored, plurals are not, and a wrong name returns total 0. Operations shared across resources, such as jobs or access roles, have their own domains, so this filter can hide them."
           },
           "area": {
             "type": "string",
@@ -64,7 +64,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Use when you have the endpoint URL: its path without host (any host matches) or query string, from the version on where there is one (/v1/..., /v1.0/myorg/...), with each caller-supplied value replaced by {} (a multi-segment sub-path such as Files/a/b.csv is one {}) and fixed resource words kept, e.g. /v1/workspaces/{}/reports. Must match the whole path; on total 0, search by words instead. Add method; if several items remain, their selector shows which query-string values pick each."
+            "description": "Use when you have the endpoint URL: its path without host (any host matches) or query string, from the version on where there is one (/v1/..., /v1.0/myorg/...), with each caller-supplied value replaced by {} (a multi-segment sub-path such as Files/a/b.csv is one {}) and fixed resource words kept, e.g. /v1/workspaces/{}/reports. Must match the whole path; on total 0, search by dimensions instead. Add method; if several items remain, their selector shows which query-string values pick each."
           }
         }
       },

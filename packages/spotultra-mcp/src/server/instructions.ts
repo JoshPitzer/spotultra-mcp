@@ -147,7 +147,7 @@ function linkedOperation(id: string, linked: Linked, rows: Set<string>): unknown
   return rows.has(id) || linked.method === undefined || linked.path === undefined ? linked.operation : [linked.operation, linked.method, linked.path];
 }
 
-function queryItems(found: JsonObject): JsonObject {
+function compactItems(found: JsonObject): JsonObject {
   const { result } = found;
   if (!isObject(result) || !Array.isArray(result.items)) return found;
   const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map() };
@@ -173,7 +173,7 @@ export function searchTool(configuration: ApplicationConfiguration, gateway: Pic
     const { [names.mode]: _mode, ...fields } = request;
     if (mode === modes.operations) {
       const found = await gateway.operations(fields, signal);
-      return fields[names.query] !== undefined ? queryItems(found) : found;
+      return fields[names.dimensions] !== undefined ? compactItems(found) : found;
     }
     const unknown = Object.keys(request).find((key) => !accepted.includes(key));
     if (unknown !== undefined) throw new GatewayError(errors.not_accepted.code, errors.not_accepted.message, { [reply.field]: unknown, [reply.accepted_fields]: accepted });

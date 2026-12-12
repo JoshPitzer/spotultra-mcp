@@ -6,6 +6,6 @@ Keeps one part of a domain. Copy the value from an item's `area`, or from `opera
 ```
 
 - Case, spaces and separators are ignored; plurals are not. A wrong value returns `total: 0` with no hint.
-- For every operation on X: find one X operation by `query`, copy its `area`, list that area.
+- For every operation on X: find one X operation by `dimensions`, copy its `area`, list that area.
 - One resource can span areas (its definition, schedules or libraries): list each.
 - One area id can sit in two domains (`custom-pools` is under `capacities` and `spark`): add `domain` to keep one.

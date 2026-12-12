@@ -460,7 +460,7 @@
             "server_id",
             "tool",
             "parameter",
-            "query"
+            "dimensions"
           ],
           "properties": {
             "mode": {
@@ -479,7 +479,7 @@
               "type": "string",
               "minLength": 1
             },
-            "query": {
+            "dimensions": {
               "type": "string",
               "minLength": 1
             }

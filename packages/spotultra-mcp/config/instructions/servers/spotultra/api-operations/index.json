@@ -1,6 +1,6 @@
 {
   "operation_search": [
-    "query",
+    "dimensions",
     "offset",
     "limit",
     "provider",

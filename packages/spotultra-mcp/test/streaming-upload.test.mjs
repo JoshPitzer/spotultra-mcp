@@ -396,7 +396,7 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable);
   assert.deepEqual(unavailable.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
-  const long = await h.called("operation_search", { query: "lakehouse ".repeat(threshold / 8) });
+  const long = await h.called("operation_search", { dimensions: ["list", "lakehouse ".repeat(threshold / 8), "whole", null, "workspace", null, "user"] });
   assert.equal(long.error, undefined, JSON.stringify(long.error));
   assert.equal(typeof long.result, "object");
   assert.equal(h.records.length, 0);
@@ -476,7 +476,7 @@ test("an operation_call whose JSON-RPC id another call reuses while it runs send
   const gate = h.holdPrivate("operation_call");
   const composing = h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } }, pieces);
   await gate.reached;
-  h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_search", arguments: { query: "report" } } }, undefined, composing.id);
+  h.send("tools/call", { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_search", arguments: { dimensions: ["list", "report", "whole", null, "workspace", null, "user"] } } }, undefined, composing.id);
   const [searched] = await h.answersTo(composing.id, 1);
   assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
   gate.open();

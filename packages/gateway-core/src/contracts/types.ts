@@ -18,7 +18,7 @@ export interface UpstreamDefinition {
 
 export interface SearchToolDeclaration {
   readonly name: string;
-  readonly query_argument: string;
+  readonly dimensions_argument: string;
   readonly limit_argument?: string;
   readonly offset_argument?: string;
   readonly filter_arguments?: Readonly<Record<string, string>>;
@@ -73,7 +73,7 @@ export interface UpstreamLimits {
 }
 
 export interface GatewayRequest {
-  readonly query?: string | JsonObject;
+  readonly dimensions?: JsonValue[];
   readonly server_id?: string;
   readonly tool?: string;
   readonly arguments?: JsonObject;

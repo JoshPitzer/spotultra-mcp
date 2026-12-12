@@ -4,7 +4,6 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
-import { correctedSchema } from "@spotultra/server-api-operations";
 
 const { format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
@@ -41,10 +40,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     }
   });
   const search = searchTool(configuration, gateway);
-  const { arguments: names, modes } = settings.instructions_files;
   server.registerTool(settings.tools.instructions.name, {
     description: settings.tools.instructions.description,
-    inputSchema: correctedSchema<JsonObject>(settings.tools.instructions.input_schema, names.query, (input) => input[names.mode] === modes.operations),
+    inputSchema: fromJsonSchema<JsonObject>(settings.tools.instructions.input_schema),
     annotations: settings.tools.instructions.annotations,
   }, async (request, context) => {
     try {

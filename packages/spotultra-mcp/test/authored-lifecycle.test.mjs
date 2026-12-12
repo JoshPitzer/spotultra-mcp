@@ -23,7 +23,7 @@ async function configured(t) {
 const apiId = settings.authored_servers["api-operations"].id;
 
 async function selectionError(application) {
-  return application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } }).then(() => assert.fail("expected a refusal"), (error) => error);
+  return application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } }).then(() => assert.fail("expected a refusal"), (error) => error);
 }
 
 test("an unconfigured corpus root fails only on selection and leaves other upstreams available", async (t) => {
@@ -75,7 +75,7 @@ test("an offered authored server is hosted and called by its own id, and a hidde
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
+  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
   assert.equal(api.kind, "tool_result");
   assert.equal(api.server_id, apiId);
 });
@@ -84,7 +84,7 @@ test("operations returns api-operations' operation search first page, and the CL
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
-  const found = await application.gateway.operations({ query: "refresh history" });
+  const found = await application.gateway.operations({ method: "GET", path: "/v1.0/myorg/groups/{}/datasets/{}/refreshes" });
   assert.equal(found.kind, "operation_search");
   assert.equal(found.server_id, settings.authored_servers["api-operations"].id);
   assert.equal(found.tool, "operation_search", JSON.stringify(found).slice(0, 400));
@@ -93,11 +93,27 @@ test("operations returns api-operations' operation search first page, and the CL
   t.diagnostic(`refresh history reply bytes: ${Buffer.byteLength(JSON.stringify(found))}`);
 });
 
+test("the gateway holds operation_search to its published seven-position list: a list of 8 or 6, a key-value object and a number in the list are refused before the server, and a valid list is searched", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  t.after(() => application.close());
+  const valid = ["list", "workspace", "whole", null, "tenant", null, "tenant admin"];
+  for (const dimensions of [[...valid, "extra"], valid.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "tenant admin"]]) {
+    await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && error.details.violations.every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
+  }
+  const called = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: valid, limit: 1 } });
+  assert.equal(called.kind, "tool_result");
+  assert.notEqual(called.result.isError, true, JSON.stringify(called).slice(0, 400));
+  const found = await application.gateway.operations({ dimensions: valid, limit: 1 });
+  assert.equal(found.error, undefined, JSON.stringify(found).slice(0, 400));
+  assert.deepEqual(found.result.dimensions, { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "tenant admin" });
+});
+
 test("a server turned off in the profile is left out, and the other authored server stays available", async (t) => {
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
-  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { query: "refresh history" } });
+  const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
   assert.equal(api.kind, "tool_result");
 });

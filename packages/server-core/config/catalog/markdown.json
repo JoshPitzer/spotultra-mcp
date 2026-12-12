@@ -19,10 +19,6 @@
     "source": "\\r?\\n[ \\t]*\\r?\\n",
     "flags": "u"
   },
-  "search_term": {
-    "source": "^\\d+\\.\\s+(.+)$",
-    "flags": "gmu"
-  },
   "whitespace_run": {
     "source": "\\s+",
     "flags": "gu"

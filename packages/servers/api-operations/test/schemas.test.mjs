@@ -44,7 +44,7 @@ test("the declared catalog search names a configured tool and one of that tool's
   assert.ok(declared);
   const tool = configured.find((entry) => entry.name === declared.name);
   assert.ok(tool, declared.name);
-  assert.ok(Object.hasOwn(tool.input_schema.properties, declared.query_argument), declared.query_argument);
+  assert.ok(Object.hasOwn(tool.input_schema.properties, declared.dimensions_argument), declared.dimensions_argument);
   assert.ok(Object.hasOwn(tool.input_schema.properties, declared.limit_argument), declared.limit_argument);
 });
 
@@ -75,7 +75,7 @@ test("every range a tool advertises is the range its handler enforces: the edges
   const saved = await operationHandlers.operation_call(api, base, signal);
   const goal = { operations: [id] };
   const requests = {
-    operation_search: (extra) => operationHandlers.operation_search(api, { query: "workspace", ...extra }, signal),
+    operation_search: (extra) => operationHandlers.operation_search(api, { dimensions: ["list", "workspace", "whole", null, "tenant", null, "user"], ...extra }, signal),
     operation_call: (extra) => operationHandlers.operation_call(api, { ...base, ...extra }, signal),
     operation_result: (extra) => operationHandlers.operation_result(api, { result: saved.result, ...extra }, signal),
     operation_plan: (extra) => operationHandlers.operation_plan(api, { goal: { ...goal, ...extra.goal }, answers: {} }),

@@ -15,4 +15,4 @@ Finds the operation behind a URL: the whole path, no host, no query string, each
 - Keep fixed resource words (`workspaces`, `reports`, `Clone`); replace IDs, names and sub-paths. `{}` and `{reportId}` match alike; case is ignored.
 - The whole path must match, not a prefix. Add `method` to get one operation.
 - Several items left: their `selector` says which query values (e.g. `comp=block`, `resource=filesystem`) pick each; match them to the URL.
-- `total: 0`: a URL segment may be a query parameter in the catalog, or the reverse. Drop or merge a segment, or search by words.
+- `total: 0`: a URL segment may be a query parameter in the catalog, or the reverse. Drop or merge a segment, or search by dimensions.

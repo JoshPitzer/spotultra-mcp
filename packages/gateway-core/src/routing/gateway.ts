@@ -79,7 +79,7 @@ export function createGateway(input: GatewayInput): Gateway {
     assertActive(signal);
     const fields = request as unknown as Readonly<Record<string, unknown>>;
     const filters = Object.fromEntries(operationsFilters.flatMap((field) => typeof fields[field] === "string" ? [[field, fields[field] as string]] : []));
-    const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration: definition.search_tool!, filters, ...(request.query === undefined ? {} : { query: request.query }), ...(request.offset === undefined ? {} : { offset: request.offset }), ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
+    const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration: definition.search_tool!, filters, ...(request.dimensions === undefined ? {} : { dimensions: request.dimensions }), ...(request.offset === undefined ? {} : { offset: request.offset }), ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
     return { kind: kinds.operation_search, server_id: definition.id, ...part };
   }
 

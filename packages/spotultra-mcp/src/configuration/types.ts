@@ -122,7 +122,7 @@ interface InstructionsFiles {
   readonly extension: string;
   readonly encoding: string;
   readonly modes: Readonly<Record<"servers" | "operations", string>>;
-  readonly arguments: Readonly<Record<"mode" | "server_id" | "tool" | "parameter" | "query", string>>;
+  readonly arguments: Readonly<Record<"mode" | "server_id" | "tool" | "parameter" | "dimensions", string>>;
   readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "field" | "accepted_fields", string>>;
   readonly errors: Readonly<Record<"mode_invalid" | "not_accepted" | "server_unknown" | "tool_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
 }

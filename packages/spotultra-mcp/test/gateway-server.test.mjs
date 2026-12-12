@@ -204,7 +204,7 @@ test("profile cannot declare a catalog search tool on an added server", async (t
   const base = await configuration(t);
   const learn = base.definitions.find((entry) => entry.resource === null);
   assert.ok(learn);
-  await assert.rejects(configuration(t, { additional_servers: [{ ...learn, id: "microsoft/pretend-search", search_tool: { name: "search", query_argument: "query" } }] }), { code: "configuration_invalid" });
+  await assert.rejects(configuration(t, { additional_servers: [{ ...learn, id: "microsoft/pretend-search", search_tool: { name: "search", dimensions_argument: "dimensions" } }] }), { code: "configuration_invalid" });
 });
 
 test("profile rejects origin, resource, and duplicate identity substitutions", async (t) => {
@@ -252,9 +252,9 @@ test("spotultra_search sends operations mode to the gateway's operations search 
   assert.deepEqual(asked, [{ method: "GET", path: "/v1/workspaces/{}/reports", limit: 5 }]);
   const unknownServer = JSON.parse((await call({ mode: "servers", server_id: "nobody/none" })).content[0].text);
   assert.equal(unknownServer.error.code, "server_unknown");
-  const crossed = await call({ mode: "servers", server_id: "spotultra/api-operations", query: "refresh" });
+  const crossed = await call({ mode: "servers", server_id: "spotultra/api-operations", dimensions: ["refresh", "semantic model", "whole", null, "workspace", null, "user"] });
   assert.equal(crossed.isError, true);
-  assert.equal(JSON.parse(crossed.content[0].text).error.details.field, "query");
+  assert.equal(JSON.parse(crossed.content[0].text).error.details.field, "dimensions");
   assert.equal(asked.length, 1);
 });
 
@@ -323,13 +323,16 @@ const fullItems = () => [
   chained("power-bi/132", "list", "groups", "GET", "/v1.0/myorg/groups", "Groups_GetGroups", {}),
 ];
 
+const seven = (action, resource = "workspace") => [action, resource, "whole", null, "tenant", null, "user"];
+const workspaces = seven("list");
+const echoed = { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "user" };
 const fullReply = (items, page = {}) => ({
   kind: "operation_search",
   server_id: "spotultra/api-operations",
   tool: "operation_search",
   diagnostics: { elapsed_ms: 3, corpus: "fixture" },
   result: {
-    query: "list workspaces",
+    dimensions: echoed,
     filters: {},
     total: 7,
     offset: 0,
@@ -344,12 +347,12 @@ async function operationsPair(t, reply) {
   const asked = [];
   const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return typeof reply === "function" ? reply(input) : structuredClone(reply); });
   const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
-  return { asked, call };
+  return { asked, call, search };
 }
 
-test("spotultra_search operations with a query returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list, selector and linked operation once (with method and path when it isn't a row), and keeps everything else", async (t) => {
+test("spotultra_search operations with dimensions returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list, selector and linked operation once (with method and path when it isn't a row), and keeps everything else", async (t) => {
   const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  const found = await call({ mode: "operations", query: "list workspaces" });
+  const found = await call({ mode: "operations", dimensions: workspaces });
   assert.equal(found.isError, undefined);
   const expected = fullReply({
     columns: itemColumns,
@@ -360,13 +363,13 @@ test("spotultra_search operations with a query returns items as columns id, oper
     ],
   }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames } });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
-  assert.deepEqual(asked, [{ query: "list workspaces" }]);
+  assert.deepEqual(asked, [{ dimensions: workspaces }]);
 });
 
-test("spotultra_search operations with a query, filters and paging applies the same item fields and keeps the page", async (t) => {
-  const page = { query: "list", filters: { method: "GET", path: "/v1.0/myorg" }, total: 9, offset: 3, limit: 2, next_offset: 5 };
+test("spotultra_search operations with dimensions, filters and paging applies the same item fields and keeps the page", async (t) => {
+  const page = { dimensions: echoed, filters: { method: "GET", path: "/v1.0/myorg" }, total: 9, offset: 3, limit: 2, next_offset: 5 };
   const { asked, call } = await operationsPair(t, fullReply(fullItems().slice(0, 2), page));
-  const input = { query: "list", method: "GET", path: "/v1.0/myorg", offset: 3, limit: 2 };
+  const input = { dimensions: workspaces, method: "GET", path: "/v1.0/myorg", offset: 3, limit: 2 };
   const found = await call({ mode: "operations", ...input });
   assert.equal(found.isError, undefined);
   const expected = fullReply({
@@ -380,16 +383,16 @@ test("spotultra_search operations with a query, filters and paging applies the s
   assert.deepEqual(asked, [input]);
 });
 
-test("spotultra_search operations with a query and no matches returns the reply unchanged", async (t) => {
+test("spotultra_search operations with dimensions and no matches returns the reply unchanged", async (t) => {
   const empty = fullReply([], { total: 0, next_offset: null });
   delete empty.result.deprecated_matches;
   const { call } = await operationsPair(t, empty);
-  const found = await call({ mode: "operations", query: "nothing matches this" });
+  const found = await call({ mode: "operations", dimensions: seven("list", "nothing matches this") });
   assert.equal(found.isError, undefined);
   assert.deepEqual(JSON.parse(found.content[0].text), empty);
 });
 
-test("spotultra_search operations without a query returns the full reply, chain metadata included", async (t) => {
+test("spotultra_search operations without dimensions returns the full reply, chain metadata included", async (t) => {
   const { asked, call } = await operationsPair(t, fullReply(fullItems()));
   const filtered = await call({ mode: "operations", method: "GET", path: "/v1.0/myorg/groups/{}/reports" });
   assert.equal(filtered.isError, undefined);
@@ -400,40 +403,40 @@ test("spotultra_search operations without a query returns the full reply, chain 
   assert.deepEqual(asked, [{ method: "GET", path: "/v1.0/myorg/groups/{}/reports" }, { limit: 3 }]);
 });
 
-test("spotultra_search operations with a query passes gateway errors, upstream failures and replies without items through unchanged", async (t) => {
+test("spotultra_search operations with dimensions passes gateway errors, upstream failures and replies without items through unchanged", async (t) => {
   const upstreamFailure = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", error: { code: "catalog_search_failed", message: "The search failed.", automatic_retry: false, details: { items: [{ id: "x", description: "kept" }] } } };
-  const noItems = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: { query: "list", text: "plain answer", total: 0 } };
+  const noItems = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: { dimensions: echoed, text: "plain answer", total: 0 } };
   const textResult = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: "plain text answer" };
   const { call } = await operationsPair(t, (input) => {
-    if (input.query === "refused") throw new GatewayError("invalid_request", "Invalid request: query must be non-empty text.", { field: "query" });
+    if (input.dimensions[0] === "refused") throw new GatewayError("invalid_request", "Invalid request: dimensions must be a list of seven values, each text or null, in this order: action, resource, part, parent, scope, selection, access.", { field: "dimensions" });
     const replies = { fails: upstreamFailure, text: textResult, list: noItems };
-    return structuredClone(replies[input.query]);
+    return structuredClone(replies[input.dimensions[0]]);
   });
-  const invalid = await call({ mode: "operations", query: "refused" });
+  const invalid = await call({ mode: "operations", dimensions: seven("refused") });
   assert.equal(invalid.isError, true);
-  assert.equal(invalid.content[0].text, '{"error":{"code":"invalid_request","message":"Invalid request: query must be non-empty text.","details":{"field":"query"}}}');
-  const failed = await call({ mode: "operations", query: "fails" });
+  assert.equal(invalid.content[0].text, '{"error":{"code":"invalid_request","message":"Invalid request: dimensions must be a list of seven values, each text or null, in this order: action, resource, part, parent, scope, selection, access.","details":{"field":"dimensions"}}}');
+  const failed = await call({ mode: "operations", dimensions: seven("fails") });
   assert.equal(failed.isError, undefined);
   assert.deepEqual(JSON.parse(failed.content[0].text), upstreamFailure);
-  const plain = await call({ mode: "operations", query: "list" });
+  const plain = await call({ mode: "operations", dimensions: seven("list") });
   assert.deepEqual(JSON.parse(plain.content[0].text), noItems);
-  const text = await call({ mode: "operations", query: "text" });
+  const text = await call({ mode: "operations", dimensions: seven("text") });
   assert.deepEqual(JSON.parse(text.content[0].text), textResult);
   const servers = await call({ mode: "servers", server_id: "spotultra/api-operations" });
   assert.equal(JSON.parse(servers.content[0].text).server_id, "spotultra/api-operations");
 });
 
-test("spotultra_search operations with a query gives a missing item field null in its row", async (t) => {
+test("spotultra_search operations with dimensions gives a missing item field null in its row", async (t) => {
   const { call } = await operationsPair(t, fullReply([{ id: "fabric/2", description: "dropped" }]));
-  const found = await call({ mode: "operations", query: "list workspaces" });
+  const found = await call({ mode: "operations", dimensions: workspaces });
   const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
 });
 
-test("spotultra_search operations with a query keeps a list of items when some are not objects, and links that carry no name, omitting keys an item lacks", async (t) => {
+test("spotultra_search operations with dimensions keeps a list of items when some are not objects, and links that carry no name, omitting keys an item lacks", async (t) => {
   const items = ["power-bi/1", null, { id: "fabric/2", action: "list", description: "dropped", sources: [{ id: "fabric/3", input: "path_parameters:unnamedId" }, "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }] }, chained("power-bi/198", "list", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", "Reports_GetReportsInGroup", groupSource)];
   const { call } = await operationsPair(t, fullReply(items));
-  const found = await call({ mode: "operations", query: "list workspaces" });
+  const found = await call({ mode: "operations", dimensions: workspaces });
   const expected = fullReply(
     ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
     { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { ...groupNames(false), ...replacementNames } },
@@ -441,60 +444,34 @@ test("spotultra_search operations with a query keeps a list of items when some a
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
 });
 
-test("spotultra_search operations with a structured query object compacts the reply like a text query and passes the object on unchanged", async (t) => {
-  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  const intent = { action: "list", resource: "workspaces", scope: "tenant" };
-  const structured = await call({ mode: "operations", query: intent });
-  const text = await call({ mode: "operations", query: "list workspaces" });
-  assert.equal(structured.isError, undefined);
-  assert.deepEqual(JSON.parse(structured.content[0].text), JSON.parse(text.content[0].text));
-  assert.deepEqual(asked, [{ query: intent }, { query: "list workspaces" }]);
-  const refused = await call({ mode: "operations", query: { action: "list", verb: "x" } });
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /query has no field verb\. Its fields are action, resource, scope\./u);
-  const empty = await call({ mode: "operations", query: { resource: "the", scope: "tenant" } });
-  assert.equal(empty.isError, true);
-  assert.match(empty.content[0].text, /needs an action or resource with at least one meaningful word/u);
-  const wrongType = await call({ mode: "operations", query: 5 });
-  assert.equal(wrongType.isError, true);
-  assert.match(wrongType.content[0].text, /query must be text, or an object/u);
-  assert.equal(asked.length, 2);
-});
+const wrongShapes = [[...workspaces, "extra"], workspaces.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "user"]];
 
-test("spotultra_search forwards normalized JSON to the gateway for native and encoded intent and preserves keyword text", async (t) => {
-  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  const intent = { action: "  list  ", resource: " reports ", scope: "   " };
-  const normalized = { action: "list", resource: "reports" };
+test("the spotultra_search schema refuses a list of 8 or 6, a key-value object, a number in the list and text before the gateway, and forwards a valid list as given", async (t) => {
+  const { asked, call, search } = await operationsPair(t, fullReply(fullItems()));
+  assert.equal(search.inputSchema.properties.dimensions.prefixItems.length, workspaces.length);
+  for (const dimensions of [...wrongShapes, [], "list workspaces"]) {
+    const refused = await call({ mode: "operations", dimensions });
+    assert.equal(refused.isError, true, JSON.stringify(dimensions));
+    assert.match(refused.content[0].text, /dimensions/u);
+  }
+  assert.deepEqual(asked, []);
+  const given = ["  list  ", "workspace", "whole", null, "tenant", null, "tenant admin"];
   const options = { method: "GET", offset: 3, limit: 6 };
-  for (const query of [intent, "  " + JSON.stringify(intent), { ...intent, scope: "the" }]) {
-    const reply = await call({ mode: "operations", query, ...options });
-    assert.notEqual(reply.isError, true);
-    assert.deepEqual(asked.at(-1), { ...options, query: normalized });
-  }
-  const keyword = "  list reports  ";
-  await call({ mode: "operations", query: keyword });
-  assert.deepEqual(asked.at(-1), { query: keyword });
-  const long = { resource: "report ".repeat(50).trim() };
-  await call({ mode: "operations", query: JSON.stringify(long) });
-  assert.deepEqual(asked.at(-1), { query: long });
-  for (const query of [{ action: "list", verb: "x" }, JSON.stringify({ action: "list", verb: "x" })]) {
-    const reply = await call({ mode: "operations", query });
-    assert.equal(reply.isError, true);
-    assert.match(reply.content[0].text, /query has no field verb/u);
-  }
-  assert.equal(asked.length, 5);
+  const reply = await call({ mode: "operations", dimensions: given, ...options });
+  assert.notEqual(reply.isError, true);
+  assert.deepEqual(asked, [{ dimensions: given, ...options }]);
 });
 
-test("invalid queries preserve independent errors and do not run operation corrections in servers mode", async (t) => {
+test("invalid dimensions preserve independent errors, and dimensions are not accepted in servers mode", async (t) => {
   const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  for (const query of [{ action: "list", verb: "x" }, { action: "the" }, " "]) {
-    const result = await call({ mode: "operations", query, limit: -1 });
+  for (const dimensions of wrongShapes) {
+    const result = await call({ mode: "operations", dimensions, limit: -1 });
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /limit/u);
-    assert.match(result.content[0].text, /query has no field verb|meaningful word|must not be blank/u);
+    assert.match(result.content[0].text, /dimensions/u);
   }
-  const other = await call({ mode: "servers", query: { action: "the" } });
+  const other = await call({ mode: "servers", dimensions: workspaces });
   assert.equal(other.isError, true);
-  assert.doesNotMatch(other.content[0].text, /meaningful word/u);
+  assert.equal(JSON.parse(other.content[0].text).error.details.field, "dimensions");
   assert.deepEqual(asked, []);
 });

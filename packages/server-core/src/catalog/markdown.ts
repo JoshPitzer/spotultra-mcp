@@ -6,7 +6,6 @@ const frontmatterBlock = pattern(markdown.frontmatter);
 const frontmatterField = pattern(markdown.frontmatter_field);
 const summarySection = pattern(markdown.summary_section);
 const paragraphBreak = pattern(markdown.paragraph_break);
-const searchTerm = pattern(markdown.search_term);
 const whitespaceRun = pattern(markdown.whitespace_run);
 
 interface MarkdownDocument {
@@ -24,8 +23,4 @@ export function parseMarkdown(text: string): MarkdownDocument {
 export function summaryOf(document: MarkdownDocument): string {
   const section = summarySection.exec(document.body)?.[1]?.trim() ?? "";
   return (section.split(paragraphBreak)[0] ?? "").replace(whitespaceRun, markdown.whitespace_replacement).trim();
-}
-
-export function searchTermsOf(document: MarkdownDocument): string[] {
-  return [...document.body.matchAll(searchTerm)].map((match) => match[1] as string);
 }

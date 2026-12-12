@@ -26,24 +26,10 @@ export interface CatalogEntry {
   readonly fixed_query: Readonly<Record<string, FixedQueryValue>>;
   readonly selector?: JsonObject;
   readonly summary: string;
-  readonly search_terms: readonly string[];
   readonly documents: Readonly<Record<string, string>>;
   readonly retired?: RetiredView;
   readonly deprecated?: DeprecatedView;
 }
-
-export interface InputSource {
-  readonly member: string;
-  readonly operation: string;
-  readonly scope: string;
-}
-
-export interface OperationSources {
-  readonly inputs: readonly InputSource[];
-  readonly listScopes: readonly string[];
-}
-
-export type InputSources = ReadonlyMap<string, OperationSources>;
 
 export interface CatalogFilters {
   readonly provider?: string;
@@ -55,7 +41,7 @@ export interface CatalogFilters {
 }
 
 export interface OperationCatalog {
-  search(query?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
+  search(dimensions?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
   hierarchy(filters?: CatalogFilters): JsonObject;
   describe(id: string): Promise<JsonObject>;
   entry(id: string): CatalogEntry;

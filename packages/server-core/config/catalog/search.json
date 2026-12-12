@@ -53,89 +53,32 @@
     ],
     "silent_ending": "e"
   },
-  "weights": {
-    "action": 6,
-    "name": 4,
-    "summary": 2,
-    "path": 1,
-    "other": 1
-  },
-  "partial": {
-    "min_share": 0.5,
-    "min_words_for_least": 2
-  },
-  "spelling": {
-    "min_length": 4,
-    "max_distance": 2,
-    "max_share": 0.34
-  },
-  "intent": {
-    "change_words": "create add make new load update change modify set edit rename delete remove drop rid assign unassign bind rebind refresh run start stop cancel trigger execute deploy publish import upload export take generate clone copy move grant revoke apply unapply restore reset pause resume activate deactivate put post patch save write send insert append replace overwrite schedule connect disconnect accept provision commit sync restart turn switch fix configure initialize release link unlink label tag define upgrade migrate register restrict share push decommission attach detach mount submit approve reject lock unlock terminate kill abort clear wipe purge empty truncate merge rotate reassign transfer convert install uninstall nest",
-    "changing_score_share": 0.6
-  },
-  "action_separator": "-",
-  "twins": {
-    "scoped_path": {
-      "source": "^(/v1\\.0/myorg)/groups/\\{[^}]+\\}(/.+)$",
-      "flags": "u"
-    },
-    "own_path": "$1$2",
-    "own_scope_phrases": [
-      "my workspace",
-      "personal workspace"
-    ]
-  },
   "texts": {
-    "suggested": "This is only a suggestion: no operation holds the word as written, and this is the nearest word of the catalogue by spelling. It was not searched; the results come from the query's other words. Search again with it only if it is what the user meant.",
-    "least_held": "No operation holds every word. This word is in the fewest of the operations shown; try another word for it, or leave it out.",
-    "deprecated": "These operations also match but are deprecated, so they are left out of items: use a replacement each names, or name one by its id to describe or call it anyway."
-  },
-  "worded_value": {
-    "source": "\\p{L}",
-    "flags": "u"
+    "deprecated": "These operations also match but are deprecated, so they are left out of items: use a replacement each names, or name one by its id to describe or call it anyway.",
+    "not_used": "This value has no words to match, so this dimension was left out of the search. The results are ranked on the other dimensions."
   },
   "path_parameter": {
     "source": "\\{[^{}]*\\}",
     "flags": "gu"
   },
   "path_parameter_blank": "{}",
-  "structured": {
-    "fields": {
-      "action": "action",
-      "resource": "resource",
-      "scope": "scope"
-    },
-    "object_start": "{",
-    "field_separator": ", ",
-    "admin_segment": "admin",
-    "name_separator": "_",
-    "name_connectors": "in as for of on from by with to",
-    "tenant_words": "tenant admin organization organisation",
-    "caller_phrases": ["caller", "i can access", "i have access to", "i belong to", "i am a member of", "my own", "shared with me"],
-    "filler_words": "a an the in within inside for of on at to from across by per our your its their wide all every each any entire whole as",
-    "grades": {
-      "exact": 2,
-      "partial": 1,
-      "conflict": -1
-    },
-    "input_scopes": {
-      "tenant": "tenant",
-      "caller": "caller"
-    },
-    "read_verbs": "list get read show find check",
-    "collection_read": "list",
-    "single_read": "get",
-    "method_verbs": {
-      "GET": { "collection": "list get read show find", "item": "get read show" },
-      "HEAD": { "collection": "check", "item": "check" },
-      "POST": { "collection": "create add new", "item": "run start trigger" },
-      "PUT": { "collection": "set replace", "item": "set replace update" },
-      "PATCH": { "collection": "update change modify edit", "item": "update change modify edit set" },
-      "DELETE": { "collection": "delete remove", "item": "delete remove" }
-    }
-  },
   "filter_ignored": {
     "source": "[^\\p{L}\\p{N}]+",
     "flags": "gu"
+  },
+  "dimensions": {
+    "names": [
+      "action",
+      "resource",
+      "part",
+      "parent",
+      "scope",
+      "selection",
+      "access"
+    ],
+    "index_file": "index-dimensions.json",
+    "missing_file_code": "ENOENT",
+    "admission_slack": 1,
+    "key_separator": ", "
   }
 }

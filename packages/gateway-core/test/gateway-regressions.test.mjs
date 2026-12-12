@@ -68,15 +68,17 @@ const contractsJson = JSON.parse(await readFile(new URL("../config/contracts/jso
 const formerReplyLimit = 256 * 1024;
 const assertDepth = (value, depth) => assertJson(value, Number.MAX_SAFE_INTEGER, depth, routing.catalog_search_kind);
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value), contractsJson.encoding);
+const position = { type: ["string", "null"] };
 const searchTool = {
   name: "catalog_lookup",
   description: "Look up catalog entries.",
-  inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 32 } }, additionalProperties: false },
+  inputSchema: { $schema: "https://json-schema.org/draft/2020-12/schema", type: "object", properties: { dimensions: { type: "array", minItems: 7, maxItems: 7, items: false, prefixItems: [position, { type: ["string", "null"], maxLength: 32 }, position, position, position, position, position] } }, additionalProperties: false },
   annotations: { readOnlyHint: true },
 };
-const searching = { ...defaultDefinition, search_tool: { name: searchTool.name, query_argument: "query" } };
+const searching = { ...defaultDefinition, search_tool: { name: searchTool.name, dimensions_argument: "dimensions" } };
 const textResult = (value) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
-const catalogRequest = (extra = {}) => ({ query: "entries", ...extra });
+const entries = ["list", "entries", "whole", null, "tenant", null, "user"];
+const catalogRequest = (extra = {}) => ({ dimensions: entries, ...extra });
 const part = ({ kind: _kind, server_id: _server, ...rest }) => rest;
 
 function catalogFixture({ definition = searching, tools = [cases.tool, searchTool], callTool = () => textResult({ operations: ["one"] }) } = {}) {
@@ -98,12 +100,12 @@ test("operations searches the server that declares an operations search and is r
   await rejectsCode(catalogFixture({ definition: defaultDefinition }).gateway.operations(catalogRequest()), "operations_unavailable");
 });
 
-test("a catalog search calls the declared tool once with the query and embeds its parsed answer, preferring structured content", async () => {
+test("a catalog search calls the declared tool once with the dimensions and embeds its parsed answer, preferring structured content", async () => {
   const { gateway, requests } = catalogFixture();
   const reply = await gateway.operations(catalogRequest());
   assert.equal(requests.calls.length, 1);
   assert.equal(requests.calls[0].name, searchTool.name);
-  assert.deepEqual(requests.calls[0].input, { query: "entries" });
+  assert.deepEqual(requests.calls[0].input, { dimensions: entries });
   assert.deepEqual(part(reply), { tool: searchTool.name, result: { operations: ["one"] } });
   const structured = catalogFixture({ callTool: () => ({ structuredContent: { preferred: true }, ...textResult({ preferred: false }) }) });
   const preferred = await structured.gateway.operations(catalogRequest());
@@ -112,9 +114,9 @@ test("a catalog search calls the declared tool once with the query and embeds it
   assert.deepEqual(part(await plain.gateway.operations(catalogRequest())), { tool: searchTool.name, result: "plain words" });
 });
 
-test("operations needs at least one of query, path, domain or method, refuses a blank one, and accepts no search fields", async () => {
+test("operations needs at least one of dimensions, path, domain or method, refuses a blank filter or dimensions that are not a list, and accepts no search fields", async () => {
   const { gateway, requests } = catalogFixture();
-  for (const request of [{}, { limit: 5 }, catalogRequest({ query: "   " }), catalogRequest({ path: "" }), catalogRequest({ server: "x" })]) {
+  for (const request of [{}, { limit: 5 }, catalogRequest({ dimensions: "list reports" }), catalogRequest({ dimensions: { action: "list" } }), catalogRequest({ path: "" }), catalogRequest({ server: "x" })]) {
     await rejectsCode(gateway.operations(request), "invalid_request");
   }
   assert.equal(requests.calls.length, 0);
@@ -124,23 +126,23 @@ test("the gateway's execute takes no operations search fields and names the fiel
   const { gateway, requests } = catalogFixture();
   const error = await gateway.execute(catalogRequest()).then(() => undefined, (caught) => caught);
   assert.equal(error?.code, "invalid_request");
-  assert.deepEqual(error.details, { field: "query", accepted_fields: ["server_id", "tool", "arguments", "context"] });
+  assert.deepEqual(error.details, { field: "dimensions", accepted_fields: ["server_id", "tool", "arguments", "context"] });
   assert.equal(requests.calls.length, 0);
 });
 
 const filteringTool = {
   ...searchTool,
-  inputSchema: { type: "object", properties: { query: { type: "string" }, offset: { type: "integer" }, limit: { type: "integer" }, path: { type: "string" }, domain: { type: "string" }, method: { type: "string" } }, additionalProperties: false },
+  inputSchema: { type: "object", properties: { dimensions: { type: "array" }, offset: { type: "integer" }, limit: { type: "integer" }, path: { type: "string" }, domain: { type: "string" }, method: { type: "string" } }, additionalProperties: false },
 };
-const filtering = { ...defaultDefinition, search_tool: { name: filteringTool.name, query_argument: "query", limit_argument: "limit", offset_argument: "offset", filter_arguments: { path: "path", domain: "domain", method: "method" } } };
+const filtering = { ...defaultDefinition, search_tool: { name: filteringTool.name, dimensions_argument: "dimensions", limit_argument: "limit", offset_argument: "offset", filter_arguments: { path: "path", domain: "domain", method: "method" } } };
 
-test("operations forwards path, domain, method, offset and limit to the declared search, with or without a query", async () => {
+test("operations forwards path, domain, method, offset and limit to the declared search, with or without dimensions", async () => {
   const { gateway, requests } = catalogFixture({ definition: filtering, tools: [cases.tool, filteringTool] });
   await gateway.operations({ method: "GET", path: "/v1/workspaces/{}/reports" });
-  await gateway.operations({ query: "refresh", domain: "semantic models", offset: 20, limit: 10 });
+  await gateway.operations({ dimensions: entries, domain: "semantic models", offset: 20, limit: 10 });
   assert.deepEqual(requests.calls.map((call) => call.input), [
     { method: "GET", path: "/v1/workspaces/{}/reports" },
-    { query: "refresh", domain: "semantic models", offset: 20, limit: 10 },
+    { dimensions: entries, domain: "semantic models", offset: 20, limit: 10 },
   ]);
 });
 
@@ -171,12 +173,12 @@ test("a failed catalog search keeps the tool list and reports its error without 
   assertCatalogError(await missing.gateway.operations(catalogRequest()), routing.codes.catalog_search_refused);
   assert.equal(missing.requests.calls.length, 0);
   const invalid = catalogFixture();
-  const tooLong = await invalid.gateway.operations(catalogRequest({ query: "entries ".repeat(8) }));
+  const tooLong = await invalid.gateway.operations(catalogRequest({ dimensions: entries.map((value, index) => index === 1 ? "entries ".repeat(8) : value) }));
   assertCatalogError(tooLong, "arguments_invalid");
   const [limit, ...others] = part(tooLong).error.details.violations;
   assert.deepEqual(others, []);
   assert.equal(part(tooLong).error.details.tool, searchTool.name);
-  assert.deepEqual([limit.path, limit.rule, limit.constraint, limit.accepts], ["/query", "maxLength", 32, searchTool.inputSchema.properties.query]);
+  assert.deepEqual([limit.path, limit.rule, limit.constraint, limit.accepts], ["/dimensions/1", "maxLength", 32, searchTool.inputSchema.properties.dimensions.prefixItems[1]]);
   assert.equal(JSON.stringify(part(tooLong)).includes("entries"), false);
   assert.equal(invalid.requests.calls.length, 0);
 });
@@ -255,10 +257,10 @@ test("a catalog search passes the request's limit on only when the server declar
   const declared = catalogFixture({ definition: limited, tools: [cases.tool, limitedTool] });
   await declared.gateway.operations(catalogRequest({ limit: 3 }));
   await declared.gateway.operations(catalogRequest());
-  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries", limit: 3 }, { query: "entries" }]);
+  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ dimensions: entries, limit: 3 }, { dimensions: entries }]);
   const undeclared = catalogFixture();
   await undeclared.gateway.operations(catalogRequest({ limit: 3 }));
-  assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
+  assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ dimensions: entries }]);
 });
 
 test("a valid call lists the catalog and executes exactly once with the tool's current definition", async () => {
@@ -417,7 +419,7 @@ test("non JSON request values reject without invoking accessors or upstreams", a
   cyclic.self = cyclic;
   const inputs = [getter, cyclic, { ...call, tool: undefined }, { ...call, tool: cases.tool.name, arguments: { repeat: Infinity } }, { ...call, tool: cases.tool.name, context: new Date(0) }];
   for (const value of inputs) await rejectsCode(gateway.execute(value), "request_invalid");
-  await rejectsCode(gateway.operations({ query: Infinity }), "request_invalid");
+  await rejectsCode(gateway.operations({ dimensions: ["list", Infinity, "whole", null, "tenant", null, "user"] }), "request_invalid");
   assert.equal(getterCalls, 0);
   assert.deepEqual(requests, { lists: [], calls: [] });
 });
@@ -567,10 +569,10 @@ test("server ids that differ only by case are refused as duplicates", () => {
   assert.throws(() => fixture({ definitions: [defaultDefinition, { ...defaultDefinition, id: defaultDefinition.id.toUpperCase() }] }), (error) => error.code === "configuration_invalid");
 });
 
-test("a catalog search sends only the query to the server's search tool", async () => {
+test("a catalog search sends only the dimensions to the server's search tool", async () => {
   const declared = catalogFixture();
   await declared.gateway.operations(catalogRequest());
-  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
+  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ dimensions: entries }]);
 });
 
 test("typed call failures keep their code and message even when cancellation coincides", async () => {
@@ -662,13 +664,23 @@ test("search returns the server directory without contacting any upstream, refus
   await rejectsCode(fixture().gateway.search({}), "directory_unavailable");
 });
 
-test("the transport forwards an already normalized query object or plain text without coercion", async () => {
-  const objectTool = { ...searchTool, inputSchema: { type: "object", properties: { query: { anyOf: [{ type: "object" }, { type: "string" }] } }, additionalProperties: false } };
-  const { gateway, requests } = catalogFixture({ tools: [cases.tool, objectTool] });
-  const intent = { action: "list", resource: "reports", scope: "workspace" };
-  await gateway.operations({ query: intent });
-  await gateway.operations({ query: "  list reports  " });
-  assert.deepEqual(requests.calls.map((call) => call.input), [{ query: intent }, { query: "  list reports  " }]);
-  for (const query of [["list"], 5, null, "  "]) await rejectsCode(gateway.operations({ query }), "invalid_request");
-  assert.equal(requests.calls.length, 2);
+test("the transport forwards a dimensions list without coercion and refuses anything but a list", async () => {
+  const listTool = { ...searchTool, inputSchema: { type: "object", properties: { dimensions: { type: "array" } }, additionalProperties: false } };
+  const { gateway, requests } = catalogFixture({ tools: [cases.tool, listTool] });
+  const intent = [" list ", "report", "whole", null, "workspace", null, "user"];
+  await gateway.operations({ dimensions: intent });
+  assert.deepEqual(requests.calls.map((call) => call.input), [{ dimensions: intent }]);
+  for (const dimensions of [{ action: "list" }, 5, null, "  ", "list reports"]) await rejectsCode(gateway.operations({ dimensions }), "invalid_request");
+  assert.equal(requests.calls.length, 1);
+});
+
+test("a declared search whose schema states the seven positions with prefixItems refuses a list of 8 or 6, a number in the list and an object, and accepts seven values", async () => {
+  const { gateway, requests } = catalogFixture();
+  for (const dimensions of [[...entries, "extra"], entries.slice(0, 6), entries.map((value, index) => index === 4 ? 5 : value)]) {
+    assertCatalogError(await gateway.operations({ dimensions }), "arguments_invalid");
+  }
+  await rejectsCode(gateway.operations({ dimensions: { action: "list" } }), "invalid_request");
+  assert.equal(requests.calls.length, 0);
+  await gateway.operations({ dimensions: entries });
+  assert.deepEqual(requests.calls.map((call) => call.input), [{ dimensions: entries }]);
 });

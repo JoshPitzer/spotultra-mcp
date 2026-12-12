@@ -8,7 +8,7 @@ Needs the operations corpus installed (`spotultra_status` shows `corpus.state`) 
 
 | Tool | Use it to |
 |---|---|
-| `operation_search` | Find an operation's `id` by words or by URL path. |
+| `operation_search` | Find an operation's `id` by its dimensions or by URL path. |
 | `operation_hierarchy` | See the catalog's providers, domains and areas, with counts. |
 | `operation_form` | Get an operation's input keys before `operation_call`. |
 | `operation_describe` | Get everything about one operation, including its response and deprecations. |

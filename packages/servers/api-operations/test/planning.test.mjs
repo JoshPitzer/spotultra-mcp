@@ -1069,21 +1069,6 @@ test("each value of any_of or none_of is recorded as applied after reading, with
   assert.deepEqual([one.applied, one.filter], ["filter", { input: "query_parameters:type" }]);
 });
 
-test("search ranks a word found in the operation's name above one in its summary or search terms, and that above one only in its path", async () => {
-  const { createCatalogSearch } = await import("@spotultra/server-core");
-  const entry = (id, operation, summary, path, terms = []) => ({ id, provider: "fabric", plane: "Fabric", reference_id: id, domain: "d", area: "a", action: "x", capability: "c", operation, method: "POST", path, host: "h", effect: "write", execution_identity: "delegated", contract_path: "", contract_sha256: "", fixed_query: {}, summary, search_terms: terms, documents: {} });
-  const search = createCatalogSearch([
-    entry("fabric/1", "Things_Get", "Reads a thing.", "/v1/items/move"),
-    entry("fabric/2", "Folders_Rename", "Lets a person move items between folders.", "/v1/folders"),
-    entry("fabric/3", "Folders_Tidy", "Tidies.", "/v1/folders/tidy", ["move items in bulk"]),
-    entry("fabric/4", "Items_BulkMoveItems", "Moves several at once.", "/v1/bulk"),
-    entry("fabric/5", "Items_Describe", "Describes how to move one.", "/v1/describe"),
-  ]);
-  const found = await search("move items");
-  assert.deepEqual(found.items.map((item) => item.id), ["fabric/4", "fabric/5", "fabric/2", "fabric/3", "fabric/1"]);
-  assert.equal(found.total, 5);
-});
-
 test("an allowed value the given word does not settle is never chosen: the plan asks, with the question to put to the person, the values with their names, and the likely ones first as a suggestion", async () => {
   const workspace = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
   const by = (type) => ({ ...workspace, "g1/path_parameters:workspaceRoleAssignmentId": { set: { where: { "principal.type": type } } } });

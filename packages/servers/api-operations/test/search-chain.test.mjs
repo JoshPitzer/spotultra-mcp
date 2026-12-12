@@ -58,22 +58,22 @@ test("an operation with no links, or without a value-source file, carries no cha
 
 test("across the real corpus, a search hit carries the operations its inputs are read from and those that take its handle, and the items are unchanged otherwise", async () => {
   const api = await sharedRuntime();
-  const chain = async (query, id) => {
-    const found = await operationHandlers.operation_search(api, typeof query === "string" ? { query, limit: 20 } : query, signal);
+  const chain = async (request, id) => {
+    const found = await operationHandlers.operation_search(api, request, signal);
     const item = found.items.find((candidate) => candidate.id === id);
     assert.ok(item, id);
     return item;
   };
-  const exported = await chain("export report to file in group", "power-bi/207");
+  const exported = await chain({ method: "POST", path: "/v1.0/myorg/groups/{}/reports/{}/ExportTo" }, "power-bi/207");
   assert.deepEqual(exported.sources.map((link) => link.id), ["power-bi/132", "power-bi/198"]);
   assert.deepEqual(exported.produced_for.map((link) => link.id), ["power-bi/212", "power-bi/213"]);
   assert.equal(exported.sources[0].operation, "Groups_GetGroups");
-  const refreshed = await chain("refresh dataset in group", "power-bi/184");
+  const refreshed = await chain({ method: "POST", path: "/v1.0/myorg/groups/{}/datasets/{}/refreshes" }, "power-bi/184");
   assert.deepEqual(refreshed.sources.map((link) => link.id), ["power-bi/132", "power-bi/160"]);
   const groups = await chain({ method: "GET", path: "/v1.0/myorg/groups" }, "power-bi/132");
   assert.equal(Object.hasOwn(groups, "sources"), false);
-  const plain = await api.catalog.search("export report to file in group", 0, 20, {});
-  const shown = await operationHandlers.operation_search(api, { query: "export report to file in group", limit: 20 }, signal);
+  const plain = await api.catalog.search(undefined, 0, 20, { domain: "reports" });
+  const shown = await operationHandlers.operation_search(api, { domain: "reports", limit: 20 }, signal);
   assert.deepEqual(shown.items.map(({ sources: _s, produced_for: _p, ...rest }) => rest), plain.items);
 });
 

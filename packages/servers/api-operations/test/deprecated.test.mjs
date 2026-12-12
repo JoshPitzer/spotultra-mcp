@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
 import { inspectCorpus } from "../dist/src/index.js";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
@@ -31,6 +31,7 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
     await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
     await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: ${path(id)}\n---\n\n## What it does\n\nLists things (${name}).${id === "71" ? " Uses the legacy archive vault." : ""}\n`);
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list things\n2. ${name}\n`);
+    await writeDimensionLabels(root, `fabric/${id}`, [{ action: "list", resource: "thing", part: "whole", scope: "workspace", access: "user", ...(id === "71" ? { selection: "legacy archive", access: "tenant admin" } : {}) }]);
   }
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules());
@@ -48,7 +49,7 @@ async function runtimeFor(t, root) {
 
 test("search leaves deprecated operations out of items and lists them apart with their replacements, and the hierarchy counts them apart", async (t) => {
   const runtime = await runtimeFor(t, await corpus(t));
-  const found = await operationHandlers.operation_search(runtime, { query: "list things" }, signal);
+  const found = await operationHandlers.operation_search(runtime, { dimensions: ["list", "thing", "whole", null, "workspace", "legacy archive", "user"] }, signal);
   assert.deepEqual(found.items.map((item) => item.id), ["fabric/70"]);
   assert.equal(found.total, 1);
   assert.deepEqual(found.deprecated_matches.operations.map((item) => item.id).sort(), ["fabric/71", "fabric/72"]);
@@ -68,12 +69,12 @@ test("search leaves deprecated operations out of items and lists them apart with
   assert.equal(tree.operation_count, 1);
   assert.equal(tree.deprecated_count, 2);
   const plain = await runtimeFor(t, await corpus(t, { deprecated: {} }));
-  assert.equal(Object.hasOwn(await operationHandlers.operation_search(plain, { query: "list things" }, signal), "deprecated_matches"), false);
+  assert.equal(Object.hasOwn(await operationHandlers.operation_search(plain, { dimensions: ["list", "thing", "whole", null, "workspace", "legacy archive", "user"] }, signal), "deprecated_matches"), false);
 });
 
-test("a deprecated operation that holds every word does not hide live operations that hold only some of them", async (t) => {
+test("a deprecated operation that holds every value does not hide live operations that hold only some of them", async (t) => {
   const runtime = await runtimeFor(t, await corpus(t));
-  const found = await operationHandlers.operation_search(runtime, { query: "things legacy archive vault" }, signal);
+  const found = await operationHandlers.operation_search(runtime, { dimensions: ["list", "thing", "whole", null, "workspace", "legacy archive", "tenant admin"] }, signal);
   assert.deepEqual(found.items.map((item) => item.id), ["fabric/70"]);
   assert.ok(found.deprecated_matches.operations.some((item) => item.id === "fabric/71"));
 });

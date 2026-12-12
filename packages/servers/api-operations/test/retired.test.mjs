@@ -41,7 +41,7 @@ const signal = new AbortController().signal;
 
 test("search and describe return a retired operation as retired, with its replacements, after the live operations", async (t) => {
   const runtime = await offlineRuntime(t, context, await corpus(t));
-  const found = await operationHandlers.operation_search(runtime, { query: "list workspaces" }, signal);
+  const found = await operationHandlers.operation_search(runtime, { method: "GET" }, signal);
   assert.deepEqual(found.items.map((item) => item.id), ["fabric/58", "fabric/59", "fabric/60", "fabric/61", "fabric/62"]);
   assert.equal(found.items[0].retired, undefined);
   const sixty = found.items[2].retired;

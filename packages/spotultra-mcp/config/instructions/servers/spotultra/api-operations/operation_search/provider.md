@@ -1,7 +1,6 @@
 Keeps one API: `fabric`, `power-bi` or `onelake`.
 
 ```json
-{"query":"list reports","provider":"power-bi","limit":10}
 {"provider":"onelake","effect":"write","limit":50}
 ```
 

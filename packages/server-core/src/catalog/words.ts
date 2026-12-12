@@ -11,10 +11,10 @@ export function folded(value: string): string {
 }
 
 function normalized(value: string): string {
-  return value.normalize(shared.text.normalization).toLowerCase().replace(tokenSeparator, search.token_joiner).trim();
+  return folded(value).replace(tokenSeparator, search.token_joiner).trim();
 }
 
-export function stem(word: string): string {
+function stem(word: string): string {
   const { doubled_after: doubled, endings, min_stem_length: least, silent_ending: silent } = search.forms;
   for (const ending of endings) {
     if (!word.endsWith(ending.end) || word.length - ending.end.length < least) continue;
@@ -25,7 +25,7 @@ export function stem(word: string): string {
   return word;
 }
 
-export function spoken(value: string): string[] {
+function spoken(value: string): string[] {
   let text = value.normalize(shared.text.normalization);
   for (const boundary of boundaries) text = text.replace(boundary, search.boundary_replacement);
   return normalized(text).split(search.token_joiner).filter(Boolean);
@@ -33,21 +33,4 @@ export function spoken(value: string): string[] {
 
 export function words(value: string): string[] {
   return spoken(value).map(stem);
-}
-
-export const changeWords = new Set(words(search.intent.change_words));
-
-const ownScopePhrases = search.twins.own_scope_phrases.map((phrase) => ({ words: words(phrase), fused: stem(spoken(phrase).reduce((whole, part) => whole + part)) }));
-
-export function namesOwnScope(said: readonly string[]): boolean {
-  const sequence = said.map(stem);
-  return ownScopePhrases.some((phrase) => sequence.includes(phrase.fused)
-    || sequence.some((_, start) => phrase.words.every((word, offset) => sequence[start + offset] === word)));
-}
-
-const fillerWords = new Set(words(search.structured.filler_words));
-
-export function meaningful(text: string): string[] | undefined {
-  const kept = words(text).filter((word) => !fillerWords.has(word));
-  return kept.length === 0 ? undefined : kept;
 }

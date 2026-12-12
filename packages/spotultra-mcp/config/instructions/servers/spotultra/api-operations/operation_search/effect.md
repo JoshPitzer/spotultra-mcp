@@ -1,7 +1,6 @@
 `read` keeps operations that change nothing; `write` keeps those that create, update, delete or start a job.
 
 ```json
-{"query":"lakehouse","effect":"read","limit":10}
 {"area":"workspace-roles","effect":"write","limit":20}
 ```
 

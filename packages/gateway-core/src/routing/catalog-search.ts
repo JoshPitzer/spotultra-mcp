@@ -15,7 +15,7 @@ interface CatalogSearchInput {
   readonly target: ResolvedUpstream;
   readonly tools: readonly UpstreamTool[];
   readonly declaration: SearchToolDeclaration;
-  readonly query?: JsonValue;
+  readonly dimensions?: JsonValue[];
   readonly limit?: number;
   readonly offset?: number;
   readonly filters: Readonly<Record<string, string>>;
@@ -57,11 +57,11 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
   if (tool === undefined || tool.annotations?.[readOnly] !== true) {
     return fitted(input, failure(name, codes.catalog_search_refused, messages.catalog_search_refused));
   }
-  const { query_argument: queryArgument, limit_argument: limitArgument, offset_argument: offsetArgument, filter_arguments: filterArguments = {} } = input.declaration;
+  const { dimensions_argument: dimensionsArgument, limit_argument: limitArgument, offset_argument: offsetArgument, filter_arguments: filterArguments = {} } = input.declaration;
   const unsupported = Object.keys(input.filters).find((field) => filterArguments[field] === undefined) ?? (input.offset !== undefined && offsetArgument === undefined ? names.offset : undefined);
   if (unsupported !== undefined) return fitted(input, failure(name, codes.operations_argument_unsupported, messages.operations_argument_unsupported, { field: unsupported }));
   const parameters: JsonObject = {
-    ...(input.query === undefined ? {} : { [queryArgument]: input.query }),
+    ...(input.dimensions === undefined ? {} : { [dimensionsArgument]: input.dimensions }),
     ...Object.fromEntries(Object.entries(input.filters).map(([field, value]) => [filterArguments[field]!, value])),
     ...(input.offset === undefined ? {} : { [offsetArgument!]: input.offset }),
     ...(input.limit === undefined || limitArgument === undefined ? {} : { [limitArgument]: input.limit }),

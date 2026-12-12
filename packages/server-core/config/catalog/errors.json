@@ -2,20 +2,12 @@
   "not_found": {
     "message": "The requested operation does not exist in the operation corpus."
   },
-  "query_not_object": {
-    "message": "query starts with { but is not a JSON object. Send query as an object, e.g. {\"action\":\"list\",\"resource\":\"workspaces\"}, or as plain words."
-  },
-  "query_not_text_or_object": {
-    "message": "query must be text, or an object with action and/or resource and an optional scope. Text must not be blank."
-  },
-  "query_unknown_field": {
-    "message_parts": ["query has no field ", ". Its fields are ", "."]
-  },
-  "query_field_not_text": {
-    "message_parts": ["query field ", " must be text."]
-  },
-  "query_needs_core": {
-    "message": "query needs an action or resource with at least one meaningful word, e.g. {\"action\":\"list\",\"resource\":\"workspaces\"}."
+  "dimensions_not_list": {
+    "message_parts": [
+      "dimensions must be a list of exactly ",
+      " values, each text or null, in this order: ",
+      "."
+    ]
   },
   "page_invalid": {
     "message": "The requested operation catalog page is invalid: offset must be an integer of 0 or more, and limit an integer of 1 or more."

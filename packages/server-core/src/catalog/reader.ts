@@ -16,11 +16,15 @@ export function decodeText(bytes: Buffer): string {
   return bytes.toString(shared.text.encoding as BufferEncoding);
 }
 
-export async function readCorpusBytes(root: string, relativePath: string): Promise<Buffer> {
+function corpusTarget(root: string, relativePath: string): string {
   const base = resolve(root);
   const target = resolve(base, relativePath);
   if (!target.startsWith(base + sep)) throw new ApiOperationsError(errors.path_invalid.code, errors.path_invalid.message);
-  return readFile(target);
+  return target;
+}
+
+export async function readCorpusBytes(root: string, relativePath: string): Promise<Buffer> {
+  return readFile(corpusTarget(root, relativePath));
 }
 
 export function createCorpusReader(root: string): CorpusReader {
