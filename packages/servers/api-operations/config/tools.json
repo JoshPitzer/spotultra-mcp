@@ -4,15 +4,27 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "query_argument": "query", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by words, {\"query\":\"list reports\",\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
+      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by intent, {\"query\":{\"action\":\"list\",\"resource\":\"reports\"},\"limit\":10}, or by words, {\"query\":\"list reports\",\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "query": {
-            "type": "string",
-            "maxLength": 256,
-            "description": "Use when you know the task, not the endpoint: 2–4 words for it, e.g. delete semantic model. Matches names, descriptions, paths and search terms, ignoring case and plurals. Operations holding every word come first (holding_every_word counts them), then those holding most; those holding too few are left out, so each extra word can drop some. Without a change verb (create, run, delete...), reads get a ranking boost over writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit. Leave out to list every operation the filters keep."
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "anyOf": [{ "required": ["action"] }, { "required": ["resource"] }],
+                "properties": {
+                  "action": { "type": "string" },
+                  "resource": { "type": "string" },
+                  "scope": { "type": "string" }
+                }
+              },
+              { "type": "string", "pattern": "^\\s*\\{" },
+              { "type": "string", "pattern": "^\\s*[^\\s{]" }
+            ],
+            "description": "Use when you know the task, not the endpoint. Prefer one goal as an object: action (verb) and resource (what it acts on) when known, and scope only when the request gives a container or coverage, e.g. {\"action\":\"list\",\"resource\":\"reports\",\"scope\":\"workspace\"}; omit names, IDs and values of the user's own items. Plain words also work: 2–4 words for the task, e.g. delete semantic model. Words match names, descriptions, paths and search terms, ignoring case and plurals. For text searches, operations holding every word come first. For objects, the action and resource determine candidates. Scope helps order them. holding_every_word counts lexical matches across all supplied fields. Without a change verb (create, run, delete...), reads get a ranking boost over writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit. Leave out to list every operation the filters keep."
           },
           "offset": {
             "type": "integer",

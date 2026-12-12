@@ -329,3 +329,18 @@ test("across the real corpus, every name the corpus gives a value finds what the
   assert.ok(await count("user") >= await count("people") && await count("people") > 100 && await count("person") > 100, "people and person find the operations about users");
   assert.equal(await count("dataset"), await count("semantic model"));
 });
+
+test("real-corpus structured searches separate command endpoints and child resources from their parents", async () => {
+  for (const [action,resource,scope,expected,other] of [
+    ["list","workspaces","tenant","fabric/105","fabric/109"],
+    ["list","connections","tenant","fabric/745","fabric/747"],
+    ["list","reports","workspace","power-bi/198","power-bi/206"],
+    ["create","shortcut","workspace","fabric/378","fabric/522"],
+    ["refresh","semantic model","workspace","power-bi/184","power-bi/185"],
+  ]) {
+    const result = await api.catalog.search({action,resource,scope});
+    const ids = result.items.map(item=>item.id);
+    assert.ok(ids.includes(expected), expected);
+    assert.ok(!ids.includes(other) || ids.indexOf(expected)<ids.indexOf(other), other);
+  }
+});

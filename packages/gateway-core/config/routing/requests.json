@@ -37,7 +37,7 @@
     "not_object": "the request must be an object.",
     "not_accepted_parts": ["", " is not accepted. Accepted fields: ", "."],
     "non_empty_parts": ["", " must be a non-empty string."],
-    "query": "query must be a non-empty string.",
+    "query": "query must be non-empty text, or an object with action and/or resource and an optional scope.",
     "context": "context must be an object whose values are strings.",
     "offset": "offset must be an integer of 0 or more.",
     "limit": "limit must be an integer of 1 or more.",

@@ -87,7 +87,7 @@ function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject 
 export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
     const { [names.query]: query, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
-    const found = await runtime.catalog.search(query as string | undefined, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
+    const found = await runtime.catalog.search(query, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
     return withGaps(runtime, withChains(runtime, found));
   },
   operation_hierarchy(runtime, request) {

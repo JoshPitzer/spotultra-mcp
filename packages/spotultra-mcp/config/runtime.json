@@ -72,9 +72,21 @@
             "description": "In mode servers, top-level parameter names of that tool, e.g. [\"read\"]; each reply covers its nested fields. Omit for the tool's instructions."
           },
           "query": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Search for the action the task needs, not for its lookups: 2–4 words, e.g. export report file. Each item's \"sources\" names the operations that supply its required ids, and \"produced_for\" those that follow it: use those ids as given; do not search for them. Matches names, descriptions, paths and search terms, ignoring case and plurals. Operations holding every word come first, and each extra word can drop some, so start short. Without a change verb (create, run, delete...), reads rank above writes. Read the top items: the best fit is not always first. If none fit, use fewer words or REST terms, e.g. update rather than edit."
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "anyOf": [{ "required": ["action"] }, { "required": ["resource"] }],
+                "properties": {
+                  "action": { "type": "string" },
+                  "resource": { "type": "string" },
+                  "scope": { "type": "string" }
+                }
+              },
+              { "type": "string", "pattern": "^\\s*\\{" },
+              { "type": "string", "pattern": "^\\s*[^\\s{]" }
+            ],
+            "description": "Describe one goal in query as an object. Give action (verb) and resource (what it acts on) when known. Put the parent container or coverage in scope only when the request specifies it. For example, {\"action\":\"list\",\"resource\":\"reports\",\"scope\":\"workspace\"}. Omit unknown fields. Microsoft operation names are valid search terms. Omit names, IDs and values of the user's own items. In the reply, resolve each row's sources number through source_lists, find follow-ups in produced_for by the row's id, and use linked_operations for names and, for operations that are not rows, method and path. Reuse those ids when they fit the request instead of searching for them. Plain keyword strings are also accepted."
           },
           "path": {
             "type": "string",
@@ -126,7 +138,8 @@
       "mode": "mode",
       "server_id": "server_id",
       "tool": "tool",
-      "parameter": "parameter"
+      "parameter": "parameter",
+      "query": "query"
     },
     "reply": {
       "server_id": "server_id",

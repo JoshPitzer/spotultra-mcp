@@ -1,4 +1,4 @@
-import type { JsonObject } from "../shared/json.js";
+import type { JsonObject, JsonValue } from "../shared/json.js";
 import type { DeprecatedView } from "./deprecated.js";
 import type { RetiredView } from "./retired.js";
 
@@ -32,6 +32,19 @@ export interface CatalogEntry {
   readonly deprecated?: DeprecatedView;
 }
 
+export interface InputSource {
+  readonly member: string;
+  readonly operation: string;
+  readonly scope: string;
+}
+
+export interface OperationSources {
+  readonly inputs: readonly InputSource[];
+  readonly listScopes: readonly string[];
+}
+
+export type InputSources = ReadonlyMap<string, OperationSources>;
+
 export interface CatalogFilters {
   readonly provider?: string;
   readonly domain?: string;
@@ -42,7 +55,7 @@ export interface CatalogFilters {
 }
 
 export interface OperationCatalog {
-  search(query?: string, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
+  search(query?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
   hierarchy(filters?: CatalogFilters): JsonObject;
   describe(id: string): Promise<JsonObject>;
   entry(id: string): CatalogEntry;

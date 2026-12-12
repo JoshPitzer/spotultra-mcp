@@ -661,3 +661,14 @@ test("search returns the server directory without contacting any upstream, refus
   await rejectsCode(fixture({ directory: async () => undefined }).gateway.search({}), "directory_unavailable");
   await rejectsCode(fixture().gateway.search({}), "directory_unavailable");
 });
+
+test("the transport forwards an already normalized query object or plain text without coercion", async () => {
+  const objectTool = { ...searchTool, inputSchema: { type: "object", properties: { query: { anyOf: [{ type: "object" }, { type: "string" }] } }, additionalProperties: false } };
+  const { gateway, requests } = catalogFixture({ tools: [cases.tool, objectTool] });
+  const intent = { action: "list", resource: "reports", scope: "workspace" };
+  await gateway.operations({ query: intent });
+  await gateway.operations({ query: "  list reports  " });
+  assert.deepEqual(requests.calls.map((call) => call.input), [{ query: intent }, { query: "  list reports  " }]);
+  for (const query of [["list"], 5, null, "  "]) await rejectsCode(gateway.operations({ query }), "invalid_request");
+  assert.equal(requests.calls.length, 2);
+});

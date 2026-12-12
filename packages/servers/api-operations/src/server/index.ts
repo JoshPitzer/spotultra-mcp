@@ -1,10 +1,11 @@
-import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
+import { McpServer } from "@modelcontextprotocol/server";
 import { createApiOperationsRuntime, type ApiOperationsRuntime, type ApiOperationsRuntimeInput } from "../runtime.js";
 import { ApiOperationsError, isObject, toolResult, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
 import { advertisedSchema } from "./schemas.js";
+import { correctedSchema } from "./corrected.js";
 
 const { errors, identity, result, tools } = serverConfig;
 
@@ -28,7 +29,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
     const handler = dispatch.get(tool.key)!;
     server.registerTool(tool.name, {
       description: tool.description,
-      inputSchema: fromJsonSchema<JsonObject>(advertisedSchema(tool.input_schema as JsonObject)),
+      inputSchema: correctedSchema<JsonObject>(advertisedSchema(tool.input_schema as JsonObject), tool.catalog_search?.query_argument),
       annotations: tool.annotations,
     }, async (request, context) => {
       try {

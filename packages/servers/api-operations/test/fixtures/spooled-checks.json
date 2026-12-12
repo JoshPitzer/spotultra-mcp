@@ -23,6 +23,8 @@
     "pattern:^[a-f0-9]{32}$": "No valid value is longer than 32 characters, so the spool never holds a valid one; a longer value is refused, as check unavailable past the ceiling instead of as constraint_violated.",
     "pattern:^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$": "No valid value is longer than 36 characters, so the spool never holds a valid one; a longer value is refused, as check unavailable past the ceiling instead of as constraint_violated.",
     "pattern:^[^/]+(/[^/]+)*$": "Valid at any length, so a valid value can pass the ceiling; past it the check is unavailable. A OneLake path that long is not one the service documents.",
-    "pattern:^[^/]+$": "Valid at any length, so a valid value can pass the ceiling; past it the check is unavailable. A shortcut name that long is not one the service documents."
+    "pattern:^[^/]+$": "Valid at any length, so a valid value can pass the ceiling; past it the check is unavailable. A shortcut name that long is not one the service documents.",
+    "pattern:^\\s*\\{": "A structured search query sent as JSON text has no length limit (no arbitrary bound, by owner decision), so a valid value can pass the ceiling; past it the check is unavailable. An encoded query that long is far beyond any real search.",
+    "pattern:^\\s*[^\\s{]": "A plain-text search query has no length limit (the former 256 was removed by owner decision: a refused query costs the agent a turn), so a valid value can pass the ceiling; past it the check is unavailable. Observed queries are at most 85 characters."
   }
 }

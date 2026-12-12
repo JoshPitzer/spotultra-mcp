@@ -3,6 +3,7 @@ Finds the REST operation for a task. Its `id`, e.g. `fabric/567`, goes to `opera
 Search by words when you know the task, by `path` when you have the URL:
 
 ```json
+{"query":{"action":"delete","resource":"semantic model"},"limit":10}
 {"query":"delete semantic model","limit":10}
 {"method":"GET","path":"/v1/workspaces/{}/reports"}
 ```
@@ -13,7 +14,7 @@ None is required. Filters combine with AND.
 
 | Parameter | Use it when | Example |
 |---|---|---|
-| `query` | You know the task, not the endpoint: 2–4 words. | `"list lakehouse tables"` |
+| `query` | You know the task, not the endpoint: an object with `action`, `resource` and optional `scope`, or 2–4 words. | `{"action":"list","resource":"lakehouse tables"}` |
 | `limit` | Always on word and filter searches: without it every match returns. | `10` |
 | `offset` | Paging: the reply's `next_offset`. | `10` |
 | `provider` | The task is limited to one API. | `"power-bi"` |

@@ -397,9 +397,8 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.deepEqual(unavailable.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
   const long = await h.called("operation_search", { query: "lakehouse ".repeat(threshold / 8) });
-  assert.equal(long.error.code, "arguments_invalid");
-  assert.deepEqual(long.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/query", "maxLength"]]);
-  assert.equal(JSON.stringify(long.error).includes(h.spoolAt), false);
+  assert.equal(long.error, undefined, JSON.stringify(long.error));
+  assert.equal(typeof long.result, "object");
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });

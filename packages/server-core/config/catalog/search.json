@@ -99,6 +99,41 @@
     "flags": "gu"
   },
   "path_parameter_blank": "{}",
+  "structured": {
+    "fields": {
+      "action": "action",
+      "resource": "resource",
+      "scope": "scope"
+    },
+    "object_start": "{",
+    "field_separator": ", ",
+    "admin_segment": "admin",
+    "name_separator": "_",
+    "name_connectors": "in as for of on from by with to",
+    "tenant_words": "tenant admin organization organisation",
+    "caller_phrases": ["caller", "i can access", "i have access to", "i belong to", "i am a member of", "my own", "shared with me"],
+    "filler_words": "a an the in within inside for of on at to from across by per our your its their wide all every each any entire whole as",
+    "grades": {
+      "exact": 2,
+      "partial": 1,
+      "conflict": -1
+    },
+    "input_scopes": {
+      "tenant": "tenant",
+      "caller": "caller"
+    },
+    "read_verbs": "list get read show find check",
+    "collection_read": "list",
+    "single_read": "get",
+    "method_verbs": {
+      "GET": { "collection": "list get read show find", "item": "get read show" },
+      "HEAD": { "collection": "check", "item": "check" },
+      "POST": { "collection": "create add new", "item": "run start trigger" },
+      "PUT": { "collection": "set replace", "item": "set replace update" },
+      "PATCH": { "collection": "update change modify edit", "item": "update change modify edit set" },
+      "DELETE": { "collection": "delete remove", "item": "delete remove" }
+    }
+  },
   "filter_ignored": {
     "source": "[^\\p{L}\\p{N}]+",
     "flags": "gu"

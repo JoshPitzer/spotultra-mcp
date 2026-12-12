@@ -2,21 +2,17 @@ import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { distance } from "../shared/distance.js";
 import { pattern } from "../shared/pattern.js";
-import type { JsonObject } from "../shared/json.js";
+import type { JsonObject, JsonValue } from "../shared/json.js";
 import { catalogConfig } from "./config.js";
-import type { CatalogEntry, CatalogFilters } from "./types.js";
+import { normalizedQuery, type StructuredQuery } from "./query.js";
+import { contextOf, coreWords, fitOf, fullMatch, namesOwn, scopeOf, shapeOf, type Context, type Fit } from "./shape.js";
+import { changeWords, folded, meaningful, namesOwnScope, spoken, stem, words } from "./words.js";
+import type { CatalogEntry, CatalogFilters, InputSources } from "./types.js";
 
 const { errors, search } = catalogConfig;
-const tokenSeparator = pattern(search.token_separator);
-
-const boundaries = search.word_boundaries.map(pattern);
 const worded = pattern(search.worded_value);
 const pathParameter = pattern(search.path_parameter);
 const filterIgnored = pattern(search.filter_ignored);
-
-function folded(value: string): string {
-  return value.normalize(shared.text.normalization).toLowerCase();
-}
 
 function nameKey(value: string): string {
   return folded(value).replace(filterIgnored, "");
@@ -26,40 +22,7 @@ function pathShape(path: string): string {
   return folded(path).replace(pathParameter, search.path_parameter_blank);
 }
 
-function normalized(value: string): string {
-  return value.normalize(shared.text.normalization).toLowerCase().replace(tokenSeparator, search.token_joiner).trim();
-}
-
-function stem(word: string): string {
-  const { doubled_after: doubled, endings, min_stem_length: least, silent_ending: silent } = search.forms;
-  for (const ending of endings) {
-    if (!word.endsWith(ending.end) || word.length - ending.end.length < least) continue;
-    let base = word.slice(0, word.length - ending.end.length) + ending.put;
-    if (doubled.includes(ending.end) && base.length > least && base.slice(0, -1).endsWith(base.slice(-1))) base = base.slice(0, -1);
-    return base.length > least && base.endsWith(silent) ? base.slice(0, -silent.length) : base;
-  }
-  return word;
-}
-
-function spoken(value: string): string[] {
-  let text = value.normalize(shared.text.normalization);
-  for (const boundary of boundaries) text = text.replace(boundary, search.boundary_replacement);
-  return normalized(text).split(search.token_joiner).filter(Boolean);
-}
-
-function words(value: string): string[] {
-  return spoken(value).map(stem);
-}
-
 const scopedPath = pattern(search.twins.scoped_path);
-const ownScopePhrases = search.twins.own_scope_phrases.map((phrase) => ({ words: words(phrase), fused: stem(spoken(phrase).reduce((whole, part) => whole + part)) }));
-
-function namesOwnScope(said: readonly string[]): boolean {
-  const sequence = said.map(stem);
-  return ownScopePhrases.some((phrase) => sequence.includes(phrase.fused)
-    || sequence.some((_, start) => phrase.words.every((word, offset) => sequence[start + offset] === word)));
-}
-
 interface Twin {
   readonly scoped: string;
   readonly own: string;
@@ -110,8 +73,6 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
 function deprecatedMatch(entry: CatalogEntry): JsonObject {
   return { id: entry.id, operation: entry.operation, method: entry.method, path: entry.path, deprecated: entry.deprecated as unknown as JsonObject };
 }
-
-const changeWords = new Set(words(search.intent.change_words));
 
 function asksForNoChange(stems: readonly string[]): boolean {
   return !stems.some((word) => changeWords.has(word));
@@ -188,8 +149,48 @@ function pageValid(offset: number, limit: number | undefined): boolean {
   return Number.isSafeInteger(offset) && offset >= 0 && (limit === undefined || Number.isSafeInteger(limit) && limit >= 1);
 }
 
-export function createCatalogSearch(entries: readonly CatalogEntry[], names: () => readonly ValueName[] = () => []): (query?: string, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
+interface Lexical {
+  readonly said: readonly string[];
+  readonly stems: readonly string[];
+  readonly tokens: readonly Token[];
+  readonly unknown: string[];
+  readonly suggested: readonly { readonly word: string; readonly nearest: string }[];
+  readonly ranks: ReadonlyMap<string, Rank>;
+  readonly found: readonly CatalogEntry[];
+  readonly every: number;
+}
+
+interface Searched {
+  readonly lexical: Lexical;
+  readonly placed: readonly CatalogEntry[];
+}
+
+function lexicalOrder(ranks: ReadonlyMap<string, Rank>): (left: CatalogEntry, right: CatalogEntry) => number {
+  return (left, right) => {
+    const one = ranks.get(left.id)!;
+    const two = ranks.get(right.id)!;
+    return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
+  };
+}
+
+const noInputs: InputSources = new Map();
+
+export function createCatalogSearch(entries: readonly CatalogEntry[], names: () => readonly ValueName[] = () => [], inputs: () => InputSources = () => noInputs): (query?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
   const text = new Map(entries.map((entry) => [entry.id, searchable(entry)]));
+  const shapes = new Map(entries.map((entry) => [entry.id, shapeOf(entry)]));
+  let contexts: { readonly from: InputSources; readonly of: ReadonlyMap<string, Context> } | undefined;
+  const contextFor = (id: string): Context => {
+    const from = inputs();
+    if (contexts?.from !== from) {
+      const areaOf = (source: string) => shapes.get(source)?.area;
+      const of = new Map(entries.map((entry) => {
+        const evidence = from.get(entry.id);
+        return [entry.id, contextOf(evidence?.inputs ?? [], areaOf, evidence?.listScopes)] as const;
+      }));
+      contexts = { from, of };
+    }
+    return contexts.of.get(id)!;
+  };
   const counts = new Map<string, number>();
   for (const entry of text.values()) for (const word of entry.all) counts.set(word, (counts.get(word) ?? 0) + 1);
   const vocabulary = [...counts.keys()];
@@ -213,8 +214,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     }
     return best?.word;
   };
-  return async (query = "", offset = 0, limit, filters = {}) => {
-    if (typeof query !== "string" || !pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
+  const lexical = (query: string, eligible: readonly CatalogEntry[]): Lexical => {
     const said = spoken(query);
     const stems = [...new Set(said.map(stem))];
     const equal = pairs();
@@ -231,23 +231,59 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       unknown.push(original);
       if (near !== undefined) suggested.push({ word: original, nearest: near });
     }
-    const candidates = filterCatalog(entries, filters);
     const rarity = new Map(tokens.map((token) => { const count = token.instead.length === 0 ? counts.get(token.stem) ?? 0 : [...text.values()].filter((entry) => holds(entry, token)).length; return [token.stem, count === 0 ? 0 : Math.log(1 + entries.length / count)]; }));
     const reading = asksForNoChange(stems);
-    const ranks = new Map(candidates.map((entry, index) => {
+    const ranks = new Map(eligible.map((entry, index) => {
       const ranked = rank(text.get(entry.id), tokens, rarity, index, (word) => Math.log(1 + entries.length / (counts.get(word) ?? 1)));
       return [entry.id, reading && entry.effect === catalogConfig.effects.write ? { ...ranked, score: ranked.score * search.intent.changing_score_share } : ranked];
     }));
-    const best = Math.max(0, ...candidates.filter((entry) => entry.deprecated === undefined).map((entry) => ranks.get(entry.id)!.share));
+    const best = Math.max(0, ...eligible.filter((entry) => entry.deprecated === undefined).map((entry) => ranks.get(entry.id)!.share));
     const least = Math.min(search.partial.min_share, best);
-    const found = tokens.length === 0 && stems.length > 0 ? [] : candidates.filter((entry) => { const share = ranks.get(entry.id)!.share; return share >= least && (share > 0 || tokens.length === 0); });
+    const found = tokens.length === 0 && stems.length > 0 ? [] : eligible.filter((entry) => { const share = ranks.get(entry.id)!.share; return share >= least && (share > 0 || tokens.length === 0); });
     const every = unknown.length > 0 ? 0 : found.filter((entry) => entry.deprecated === undefined && ranks.get(entry.id)!.share === 1).length;
-    const ordered = [...found].sort((left, right) => {
-      const one = ranks.get(left.id)!;
-      const two = ranks.get(right.id)!;
-      return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
+    return { said, stems, tokens, unknown, suggested, ranks, found, every };
+  };
+  const textOrder = (query: string, eligible: readonly CatalogEntry[]): Searched => {
+    const matches = lexical(query, eligible);
+    return { lexical: matches, placed: twinsInOrder([...matches.found].sort(lexicalOrder(matches.ranks)), twins, namesOwnScope(matches.said)) };
+  };
+  const structuredOrder = (intent: StructuredQuery, eligible: readonly CatalogEntry[]): Searched => {
+    const { fields } = search.structured;
+    const action = intent[fields.action];
+    const resource = intent[fields.resource];
+    const scope = intent[fields.scope];
+    const join = (...parts: (string | undefined)[]): string => parts.filter((part) => part !== undefined).join(search.token_joiner);
+    const core = lexical(join(action, resource), eligible);
+    const combined = scope === undefined ? core : lexical(join(action, resource, scope), eligible);
+    const wanted = { action: action === undefined ? undefined : meaningful(action), resource: resource === undefined ? undefined : meaningful(resource), scope: scope === undefined ? undefined : scopeOf(scope) };
+    const fits = new Map<string, Fit>(eligible.map((entry) => [entry.id, fitOf(shapes.get(entry.id)!, contextFor(entry.id), wanted)]));
+    const resourceWords = new Set(coreWords(wanted.resource));
+    const resourceTokens = core.tokens.filter((token) => resourceWords.has(token.stem));
+    const pool = new Set(core.found.filter((entry) =>
+      resource === undefined || resourceTokens.some((token) => holds(text.get(entry.id)!, token))));
+    for (const entry of eligible) if (fits.get(entry.id)!.tier === fullMatch) pool.add(entry);
+    const tie = lexicalOrder(combined.ranks);
+    const ordered = [...pool].sort((left, right) => {
+      const one = fits.get(left.id)!;
+      const two = fits.get(right.id)!;
+      return two.tier - one.tier ||
+        two.resource.direct - one.resource.direct || two.resource.contextual - one.resource.contextual ||
+        Number(two.exactArea) - Number(one.exactArea) ||
+        two.action - one.action || Number(two.exactAction) - Number(one.exactAction) ||
+        two.scope - one.scope || Number(two.containerMatch) - Number(one.containerMatch) ||
+        Number(two.exactTarget) - Number(one.exactTarget) || tie(left, right);
     });
-    const placed = twinsInOrder(ordered, twins, namesOwnScope(said));
+    const every = combined.unknown.length > 0 ? 0 : ordered.filter((entry) =>
+      entry.deprecated === undefined && combined.ranks.get(entry.id)!.share === 1).length;
+    const own = scope === undefined ? namesOwn(resource) : wanted.scope?.own === true;
+    return { lexical: { ...combined, every }, placed: twinsInOrder(ordered, twins, own) };
+  };
+  return async (query, offset = 0, limit, filters = {}) => {
+    if (!pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
+    const request = normalizedQuery(query) ?? "";
+    const eligible = filterCatalog(entries, filters);
+    const { lexical: searched, placed } = typeof request === "string" ? textOrder(request, eligible) : structuredOrder(request, eligible);
+    const { said, stems, tokens, unknown, suggested, every } = searched;
     const offered = placed.filter((entry) => entry.deprecated === undefined);
     const withheld = placed.filter((entry) => entry.deprecated !== undefined);
     const matched = [...offered.filter((entry) => entry.retired === undefined), ...offered.filter((entry) => entry.retired !== undefined)];
@@ -257,7 +293,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     const scarce = every > 0 || tokens.length < search.partial.min_words_for_least || page.length === 0 ? undefined : tokens.map((token) => ({ token, count: page.filter((entry) => holds(text.get(entry.id)!, token)).length })).sort((left, right) => left.count - right.count)[0];
     const scarceWord = scarce === undefined || scarce.count === page.length ? undefined : said.find((word) => stem(word) === scarce.token.stem) ?? scarce.token.stem;
     return {
-      query, filters: { ...filters }, total: matched.length,
+      query: typeof request === "string" ? request : { ...request }, filters: { ...filters }, total: matched.length,
       ...(stems.length === 0 ? {} : {
         holding_every_word: every,
         ...(unknown.length === 0 ? {} : { words_in_no_operation: unknown }),

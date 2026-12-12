@@ -15,7 +15,7 @@ interface CatalogSearchInput {
   readonly target: ResolvedUpstream;
   readonly tools: readonly UpstreamTool[];
   readonly declaration: SearchToolDeclaration;
-  readonly query?: string;
+  readonly query?: JsonValue;
   readonly limit?: number;
   readonly offset?: number;
   readonly filters: Readonly<Record<string, string>>;

@@ -173,7 +173,7 @@ export function searchTool(configuration: ApplicationConfiguration, gateway: Pic
     const { [names.mode]: _mode, ...fields } = request;
     if (mode === modes.operations) {
       const found = await gateway.operations(fields, signal);
-      return typeof fields.query === "string" ? queryItems(found) : found;
+      return fields[names.query] !== undefined ? queryItems(found) : found;
     }
     const unknown = Object.keys(request).find((key) => !accepted.includes(key));
     if (unknown !== undefined) throw new GatewayError(errors.not_accepted.code, errors.not_accepted.message, { [reply.field]: unknown, [reply.accepted_fields]: accepted });

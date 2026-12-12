@@ -41,7 +41,10 @@ export function parseRequest(value: unknown, limits: GatewayLimits, kind: string
   }
   const anyOf = ANY_OF.get(kind) ?? [];
   if (anyOf.length > 0 && !anyOf.some((key) => Object.hasOwn(value, key))) return invalid(interleave(texts.any_of_parts, [anyOf.join(separator)]), anyOf[0]);
-  if (Object.hasOwn(value, names.query) && (typeof value[names.query] !== "string" || (value[names.query] as string).trim().length === 0)) return invalid(texts.query, names.query);
+  if (Object.hasOwn(value, names.query)) {
+    const query = value[names.query];
+    if (typeof query === "string" ? query.trim().length === 0 : !isObject(query)) return invalid(texts.query, names.query);
+  }
   if (Object.hasOwn(value, names.context)) {
     const context = value[names.context];
     if (!isObject(context) || Object.values(context).some((member) => typeof member !== "string")) return invalid(texts.context, names.context);

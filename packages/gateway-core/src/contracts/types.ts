@@ -73,7 +73,7 @@ export interface UpstreamLimits {
 }
 
 export interface GatewayRequest {
-  readonly query?: string;
+  readonly query?: string | JsonObject;
   readonly server_id?: string;
   readonly tool?: string;
   readonly arguments?: JsonObject;
