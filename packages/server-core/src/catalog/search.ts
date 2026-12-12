@@ -108,7 +108,7 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
 }
 
 function deprecatedMatch(entry: CatalogEntry): JsonObject {
-  return { id: entry.id, operation: entry.operation, deprecated: entry.deprecated as unknown as JsonObject };
+  return { id: entry.id, operation: entry.operation, method: entry.method, path: entry.path, deprecated: entry.deprecated as unknown as JsonObject };
 }
 
 const changeWords = new Set(words(search.intent.change_words));

@@ -272,3 +272,169 @@ test("spotultra_search servers mode alone lists every server through the gateway
   assert.equal(typeof read.instructions, "string");
   assert.equal(searched.length, 1);
 });
+
+const groupSource = { sources: [{ id: "power-bi/132", operation: "Groups_GetGroups", input: "path_parameters:groupId" }, { id: "power-bi/7", operation: "Tenants_GetTenant", input: "path_parameters:tenantId", for: "power-bi/132" }] };
+const exportFollows = { produced_for: [{ id: "power-bi/200", operation: "Reports_GetExportToFileStatusInGroup", input: "path_parameters:exportId" }] };
+const groupPairs = [["power-bi/132", "path_parameters:groupId"], ["power-bi/7", "path_parameters:tenantId", "power-bi/132"]];
+const exportPairs = [["power-bi/200", "path_parameters:exportId"]];
+const fullDeprecated = {
+  says: "Withheld deprecated operations.",
+  operations: [
+    {
+      id: "power-bi/168", operation: "Datasets_GetGatewayDatasourcesInGroup", action: "get-bound-gateway-datasources", area: "dataset-gateways", method: "GET", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/Default.GetBoundGatewayDatasources",
+      deprecated: { retires_on: null, evidence: "Microsoft marks it deprecated.", replaced_by: [{ id: "power-bi/174", operation: "Datasets_GetDatasourcesInGroup", description: "Lists the data sources of a dataset.", when: "for any dataset" }, { id: "power-bi/175", operation: "Datasets_GetDatasources", description: "Lists the data sources of a dataset by id." }], message: "power-bi/168 is deprecated. Use power-bi/174 instead." },
+    },
+    {
+      id: "fabric/72", operation: "Things_ListWithdrawing", action: "list", area: "thing", method: "GET", path: "/v1/things/72",
+      deprecated: { retires_on: "2027-03-31", evidence: "Microsoft will withdraw the feature.", no_replacement: { reason: "The feature is being withdrawn." }, message: "fabric/72 is deprecated. Nothing replaces it." },
+    },
+  ],
+};
+const slimDeprecated = {
+  deprecated_matches: {
+    says: "Withheld deprecated operations.",
+    operations: {
+      columns: ["id", "method", "path", "replaced_by"],
+      rows: [
+        ["power-bi/168", "GET", "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/Default.GetBoundGatewayDatasources", [{ id: "power-bi/174", when: "for any dataset" }, "power-bi/175"]],
+        ["fabric/72", "GET", "/v1/things/72", null],
+      ],
+    },
+  },
+};
+const itemColumns = ["id", "operation", "area", "method", "path", "sources"];
+const sharedGroupList = { source_lists: { 1: groupPairs } };
+const replacementNames = { "power-bi/174": "Datasets_GetDatasourcesInGroup", "power-bi/175": "Datasets_GetDatasources" };
+const linkedOperations = { linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", "power-bi/200": "Reports_GetExportToFileStatusInGroup", ...replacementNames } };
+
+const chained = (id, action, area, method, path, operation, chain) => ({
+  id, action, area, method, path, operation,
+  description: `${operation} in ${area}`,
+  summary: `${action} ${area}`,
+  ...chain,
+  deprecated: { retires_on: null },
+});
+
+const fullItems = () => [
+  chained("power-bi/198", "list", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", "Reports_GetReportsInGroup", { ...groupSource, ...exportFollows }),
+  chained("fabric/41", "list", "workspaces", "GET", "/v1/workspaces", "Workspaces_ListWorkspaces", { ...groupSource, ...exportFollows }),
+  chained("power-bi/132", "list", "groups", "GET", "/v1.0/myorg/groups", "Groups_GetGroups", {}),
+];
+
+const fullReply = (items, page = {}) => ({
+  kind: "operation_search",
+  server_id: "spotultra/api-operations",
+  tool: "operation_search",
+  diagnostics: { elapsed_ms: 3, corpus: "fixture" },
+  result: {
+    query: "list workspaces",
+    filters: {},
+    total: 7,
+    offset: 0,
+    items,
+    next_offset: 3,
+    deprecated_matches: fullDeprecated,
+    ...page,
+  },
+});
+
+async function operationsPair(t, reply) {
+  const asked = [];
+  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return typeof reply === "function" ? reply(input) : structuredClone(reply); });
+  const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
+  return { asked, call };
+}
+
+test("spotultra_search operations with a query returns items as columns id, operation, area, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list and linked operation name once, and keeps everything else", async (t) => {
+  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
+  const found = await call({ mode: "operations", query: "list workspaces" });
+  assert.equal(found.isError, undefined);
+  const expected = fullReply({
+    columns: itemColumns,
+    rows: [
+      ["power-bi/198", "Reports_GetReportsInGroup", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
+      ["fabric/41", "Workspaces_ListWorkspaces", "workspaces", "GET", "/v1/workspaces", 1],
+      ["power-bi/132", "Groups_GetGroups", "groups", "GET", "/v1.0/myorg/groups", null],
+    ],
+  }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
+  assert.deepEqual(JSON.parse(found.content[0].text), expected);
+  assert.deepEqual(asked, [{ query: "list workspaces" }]);
+});
+
+test("spotultra_search operations with a query, filters and paging applies the same item fields and keeps the page", async (t) => {
+  const page = { query: "list", filters: { method: "GET", path: "/v1.0/myorg" }, total: 9, offset: 3, limit: 2, next_offset: 5 };
+  const { asked, call } = await operationsPair(t, fullReply(fullItems().slice(0, 2), page));
+  const input = { query: "list", method: "GET", path: "/v1.0/myorg", offset: 3, limit: 2 };
+  const found = await call({ mode: "operations", ...input });
+  assert.equal(found.isError, undefined);
+  const expected = fullReply({
+    columns: itemColumns,
+    rows: [
+      ["power-bi/198", "Reports_GetReportsInGroup", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
+      ["fabric/41", "Workspaces_ListWorkspaces", "workspaces", "GET", "/v1/workspaces", 1],
+    ],
+  }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
+  assert.deepEqual(JSON.parse(found.content[0].text), expected);
+  assert.deepEqual(asked, [input]);
+});
+
+test("spotultra_search operations with a query and no matches returns the reply unchanged", async (t) => {
+  const empty = fullReply([], { total: 0, next_offset: null });
+  delete empty.result.deprecated_matches;
+  const { call } = await operationsPair(t, empty);
+  const found = await call({ mode: "operations", query: "nothing matches this" });
+  assert.equal(found.isError, undefined);
+  assert.deepEqual(JSON.parse(found.content[0].text), empty);
+});
+
+test("spotultra_search operations without a query returns the full reply, chain metadata included", async (t) => {
+  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
+  const filtered = await call({ mode: "operations", method: "GET", path: "/v1.0/myorg/groups/{}/reports" });
+  assert.equal(filtered.isError, undefined);
+  assert.deepEqual(JSON.parse(filtered.content[0].text), fullReply(fullItems()));
+  const paged = await call({ mode: "operations", limit: 3 });
+  assert.equal(paged.isError, undefined);
+  assert.deepEqual(JSON.parse(paged.content[0].text), fullReply(fullItems()));
+  assert.deepEqual(asked, [{ method: "GET", path: "/v1.0/myorg/groups/{}/reports" }, { limit: 3 }]);
+});
+
+test("spotultra_search operations with a query passes gateway errors, upstream failures and replies without items through unchanged", async (t) => {
+  const upstreamFailure = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", error: { code: "catalog_search_failed", message: "The search failed.", automatic_retry: false, details: { items: [{ id: "x", description: "kept" }] } } };
+  const noItems = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: { query: "list", text: "plain answer", total: 0 } };
+  const textResult = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: "plain text answer" };
+  const { call } = await operationsPair(t, (input) => {
+    if (input.query === " ") throw new GatewayError("invalid_request", "Invalid request: query must be non-empty text.", { field: "query" });
+    const replies = { fails: upstreamFailure, text: textResult, list: noItems };
+    return structuredClone(replies[input.query]);
+  });
+  const invalid = await call({ mode: "operations", query: " " });
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.content[0].text, '{"error":{"code":"invalid_request","message":"Invalid request: query must be non-empty text.","details":{"field":"query"}}}');
+  const failed = await call({ mode: "operations", query: "fails" });
+  assert.equal(failed.isError, undefined);
+  assert.deepEqual(JSON.parse(failed.content[0].text), upstreamFailure);
+  const plain = await call({ mode: "operations", query: "list" });
+  assert.deepEqual(JSON.parse(plain.content[0].text), noItems);
+  const text = await call({ mode: "operations", query: "text" });
+  assert.deepEqual(JSON.parse(text.content[0].text), textResult);
+  const servers = await call({ mode: "servers", server_id: "spotultra/api-operations" });
+  assert.equal(JSON.parse(servers.content[0].text).server_id, "spotultra/api-operations");
+});
+
+test("spotultra_search operations with a query gives a missing item field null in its row", async (t) => {
+  const { call } = await operationsPair(t, fullReply([{ id: "fabric/2", description: "dropped" }]));
+  const found = await call({ mode: "operations", query: "list workspaces" });
+  const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
+  assert.deepEqual(JSON.parse(found.content[0].text), expected);
+});
+
+test("spotultra_search operations with a query keeps a list of items when some are not objects, and links that carry no name, omitting keys an item lacks", async (t) => {
+  const items = ["power-bi/1", null, { id: "fabric/2", action: "list", description: "dropped", sources: [{ id: "fabric/3", input: "path_parameters:unnamedId" }, "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }] }, chained("power-bi/198", "list", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", "Reports_GetReportsInGroup", groupSource)];
+  const { call } = await operationsPair(t, fullReply(items));
+  const found = await call({ mode: "operations", query: "list workspaces" });
+  const expected = fullReply(
+    ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", area: "reports", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
+    { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", ...replacementNames } },
+  );
+  assert.deepEqual(JSON.parse(found.content[0].text), expected);
+});
