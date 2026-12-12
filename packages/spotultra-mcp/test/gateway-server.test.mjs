@@ -273,8 +273,8 @@ test("spotultra_search servers mode alone lists every server through the gateway
   assert.equal(searched.length, 1);
 });
 
-const groupSource = { sources: [{ id: "power-bi/132", operation: "Groups_GetGroups", input: "path_parameters:groupId" }, { id: "power-bi/7", operation: "Tenants_GetTenant", input: "path_parameters:tenantId", for: "power-bi/132" }] };
-const exportFollows = { produced_for: [{ id: "power-bi/200", operation: "Reports_GetExportToFileStatusInGroup", input: "path_parameters:exportId" }] };
+const groupSource = { sources: [{ id: "power-bi/132", operation: "Groups_GetGroups", method: "GET", path: "/v1.0/myorg/groups", input: "path_parameters:groupId" }, { id: "power-bi/7", operation: "Tenants_GetTenant", method: "GET", path: "/v1.0/myorg/tenant", input: "path_parameters:tenantId", for: "power-bi/132" }] };
+const exportFollows = { produced_for: [{ id: "power-bi/200", operation: "Reports_GetExportToFileStatusInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}", input: "path_parameters:exportId" }] };
 const groupPairs = [["power-bi/132", "path_parameters:groupId"], ["power-bi/7", "path_parameters:tenantId", "power-bi/132"]];
 const exportPairs = [["power-bi/200", "path_parameters:exportId"]];
 const fullDeprecated = {
@@ -282,7 +282,7 @@ const fullDeprecated = {
   operations: [
     {
       id: "power-bi/168", operation: "Datasets_GetGatewayDatasourcesInGroup", action: "get-bound-gateway-datasources", area: "dataset-gateways", method: "GET", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/Default.GetBoundGatewayDatasources",
-      deprecated: { retires_on: null, evidence: "Microsoft marks it deprecated.", replaced_by: [{ id: "power-bi/174", operation: "Datasets_GetDatasourcesInGroup", description: "Lists the data sources of a dataset.", when: "for any dataset" }, { id: "power-bi/175", operation: "Datasets_GetDatasources", description: "Lists the data sources of a dataset by id." }], message: "power-bi/168 is deprecated. Use power-bi/174 instead." },
+      deprecated: { retires_on: null, evidence: "Microsoft marks it deprecated.", replaced_by: [{ id: "power-bi/174", operation: "Datasets_GetDatasourcesInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources", description: "Lists the data sources of a dataset.", when: "for any dataset" }, { id: "power-bi/175", operation: "Datasets_GetDatasources", description: "Lists the data sources of a dataset by id." }], message: "power-bi/168 is deprecated. Use power-bi/174 instead." },
     },
     {
       id: "fabric/72", operation: "Things_ListWithdrawing", action: "list", area: "thing", method: "GET", path: "/v1/things/72",
@@ -302,10 +302,12 @@ const slimDeprecated = {
     },
   },
 };
+const betaSelector = { flag: "beta", value: "true" };
 const itemColumns = ["id", "operation", "method", "path", "sources"];
 const sharedGroupList = { source_lists: { 1: groupPairs } };
-const replacementNames = { "power-bi/174": "Datasets_GetDatasourcesInGroup", "power-bi/175": "Datasets_GetDatasources" };
-const linkedOperations = { linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", "power-bi/200": "Reports_GetExportToFileStatusInGroup", ...replacementNames } };
+const replacementNames = { "power-bi/174": ["Datasets_GetDatasourcesInGroup", "GET", "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources"], "power-bi/175": "Datasets_GetDatasources" };
+const groupNames = (groupsOnPage) => ({ "power-bi/132": groupsOnPage ? "Groups_GetGroups" : ["Groups_GetGroups", "GET", "/v1.0/myorg/groups"], "power-bi/7": ["Tenants_GetTenant", "GET", "/v1.0/myorg/tenant"] });
+const exportNames = { "power-bi/200": ["Reports_GetExportToFileStatusInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}"] };
 
 const chained = (id, action, area, method, path, operation, chain) => ({
   id, action, area, method, path, operation,
@@ -317,7 +319,7 @@ const chained = (id, action, area, method, path, operation, chain) => ({
 
 const fullItems = () => [
   chained("power-bi/198", "list", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", "Reports_GetReportsInGroup", { ...groupSource, ...exportFollows }),
-  chained("fabric/41", "list", "workspaces", "GET", "/v1/workspaces", "Workspaces_ListWorkspaces", { ...groupSource, ...exportFollows }),
+  chained("fabric/41", "list", "workspaces", "GET", "/v1/workspaces", "Workspaces_ListWorkspaces", { ...groupSource, ...exportFollows, selector: betaSelector }),
   chained("power-bi/132", "list", "groups", "GET", "/v1.0/myorg/groups", "Groups_GetGroups", {}),
 ];
 
@@ -345,7 +347,7 @@ async function operationsPair(t, reply) {
   return { asked, call };
 }
 
-test("spotultra_search operations with a query returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list and linked operation name once, and keeps everything else", async (t) => {
+test("spotultra_search operations with a query returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list, selector and linked operation once (with method and path when it isn't a row), and keeps everything else", async (t) => {
   const { asked, call } = await operationsPair(t, fullReply(fullItems()));
   const found = await call({ mode: "operations", query: "list workspaces" });
   assert.equal(found.isError, undefined);
@@ -356,7 +358,7 @@ test("spotultra_search operations with a query returns items as columns id, oper
       ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
       ["power-bi/132", "Groups_GetGroups", "GET", "/v1.0/myorg/groups", null],
     ],
-  }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
+  }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames } });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
   assert.deepEqual(asked, [{ query: "list workspaces" }]);
 });
@@ -373,7 +375,7 @@ test("spotultra_search operations with a query, filters and paging applies the s
       ["power-bi/198", "Reports_GetReportsInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
       ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
     ],
-  }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, ...linkedOperations });
+  }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(false), ...exportNames, ...replacementNames } });
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
   assert.deepEqual(asked, [input]);
 });
@@ -434,7 +436,7 @@ test("spotultra_search operations with a query keeps a list of items when some a
   const found = await call({ mode: "operations", query: "list workspaces" });
   const expected = fullReply(
     ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
-    { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { "power-bi/132": "Groups_GetGroups", "power-bi/7": "Tenants_GetTenant", ...replacementNames } },
+    { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { ...groupNames(false), ...replacementNames } },
   );
   assert.deepEqual(JSON.parse(found.content[0].text), expected);
 });

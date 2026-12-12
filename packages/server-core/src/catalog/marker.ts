@@ -29,6 +29,8 @@ export interface MarkerRecord {
 export interface MarkerReplacement {
   readonly id: string;
   readonly operation: string;
+  readonly method?: string;
+  readonly path?: string;
   readonly description: string;
   readonly when?: string;
 }
@@ -36,6 +38,8 @@ export interface MarkerReplacement {
 export interface MarkedEntry {
   readonly id: string;
   readonly operation: string;
+  readonly method?: string;
+  readonly path?: string;
   readonly summary: string;
 }
 
@@ -103,7 +107,13 @@ export function markerViews<T extends MarkedEntry>(settings: MarkerSettings, ent
       if (target === undefined) invalidMarker(settings, entry.id, reasons.replacement_unknown + item.operation);
       const refused = unusable(target);
       if (refused !== undefined) invalidMarker(settings, entry.id, refused + item.operation);
-      return Object.freeze({ id: target.id, operation: target.operation, description: target.summary, ...(item.when === undefined ? {} : { when: item.when }) });
+      return Object.freeze({
+        id: target.id, operation: target.operation,
+        ...(target.method === undefined ? {} : { method: target.method }),
+        ...(target.path === undefined ? {} : { path: target.path }),
+        description: target.summary,
+        ...(item.when === undefined ? {} : { when: item.when }),
+      });
     });
     views.set(entry.id, Object.freeze({
       [settings.keys.date]: record.date, evidence: record.evidence,

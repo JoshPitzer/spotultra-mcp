@@ -69,7 +69,14 @@ function sources(layer: ValueSourceLayer, index: ChainIndex, id: string): readon
 }
 
 function view(index: ChainIndex, link: Link): JsonObject {
-  return { id: link.id, operation: index.entries.get(link.id)!.operation, input: link.input, ...(link.for === undefined ? {} : { for: link.for }) };
+  const { operation, method, path } = index.entries.get(link.id)!;
+  return {
+    id: link.id, operation,
+    ...(method === undefined ? {} : { method }),
+    ...(path === undefined ? {} : { path }),
+    input: link.input,
+    ...(link.for === undefined ? {} : { for: link.for }),
+  };
 }
 
 export function operationChain(layer: ValueSourceLayer, entries: readonly CatalogEntry[], id: string): JsonObject {

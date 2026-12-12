@@ -55,7 +55,7 @@ test("search leaves deprecated operations out of items and lists them apart with
   const { deprecated: old, ...named } = found.deprecated_matches.operations.find((item) => item.id === "fabric/71");
   assert.deepEqual(named, { id: "fabric/71", operation: "Things_ListOld", method: "GET", path: "/v1/things/71" });
   assert.equal(old.retires_on, "2027-03-31");
-  assert.deepEqual(old.replaced_by, [{ id: "fabric/70", operation: "Things_List", description: "Lists things (Things_List)." }]);
+  assert.deepEqual(old.replaced_by, [{ id: "fabric/70", operation: "Things_List", method: "GET", path: "/v1/things/70", description: "Lists things (Things_List)." }]);
   assert.equal(old.message, "fabric/71 (Things_ListOld) is deprecated by Microsoft and retires on 2027-03-31. Use fabric/70 (Things_List) instead.");
   const withdrawing = found.deprecated_matches.operations.find((item) => item.id === "fabric/72").deprecated;
   assert.equal(withdrawing.retires_on, null);

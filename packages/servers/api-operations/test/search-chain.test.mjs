@@ -76,3 +76,8 @@ test("across the real corpus, a search hit carries the operations its inputs are
   const shown = await operationHandlers.operation_search(api, { query: "export report to file in group", limit: 20 }, signal);
   assert.deepEqual(shown.items.map(({ sources: _s, produced_for: _p, ...rest }) => rest), plain.items);
 });
+
+test("a chain link carries the linked operation's method and path when the catalog has them", () => {
+  const routed = entries.map((item) => item.id === "fabric/2" ? { ...item, method: "GET", path: "/v1/parents" } : item);
+  assert.deepEqual(operationChain(sources, routed, "fabric/1").sources[0], { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/parents", input: "path_parameters:parentId" });
+});

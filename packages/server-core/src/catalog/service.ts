@@ -16,9 +16,9 @@ async function loadEntries(root: string): Promise<CatalogEntry[]> {
   const references = await readInventory(root);
   const derived = await mapBounded(references, catalogConfig.limits.read_concurrency, (reference) => deriveEntry(root, reference));
   const records = new Map(references.map((reference, index) => [derived[index]!.id, reference]));
-  const marked = derived.map(({ id, operation, summary }) => {
+  const marked = derived.map(({ id, operation, method, path, summary }) => {
     const { retired, deprecated } = records.get(id)!;
-    return { id, operation, summary, ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
+    return { id, operation, method, path, summary, ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
   });
   const views = retiredViews(marked);
   const notices = deprecatedViews(marked);

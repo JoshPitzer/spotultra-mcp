@@ -56,18 +56,27 @@ export function serverInstructions(configuration: ApplicationConfiguration): (re
   };
 }
 
+interface Linked {
+  readonly operation: unknown;
+  readonly method: unknown;
+  readonly path: unknown;
+}
+
 interface Shared {
-  readonly names: Map<string, unknown>;
+  readonly names: Map<string, Linked>;
+  readonly rows: Set<string>;
   readonly lists: Map<string, number>;
   readonly followers: Map<string, unknown>;
+  readonly selectors: Map<string, unknown>;
 }
 
 type Fields = (entry: Record<string, unknown>) => Record<string, unknown>;
 
 function linkOf(entry: unknown, shared: Shared): unknown {
   if (!isObject(entry) || typeof entry.id !== "string" || entry.operation === undefined) return entry;
-  const { operation, ...link } = entry;
-  shared.names.set(entry.id, operation);
+  const { operation, method, path, ...link } = entry;
+  const known = shared.names.get(entry.id);
+  if (known === undefined || known.method === undefined) shared.names.set(entry.id, { operation, method, path });
   return link;
 }
 
@@ -110,8 +119,10 @@ function sharedList(list: unknown, shared: Shared): unknown {
 function itemFields(shared: Shared): Fields {
   return (item) => {
     const { id, operation, method, path } = item;
+    if (id !== undefined) shared.rows.add(String(id));
     const followers = linksOf(item.produced_for, shared);
     if (followers !== undefined) shared.followers.set(String(id), followers);
+    if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
     return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
   };
 }
@@ -132,16 +143,21 @@ function lookup<T>(entries: Map<string, T>, view: (entries: Map<string, T>) => R
   return entries.size === 0 ? undefined : view(entries);
 }
 
+function linkedOperation(id: string, linked: Linked, rows: Set<string>): unknown {
+  return rows.has(id) || linked.method === undefined || linked.path === undefined ? linked.operation : [linked.operation, linked.method, linked.path];
+}
+
 function queryItems(found: JsonObject): JsonObject {
   const { result } = found;
   if (!isObject(result) || !Array.isArray(result.items)) return found;
-  const shared: Shared = { names: new Map(), lists: new Map(), followers: new Map() };
+  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map() };
   const items = table(result.items, itemFields(shared));
   const deprecated_matches = result.deprecated_matches === undefined ? undefined : deprecatedMatches(result.deprecated_matches, shared);
   const source_lists = lookup(shared.lists, (lists) => Object.fromEntries([...lists].map(([key, ref]) => [ref, JSON.parse(key)])));
   const produced_for = lookup(shared.followers, Object.fromEntries);
-  const linked_operations = lookup(shared.names, Object.fromEntries);
-  return { ...found, result: { ...result, ...defined({ items, deprecated_matches, source_lists, produced_for, linked_operations }) } } as JsonObject;
+  const selectors = lookup(shared.selectors, Object.fromEntries);
+  const linked_operations = lookup(shared.names, (names) => Object.fromEntries([...names].map(([id, linked]) => [id, linkedOperation(id, linked, shared.rows)])));
+  return { ...found, result: { ...result, ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, linked_operations }) } } as JsonObject;
 }
 
 export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations" | "search">): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {

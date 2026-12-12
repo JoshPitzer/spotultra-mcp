@@ -46,7 +46,7 @@ test("search and describe return a retired operation as retired, with its replac
   assert.equal(found.items[0].retired, undefined);
   const sixty = found.items[2].retired;
   assert.equal(sixty.removed_on, "2026-10-01");
-  assert.deepEqual(sixty.replaced_by, [{ id: "fabric/58", operation: "Workspaces_List", description: "Lists workspaces (Workspaces_List)." }]);
+  assert.deepEqual(sixty.replaced_by, [{ id: "fabric/58", operation: "Workspaces_List", method: "GET", path: "/v1/workspaces/58", description: "Lists workspaces (Workspaces_List)." }]);
   assert.equal(sixty.message, "fabric/60 (Workspaces_ListOld) was retired by Microsoft on 2026-10-01. Use fabric/58 (Workspaces_List) instead.");
   const sixtyOne = found.items[3].retired;
   assert.deepEqual(sixtyOne.replaced_by.map((item) => [item.id, item.when]), [["fabric/58", "For the caller's own workspaces."], ["fabric/59", "For every workspace in the tenant."]]);
