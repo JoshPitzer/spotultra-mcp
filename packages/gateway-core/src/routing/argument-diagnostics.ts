@@ -358,6 +358,10 @@ function level(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject,
   };
 }
 
+export function diagnosedMessage(message: string): string {
+  return message + settings.sentence_separator + settings.references_note;
+}
+
 export function argumentDiagnostics(root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {
   const lookup = createLookup();
   return lookup.toJson(level(grouped(errors), root, input, lookup));

@@ -36,6 +36,9 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
   if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
   const document = value as ValueSourceDocument;
+  const addresses = document[KEYS.members].map((entry) => entry[KEYS.member]);
+  const repeated = addresses.find((address, index) => addresses.indexOf(address) !== index);
+  if (repeated !== undefined) return failure(errors.operation.shape, interleave(errors.violations.repeated_entry, [repeated, errors.violations.path_root + errors.violations.path_member + KEYS.members]));
   if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== layout.rules_file) return failure(errors.operation.identity, file);
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }

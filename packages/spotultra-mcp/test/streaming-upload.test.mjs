@@ -256,6 +256,7 @@ test("a long string in a gateway member other than the call's arguments reaches 
 });
 
 const gatewaySpooled = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/spooled.json", import.meta.url), "utf8"));
+const diagnostics = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/tools.json", import.meta.url), "utf8")).argument_diagnostics;
 const contractSpooled = "A text in this request was set aside on disk as it arrived, and it is larger than Spotultra reads back into memory to check a member's pattern or format, so that check could not be made (spooled_check_unavailable). This does not mean the value is invalid; the request is refused because the check is unavailable. A value checked this way must be smaller than that ceiling.";
 const threshold = settings.stdio.spool.threshold_bytes;
 const lakehouseId = "00000000-0000-4000-8000-000000000003";
@@ -393,7 +394,7 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.deepEqual(violationsOf(invalid.error.details).map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   const unavailable = await h.called("operation_describe", { id: `fabric/${"4".repeat(2 * threshold + 1)}` });
   assert.equal(unavailable.error.code, gatewaySpooled.codes.unavailable);
-  assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable);
+  assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable + diagnostics.sentence_separator + diagnostics.references_note);
   assert.deepEqual(violationsOf(unavailable.error.details).map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
   const long = await h.called("operation_search", { dimensions: ["list", "lakehouse ".repeat(threshold / 8), "whole", null, "workspace", null, "user"] });

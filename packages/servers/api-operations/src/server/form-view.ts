@@ -1,5 +1,4 @@
-import { contractsConfig, isObject, sameJson, shared, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { rowsOf } from "../planning/catalog.js";
+import { contractsConfig, isObject, rowsOf, sameJson, shared, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "../planning/config.js";
 import { table } from "../planning/reply-tables.js";
 import { serverConfig } from "./config.js";
@@ -40,7 +39,7 @@ function selectablePaths(variants: JsonValue | undefined): JsonValue[] {
 }
 
 const shapers: Readonly<Record<string, Shaper>> = {
-  [names.slots]: (value) => table(rowsOf(value).map(slotEntry), names.slot_columns, names.key) ?? { [tables.columns]: [names.key, names.required, names.descriptor], [tables.rows]: [] },
+  [names.slots]: (value) => table(rowsOf(value).map(slotEntry), names.slot_columns, names.key) ?? { [tables.columns]: names.empty_slot_columns, [tables.rows]: [] },
   [names.required_wrappers]: (value) => table(rowsOf(value), [contractKeys.path, contractKeys.when], contractKeys.path),
   [names.member_groups]: memberGroups,
   [names.response_variants]: (value) => table(rowsOf(value).map(withoutEmpty), names.variant_columns, names.status),
@@ -49,7 +48,7 @@ const shapers: Readonly<Record<string, Shaper>> = {
 };
 
 export function formView(reply: JsonObject): JsonObject {
-  if (isObject(reply.error)) return reply;
+  if (isObject(reply[names.error])) return reply;
   const slots = new Map(rowsOf(reply[names.slots]).map((slot) => [String(slot[names.key]), slot]));
   const required: RequiredOf = (key) => { const slot = slots.get(key); return slot === undefined ? undefined : requiredOf(slot); };
   const derived = sameJson(selectablePaths(reply[names.response_variants]), reply[names.selectable_response_paths]);

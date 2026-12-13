@@ -1,5 +1,4 @@
-import { canonicalJson, isObject, KEYS, requestAddress, sameJson, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { rowsOf } from "../planning/catalog.js";
+import { canonicalJson, isObject, KEYS, requestAddress, rowsOf, sameJson, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 
 const sources = serverConfig.form.value_sources;
@@ -15,15 +14,12 @@ interface Mention {
 }
 
 function membersByInput(members: readonly JsonObject[], requiredOf: RequiredOf): JsonObject {
-  const shown = members.map(({ [KEYS.member]: member, ...entry }) => {
+  return Object.fromEntries(members.map(({ [KEYS.member]: member, ...entry }) => {
     const at = typeof member === "string" ? requestAddress(member) : undefined;
     const required = at === undefined ? undefined : requiredOf(at.location + locationSeparator + at.path);
     const { [KEYS.required]: stated, ...rest } = entry;
-    return [String(member), sameJson(stated, required) ? rest : entry] as const;
-  });
-  const grouped = new Map<string, JsonObject[]>();
-  for (const [member, entry] of shown) grouped.set(member, [...grouped.get(member) ?? [], entry]);
-  return Object.fromEntries([...grouped].map(([member, entries]) => [member, entries.length === 1 ? entries[0]! : entries]));
+    return [String(member), sameJson(stated, required) ? rest : entry];
+  }));
 }
 
 function operationOf(value: JsonObject): string | undefined {

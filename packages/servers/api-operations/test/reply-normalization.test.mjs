@@ -138,6 +138,12 @@ test("operation_describe loses no fact: each field it leaves out of the contract
     }
     const root = slots.get("body:$root");
     if (root !== undefined && original.body?.root !== undefined) covered(original.body.root, described.contract.body?.root ?? {}, root.descriptor, `${operation} body root`);
+    const timeless = ({ durationMs: _duration, ...metrics }) => metrics;
+    for (const [key, value] of Object.entries(described.form)) {
+      if (key === "slots" || key === "response_variants") continue;
+      if (key === "execution_metrics") assert.deepEqual(timeless(value), timeless(form[key]), `${operation} ${key}`);
+      else assert.deepEqual(value, form[key], `${operation} ${key}`);
+    }
     assert.deepEqual(withDeprecated(slotsOf(described.form), described.deprecated_values ?? {}), slotsOf(form), operation);
     const declared = original.response?.variants ?? [];
     assert.deepEqual(variantsOf(described.form).map((variant) => ({ ...variant, lifecycle: variant.lifecycle ?? declared.find((entry) => entry.status === variant.status)?.lifecycle })), variantsOf(form), operation);

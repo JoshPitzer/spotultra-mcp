@@ -15,6 +15,11 @@
       "required_when_body_sent",
       "instruction"
     ],
+    "empty_slot_columns": [
+      "key",
+      "required",
+      "descriptor"
+    ],
     "required_wrappers": "required_wrappers",
     "member_groups": "member_groups",
     "group_columns": [
@@ -38,7 +43,8 @@
       "status",
       "logical_filename"
     ],
-    "value_sources": "value_sources"
+    "value_sources": "value_sources",
+    "error": "error"
   },
   "value_sources": {
     "status": "status",

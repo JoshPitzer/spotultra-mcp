@@ -5,7 +5,8 @@ import type { LifecycleRequest, LifecycleResult, LinkedOperation, NextRead, Reco
 import { active, delay, pause } from "./timing.js";
 import { failureCode, LifecycleError } from "./errors.js";
 import { header } from "./headers.js";
-import { lifecycleKinds, outcomes, sameJson } from "./support.js";
+import { sameJson } from "../shared/json.js";
+import { lifecycleKinds, outcomes } from "./support.js";
 import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 

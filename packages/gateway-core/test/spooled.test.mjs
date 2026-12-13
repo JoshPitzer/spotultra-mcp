@@ -9,6 +9,7 @@ import definitions from "./fixtures/catalog.json" with { type: "json" };
 import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/routing/spooled.json", import.meta.url), "utf8"));
+const diagnostics = JSON.parse(await readFile(new URL("../config/routing/tools.json", import.meta.url), "utf8")).argument_diagnostics;
 const definition = definitions.find((entry) => entry.context.length === 0);
 
 const ceiling = 1024;
@@ -126,7 +127,7 @@ test("a content check on a spooled text larger than the ceiling is unavailable, 
     const { call, calls } = fixture({ text: schema }, contents);
     const error = await refused(call({ text: placed(schema, spooledAs(contents, over)) }));
     assert.equal(error.code, settings.codes.unavailable, JSON.stringify(schema));
-    assert.equal(error.message, settings.messages.unavailable, JSON.stringify(schema));
+    assert.equal(error.message, settings.messages.unavailable + diagnostics.sentence_separator + diagnostics.references_note, JSON.stringify(schema));
     assert.ok(violationsOf(error.details).length > 0, JSON.stringify(schema));
     for (const entry of violationsOf(error.details)) assert.match(entry.rule, /^(pattern|format)$/u, JSON.stringify(schema));
     assert.equal(calls.length, 0);

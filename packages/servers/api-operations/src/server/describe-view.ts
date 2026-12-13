@@ -1,5 +1,4 @@
-import { contractsConfig, isObject, sameJson, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { rowsOf } from "../planning/catalog.js";
+import { contractsConfig, isObject, rowsOf, sameJson, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { formView } from "./form-view.js";
 
@@ -114,7 +113,7 @@ export function describeView(description: JsonObject, form: JsonObject, deprecat
     [names.form]: formView(shownForm),
     ...(Object.keys(deprecated).length === 0 ? {} : { [names.deprecated_values]: deprecated }),
   });
-  if (contract === undefined || isObject(form.error)) return reply(contract, form);
+  if (contract === undefined || isObject(form[formNames.error])) return reply(contract, form);
   const slots = new Map(rowsOf(form[formNames.slots]).map((slot) => [String(slot[formNames.key]), slot]));
   const parameters = requestParameters(contract, slots, deprecated);
   const shown = { ...description, [names.form_plane]: description[names.record_provider] ?? null, [names.form_id]: contract[keys.spotultra_id] ?? null };

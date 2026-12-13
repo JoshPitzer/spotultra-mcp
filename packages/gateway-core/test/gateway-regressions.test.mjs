@@ -590,6 +590,9 @@ test("arguments_invalid states each fact once: one table of violations, the requ
   const { gateway, requests } = fixture({ tools: [{ ...cases.tool, inputSchema: keys }] });
   const refused = await gateway.execute(callRequest(target(), { Type: "Report" })).then(() => undefined, (error) => error);
   assert.equal(refused.code, "arguments_invalid");
+  const toolsConfig = JSON.parse(await readFile(new URL("../config/routing/tools.json", import.meta.url), "utf8"));
+  assert.equal(refused.message, toolsConfig.messages.arguments_invalid + toolsConfig.argument_diagnostics.sentence_separator + toolsConfig.argument_diagnostics.references_note);
+  assert.match(refused.message, /schema_parts.*JSON Pointer.*notes/u);
   const { violations, schema_parts: parts, ...rest } = refused.details;
   assert.deepEqual(rest, {});
   assert.deepEqual(violations, { columns: ["path", "rule", "constraint", "accepts"], rows: [["/WorkspaceId", "required", "s1", "s2"], ["/ItemId", "required", "s1", "s3"], ["/Type", "enum", "s4", null]] });

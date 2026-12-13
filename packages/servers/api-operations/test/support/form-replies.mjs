@@ -49,11 +49,11 @@ export function valueSourcesOf(form) {
     const merged = lifted === undefined ? value : { ...lifted, ...value };
     return Object.fromEntries(Object.entries(merged).map(([key, inner]) => [key, resolved(typeof inner === "number" && Object.hasOwn(keyed, key) ? view[keyed[key]][String(inner)] : inner)]));
   };
-  const members = Object.entries(view.members).flatMap(([member, entries]) => [entries].flat().map((entry) => {
+  const members = Object.entries(view.members).map(([member, entry]) => {
     const at = requestAddress(member);
     const slot = at === undefined ? undefined : slots.get(`${at.location}:${at.path}`);
     return { member, ...(entry.required === undefined && slot !== undefined ? { required: requiredOf(slot) } : {}), ...entry };
-  }));
+  });
   return resolved({ ...Object.fromEntries(Object.entries(view).filter(([key]) => !tables.has(key))), members });
 }
 

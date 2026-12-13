@@ -32,6 +32,16 @@ test("a corpus that publishes valid value sources is available and every fixture
   assert.equal(view.members.length, 3);
 });
 
+test("a value-source file that gives one input address two members is refused for that operation only, naming the address", async () => {
+  const document = documentOf("fabric/3");
+  const [first] = document.members;
+  const layer = await loadValueSources(reader({ documents: { "fabric/3": { ...document, members: [...document.members, { ...first }] } } }), operations);
+  assert.deepEqual(layer.failures.map((failure) => failure.id), ["fabric/3"]);
+  assert.equal(layer.failures[0].problem, interleave(sourcesConfig.errors.operation.shape, [interleave(sourcesConfig.errors.violations.repeated_entry, [first.member, "$.members"])]));
+  assert.equal(valueSourceView(layer, "fabric/3").status, "unavailable");
+  for (const id of operationIds.filter((entry) => entry !== "fabric/3")) assert.equal(layer.operation(id).document.spotultra_id, id.split("/")[1]);
+});
+
 test("a corpus without the rules file reports value sources unavailable and names the file", async () => {
   const layer = await loadValueSources(reader({ missing: [rulesPath] }), operations);
   assert.equal(layer.status, "unavailable");

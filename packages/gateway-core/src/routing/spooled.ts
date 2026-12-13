@@ -3,7 +3,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { GatewayError } from "../contracts/errors.js";
 import { isObject } from "../contracts/json.js";
 import type { JsonObject, UpstreamTool } from "../contracts/types.js";
-import { argumentDiagnostics } from "./argument-diagnostics.js";
+import { argumentDiagnostics, diagnosedMessage } from "./argument-diagnostics.js";
 import { routingConfig } from "./config.js";
 import { escapePointerSegment } from "./json-pointer.js";
 import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
@@ -134,7 +134,7 @@ function unavailable(tool: UpstreamTool, input: JsonObject, missed: readonly Mis
   const errors: ErrorObject[] = missed.flatMap((entry) => (places.get(entry.value) ?? []).map((instancePath) => ({
     keyword: entry.keyword, instancePath, schemaPath: "", params: {}, schema: entry.schema, ...(isObject(entry.parentSchema) ? { parentSchema: entry.parentSchema } : {}),
   })));
-  return new GatewayError(settings.codes.unavailable, settings.messages.unavailable, argumentDiagnostics(tool.inputSchema, input, errors));
+  return new GatewayError(settings.codes.unavailable, diagnosedMessage(settings.messages.unavailable), argumentDiagnostics(tool.inputSchema, input, errors));
 }
 
 export function validatedSpooled(tool: UpstreamTool, input: JsonObject, spooled: SpooledStrings | undefined): boolean {
