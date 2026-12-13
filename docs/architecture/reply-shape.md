@@ -12,14 +12,12 @@ Anything else is waste. It costs the agent tokens on every call and hides the pa
 
 ## Reference reply
 
-The `operation_search` dimensions reply is the reference shape. `packages/server-core/src/catalog/search.ts` assembles it, `packages/servers/api-operations/src/server/operations.ts` adds the operation chains, and `packages/servers/api-operations/src/server/compact.ts` compacts it. The gateway returns it as `result` inside `{"kind", "server_id", "tool", "result"}`. For a request to list workspaces, the result is shown below. It is abridged to five of its 17 rows, and each lookup table keeps only the entries those rows use:
+The `operation_search` dimensions reply is the reference shape. `packages/server-core/src/catalog/search.ts` assembles it, `packages/servers/api-operations/src/server/operations.ts` adds the operation chains, and `packages/servers/api-operations/src/server/compact.ts` compacts it whenever `dimensions` is set, so `spotultra_search` and `spotultra_call` return the same shape. `spotultra_search` returns it as `result` inside `{"kind", "server_id", "tool", "result"}`. For a request to list workspaces, the result is shown below. It is abridged to five of its 17 rows, and each lookup table keeps only the entries those rows use:
 
 ```json
 {
   "dimensions": {"action": "list", "resource": "workspace", "part": "whole", "parent": null, "scope": "tenant", "selection": null, "access": "user"},
-  "filters": {},
   "total": 17,
-  "offset": 0,
   "items": {
     "columns": ["id", "operation", "method", "path", "sources"],
     "rows": [
@@ -30,22 +28,24 @@ The `operation_search` dimensions reply is the reference shape. `packages/server
       ["fabric/644", "Workspaces_ListWorkspaceAccessDetails", "GET", "/v1/admin/workspaces/{workspaceId}/users", 2]
     ]
   },
-  "next_offset": null,
   "source_lists": {"1": [["fabric/62", "path_parameters:domainId"]], "2": [["fabric/105", "path_parameters:workspaceId"]]},
   "selectors": {"onelake/83": {"conditions": [{"location": "query", "name": "comp", "operator": "equals", "value": "list"}, {"location": "query", "name": "resource", "operator": "absent"}]}},
-  "linked_operations": {"fabric/62": ["Domains_ListDomains", "GET", "/v1/admin/domains"], "fabric/105": "Workspaces_ListWorkspaces"}
+  "linked_operations": {"fabric/62": ["Domains_ListDomains", "GET", "/v1/admin/domains"]}
 }
 ```
 
 - `sources` is an integer key into `source_lists`. Identical lists share one key. Each list entry is `[id, input]`, or `[id, input, for]` when the input feeds an intermediate operation.
-- `linked_operations` describes each operation referenced from `sources`, `produced_for` or `replaced_by`. The form is `[operation, method, path]` when the operation is not a row, and the bare operation name when it is a row.
-- `next_offset` is the offset to send for the next page, or `null` on the last page.
+- `linked_operations` describes each operation referenced from `sources`, `produced_for` or `replaced_by` that is not a row, as `[operation, method, path]`.
+- The `sources` column appears only when at least one row has sources.
 
 Other keys appear only when they apply:
 
 | Key | Appears when |
 | --- | --- |
+| `filters` | The agent sent filters. |
+| `offset` | The offset is not 0. |
 | `limit` | The agent sent a limit. |
+| `next_offset` | There is a next page: the offset to send for it. |
 | `values_not_used` | A dimension value had no words to match, so that dimension was left out of the search. |
 | `values_in_no_operation` | A dimension value matched no eligible operation. |
 | `deprecated_matches` | Deprecated operations also matched. They are listed apart from `items`. |
@@ -53,7 +53,6 @@ Other keys appear only when they apply:
 | `produced_for` | A row's result feeds the inputs of other operations. Keyed by row id. |
 | `by_name` | A row has inputs `operation_plan` can look up from a name. Keyed by row id. |
 | `retired` | A row is retired. Keyed by row id, with `replaced_by` when there is a replacement. |
-| `next` | A write row has `sources` or `by_name`. |
 | `chains_unavailable` | The source chains could not be loaded. Holds the reason. |
 | `capability_gaps_unavailable` | The capability gaps file could not be read or failed validation. Holds the reason. |
 
@@ -61,13 +60,10 @@ Other keys appear only when they apply:
 
 The rules below take precedence over the reference. The reference still breaks them in these places, which are open work and not part of the standard:
 
-- `filters` is always sent, `{}` when the agent sent none, and `offset` echoes the default `0` (rules 3 and 5).
-- `next_offset` is sent as `null` on the last page instead of being left out (rule 6).
-- `columns` is fixed, so `sources` appears even when no row has sources. In the full reply only 5 of 17 rows have it, so it belongs in a keyed table (rule 3).
-- `values_not_used` entries and `deprecated_matches` carry `says` text. `next` carries the plan-first instruction as prose (rule 4).
-- `linked_operations` repeats the name of an operation that is also a row (rule 1).
+- `sources` is a column whenever any row has sources. In the full reply only 5 of 17 rows have it, so it belongs in a keyed table (rule 3).
+- `values_not_used` entries and `deprecated_matches` carry `says` text (rule 4).
 - The gateway envelope repeats `operation_search` in both `kind` and `tool`, and restates `server_id` (rules 1 and 5).
-- Its key names are literals in `compact.ts` and `search.ts`, except `retired` (see the last line).
+- Its key names are literals in `compact.ts` and `search.ts`, except `retired`, `filters`, `offset` and `next_offset` (see the last line).
 
 ## Rules
 
@@ -106,32 +102,31 @@ The rules below take precedence over the reference. The reference still breaks t
 
 ### 6. One shape across reply kinds
 
-Plans, runs, confirmations and refusals use one top-level key for each concept, with the same name and structure in every reply kind and every tool. The table is the target. Plan and run replies do not follow it yet; see "Where plans and runs fall short".
+Plans, runs, confirmations and refusals use one top-level key for each concept, with the same name and structure in every reply kind and every tool. `operation_plan` and `operation_run` follow the table, apart from the deviations under "Where plans and runs fall short".
 
 | Concept | Key | Shape |
 | --- | --- | --- |
 | Whether the plan can run | `runnable` | Boolean. |
-| What the agent must answer | `questions` | Table of `ref`, `kind`, `ask`, `form`. |
-| How an answer is given | `forms` | Keyed by a short form key. Questions, branches and optional inputs refer to it. |
-| Allowed values | `values` | Keyed by a short list key. Forms refer to it. |
-| Lists that answers are looked up in | `lists` | Keyed by list ref. Each entry holds that list's conditions. |
-| Alternatives the agent chooses between | `branches` | Table of `branch`, `members`, `optional`, `forms`. |
+| What the agent must answer | `questions` | Table of `ref` and `form`, with `ask` only for a question whose answer depends on what it says. |
+| How an answer is given | `forms` | Keyed by a form key (`f1`, …). Each key of a form is an answer the ref accepts, with its details. Questions, optional inputs, branch members and `valid_refs` refer to it. |
+| Allowed values | `values` | Keyed by a values key (`v1`, …). Forms and list conditions refer to it. |
+| Lists that answers are looked up in | `lists` | Keyed by the list key a form's `set` names. Each entry holds that list's `conditions` table (`member`, `compare`, `operators`, `values`), and `child_lists` where it has them. Present only for lists whose conditions are shown. |
+| Alternatives the agent chooses between | `forms[key].branch` | Table of `branch`, `members`, `optional`, `forms`, with `under`, the members' common prefix (`{branch}` stands for the row's branch). |
 | Inputs the agent may answer | `optional` | Table of `ref`, `form`. |
 | The run and its state | `run_id`, `status` | Strings. |
-| What the agent confirms | `confirmation` | `digest`, with tables `targets`, `defaulted` and `writes` (`operation`, `method`, `url`, `body`). |
-| The error to remediate | `error` | `{"code", "message"}`, plus only the fields that name what was wrong. |
+| What the agent confirms | `confirmation` | `digest`, with tables `targets` (`ref`, `name`, `id`, `records_read`), `defaulted` (`ref`, `value`, `from`) and `writes` (`operation`, `method`, `url`, `body`). `skip_failures` holds the second digest. |
+| Candidates for an open question | `candidates` | Keyed by ref: `records_read`, and a table of `token`, `name`, `id`, with `list` when the candidates come from several lists. |
+| The error to remediate | `error` | `{"code", "message"}`, plus only the fields that name what was wrong (`ref`, `member`, …). A run that stopped, paused or needs an answer reports its reason here. `message` is left out where a question's `ask` says it. Data a refusal offers instead (`valid_refs`, `forms`) sits beside `error`. |
 | The next page | `next_offset` | Present only when there is a next page. Absent on the last page, per rule 3. |
 
 Before adding or changing a reply kind, check its keys against this table and reuse them. Record any kind that differs as a deviation.
 
 ### Where plans and runs fall short
 
-- `questions` is a list of objects with `ref`, `kind`, `ask` and `answer_forms` (or `answer_forms_as`), and sometimes `why`. There is no top-level `forms` or `branches`: branches sit in `answer_forms.branch`.
-- Shared allowed values are `value_sets`, not `values`. `condition_forms` is a separate key.
-- `optional` is grouped by goal as `[{"goals", "inputs"}]`.
-- `confirmation.writes` is grouped by step (`step`, `operation`, `name`, `requests`, `shown`), not a table of requests.
-- Errors come as `error: {code, message, details}`, with `message` always present. Stopped runs report a second key, `stop: {reason, detail}`, in place of `error`.
-- `named_records`, `defaulted`, `written_lists`, `without_content`, `if_unlisted`, `condition_forms` and the set and confirmation views carry `says` or other prose (rule 4).
+- Set and file runs keep their `set`/`sets`/`groups`/`file_set`/`record_set`/`unreadable`/`gone`/`excluded`/`in_kind` blocks with `says` text.
+- `secret_inputs`, credential asks and relationship questions carry prose.
+- `match_by_list` lists every `match_on` member.
+- `spotultra_call` returns a reply escaped as text in `content[0].text`, not as an object, which adds about 640 characters to the first fabric/378 plan reply.
 
 ## Applying the standard
 

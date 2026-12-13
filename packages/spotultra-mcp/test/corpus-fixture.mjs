@@ -5,6 +5,11 @@ import { dirname, join } from "node:path";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
+const sourceConfig = async (name) => JSON.parse(await readFile(new URL(`../../server-core/config/sources/${name}.json`, import.meta.url), "utf8"));
+const sourceShape = await sourceConfig("shape");
+const sourceKeys = await sourceConfig("keys");
+const sourceLayout = await sourceConfig("layout");
+
 export const shippedRepository = runtime.corpus.repository;
 
 let gitPresent = true;
@@ -27,12 +32,19 @@ async function write(root, path, content) {
   await writeFile(target, content);
 }
 
+function sample(type) {
+  const at = type.indexOf(sourceShape.type_separator);
+  const [head, rest] = at < 0 ? [type, ""] : [type.slice(0, at), type.slice(at + sourceShape.type_separator.length)];
+  const names = sourceShape.type_names;
+  if (head === names.text) return head;
+  if (head === names.list) return [sample(rest)];
+  if (head === names.keys_of) return Object.fromEntries(sourceShape.vocabularies[rest].map((key) => [key, key]));
+  throw new Error(`the corpus fixture cannot build a value of type ${type} for the value-source rules`);
+}
+
 function rules() {
-  const lines = ["rule"];
-  return {
-    document: "operation-contract-value-source-rules", kinds: Object.fromEntries(["identity", "fixed_values", "person", "same_record", "option", "runtime", "gap"].map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-  };
+  const { required } = sourceShape.shapes[sourceShape.root_shapes.rules];
+  return { ...Object.fromEntries(Object.entries(required).map(([key, type]) => [key, sample(type)])), [sourceKeys.document]: sourceShape.documents.rules };
 }
 
 export async function addOperation(root, plane, id) {
@@ -51,7 +63,7 @@ export async function corpusRepository(t, { planes = { fabric: ["1"], "power-bi"
   await write(root, "index.json", JSON.stringify({ ids: {} }));
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await addOperation(root, plane, id);
   await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
-  await write(root, "value-source-rules.json", JSON.stringify(rules()));
+  await write(root, sourceLayout.rules_file, JSON.stringify(rules()));
   await write(root, "enum/1/enum.json", "{}");
   await write(root, "tools/build.sh", "echo never run\n");
   await write(root, "docs/notes.md", "notes\n");

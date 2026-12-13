@@ -167,7 +167,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "Plans REST operations for operation_run when the person names records instead of IDs, means many records, or wants several operations chained. For one operation with known IDs use operation_call. Read-only; nothing is sent. First call: {\"goal\":{\"operations\":[\"fabric/567\"]}}. The reply lists questions (each with a ref and answer_forms) plus the inputs and optional inputs it found; answer them by ref and call again with the same goal until the reply has runnable: true, questions is empty and every detail the person gave is answered, then call operation_run with the same goal and answers.",
+      "description": "Plans REST operations for operation_run when the person names records instead of IDs, means many records, or wants several operations chained. For one operation with known IDs use operation_call. Read-only; nothing is sent. First call: {\"goal\":{\"operations\":[\"fabric/567\"]}}. The reply's questions rows [ref, form] are the inputs still open, and its optional rows [ref, form] the inputs it may also take; each form names forms[<form key>], whose keys are the answers that ref accepts. Answer them by ref and call again with the same goal until the reply has runnable: true, no questions and every detail the person gave is answered, then call operation_run with the same goal and answers.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -204,12 +204,12 @@
               "properties": {
                 "match": {
                   "type": "object",
-                  "description": "One record named by the person, keyed by a member listed in answer_forms.match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart): {\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run returns them as candidates to pick from. For two or more named records use set (any_of) or each."
+                  "description": "One record named by the person, keyed by a member listed in the form's match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart), or by the members of one list in match_by_list: {\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run returns them as candidates to pick from. For two or more named records use set (any_of) or each."
                 },
                 "id": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "One record by an ID the person gave. A record the person named takes match, even when you hold its ID. Where answer_forms has id: {\"id\":\"<uuid>\"}."
+                  "description": "One record by an ID the person gave. A record the person named takes match, even when you hold its ID. Where the form has id: {\"id\":\"<uuid>\"}."
                 },
                 "token": {
                   "type": "string",
@@ -230,7 +230,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions (a reply shows every list with lists: true; without it, only the lists of read_conditions, of expand, and of a set answer whose list another question still offers), keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply names the forms the lists take; the operation_plan lists instructions define each."
+                          "description": "Records meeting conditions from lists[<the form's set>].conditions, keyed by member (a reply shows every list with lists: true; without it, only the lists of a set answer, of read_conditions and of expand). A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (a lists[<set>].child_lists row, keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. The operation_plan lists instructions define each operator form."
                         }
                       }
                     },
@@ -244,7 +244,7 @@
                         "folder": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "Where answer_forms has set_of_files: a folder path relative to files_to_send (from spotultra_status). One request per file in it and its subfolders."
+                          "description": "Where the form has set_of_files: a folder path relative to files_to_send (from spotultra_status). One request per file in it and its subfolders."
                         }
                       }
                     },
@@ -262,12 +262,12 @@
                             "type": "string",
                             "minLength": 1
                           },
-                          "description": "Where answer_forms has set_of_files: file paths relative to files_to_send (from spotultra_status). One request per file."
+                          "description": "Where the form has set_of_files: file paths relative to files_to_send (from spotultra_status). One request per file."
                         }
                       }
                     }
                   ],
-                  "description": "Many records, where answer_forms has set (or set_of_files): \"all\", {\"where\":{...}}, {\"folder\":\"...\"} or {\"files\":[...]}. Later operations run once per record. If two sets must be paired, the plan asks which records go together."
+                  "description": "Many records, where the form has set (or set_of_files): \"all\", {\"where\":{...}}, {\"folder\":\"...\"} or {\"files\":[...]}. Later operations run once per record. If two sets must be paired, the plan asks which records go together."
                 },
                 "each": {
                   "type": "array",
@@ -275,23 +275,23 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "Only where answer_forms has each (an input that takes a list of records): one {\"match\"}, {\"id\"} or {\"token\"} per record: [{\"id\":\"a\"},{\"match\":{\"displayName\":\"B\"}}]. For several named records on an input without each, use set {\"where\":{\"displayName\":{\"any_of\":[\"A\",\"B\"]}}}. For an input looked up element by element (answer_forms has each and value): one {\"value\"} or {\"match\"} per element, in order. Also answers a list in the reply's written_lists: one object per element with the members it lists, {\"file\":\"<path>\"} for a file member, {\"match\":{...}} for a member looked up by name."
+                  "description": "Only where the form has each (an input that takes a list of records): one {\"match\"}, {\"id\"} or {\"token\"} per record: [{\"id\":\"a\"},{\"match\":{\"displayName\":\"B\"}}]. For several named records on an input without each, use set {\"where\":{\"displayName\":{\"any_of\":[\"A\",\"B\"]}}}. For an input looked up element by element (the form has each and value): one {\"value\"} or {\"match\"} per element, in order. Also answers a list in the reply's written_lists: one object per element with the members its row lists, {\"file\":\"<path>\"} for a file member, {\"match\":{...}} for a member looked up by name."
                 },
                 "same_as": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The same record(s) as another identity input of this plan, by that input's ref: {\"same_as\":\"g1/path_parameters:workspaceId\"}. Use a ref answer_forms.same_as lists; an input with no question of its own takes any input's ref reading the same list. Avoids looking up one record twice."
+                  "description": "The same record(s) as another identity input of this plan, by that input's ref: {\"same_as\":\"g1/path_parameters:workspaceId\"}. The other ref's form must have the same set. Avoids looking up one record twice."
                 },
                 "value": {
-                  "description": "The value itself, in the input's JSON type: text or a setting the person gave, one of the allowed values (answer_forms values), or what answer_forms.value describes (e.g. pairs or \"all_combinations\" for which records go together): {\"value\":\"Q3 report\"}. Also the form for an input listed under inputs or optional that has no question of its own."
+                  "description": "The value itself, in the input's JSON type: text or a setting the person gave, one of values[<key>] where the form has values (or the person's word for one), or what the form's value describes (e.g. pairs or \"all_combinations\" for which records go together): {\"value\":\"Q3 report\"}."
                 },
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Where answer_forms has file: a path relative to files_to_send (from spotultra_status) whose content becomes the value: {\"file\":\"report.json\"}."
+                  "description": "Where the form has file: a path relative to files_to_send (from spotultra_status) whose content becomes the value: {\"file\":\"report.json\"}."
                 },
                 "branch": {
-                  "description": "For a ref g<N>/choice:<input>, where the request has alternative shapes: the name or value of one entry in answer_forms.branch that fits the request: {\"branch\":\"<name>\"}. That entry's members are the inputs to answer next; they can go in the same call."
+                  "description": "For a ref g<N>/choice:<input>, where the request has alternative shapes: the branch of one row of the form's branch table that fits the request: {\"branch\":\"<name>\"}. That row's members, under the table's under prefix with {branch} replaced, are the inputs to answer next; they can go in the same call."
                 },
                 "from_record": {
                   "type": "object",
@@ -303,18 +303,18 @@
                   "properties": {
                     "set": {
                       "type": "string",
-                      "description": "The set ref from answer_forms.from_record.set; with nested sets, answer_forms.from_record.outer (or ancestors) gives the enclosing sets' refs."
+                      "description": "The set ref from the form's from_record.set; with nested sets, from_record.outer (or ancestors) gives the enclosing sets' refs."
                     },
                     "member": {
                       "type": "string",
-                      "description": "The member to copy, one of answer_forms.from_record.members, e.g. \"displayName\"."
+                      "description": "The member to copy, one of the form's from_record.members, e.g. \"displayName\"."
                     }
                   },
-                  "description": "Where answer_forms has from_record: take this input, unchanged, from each record of the set being repeated over: {\"from_record\":{\"set\":\"<set ref>\",\"member\":\"displayName\"}}. For a value that differs otherwise per record, plan those records with each instead."
+                  "description": "Where the form has from_record: take this input, unchanged, from each record of the set being repeated over: {\"from_record\":{\"set\":\"<set ref>\",\"member\":\"displayName\"}}. For a value that differs otherwise per record, plan those records with each instead."
                 }
               }
             },
-            "description": "Leave out until a reply shows the refs, or send answers for refs you already know from an earlier reply. Map each ref to an object with exactly one form: {\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}. Refs: questions[].ref and read_conditions[].ref, or g<N>/<member> for any member under the reply's inputs or optional (e.g. g1/body:displayName). questions lists only what is missing: also answer optional inputs that carry what the person asked for (new names, settings, filters). Inputs filled from an earlier step (state supplied_by_step, also listed under proposed) need no answer. Answers are not stored: resend all on every call. When questions is empty, call operation_run with the same goal and answers."
+            "description": "Leave out until a reply shows the refs, or send answers for refs you already know from an earlier reply. Map each ref to an object with exactly one form: {\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}. Refs: the ref column of questions, optional, read_conditions and written_lists rows, and g<N>/ + under + member for a branch member (e.g. g1/body:target.oneLake.itemId). questions lists only what is missing: also answer optional inputs that carry what the person asked for (new names, settings, filters). Inputs filled from an earlier step need no answer. Answers are not stored: resend all on every call. When there are no questions, call operation_run with the same goal and answers."
           },
           "expand": {
             "type": "array",
@@ -346,7 +346,7 @@
           },
           "lists": {
             "type": "boolean",
-            "description": "true adds lists to the reply: the conditions a set where may use, for every answer_forms.set.conditions_in, with condition_forms. Send it with the same goal and answers when the person means records by conditions; a record the person named needs match, not lists. Without it, a reply shows only the lists of read_conditions, of expand, and of a set answer whose list another question still offers. The plan is unchanged."
+            "description": "true adds lists to the reply: for every set a form names, lists[<set>].conditions rows [member, compare, operators, values] and child_lists rows. Send it with the same goal and answers when the person means records by conditions; a record the person named needs match, not lists. Without it, a reply shows only the lists of a set answer, of read_conditions and of expand. The plan is unchanged."
           }
         }
       },
@@ -472,7 +472,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
+                  "description": "For a request-body input the person writes, where the question's form offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
                 },
                 "branch": {},
                 "from_record": {
@@ -493,7 +493,7 @@
                 }
               }
             },
-            "description": "At start: one entry per operation_plan question, keyed by its ref (e.g. \"g1/path_parameters:workspaceId\"), in a form its answer_forms lists: {\"match\":{<member>:<whole value>}} (compared ignoring case), {\"id\":\"…\"}, {\"set\":\"all\"}, {\"set\":{\"where\":{…}}}, …. A name is looked up when the run reads the list; no match or several stop at needs_answer. With run_id when status is needs_answer (stop.reason says why): answer that ref the same way, or with {\"token\":\"…\"} from the candidates. Once the run has sent a write, only the question it stopped on."
+            "description": "At start: one entry per operation_plan question, keyed by its ref (e.g. \"g1/path_parameters:workspaceId\"), in a form its forms[<form key>] lists: {\"match\":{<member>:<whole value>}} (compared ignoring case), {\"id\":\"…\"}, {\"set\":\"all\"}, {\"set\":{\"where\":{…}}}, …. A name is looked up when the run reads the list; no match or several stop at needs_answer. With run_id when status is needs_answer (error.code says why): answer that ref the same way, or with {\"token\":\"…\"} from its candidates. Once the run has sent a write, only the question it stopped on."
           },
           "select": {
             "type": "array",
@@ -536,7 +536,7 @@
           },
           "continue": {
             "const": true,
-            "description": "With run_id: true when status is paused. If stop.detail names a problem (e.g. access, a missing item), fix it outside the run first. Already-sent writes are not resent."
+            "description": "With run_id: true when status is paused. If error.message names a problem (e.g. access, a missing item), fix it outside the run first. Already-sent writes are not resent."
           },
           "discard": {
             "const": true,
@@ -552,7 +552,7 @@
               },
               "choices": {
                 "const": true,
-                "description": "true when status is needs_answer and questions[] shows only some candidates: lists them all, with token, ID and distinguishing fields. Answer with answers {\"<ref>\":{\"token\":\"…\"}}. Returns everything; offset and limit are ignored."
+                "description": "true when status is needs_answer and candidates shows only the first of them: lists them all, with token, ID and distinguishing fields. Answer with answers {\"<ref>\":{\"token\":\"…\"}}. Returns everything; offset and limit are ignored."
               },
               "records_read": {
                 "const": true,
@@ -601,7 +601,7 @@
           },
           "cancel": {
             "const": true,
-            "description": "With run_id: true stops the run now (status stopped, stop.reason cancelled); nothing more is sent, completed writes stay. A run keeps going if your call is lost, so cancel is the only way to stop it."
+            "description": "With run_id: true stops the run now (status stopped, error.code cancelled); nothing more is sent, completed writes stay. A run keeps going if your call is lost, so cancel is the only way to stop it."
           }
         },
         "oneOf": [

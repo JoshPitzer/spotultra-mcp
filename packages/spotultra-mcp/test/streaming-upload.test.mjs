@@ -90,7 +90,8 @@ test("the gateway calls the authored file upload planner", async (t) => {
   const tool = "operation_plan";
   const plan = await h.upstream(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
   assert.equal(plan.runnable, false);
-  assert.ok(plan.questions.length > 0);
+  const refAt = plan.questions.columns.indexOf("ref");
+  assert.ok(plan.questions.rows.some((row) => row[refAt] === "g1/body:$root"), JSON.stringify(plan.questions));
   for (const set of [{ folder: "picked", files: ["picked/a.csv"] }, {}, { files: [] }, { files: [7] }, { folder: "" }, { folder: "picked", extra: true }]) {
     const goal = { operations: ["onelake/15"] };
     const answers = { "g1/body:$root": { set } };

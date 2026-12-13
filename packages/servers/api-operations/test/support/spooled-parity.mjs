@@ -56,6 +56,7 @@ export function registerSpooledParityTests({ ceiling }) {
       [{ type: "string", max_length: 40000 }, (size) => ["\u{1F600}".repeat(Math.floor(size / 8)), "\u{1F600}".repeat(Math.ceil(size / 2))]],
       [{ type: "string", min_length: 40000 }, (size) => ["\u{1F600}".repeat(Math.ceil(size / 2)), "\u{1F600}".repeat(Math.floor(size / 8))]],
       [{ type: "string", pattern: "^[a-z]+$", max_length: 1000 }, (size) => ["abc", pad("", size) + "1"]],
+      [{ type: "string", nullable: true, pattern: "^[a-z]+$" }, (size) => [pad("", size), pad("", size) + "1"]],
     ];
     for (const size of sizes) {
       const long = pad("", size);
