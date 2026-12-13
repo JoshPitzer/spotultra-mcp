@@ -1,0 +1,41 @@
+name: Bug report
+description: Report unexpected behavior in SpotUltra MCP.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use fictional examples and remove credentials, tokens, tenant IDs, private URLs, and customer data from all text and attachments.
+        For suspected vulnerabilities, [submit a private report](https://github.com/JoshPitzer/spotultra-mcp/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: SpotUltra MCP version or source commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your operating system, Node.js version, and MCP client and version, if known.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the command or tool call and the smallest example that triggers the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include any relevant error message or short log excerpt with sensitive details removed.
+    validations:
+      required: true
