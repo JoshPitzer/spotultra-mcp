@@ -365,13 +365,14 @@ test("a matched element that needs a pick at run time is asked at its own step r
 
 test("an element question survives a restart and is still answered at its step ref", async (t) => {
   const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-runs-"));
-  t.after(() => rm(runs_root, { recursive: true, force: true }));
+  let second;
+  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
   const request = paged([named("lake"), named("other")], { each: [table("customer"), { value: "Files/raw" }] });
   const first = await setup(t, undefined, runs_root);
   const pending = await first.run(request);
   assert.equal(pending.status, "needs_answer");
   await first.runtime.close();
-  const second = await setup(t, undefined, runs_root);
+  second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: pending.run_id, status: true });
   assert.equal(runQuestions(restored)[0]?.ref, "g1/body:requests[].path/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));
   const token = candidateRows(restored, "g1/body:requests[].path/each:0").find((entry) => entry.name === "customer").token;
@@ -381,7 +382,8 @@ test("an element question survives a restart and is still answered at its step r
 
 test("after a write, a record picked from the second of two lists for one element keeps its list when the run is restored, and the next element is still asked", async (t) => {
   const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-pooled-"));
-  t.after(() => rm(runs_root, { recursive: true, force: true }));
+  let second;
+  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
   const request = {
     goal: { operations: ["fabric/74", "fabric/76"] },
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:displayName": { value: "fresh" }, "g2/path_parameters:workspaceId": { value: workspace }, "g2/body:paths": { each: [table("orders"), table("orders")] } },
@@ -394,7 +396,7 @@ test("after a write, a record picked from the second of two lists for one elemen
   const next = await first.run({ run_id: view.run_id, answers: { "g2/body:paths/each:0": { token: folder.token } } });
   assert.equal(runQuestions(next)[0]?.ref, "g2/body:paths/each:1", JSON.stringify(next.error ?? null));
   await first.runtime.close();
-  const second = await setup(t, undefined, runs_root);
+  second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: view.run_id, status: true });
   const question = runQuestions(restored)[0];
   assert.equal(question?.ref, "g2/body:paths/each:1", JSON.stringify(restored.error ?? restored.questions ?? null));
@@ -458,7 +460,8 @@ test("keyed elements may mix a stated ID with a looked-up one", async (t) => {
 
 test("after a write, an element question restored from disk still offers its records and takes a pick", async (t) => {
   const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-sent-"));
-  t.after(() => rm(runs_root, { recursive: true, force: true }));
+  let second;
+  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
   const request = {
     goal: { operations: ["fabric/74", "fabric/75"] },
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:displayName": { value: "fresh" }, "g2/path_parameters:workspaceId": { value: workspace }, "g2/body:paths": { each: [table("orders"), { value: "Files/raw" }] } },
@@ -470,7 +473,7 @@ test("after a write, an element question restored from disk still offers its rec
   assert.deepEqual(first.state.sent, [{ displayName: "fresh" }]);
   assert.equal(runQuestions(view)[0].ref, "g2/body:paths/each:0");
   await first.runtime.close();
-  const second = await setup(t, undefined, runs_root);
+  second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: view.run_id, status: true });
   const question = runQuestions(restored)[0];
   assert.equal(question?.ref, "g2/body:paths/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));

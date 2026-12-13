@@ -117,13 +117,14 @@ function salesTableSent(view) {
 
 test("a Files record picked for one lakehouse of a set keeps its list after a restart: the folder is still asked, and the Files path is sent", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pooled-restore-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  let restarted;
+  t.after(async () => { await restarted?.close(); await rm(root, { recursive: true, force: true }); });
   const calls = [];
   const runtime = await corpusRuntime(t, service(calls), { runs_root: root });
   const { first, picked } = await pickedFile(runtime);
   folderAsked(picked);
   await runtime.close();
-  const restarted = await corpusRuntime(t, service(calls), { runs_root: root });
+  restarted = await corpusRuntime(t, service(calls), { runs_root: root });
   const restored = await settledRun(restarted, { run_id: first.run_id, status: true }, signal);
   folderAsked(restored);
   const answered = await settledRun(restarted, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
@@ -315,12 +316,13 @@ test("a table picked by token for a target lakehouse named by a match is searche
 
 test("a table picked by token for a target lakehouse named by a match is checked again after a restart, and the picked path is sent", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pooled-named-restore-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  let restarted;
+  t.after(async () => { await restarted?.close(); await rm(root, { recursive: true, force: true }); });
   const calls = [];
   const runtime = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
   const picked = await pickedSalesTable(runtime);
   await runtime.close();
-  const restarted = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
+  restarted = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
   const before = calls.length;
   const restored = await reviewRechecked(restarted, picked.run_id);
   assert.deepEqual(tableReads(calls.slice(before)).map((call) => call.query.schema_name), ["dbo", "sales", "history"]);
