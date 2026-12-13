@@ -96,9 +96,12 @@ export class RunSelectionTraversal {
         if (recordDependent(this.run, step.key)) continue;
         let matches: readonly unknown[];
         try {
-          const read = await this.lookups.read(step, resource, context);
+          const narrowing = await this.lookups.narrowing(resource);
+          const constraints = this.lookups.constraints(step, resource, context);
+          const candidates = (records: readonly unknown[]): readonly unknown[] => lookupCandidates(records, resource, step.condition_match ?? {}, narrowing, constraints);
+          const read = await this.lookups.read(step, resource, context, (records) => candidates(records).length > 0);
           if (!read.complete) throw incompleteSelectionRead(resource[KEYS.collection], read);
-          matches = lookupCandidates(read.records, resource, step.condition_match ?? {}, await this.lookups.narrowing(resource), this.lookups.constraints(step, resource, context));
+          matches = candidates(read.records);
         } catch (error) {
           if (this.deniedLookup(error, step.operation, context)) return false;
           throw error;
@@ -195,7 +198,7 @@ export class RunSelectionTraversal {
       advance: () => { progress.cursor += 1; },
       known: (record) => known?.(record),
       values: (record, values) => this.lookups.recordValues(step, source, record, context, values),
-      read: (entries, values) => this.lookups.readEntries(step, resource, entries, context, values),
+      read: (entries, values, fits) => this.lookups.readEntries(step, resource, entries, context, values, fits),
       incomplete: (collection, read) => incompleteSelectionRead(collection, read),
       denied: (error, record) => this.deniedLookup(error, step.operation, context, record),
       narrowing: () => this.lookups.narrowing(resource),

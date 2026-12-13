@@ -3,7 +3,7 @@ import { type Plan, type PlanStep, type SetCondition, normalized } from "../plan
 import { runsConfig } from "./config.js";
 import { executionWorkBudget } from "./execution-interruption.js";
 import { RunStop } from "./run-errors.js";
-import type { GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
+import type { Fits, GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
 import { lookupCandidates, memberValues, recordIdentity, recordName, sentRecordIdentity, type Narrowing } from "./match.js";
 import type { RunLists } from "./execution-lists.js";
 import type { Matching } from "./selection-evidence.js";
@@ -155,7 +155,7 @@ interface RecordTargetActions {
   readonly advance: () => void;
   readonly known: (record: unknown) => KnownForRecord;
   readonly values: (record: unknown, known: KnownForRecord) => ReturnType<ChildSelectionActions["values"]>;
-  readonly read: (entries: readonly MemberValue[], known: KnownForRecord) => Promise<ListRead>;
+  readonly read: (entries: readonly MemberValue[], known: KnownForRecord, fits: Fits) => Promise<ListRead>;
   readonly incomplete: (collection: string, read: ListRead) => RunStop;
   readonly denied: ChildSelectionActions["denied"];
   readonly narrowing: () => Promise<Map<string, Narrowing>>;
@@ -169,16 +169,17 @@ export async function traverseRecordTargets(source: IdentitySource, records: rea
     if (memberValues(record, source[KEYS.records], condition.member).every((value) => value === undefined || value === null)) continue;
     const known = actions.known(record);
     const { entries } = await actions.values(record, known);
+    const narrowing = await actions.narrowing();
+    const fitting = (records: readonly unknown[]): readonly unknown[] => lookupCandidates(records, resource, step.condition_match ?? {}, narrowing, []);
     let read: ListRead;
     try {
-      read = await actions.read(entries, known);
+      read = await actions.read(entries, known, (records) => fitting(records).length > 0);
       if (nested && !read.complete) throw actions.incomplete(resource[KEYS.collection], read);
     } catch (error) {
       if (actions.denied(error, { name: recordName(record, source), id: recordIdentity(record, source) ?? null })) continue;
       throw error;
     }
-    const spec = step.condition_match ?? {};
-    const candidates = lookupCandidates(read.records, resource, spec, await actions.narrowing(), []);
+    const candidates = fitting(read.records);
     if (candidates.length === 0 && !read.complete) throw actions.incomplete(resource[KEYS.collection], read);
     if (candidates.length === 0) continue;
     if (candidates.length > 1 || !read.complete) {

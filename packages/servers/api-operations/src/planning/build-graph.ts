@@ -100,7 +100,7 @@ export class PlanGraph {
     return interleave(texts.content_source_hint, [reads.map((id) => interleave(texts.list_label, [this.corpus.operation(id)?.name ?? id, id])).join(texts.list_separator)]);
   }
 
-  async supplier(task: Deferred, matches: ReadonlyMap<string, SelectSpec>): Promise<StepContext | undefined> {
+  async supplier(task: Deferred, matches: ReadonlyMap<string, SelectSpec>, token: boolean): Promise<StepContext | undefined> {
     if (this._steps.has(task.ref)) return;
     const found = await this.catalog.loaded(task.source[KEYS.operation]);
     if (typeof found === "string") {
@@ -115,9 +115,8 @@ export class PlanGraph {
     await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
     if (probes !== undefined) this._steps.get(task.ref)!.if_unlisted = probes;
-    if (stepSpec(this.registry.byRef.get(task.serves ?? task.ref)?.binding, task.ref)?.token !== undefined) return undefined;
     const { bound, blocked } = resolveSupplierBindings(task, this.registry.byRef, this._unfiltered.get(task.ref), matches);
-    for (const entry of blocked) this.feedback.block(entry.ref, entry.reason, entry.detail);
+    for (const entry of token ? [] : blocked) this.feedback.block(entry.ref, entry.reason, entry.detail);
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
     return context;
   }

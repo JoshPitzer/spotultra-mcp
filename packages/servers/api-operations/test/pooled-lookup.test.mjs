@@ -83,6 +83,35 @@ function folderAsked(view) {
 }
 
 const sentBodies = (view) => view.confirmation.writes.flatMap((write) => write.shown.map((shown) => shown.body));
+const salesAndHistory = { tables: { dbo: [], sales: ["customer"], history: ["customer"] }, files: [] };
+const namedLakehouse = {
+  goal: { operations: ["fabric/378"] },
+  answers: { ...perLakehouse.answers, "g1/body:target.oneLake.itemId": { match: { displayName: "ERP_Silver" } } },
+};
+
+async function pickedSalesTable(runtime) {
+  const asked = await settledRun(runtime, namedLakehouse, signal);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.equal(asked.stop.reason, "several_matches");
+  const [question] = asked.questions;
+  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/history/customer"]);
+  const picked = await settledRun(runtime, { run_id: asked.run_id, answers: { [targetPath]: { token: question.facts.candidates[0].token } } }, signal);
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop ?? picked.questions ?? null));
+  return picked;
+}
+
+async function reviewRechecked(runtime, runId) {
+  await settledRun(runtime, { run_id: runId, status: true }, signal);
+  await runtime.runner.idle();
+  const rechecked = await settledRun(runtime, { run_id: runId, status: true }, signal);
+  assert.equal(rechecked.status, "needs_confirmation", JSON.stringify(rechecked.stop ?? rechecked.questions ?? null));
+  return rechecked;
+}
+
+function salesTableSent(view) {
+  assert.deepEqual(view.confirmation.targets.filter((target) => target.for === targetPath).map((target) => [target.id, target.chosen]), [["Tables/sales/customer", true]]);
+  assert.deepEqual(sentBodies(view).map((body) => body.target.oneLake.path), ["Tables/sales/customer"]);
+}
 
 test("a Files record picked for one lakehouse of a set keeps its list after a restart: the folder is still asked, and the Files path is sent", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pooled-restore-"));
@@ -112,10 +141,7 @@ test("a Files record picked for one lakehouse of a set is read again in the File
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
   clock += limits.review_recheck_ms;
   const before = calls.length;
-  await settledRun(runtime, { run_id: first.run_id, status: true }, signal);
-  await runtime.runner.idle();
-  const rechecked = await settledRun(runtime, { run_id: first.run_id, status: true }, signal);
-  assert.equal(rechecked.status, "needs_confirmation", JSON.stringify(rechecked.stop ?? rechecked.questions ?? null));
+  const rechecked = await reviewRechecked(runtime, first.run_id);
   const again = calls.slice(before);
   assert.equal(fileReads(again).length, 1);
   assert.deepEqual([...tableReads(again), ...schemaReads(again)], []);
@@ -203,16 +229,17 @@ test("a shortcut list filtered by a target table named without its schema search
 });
 
 test("a target table the search finds in several schemas, or in none, is decided per shortcut when the target item comes from each shortcut, naming the fits by their paths, and asked once when it is given", async (t) => {
-  const several = { dbo: ["customer"], sales: ["customer"] };
+  const several = { dbo: [], sales: ["customer"], staging: ["customer"] };
   const none = { dbo: ["orders"], sales: [] };
   const outcomes = [
-    [several, "named", { status: "stopped", reason: "record_condition_ambiguous", named: ["Tables/dbo/customer", "Tables/sales/customer"] }],
-    [several, "given", { status: "needs_answer", reason: "several_matches", candidates: ["Tables/dbo/customer", "Tables/sales/customer"] }],
+    [several, "named", { status: "stopped", reason: "record_condition_ambiguous", named: ["Tables/sales/customer", "Tables/staging/customer"] }],
+    [several, "given", { status: "needs_answer", reason: "several_matches", candidates: ["Tables/sales/customer", "Tables/staging/customer"] }],
     [none, "named", { status: "completed", records: [] }],
     [none, "given", { status: "needs_answer", reason: "no_match", candidates: ["Tables/dbo/orders"] }],
   ];
   for (const [tables, form, expected] of outcomes) {
-    const runtime = await corpusRuntime(t, service([], { tables }));
+    const calls = [];
+    const runtime = await corpusRuntime(t, service(calls, { tables }));
     const request = {
       goal: { operations: ["fabric/377"] },
       answers: { "g1/path_parameters:workspaceId": { id: crm }, "g1/path_parameters:itemId": { id: crmLake }, "g1/list": { set: { where: { ...targetConditions[form], "target.oneLake.path": { match: { name: "customer" } } } } } },
@@ -224,6 +251,7 @@ test("a target table the search finds in several schemas, or in none, is decided
     if (expected.named !== undefined) assert.ok(done.stop.detail.endsWith(expected.named.join(runTexts.list_separator)), label);
     if (expected.records !== undefined) assert.deepEqual(done.result.records, expected.records, label);
     if (expected.candidates !== undefined) assert.deepEqual(done.questions.map((question) => [question.ref, question.facts.candidates.map((candidate) => candidate.id)]), [["g1/list/where:target.oneLake.path", expected.candidates]], label);
+    if (tables === several) assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "sales", "staging"], label);
   }
 });
 
@@ -246,4 +274,89 @@ test("a set over the target tables without a schema reads every schema's tables 
   assert.deepEqual(sentBodies(pending).map((body) => [body.name, body.target.oneLake.path]).sort(), [["customer", "Tables/sales/customer"], ["orders", "Tables/dbo/orders"]]);
   assert.equal(schemaReads(calls).length, 1);
   assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "sales"]);
+});
+
+test("a table picked by token among the fits of a name searched in every schema and every list is one target of the confirmation, marked chosen", async (t) => {
+  const runtime = await corpusRuntime(t, service([], salesAndHistory));
+  salesTableSent(await pickedSalesTable(runtime));
+});
+
+test("a plan for a table answered by token does not describe the search that found it, while the same plan answered by name does", async (t) => {
+  const runtime = await corpusRuntime(t, service([], salesAndHistory));
+  const asked = await settledRun(runtime, namedLakehouse, signal);
+  const token = asked.questions[0].facts.candidates[0].token;
+  const searched = await operationHandlers.operation_plan(runtime, namedLakehouse, signal);
+  assert.deepEqual(searched.searched.inputs.map((entry) => entry.ref), [targetPath]);
+  const answered = await operationHandlers.operation_plan(runtime, { ...namedLakehouse, answers: { ...namedLakehouse.answers, [targetPath]: { token }, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } } }, signal);
+  assert.deepEqual(stepEntries(answered).filter((step) => step.role === "search").map((step) => step.step), [`${targetPath}/query_parameters:schema_name`]);
+  assert.equal(answered.searched, undefined);
+});
+
+test("a table picked by token for a target lakehouse named by a match is searched again in its schemas with that lakehouse when the review is rechecked, and the picked path is sent", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const calls = [];
+  const runtime = await corpusRuntime(t, service(calls, salesAndHistory));
+  const picked = await pickedSalesTable(runtime);
+  clock += limits.review_recheck_ms;
+  const before = calls.length;
+  const rechecked = await reviewRechecked(runtime, picked.run_id);
+  const again = calls.slice(before);
+  assert.deepEqual(tableReads(again).map((call) => [call.query.catalog_name, call.query.schema_name]), [[erpLake, "dbo"], [erpLake, "sales"], [erpLake, "history"]]);
+  assert.deepEqual([schemaReads(again).length, fileReads(again).length], [1, 0]);
+  salesTableSent(rechecked);
+});
+
+test("a table picked by token for a target lakehouse named by a match is checked again after a restart, and the picked path is sent", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "pooled-named-restore-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const calls = [];
+  const runtime = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
+  const picked = await pickedSalesTable(runtime);
+  await runtime.close();
+  const restarted = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
+  const before = calls.length;
+  const restored = await reviewRechecked(restarted, picked.run_id);
+  assert.deepEqual(tableReads(calls.slice(before)).map((call) => call.query.schema_name), ["dbo", "sales", "history"]);
+  salesTableSent(restored);
+});
+
+test("a table picked from a schema other than dbo for one lakehouse of a set is found again in its own schema when the review is rechecked, after dbo is read first", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const calls = [];
+  const runtime = await corpusRuntime(t, service(calls, salesAndHistory));
+  const { first, question } = await askedPerLakehouse(runtime);
+  const sales = question.facts.candidates.find((candidate) => candidate.id === "Tables/sales/customer");
+  const pending = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: sales.token } } }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  clock += limits.review_recheck_ms;
+  const before = calls.length;
+  const rechecked = await reviewRechecked(runtime, first.run_id);
+  const again = calls.slice(before);
+  assert.deepEqual(tableReads(again).map((call) => call.query.schema_name), ["dbo", "sales", "history"]);
+  assert.equal(schemaReads(again).length, 1);
+  assert.deepEqual(sentBodies(rechecked).map((body) => body.target.oneLake.path), ["Tables/sales/customer"]);
+});
+
+test("each table named for a new semantic model takes its own dbo-first search: one in dbo and history is the dbo table, one only in sales is found through the schemas", async (t) => {
+  const calls = [];
+  const runtime = await corpusRuntime(t, service(calls, { tables: { dbo: ["customer"], history: ["customer"], sales: ["orders"] } }));
+  const tablesRef = "g1/body:creationPayload.oneLakeTables";
+  const request = {
+    goal: { operations: ["fabric/581"] },
+    answers: {
+      "g1/path_parameters:workspaceId": { id: crm }, "g1/body:displayName": { value: "Sales model" },
+      [tablesRef]: { each: [{ match: { name: "customer" } }, { match: { name: "orders" } }] },
+      [`${tablesRef}/path_parameters:workspace`]: { id: erp }, [`${tablesRef}/path_parameters:item`]: { id: erpLake },
+    },
+  };
+  const made = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
+  const pending = await settledRun(runtime, request, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  const location = (schema, name) => `https://onelake.dfs.fabric.microsoft.com/${erp}/${erpLake}/Tables/${schema}/${name}`;
+  assert.deepEqual(sentBodies(pending)[0].creationPayload.oneLakeTables, [location("dbo", "customer"), location("sales", "orders")]);
+  assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "history", "sales"]);
+  assert.equal(schemaReads(calls).length, 1);
 });

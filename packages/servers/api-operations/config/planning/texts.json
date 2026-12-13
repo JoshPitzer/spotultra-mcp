@@ -279,6 +279,11 @@
     ": the plan then fills it by default from list. Answer with value only where the person states the value."
   ],
   "searched_says": "The run reads every list under lists, and a list under for_each once for each record of record_of. One record that fits the match is used; fits in several come back as candidates and no fit asks.",
+  "searched_first": [
+    "The list is read with ",
+    " set to ",
+    " first: a record that fits the match there is used, and fits in several come back as candidates. The list is read for the other records of record_of only when none fits there."
+  ],
   "unused_says": "These answers were not used: each answers an input of a list that a list: branch, or a candidate token picked from another list, left out of this plan. They were dropped and change nothing; sending them again is harmless.",
   "defaulted_says": "Filled by default from list, not stated by the person; the run shows each value for confirmation and asks where none can be filled. Answer with value to state another.",
   "default_elements_says": "Only the elements under elements are filled by default from list: answer with value as a list, null at each of them and the person's value at every other element."

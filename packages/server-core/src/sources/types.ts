@@ -95,7 +95,7 @@ interface ContextBindingMembers {
   readonly from_condition?: string;
 }
 
-type ContextBinding = ContextBindingMembers & ({ readonly from_match?: undefined; readonly when_absent?: AbsenceRule } | { readonly from_match: string; readonly when_absent: AbsenceRule | MatchAbsenceRule });
+type ContextBinding = ContextBindingMembers & ({ readonly from_match?: undefined; readonly when_absent?: AbsenceRule; readonly first_value?: undefined } | { readonly from_match: string; readonly when_absent: AbsenceRule | MatchAbsenceRule; readonly first_value?: undefined } | { readonly from_match: string; readonly when_absent: MatchAbsenceRule; readonly first_value: string });
 
 interface SelectBy {
   readonly member: string;

@@ -7,7 +7,7 @@ import { copiedMembers, planStep } from "./run-facts.js";
 import { memberValue, sameRecordKey, sentIdentity, type Narrowing } from "./match.js";
 import { RunStop } from "./run-errors.js";
 import type { SelectionLookupCapability, RunItemView } from "./state.js";
-import type { ListRead, OutsideList, ProbeRead } from "./types.js";
+import type { Fits, ListRead, OutsideList, ProbeRead } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import { Waiting, type KnownValues, type RunInputs } from "./execution-inputs.js";
@@ -26,23 +26,28 @@ export class RunSelectionLookup {
     this.probes = new RunUnlistedProbe(lists, transport, signal);
   }
 
-  async read(step: PlanStep, source: IdentitySource, item?: RunItemView): Promise<ListRead> {
-    return this.readEntries(step, source, this.entries(step, item), item);
+  async read(step: PlanStep, source: IdentitySource, item?: RunItemView, fits?: Fits): Promise<ListRead> {
+    return this.readEntries(step, source, this.entries(step, item), item, undefined, fits);
   }
 
-  async readEntries(step: PlanStep, source: IdentitySource, entries: readonly MemberValue[], item?: RunItemView, known?: KnownValues): Promise<ListRead> {
+  async readEntries(step: PlanStep, source: IdentitySource, entries: readonly MemberValue[], item?: RunItemView, known?: KnownValues, fits?: Fits): Promise<ListRead> {
     const searched = this.run.plan.inputs.find((input) => input.step === step.key && input.binding?.kind === bindings.searched);
-    const search = searched?.binding?.kind === bindings.searched ? planStep(this.run, searched.binding.step) : undefined;
+    const binding = searched?.binding?.kind === bindings.searched ? searched.binding : undefined;
+    const search = binding === undefined ? undefined : planStep(this.run, binding.step);
     if (searched === undefined || search?.source === undefined) return this.unique(await this.readWith(step, source, entries), source, step);
+    const first = fits === undefined ? undefined : binding?.first_value;
+    const firstRead = first === undefined ? undefined : this.unique(await this.readWith(step, source, [...entries, { member: searched.member, value: first }]), source, step);
+    if (firstRead !== undefined && (!firstRead.complete || fits?.(firstRead.records))) return firstRead;
     const searchSource = search.source;
     const resolved = new Map([...known ?? [], ...entries.map((entry) => [inputReference(step.key, entry.member), entry.value] as const)]);
     const listed = await this.readEntries(search, searchSource, this.entries(search, item, resolved), item, resolved);
-    const each: ListRead[] = [];
+    const each: ListRead[] = firstRead === undefined ? [] : [firstRead];
     for (const record of listed.records) {
       const value = sentIdentity(searchSource, (member) => this.inputs.bound(record, searchSource[KEYS.records], member, search.key));
-      if (value !== undefined && value !== null) each.push(await this.readWith(step, source, [...entries, { member: searched.member, value }]));
+      if (value !== undefined && value !== null && value !== first) each.push(await this.readWith(step, source, [...entries, { member: searched.member, value }]));
     }
-    return this.unique(unitedRead([{ ...listed, records: [] }, ...each]), source, step);
+    const united = this.unique(unitedRead([{ ...listed, records: [] }, ...each]), source, step);
+    return firstRead === undefined ? united : { ...united, first: firstRead };
   }
 
   private entries(step: PlanStep, item?: RunItemView, known?: KnownValues): MemberValue[] {

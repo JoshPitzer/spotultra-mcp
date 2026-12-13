@@ -131,7 +131,7 @@ export type Binding =
   | { readonly kind: "elements"; readonly value: JsonValue; readonly lookups: readonly ElementLookup[] }
   | { readonly kind: "joined"; readonly parts: readonly string[]; readonly separator: string }
   | DefaultedBinding
-  | { readonly kind: "searched"; readonly step: string }
+  | { readonly kind: "searched"; readonly step: string; readonly first_value?: string }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
   | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }

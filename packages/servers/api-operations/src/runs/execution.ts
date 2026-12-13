@@ -130,8 +130,8 @@ export class Execution {
     if (step?.source === undefined || spec === undefined) refuse(runsConfig.errors.read_invalid);
     await this.prepare();
     const item = this.selectionState.item(choiceItem(this.run, question));
-    const read = (step.repeat !== undefined ? item?.lookups : this.run.lookups)?.get(step.key) ?? await this.selection.lookup(step, step.source, item);
     const matching = await this.selection.recordMatcher(step, step.source, item);
+    const read = await this.selection.listRead(step, item, true, (records) => matching(records, spec).length > 0);
     const expanded = this.selection.matchQuestion(step, step.source, read, matching(read.records, spec), spec, item, undefined, question, true);
     await this.tokens.written();
     if (expanded.question === undefined) refuse(runsConfig.errors.read_invalid);

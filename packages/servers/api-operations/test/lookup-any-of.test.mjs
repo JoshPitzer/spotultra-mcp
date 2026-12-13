@@ -55,16 +55,19 @@ const contracts = {
   "fabric/63": fabric("63", "Links_CreateMany", "POST", "/v1/workspaces/{workspaceId}/manyLinks", {
     body: body([{ name: "requests", type: "array", required: true, items: { type: "object", members: [uuid("itemId", { required: true }), text("path", { required: true })] } }]), response: created,
   }),
+  "fabric/64": fabric("64", "TableLinks_Create", "POST", "/v1/workspaces/{workspaceId}/items/{itemId}/tableLinks", {
+    body: body([{ name: "paths", type: "array", required: true, items: { type: "string" } }]), response: created,
+  }),
 };
 const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
 const schemaSource = {
   operation: "fabric/60", collection: schemasPath, scope: "caller", records: "response:schemas[]", identity: "response:schemas[].name", name: "response:schemas[].name", match_on: ["response:schemas[].name"], paging: continuation,
   context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: "path_parameters:itemId" }],
 };
-const tableSource = (item, schemaAbsent) => ({
+const tableSource = (item, schemaAbsent, first) => ({
   operation: "fabric/61", collection: tables, scope: "caller", records: "response:tables[]", identity: "response:tables[].name", name: "response:tables[].name",
   match_on: ["response:tables[].name", "response:tables[].schema_name", "response:tables[].storage_location"], paging: { by: "first-page-only", next: "response:next_page_token" },
-  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: item }, { input: "query_parameters:schema_name", from_match: "response:tables[].schema_name", when_absent: schemaAbsent }],
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: item }, { input: "query_parameters:schema_name", from_match: "response:tables[].schema_name", when_absent: schemaAbsent, ...(first === undefined ? {} : { first_value: first }) }],
   identity_part: { member: "response:tables[].storage_location", url_path_from: 2, url_scheme: "https" },
 });
 const fileSource = (item, tail) => ({
@@ -76,7 +79,7 @@ const fileSource = (item, tail) => ({
 const listOf = (shown) => [{ records: shown.split("[]")[0] + "[]", scope: "caller", paging: { by: "none" }, show: [shown], conditions: [{ member: shown, compare: "value", applied: "after-reading" }] }];
 const workspaceMember = member("path_parameters:workspaceId", true, "person");
 const schemaMember = { search: { kind: "identity", extra: { source: schemaSource } }, invalid: { kind: "person", extra: {} } };
-const valueSourcesFor = ({ search, schema = search ? "search" : undefined, schemaRequired = true, tail = true }) => {
+const valueSourcesFor = ({ search, schema = search ? "search" : undefined, schemaRequired = true, tail = true, first }) => {
   const schemaAbsent = search ? "search-each" : "resolve-independently";
   const schemaKind = schemaMember[schema] ?? { kind: "person", extra: {} };
   return {
@@ -86,8 +89,9 @@ const valueSourcesFor = ({ search, schema = search ? "search" : undefined, schem
       lists: [{ ...listOf("response:paths[].name")[0], conditions: [...listOf("response:paths[].name")[0].conditions, { member: "response:paths[].isDirectory", compare: "fixed_values", values: [false, true], applied: "after-reading" }], paging: continuation }],
       members: [workspaceMember, member("query_parameters:directory", false, "person"), member("query_parameters:recursive", true, "fixed_values", { source: { values: [false, true] } }), member("query_parameters:continuation", false, "runtime", { source: { handled_by: "paging" } })],
     },
-    "fabric/62": { members: [workspaceMember, member("body:target.itemId", true, "person"), member("body:target.path", true, "person", { lookup: { any_of: [tableSource("body:target.itemId", schemaAbsent), fileSource("body:target.itemId", tail)] } })] },
-    "fabric/63": { members: [workspaceMember, member("body:requests[].itemId", true, "person"), member("body:requests[].path", true, "person", { lookup: { any_of: [tableSource("body:requests[].itemId", schemaAbsent), fileSource("body:requests[].itemId", tail)] } })] },
+    "fabric/62": { members: [workspaceMember, member("body:target.itemId", true, "person"), member("body:target.path", true, "person", { lookup: { any_of: [tableSource("body:target.itemId", schemaAbsent, first), fileSource("body:target.itemId", tail)] } })] },
+    "fabric/63": { members: [workspaceMember, member("body:requests[].itemId", true, "person"), member("body:requests[].path", true, "person", { lookup: { any_of: [tableSource("body:requests[].itemId", schemaAbsent, first), fileSource("body:requests[].itemId", tail)] } })] },
+    "fabric/64": { members: [workspaceMember, member("path_parameters:itemId", true, "person"), member("body:paths", true, "identity", { source: tableSource("path_parameters:itemId", schemaAbsent, first), many: { element: "each paths entry", fill: "either" } })] },
   };
 };
 
@@ -329,6 +333,117 @@ test("a table named without its schema is searched in every schema the schemas l
   assert.equal(pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id, "Tables/sales/customer");
   assert.equal(schemaReads(state).length, 1);
   assert.deepEqual(tableReads(state).map((read) => new URL(read, "https://x").searchParams.get("schema_name")), ["dbo", "sales"]);
+});
+
+const joined = (parts, values) => parts.map((part, index) => part + (values[index] ?? "")).join("");
+const schemaOf = (read) => new URL(read, "https://x").searchParams.get("schema_name");
+const searchOrder = (state) => state.reads.filter((read) => read.includes("/schemas") || read.includes("/tables")).map((read) => read.includes("/schemas") ? "schemas" : schemaOf(read));
+const targetOf = (view) => view.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id;
+
+test("with first_value, a table that fits in the first schema is taken from that read alone: the schemas list and the other schemas are not read, and the plan says so", async (t) => {
+  const { plan, run, state } = await setup(t, { search: true, first: "dbo" });
+  state.tables = { dbo: ["customer"], sales: ["customer"] };
+  const request = link({ match: { name: "customer" } }, tablesOnly);
+  const made = await plan(request);
+  assert.deepEqual(made.searched.inputs[0].for_each.map((entry) => [entry.input, entry.first]), [[schemaRef, joined(texts.searched_first, ["schema_name", JSON.stringify("dbo")])]]);
+  const pending = await run(request);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(targetOf(pending), "Tables/dbo/customer");
+  assert.deepEqual(searchOrder(state), ["dbo"]);
+});
+
+test("with first_value, a table absent there reads the first schema, then the schemas list, then every other schema once, and one fit is taken", async (t) => {
+  const { run, state } = await setup(t, { search: true, first: "dbo" });
+  state.schemas = ["sales", "dbo", "staging"];
+  state.tables = { sales: ["customer"], dbo: ["orders"] };
+  const pending = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(targetOf(pending), "Tables/sales/customer");
+  assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales", "staging"]);
+});
+
+test("with first_value, a table absent there and found in two other schemas gives both as candidates", async (t) => {
+  const { run, state } = await setup(t, { search: true, first: "dbo" });
+  state.schemas = ["dbo", "sales", "staging"];
+  state.tables = { dbo: ["orders"], sales: ["customer"], staging: ["customer"] };
+  const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.equal(asked.stop.reason, "several_matches");
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
+  assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales", "staging"]);
+});
+
+test("with first_value, a failed first read stops the run as before, and a first-page-only first read with its fit is asked about, not taken", async (t) => {
+  const failing = await setup(t, { search: true, first: "dbo" });
+  failing.state.tablesFail = "dbo";
+  const stopped = await failing.run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts], ["stopped", "failed", { operation: "fabric/61", http_status: 500, error_code: "Busy", resumable: false }], JSON.stringify(stopped));
+  assert.deepEqual(searchOrder(failing.state), ["dbo"]);
+  assert.deepEqual(failing.state.sent, []);
+  const partial = await setup(t, { search: true, first: "dbo" });
+  partial.state.tables = { dbo: ["customer"], sales: [] };
+  partial.state.nextPage = "more";
+  const asked = await partial.run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/dbo/customer"]);
+  assert.equal(asked.questions[0].facts.list_complete, false);
+  assert.deepEqual(searchOrder(partial.state), ["dbo"]);
+});
+
+test("with first_value, a first page of the first schema with no fit is asked about as an incomplete read, and no other schema is searched", async (t) => {
+  const { run, state } = await setup(t, { search: true, first: "dbo" });
+  state.tables = { dbo: ["orders"], sales: ["customer"] };
+  state.nextPage = "more";
+  const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.equal(asked.questions[0].facts.list_complete, false);
+  assert.equal(asked.questions[0].facts.candidates, undefined);
+  assert.deepEqual(searchOrder(state), ["dbo"]);
+  assert.deepEqual(state.sent, []);
+});
+
+test("with first_value, a correction after a name that fits nowhere is looked for in the first schema first, in one list or over several", async (t) => {
+  for (const pin of [tablesOnly, {}]) {
+    const { run, state } = await setup(t, { search: true, first: "dbo" });
+    state.tables = { dbo: ["customer"], sales: ["customer"] };
+    state.paths = ["Files/landing"];
+    const asked = await run(link({ match: { name: "custmer" } }, pin));
+    assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+    assert.equal(asked.stop.reason, "no_match");
+    assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales"]);
+    const corrected = await run({ run_id: asked.run_id, answers: { "g1/body:target.path": { match: { name: "customer" } } } });
+    assert.equal(corrected.status, "needs_confirmation", JSON.stringify([pin, corrected.stop ?? corrected.questions ?? null]));
+    assert.equal(targetOf(corrected), "Tables/dbo/customer");
+  }
+});
+
+const tableLinks = (names) => ({ goal: { operations: ["fabric/64"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/path_parameters:itemId": { value: lake }, "g1/body:paths": { each: names.map((name) => ({ match: { name } })) } } });
+
+test("with first_value, several names in one answer each take their fit in the first schema before the others, and a name found only in two other schemas is asked about", async (t) => {
+  const { run, state } = await setup(t, { search: true, first: "dbo" });
+  state.schemas = ["dbo", "history", "sales"];
+  state.tables = { dbo: ["customer"], history: ["customer", "events"], sales: ["orders", "events"] };
+  const pending = await run(tableLinks(["customer", "orders"]));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.deepEqual(searchOrder(state), ["dbo", "schemas", "history", "sales"]);
+  await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual(state.sent, [{ paths: ["Tables/dbo/customer", "Tables/sales/orders"] }]);
+  const asked = await run(tableLinks(["customer", "orders", "events"]));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.equal(asked.stop.reason, "several_matches");
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/history/events", "Tables/sales/events"]);
+  assert.deepEqual(state.sent, [{ paths: ["Tables/dbo/customer", "Tables/sales/orders"] }]);
+});
+
+test("with first_value over several lists, a fit in the first schema is pooled with the Files list, which is read as before", async (t) => {
+  const { run, state } = await setup(t, { search: true, first: "dbo" });
+  state.tables = { dbo: ["customer"], sales: ["customer"] };
+  state.paths = ["Files/customer"];
+  const asked = await run(link({ match: { name: "customer" } }));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => [candidate.id, candidate.list]), [["Tables/dbo/customer", tablesLabel], ["Files/customer", filesLabel]]);
+  assert.deepEqual(searchOrder(state), ["dbo"]);
+  assert.equal(state.reads.filter((read) => read.includes("/files")).length, 1);
 });
 
 test("an answer at the searched input is used instead of the search: the tables list is read for that schema alone", async (t) => {

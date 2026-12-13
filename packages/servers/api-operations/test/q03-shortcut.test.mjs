@@ -104,15 +104,20 @@ test("question 03's first plan carries the target's list forms in the unanswered
   assert.equal(made.questions.some((question) => question.why !== undefined), false);
 });
 
-test("question 03's target lakehouse and workspace refer to their own questions' forms instead of repeating them", async (t) => {
+test("question 03's target workspace refers to its own question's forms, and the target lakehouse, which takes only shortcut target types, carries its own", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
   const { member_forms: forms } = made.questions.find((question) => question.kind === "choice").answer_forms.branch[0];
-  for (const own of ["path_parameters:itemId", "path_parameters:workspaceId"]) {
-    const member = `body:target.oneLake.${own.split(":")[1]}`;
-    assert.deepEqual(forms[member], { answer_forms_as: `g1/${own}`, answer_forms: { same_as: [`g1/${own}`] } }, member);
-  }
-  assert.equal(JSON.stringify(made).split('"Lakehouse"').length, 2);
+  assert.deepEqual(forms["body:target.oneLake.workspaceId"], { answer_forms_as: "g1/path_parameters:workspaceId", answer_forms: { same_as: ["g1/path_parameters:workspaceId"] } });
+  const destination = made.questions.find((question) => question.ref === "g1/path_parameters:itemId").answer_forms;
+  const target = forms["body:target.oneLake.itemId"];
+  assert.equal(target.answer_forms_as, undefined);
+  assert.deepEqual(target.answer_forms.same_as, ["g1/path_parameters:itemId"]);
+  assert.deepEqual(target.answer_forms.narrow_by, destination.narrow_by);
+  const [takes] = target.answer_forms.records_not_taken.says;
+  const [refuses] = destination.records_not_taken.says;
+  assert.ok(takes.startsWith(planningTexts.records_required[0]) && takes.includes('"Lakehouse"') && !takes.includes('"SQLEndpoint"'), takes);
+  assert.ok(refuses.startsWith(planningTexts.records_excluded[0]) && refuses.includes('"SQLEndpoint"') && !refuses.includes('"Lakehouse"'), refuses);
 });
 
 test("question 03's branch names its target workspace and lakehouse with match first, as their own questions do, and the target path's lookup ask comes with its forms", async (t) => {
@@ -121,8 +126,7 @@ test("question 03's branch names its target workspace and lakehouse with match f
   const choice = made.questions.find((question) => question.kind === "choice");
   const formsOf = (member) => memberFormsOf(made, choice, member).answer_forms;
   for (const member of ["body:target.oneLake.workspaceId", "body:target.oneLake.itemId"]) {
-    const shared = made.questions.find((question) => question.ref === choice.answer_forms.branch[0].member_forms[member].answer_forms_as).answer_forms;
-    assert.equal(Object.keys(shared)[0], "match", member);
+    assert.equal(Object.keys(formsOf(member))[0], "match", member);
     assert.deepEqual(formsOf(member).match, ["displayName"], member);
     assert.equal(formsOf(member).set.conditions_in, member.endsWith("workspaceId") ? "fabric/106" : "fabric/343");
   }
@@ -480,14 +484,14 @@ const schemas = ["dbo", "sales", "staging"];
 const bareName = { ...unstated, [targetPath]: { match: { name: "customer" } } };
 const tableRecord = (schema, name = "customer") => ({ name, catalog_name: erpLakehouse, schema_name: schema, table_type: "EXTERNAL", storage_location: `https://onelake.dfs.fabric.microsoft.com/${erpWorkspace}/${erpLakehouse}/Tables/${schema}/${name}` });
 
-function searching(calls, { tables = { dbo: ["Customer"] }, files = [], folders = [] } = {}) {
+function searching(calls, { tables = { dbo: ["Customer"] }, files = [], folders = [], names = schemas, shortcuts = [] } = {}) {
   const stub = service(calls);
   return async (address, init) => {
     const url = new URL(String(address));
     const method = init?.method ?? "GET";
     if (method === "GET" && url.pathname.endsWith("/unity-catalog/schemas")) {
       calls.push({ method, host: url.host, path: url.pathname, query: Object.fromEntries(url.searchParams) });
-      return json({ schemas: schemas.map((name) => ({ name, catalog_name: erpLakehouse, full_name: `${erpLakehouse}.${name}` })) });
+      return json({ schemas: names.map((name) => ({ name, catalog_name: erpLakehouse, full_name: `${erpLakehouse}.${name}` })) });
     }
     if (method === "GET" && url.pathname.endsWith("/unity-catalog/tables")) {
       calls.push({ method, host: url.host, path: url.pathname, query: Object.fromEntries(url.searchParams) });
@@ -497,12 +501,25 @@ function searching(calls, { tables = { dbo: ["Customer"] }, files = [], folders 
       calls.push({ method, host: url.host, path: url.pathname, query: Object.fromEntries(url.searchParams) });
       return json({ paths: [...files.map((name) => ({ name: `${erpLakehouse}/${name}`, isDirectory: "false", contentLength: "1" })), ...folders.map((name) => ({ name: `${erpLakehouse}/${name}`, isDirectory: "true", contentLength: "0" }))] });
     }
+    if (method === "GET" && url.pathname.endsWith("/shortcuts")) {
+      calls.push({ method, host: url.host, path: url.pathname, query: Object.fromEntries(url.searchParams) });
+      return json({ value: shortcuts });
+    }
     return stub(address, init);
   };
 }
 
 const readsOf = (calls) => calls.filter((call) => call.method === "GET");
 const tableReads = (calls) => calls.filter((call) => call.path.endsWith("/unity-catalog/tables"));
+const readSequence = (calls) => readsOf(calls).map((call) => {
+  if (call.path === "/v1/workspaces") return "fabric/106";
+  if (call.path.endsWith("/items")) return "fabric/343";
+  if (call.path.endsWith("/lakehouses")) return "fabric/410";
+  if (call.path.endsWith("/shortcuts")) return "fabric/377";
+  if (call.path.endsWith("/unity-catalog/schemas")) return "onelake/62";
+  if (call.path.endsWith("/unity-catalog/tables")) return `onelake/64 ${call.query.schema_name}`;
+  return call.host === "api.onelake.fabric.microsoft.com" ? "onelake/72" : call.path;
+});
 
 test("question 03 with the target table named alone plans with no question: the plan shows the path searched in the tables list for each schema and in the Files list", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
@@ -517,27 +534,20 @@ test("question 03 with the target table named alone plans with no question: the 
   assert.equal(entry.ref, targetPath);
   assert.deepEqual(entry.lists.map((list) => list.split(" (")[1]), ["onelake/64)", "onelake/72)"]);
   assert.deepEqual(entry.for_each.map((each) => [each.list.split(" (")[1], each.record_of.split(" (")[1], each.input]), [["onelake/64)", "onelake/62)", "g1/body:target.oneLake.path/query_parameters:schema_name"]]);
+  assert.deepEqual(entry.for_each.map((each) => each.first), [planningTexts.searched_first.map((part, index) => part + (["schema_name", JSON.stringify("dbo")][index] ?? "")).join("")]);
   const row = made.inputs.flatMap((group) => group.inputs).find((input) => input.member === "body:path");
   assert.equal(row.state, "defaulted");
 });
 
-test("question 03 with the target table named alone reads the schemas once, the tables once per schema and the Files list once, then confirms the one fit with no pick", async (t) => {
+test("question 03 with the target table named alone, in dbo and in history, reads dbo's tables first and takes the dbo table: no schemas list, no other schema, no pick", async (t) => {
   const calls = [];
-  const runtime = await corpusRuntime(t, searching(calls));
-  const first = await settledRun(runtime, { goal, answers: bareName }, signal);
+  const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["Customer"], history: ["Customer"] }, names: ["dbo", "history"] }));
+  const first = await settledRun(runtime, { goal, answers: { ...unstated, [targetPath]: { match: { name: "customer" } } } }, signal);
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
-  const reads = readsOf(calls);
-  assert.equal(reads.filter((call) => call.path === "/v1/workspaces").length, 1);
-  assert.equal(reads.filter((call) => call.path.endsWith("/items")).length, 2);
-  assert.equal(reads.filter((call) => call.path.endsWith("/unity-catalog/schemas")).length, 1);
-  assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), schemas);
-  assert.equal(reads.filter((call) => call.host === "api.onelake.fabric.microsoft.com").length, 1);
-  assert.equal(reads.filter((call) => call.path.endsWith("/lakehouses")).length, 1);
-  assert.equal(reads.length, 9);
+  assert.deepEqual(readSequence(calls), ["fabric/106", "fabric/343", "fabric/343", "onelake/64 dbo", "onelake/72", "fabric/410"]);
   assert.deepEqual(first.confirmation.defaulted.inputs.map((input) => [input.ref, input.value]), [["g1/body:path", "Tables/dbo"]]);
-  const target = first.confirmation.targets.find((entry) => entry.for === targetPath);
-  assert.equal(target.id, "Tables/dbo/Customer");
-  assert.equal(target.chosen, undefined);
+  const targets = first.confirmation.targets.filter((entry) => entry.for === targetPath);
+  assert.deepEqual(targets.map((target) => [target.id, target.chosen]), [["Tables/dbo/Customer", undefined]]);
   const done = await settledRun(runtime, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? null));
   const writes = calls.filter((call) => call.method !== "GET");
@@ -546,14 +556,45 @@ test("question 03 with the target table named alone reads the schemas once, the 
   assert.deepEqual(writes[0].body.target, { oneLake: { workspaceId: erpWorkspace, itemId: erpLakehouse, path: "Tables/dbo/Customer" } });
 });
 
-test("question 03 with the target table named alone gives candidates when the name fits in two schemas, and a picked one is sent", async (t) => {
+test("question 03 with the target table named alone and absent from dbo reads dbo, then the schemas list, then each other schema, and takes the one fit", async (t) => {
   const calls = [];
-  const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["customer"], sales: ["customer"] } }));
+  const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["orders"], sales: ["customer"] } }));
+  const first = await settledRun(runtime, { goal, answers: bareName }, signal);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+  assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo", "onelake/62", "onelake/64 sales", "onelake/64 staging"]);
+  assert.equal(readSequence(calls).filter((read) => read === "onelake/72").length, 1);
+  assert.equal(first.confirmation.targets.find((entry) => entry.for === targetPath).id, "Tables/sales/customer");
+});
+
+test("a shortcut list filtered by a target table named alone keeps the shortcut to the dbo table, reading only dbo's tables, whether the target item comes from each shortcut or is given", async (t) => {
+  const shortcutTo = (name, schema) => ({ name, path: "Tables", target: { type: "OneLake", oneLake: { workspaceId: erpWorkspace, itemId: erpLakehouse, path: `Tables/${schema}/customer` } } });
+  const targets = {
+    named: { "target.oneLake.workspaceId": { match: { displayName: "ERP Data Products [Dev]" } }, "target.oneLake.itemId": { match: { displayName: "ERP_Silver" } } },
+    given: { "target.oneLake.workspaceId": erpWorkspace, "target.oneLake.itemId": erpLakehouse },
+  };
+  for (const [form, target] of Object.entries(targets)) {
+    const calls = [];
+    const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["customer"], sales: ["customer"] }, shortcuts: [shortcutTo("in_dbo", "dbo"), shortcutTo("in_sales", "sales")] }));
+    const request = {
+      goal: { operations: ["fabric/377"] },
+      answers: { "g1/path_parameters:workspaceId": { id: crmWorkspace }, "g1/path_parameters:itemId": { id: crmLakehouse }, "g1/list": { set: { where: { ...target, "target.oneLake.path": { match: { name: "customer" } } } } } },
+    };
+    const done = await settledRun(runtime, request, signal);
+    assert.equal(done.status, "completed", JSON.stringify([form, done.stop ?? done.questions ?? null]));
+    assert.deepEqual(done.result.records.map((record) => record.name), ["in_dbo"], form);
+    assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo"], form);
+  }
+});
+
+test("question 03 with the target table named alone gives candidates when the name fits in two schemas other than dbo, and a picked one is sent", async (t) => {
+  const calls = [];
+  const runtime = await corpusRuntime(t, searching(calls, { tables: { sales: ["customer"], staging: ["customer"] } }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
   assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
   const [question] = first.questions;
   assert.equal(question.ref, targetPath);
-  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id).sort(), ["Tables/dbo/customer", "Tables/sales/customer"]);
+  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
+  assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo", "onelake/62", "onelake/64 sales", "onelake/64 staging"]);
   const sales = question.facts.candidates.find((candidate) => candidate.id === "Tables/sales/customer");
   const confirming = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: sales.token } } }, signal);
   assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
@@ -602,7 +643,7 @@ test("question 03 with the table's schema in the match reads only that schema's 
   assert.equal(calls.some((call) => call.path.endsWith("/unity-catalog/schemas") || call.host === "api.onelake.fabric.microsoft.com"), false);
 });
 
-test("question 03 still takes a branch answer as the person's choice of list, and then searches only the tables list's schemas", async (t) => {
+test("question 03 still takes a branch answer as the person's choice of list, and then searches only the tables list, dbo first", async (t) => {
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls));
   const answers = { ...bareName, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } };
@@ -612,7 +653,7 @@ test("question 03 still takes a branch answer as the person's choice of list, an
   const first = await settledRun(runtime, { goal, answers }, signal);
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
   assert.equal(calls.some((call) => call.host === "api.onelake.fabric.microsoft.com"), false);
-  assert.equal(tableReads(calls).length, schemas.length);
+  assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo"]);
 });
 
 test("question 03 with the target named alone and found only in the Files list fills no folder by default, and asks for it", async (t) => {

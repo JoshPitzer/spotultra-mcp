@@ -76,3 +76,7 @@ export function stepSpec(binding: Binding | undefined, step: string): SelectSpec
   if (binding?.kind === bindings.select) return pooledSpec(binding, step) ?? binding;
   return binding?.kind === bindings.elements ? binding.lookups.find((lookup) => lookup.step === step) ?? pooledSpec(binding, step) : undefined;
 }
+
+export function tokenBound(binding: Binding | undefined, step: string): boolean {
+  return stepSpec(binding, step)?.token !== undefined;
+}

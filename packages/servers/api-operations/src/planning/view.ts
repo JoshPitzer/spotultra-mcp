@@ -1,9 +1,9 @@
-import { KEYS, deprecationView, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, deprecationView, interleave, memberName, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, effects, questionKinds, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanInput, PlanStep, Question } from "./types.js";
 import { listLabel } from "./identity-inputs.js";
-import { poolSteps, servedSpecs } from "./references.js";
+import { poolSteps, servedSpecs, tokenBound } from "./references.js";
 import { conditionForms } from "./catalog.js";
 import { choiceMembers, namedRecords } from "./question-shape.js";
 import { goalReason } from "./input-forms.js";
@@ -217,16 +217,21 @@ function defaultedView(plan: Plan): JsonObject {
   return entries.length ? { [names.defaulted]: { [names.says]: planningConfig.texts.defaulted_says, [grouped.inputs]: entries } } : {};
 }
 
+function searchedFirst(member: string, first: string | undefined): JsonObject {
+  return first === undefined ? {} : { [planningConfig.refs.replies.first]: interleave(planningConfig.texts.searched_first, [memberName(member), JSON.stringify(first)]) };
+}
+
 function searchedView(plan: Plan): JsonObject {
   const { replies: names, grouped } = planningConfig.refs;
   const steps = new Map(plan.steps.map((step) => [step.key, step]));
   const label = (key: string): string => { const source = steps.get(key)?.source; return source === undefined ? key : listLabel(source); };
-  const searches = plan.inputs.filter((input) => input.binding?.kind === bindings.searched);
+  const inputs = new Map(plan.inputs.map((input) => [input.ref, input]));
+  const searches = plan.inputs.filter((input) => input.binding?.kind === bindings.searched && !tokenBound(inputs.get(steps.get(input.step)?.serves ?? input.step)?.binding, input.step));
   const served = plan.inputs.flatMap((input) => servedSpecs(input.binding).map((spec) => ({ owner: input.ref, at: spec.at ?? [], reads: poolSteps(spec) })));
   const covered = new Set(served.flatMap((entry) => entry.reads));
   const own = [...new Set(searches.map((input) => input.step))].filter((key) => !covered.has(key)).map((key) => ({ owner: steps.get(key)?.serves ?? key, at: steps.get(key)?.at ?? [], reads: [key] }));
   const entries = [...served, ...own].flatMap(({ owner, at, reads }) => {
-    const each = searches.flatMap((other) => reads.includes(other.step) && other.binding?.kind === bindings.searched ? [{ [names.list]: label(other.step), [names.record_of]: label(other.binding.step), [names.input]: other.ref }] : []);
+    const each = searches.flatMap((other) => reads.includes(other.step) && other.binding?.kind === bindings.searched ? [{ [names.list]: label(other.step), [names.record_of]: label(other.binding.step), [names.input]: other.ref, ...searchedFirst(other.member, other.binding.first_value) }] : []);
     return reads.length > 1 || each.length ? [{ [names.ref]: owner, ...(at.length ? { [names.elements]: [[...at]] } : {}), [names.lists]: reads.map(label), ...(each.length ? { [names.for_each]: each } : {}) }] : [];
   });
   return entries.length ? { [names.searched]: { [names.says]: planningConfig.texts.searched_says, [grouped.inputs]: entries } } : {};

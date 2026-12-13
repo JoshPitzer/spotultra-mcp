@@ -88,19 +88,24 @@ function defaultedInputs(run: RunView, steps: ReadonlySet<string>): JsonObject {
   return filled.length ? { [sections.defaulted]: { says: texts.defaulted_says, inputs: capped(filled) } } : {};
 }
 
+function chosenMark(run: RunView, ref: string): JsonObject {
+  return run.picked.has(ref) ? { chosen: true } : {};
+}
+
 function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step) && input.binding?.kind !== bindings.defaulted).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
     const selection = run.selections.get(step.key);
     const listed = selection?.list === undefined ? step : listedIn(poolMembers(run, step), selection) ?? step;
-    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, ...(step.at === undefined ? {} : { element: [...step.at] }), list: listed.source![KEYS.collection], ...targetsOf(run, listed, selection).get(record) }));
+    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, ...(step.at === undefined ? {} : { element: [...step.at] }), list: listed.source![KEYS.collection], ...targetsOf(run, listed, selection).get(record), ...chosenMark(run, step.serves!) }));
   });
+  const shown = new Set(found.map((entry) => entry.for));
   for (const ref of refs) {
     const picked = run.picked.get(ref);
-    if (picked === undefined) continue;
+    if (picked === undefined || shown.has(ref)) continue;
     const step = { key: ref, source: picked.source, ...(picked.list === undefined ? {} : { list: picked.list }) } as PlanStep;
-    found.push(...picked.selection.records.map((record) => ({ for: ref, list: picked.source[KEYS.collection], ...targetsOf(run, step, picked.selection).get(record), chosen: true })));
+    found.push(...picked.selection.records.map((record) => ({ for: ref, list: picked.source[KEYS.collection], ...targetsOf(run, step, picked.selection).get(record), ...chosenMark(run, ref) })));
   }
   return found.length ? { [sections.targets]: capped(found), ...cutTargets(found.length) } : {};
 }

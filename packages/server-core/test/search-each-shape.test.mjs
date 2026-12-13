@@ -20,3 +20,11 @@ test("search-each stands only on a from_match binding, as the corpus refuses wit
   invalid(source([{ input: "query_parameters:schema_name", when_absent: "search-each" }]));
   invalid(source([{ ...searched, when_absent: "search-all" }]));
 });
+
+test("first_value stands only beside search-each, as a non-empty text, as the corpus refuses with search_each_first_invalid", () => {
+  valid(source([{ ...searched, first_value: "dbo" }]));
+  invalid(source([{ ...searched, first_value: "" }]));
+  invalid(source([{ ...searched, when_absent: "resolve-independently", first_value: "dbo" }]));
+  invalid(source([{ input: "query_parameters:schema_name", from: "path_parameters:schema", first_value: "dbo" }]));
+  invalid(source([{ ...searched, first_value: 1 }]));
+});

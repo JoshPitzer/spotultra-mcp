@@ -36,6 +36,11 @@ export function unitedRead(reads: readonly ListRead[]): ListRead {
   };
 }
 
+export function firstFitting(read: ListRead, fitting: (records: readonly unknown[]) => readonly unknown[]): { readonly read: ListRead; readonly fits: readonly unknown[] } {
+  const first = read.first === undefined ? [] : fitting(read.first.records);
+  return read.first !== undefined && first.length ? { read: read.first, fits: first } : { read, fits: fitting(read.records) };
+}
+
 function headerContinuation(paging: Paging): { readonly address: string; readonly member: string } | undefined {
   const token = paging[KEYS.token];
   const query = paging[KEYS.token_query_parameter];

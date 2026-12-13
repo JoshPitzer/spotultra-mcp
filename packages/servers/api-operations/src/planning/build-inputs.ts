@@ -17,7 +17,7 @@ import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, ty
 import { appliedModes, bindings, choiceStatuses, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { refuse, formInvalid, selectedSet } from "./request.js";
-import { PlanRefusal, type Answer, type MemberForms, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type MemberForms, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
 import type { ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -118,8 +118,7 @@ export class PlanInputPlanner {
         if (member[KEYS.kind] === valueKinds.identity) awaited.push({ member: member[KEYS.member], ref: key, source: member[KEYS.source] as IdentitySource });
         continue;
       }
-      if (bound?.kind === bindings.searched) { await this.identityBindings.searched(context, member, required, bound); continue; }
-      if (bound !== undefined) { this.registry.record(baseInput(context, member, required, bound.kind === bindings.value ? states.fixed : states.context, { binding: bound })); continue; }
+      if (bound !== undefined) { await this.boundMember(context, member, required, bound); continue; }
       const preset = presets.get(member[KEYS.member]);
       if (preset !== undefined) {
         if (preset.answer === undefined) { this.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: preset.value } })); continue; }
@@ -146,6 +145,18 @@ export class PlanInputPlanner {
     }
     this.withBranchForms(context, branchForms);
     this.requiredGroups(context);
+  }
+
+  async boundMembers(context: StepContext): Promise<void> {
+    for (const member of context.loaded.document[KEYS.members]) {
+      const bound = context.bound.get(member[KEYS.member]);
+      if (bound !== undefined) await this.boundMember(context, member, member[KEYS.required], bound);
+    }
+  }
+
+  private async boundMember(context: StepContext, member: ValueMember, required: boolean, bound: Binding): Promise<void> {
+    if (bound.kind === bindings.searched) { await this.identityBindings.searched(context, member, required, bound); return; }
+    this.registry.record(baseInput(context, member, required, bound.kind === bindings.value ? states.fixed : states.context, { binding: bound }));
   }
 
   private requiredWhenChosen(context: StepContext, member: ValueMember): boolean {

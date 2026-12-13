@@ -599,6 +599,7 @@
         "context_from",
         "context_value",
         "context_match",
+        "context_search_first",
         "context_condition"
       ]
     },
@@ -624,6 +625,14 @@
         "input": "pattern:request_address",
         "from_match": "pattern:response_address",
         "when_absent": "one_of:vocabulary:when_absent|vocabulary:match_absent"
+      }
+    },
+    "context_search_first": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_match": "pattern:response_address",
+        "when_absent": "vocabulary:match_absent",
+        "first_value": "pattern:non_empty"
       }
     },
     "context_condition": {

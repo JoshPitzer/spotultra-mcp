@@ -13,6 +13,7 @@ import { PlanSets } from "./build-sets.js";
 import { PlanInputPlanner } from "./build-inputs.js";
 import { PlanResultBuilder } from "./build-result.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
+import { tokenBound } from "./references.js";
 
 const { errors, refs } = planningConfig;
 
@@ -67,8 +68,9 @@ class Planner {
     while (this.graph.hasDeferred()) {
       const task = this.graph.takeDeferred();
       if (task.serves !== undefined) this.answers.inherit(task.serves, task.ref);
-      const context = await this.graph.supplier(task, this.compiler.conditionMatches);
-      if (context !== undefined) await this.inputPlanner.members(context);
+      const token = tokenBound(this.registry.byRef.get(task.serves ?? task.ref)?.binding, task.ref);
+      const context = await this.graph.supplier(task, this.compiler.conditionMatches, token);
+      if (context !== undefined) await (token ? this.inputPlanner.boundMembers(context) : this.inputPlanner.members(context));
     }
     this.inputPlanner.finishBeforeSets();
     this.sets.finishSet();

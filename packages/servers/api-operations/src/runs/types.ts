@@ -48,6 +48,8 @@ export interface Withheld {
   readonly reason: string;
 }
 
+export type Fits = (records: readonly unknown[]) => boolean;
+
 export interface ListRead {
   readonly records: readonly unknown[];
   readonly complete: boolean;
@@ -59,6 +61,7 @@ export interface ListRead {
   readonly duplicates?: number;
   readonly parents?: readonly Parent[];
   readonly beside?: JsonObject;
+  readonly first?: ListRead;
 }
 
 type Parent = {

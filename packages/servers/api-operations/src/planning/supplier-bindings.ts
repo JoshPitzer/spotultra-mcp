@@ -31,7 +31,11 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
     if (condition !== undefined) { bound.set(binding[KEYS.input], condition); continue; }
     const matched = fromMatch === undefined ? undefined : stated(fromMatch);
     if (matched !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value: matched }); continue; }
-    if (fromMatch !== undefined && binding[KEYS.when_absent] === matchAbsenceRules["search-each"]) { bound.set(binding[KEYS.input], { kind: bindings.searched, step: ref(task.ref, binding[KEYS.input]) }); continue; }
+    if (fromMatch !== undefined && binding[KEYS.when_absent] === matchAbsenceRules["search-each"]) {
+      const first = binding[KEYS.first_value];
+      bound.set(binding[KEYS.input], { kind: bindings.searched, step: ref(task.ref, binding[KEYS.input]), ...(first === undefined ? {} : { first_value: first }) });
+      continue;
+    }
     const fromMember = binding[KEYS.from_member];
     const from = binding[KEYS.from];
     const fallback = binding[KEYS.fallback];
