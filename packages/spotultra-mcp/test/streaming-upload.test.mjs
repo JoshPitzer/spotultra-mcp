@@ -63,7 +63,7 @@ function inlineArguments(h, parts) {
 
 async function callOnce(h, args, pieces) {
   const before = h.records.length;
-  const sent = await h.called("operation_call", args, pieces);
+  const sent = await h.succeeded("operation_call", args, pieces);
   assert.equal(h.records.length, before + 1);
   return { sent, record: h.records.at(-1), handed: h.handed.at(-1) };
 }
@@ -88,7 +88,7 @@ const fixturePayloads = () => new Map(fixture.parts.map((part) => [sha256(part.p
 test("the gateway calls the authored file upload planner", async (t) => {
   const h = await harness(t);
   const tool = "operation_plan";
-  const plan = await h.called(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
+  const plan = await h.succeeded(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
   assert.equal(plan.runnable, false);
   const refAt = plan.questions.columns.indexOf("ref");
   assert.ok(plan.questions.rows.some((row) => row[refAt] === "g1/body:$root"), JSON.stringify(plan.questions));
@@ -209,7 +209,7 @@ test("cancelling an operation_call while the receiver holds the stream back ends
   assert.ok(h.records[0].bytes < payload.bytes);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   h.receiver.respond = undefined;
-  const sent = await h.called("operation_call", inlineArguments(h, fixture.parts));
+  const sent = await h.succeeded("operation_call", inlineArguments(h, fixture.parts));
   assert.equal(sent.http_status, 200);
   assert.equal(h.records.length, 2);
   assert.equal((await h.records[1].held).length, spooledParts, "the large parts waited on disk until they were sent");
@@ -270,7 +270,7 @@ const reproduced = [
 ];
 
 async function calledWith(h, spec, value, pieces) {
-  await h.called("operation_form", { id: spec.id });
+  await h.succeeded("operation_form", { id: spec.id });
   const args = { id: spec.id, input: { ...spec.base, [spec.slot]: value }, wait_for_completion: false };
   const before = h.records.length;
   const body = await h.called("operation_call", args, pieces);
@@ -375,7 +375,7 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
   const pieceBound = settings.stdio.spool.chunk_bytes;
   for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
   assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
-  await h.called("operation_form", { id: "fabric/411" });
+  await h.succeeded("operation_form", { id: "fabric/411" });
   const proven = await h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
   assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
   assert.equal(h.records.length, 1, "only the value that fits the ceiling was sent");
@@ -416,7 +416,7 @@ function keepBodies(h) {
 test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
   const h = await harness(t, { threshold: 64 });
   keepBodies(h);
-  await h.called("operation_form", { id: "fabric/411" });
+  await h.succeeded("operation_form", { id: "fabric/411" });
   const call = (input) => h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
   const within = await call({ "body:description": "d".repeat(200) });
   assert.equal(within.http_status, 201, JSON.stringify(within.error ?? within.violations));
@@ -434,7 +434,7 @@ test("a spooled body text is held to its contract's max_length, and one for a me
 
 test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
   const h = await harness(t, { threshold: 64 });
-  await h.called("operation_form", { id: "fabric/411" });
+  await h.succeeded("operation_form", { id: "fabric/411" });
   const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
   keepBodies(h);
   const sent = await h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
@@ -452,7 +452,7 @@ test("a byte-order mark in a spooled text reaches the receiver byte for byte, an
 
 test("a spooled text for a member with format byte is checked as base64 as a text given in the call is, and taken when it is canonical", async (t) => {
   const h = await harness(t, { threshold: 64 });
-  const form = await h.called("operation_form", { id: "onelake/23" });
+  const form = await h.succeeded("operation_form", { id: "onelake/23" });
   const input = {};
   for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = slot.name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
   const block = Buffer.alloc(60, 7).toString("base64");
@@ -544,8 +544,8 @@ test("the Azure SQL token gets the same verdict and the same bytes on the wire w
       request.on("data", (chunk) => chunks.push(chunk));
       request.once("end", () => { bodies.push(Buffer.concat(chunks).toString("utf8")); response.writeHead(202, { "content-type": "application/json" }); response.end(JSON.stringify({ id: "job", status: "NotStarted" })); });
     };
-    await h.called("operation_form", { id: "power-bi/207" });
-    const sent = await h.called("operation_call", { id: "power-bi/207", input: input("c".repeat(40)), wait_for_completion: false });
+    await h.succeeded("operation_form", { id: "power-bi/207" });
+    const sent = await h.succeeded("operation_call", { id: "power-bi/207", input: input("c".repeat(40)), wait_for_completion: false });
     assert.equal(sent.code, undefined, JSON.stringify(sent));
     const smuggled = await h.called("operation_call", { id: "power-bi/207", input: input(`${marker.placeholder}${"z".repeat(20)}`) });
     assert.equal(bodies.length, 1, "the refused request was not sent");
@@ -563,7 +563,7 @@ test("an XML text with a control character and a binary body that is not canonic
   for (const threshold of [undefined, 24]) {
     const h = await harness(t, threshold === undefined ? {} : { threshold });
     const call = async (id, input) => {
-      await h.called("operation_form", { id });
+      await h.succeeded("operation_form", { id });
       return (await h.called("operation_call", { id, input })).code;
     };
     codes.push([
@@ -590,7 +590,7 @@ test("an opaque credential literal and a named binding send the same wire bytes 
   for (const threshold of [undefined, 16]) {
     const h = await harness(t, { threshold, binding });
     const id = "power-bi/127";
-    await h.called("operation_form", { id });
+    await h.succeeded("operation_form", { id });
     for (const credential of [literal, binding]) {
       const input = { "path:gatewayId": workspaceId, "path:datasourceId": reportId,
         "body:credentialDetails.credentials": credential, "body:credentialDetails.credentialType": "OAuth2",
@@ -603,7 +603,7 @@ test("an opaque credential literal and a named binding send the same wire bytes 
         request.on("data", (chunk) => chunks.push(chunk));
         request.once("end", () => { body = JSON.parse(Buffer.concat(chunks)); response.writeHead(200); response.end(); });
       };
-      const sent = await h.called("operation_call", { id, input, wait_for_completion: false });
+      const sent = await h.succeeded("operation_call", { id, input, wait_for_completion: false });
       assert.equal(sent.code, undefined, JSON.stringify(sent));
       assert.equal(body.credentialDetails.credentials, credential === literal ? literal : synthetic);
     }
@@ -653,13 +653,13 @@ test("the gateway pages the review and confirms one upload run for 265 files", h
     "g1/path_parameters:workspaceGUID": identity,
     "g1/path_parameters:itemGUID": identity,
   };
-  const plan = await h.called("operation_plan", { goal, answers });
+  const plan = await h.succeeded("operation_plan", { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   async function run(args) {
-    let reply = await h.called("operation_run", args);
+    let reply = await h.succeeded("operation_run", args);
     while (reply.status === "running") {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      reply = await h.called("operation_run", { run_id: reply.run_id, status: true });
+      reply = await h.succeeded("operation_run", { run_id: reply.run_id, status: true });
     }
     return reply;
   }
@@ -669,7 +669,7 @@ test("the gateway pages the review and confirms one upload run for 265 files", h
   const reviewed = [];
   while (reviewed.length < expected.length) {
     const offset = reviewed.length;
-    const page = await h.called("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
+    const page = await h.succeeded("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
     assert.equal(page.offset, offset);
     assert.equal(page.total, expected.length);
     assert.ok(page.writes.length > 0 && page.writes.length <= 100);

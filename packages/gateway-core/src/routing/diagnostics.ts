@@ -1,12 +1,14 @@
+import { contractsConfig } from "../contracts/config.js";
 import { GatewayError } from "../contracts/errors.js";
-import { isObject, jsonObject } from "../contracts/json.js";
+import { jsonObject } from "../contracts/json.js";
 import type { CallReply, DiagnosticStore, GatewayLimits, JsonObject, JsonValue } from "../contracts/types.js";
 import { redacted } from "../privacy/redaction.js";
 import { routingConfig } from "./config.js";
-import { textBlock } from "./result.js";
+import { textBlock, textOf } from "./result.js";
 
 const { members, messages } = routingConfig.diagnostics;
-const { json_kind: kind, text_content_type: textType } = routingConfig.gateway;
+const results = contractsConfig.replies.result_members;
+const kind = routingConfig.gateway.json_kind;
 
 function fits(value: JsonObject, limits: GatewayLimits): boolean {
   try {
@@ -39,11 +41,24 @@ export async function diagnosticError(error: GatewayError, limits: GatewayLimits
 }
 
 function excerpt(content: readonly JsonValue[], limits: GatewayLimits): JsonValue[] {
-  return content.flatMap((item) => isObject(item) && item.type === textType && typeof item.text === "string" ? [textBlock(item.text.slice(0, limits.summary_chars))] : []);
+  let left = limits.summary_chars;
+  return content.flatMap((item) => {
+    const text = textOf(item);
+    if (text === undefined || left === 0) return [];
+    const kept = text.slice(0, left);
+    left -= kept.length;
+    return [textBlock(kept)];
+  });
 }
 
-export async function diagnosticReply(reply: CallReply, limits: GatewayLimits, store: DiagnosticStore): Promise<CallReply> {
+export interface DiagnosticOrigin {
+  readonly server: string;
+  readonly tool: string;
+}
+
+export async function diagnosticReply(reply: CallReply, origin: DiagnosticOrigin, limits: GatewayLimits, store: DiagnosticStore): Promise<CallReply> {
   const full: CallReply = { isError: reply.isError, content: redacted(reply.content) as JsonValue[] };
   if (fits(full, limits)) return full;
-  return { isError: full.isError, content: [...excerpt(full.content, limits), textBlock(JSON.stringify(await saved(full, store)))] };
+  const file: JsonObject = { [members.server]: origin.server, [members.tool]: origin.tool, [results.is_error]: full.isError, [results.content]: full.content };
+  return { isError: full.isError, content: [...excerpt(full.content, limits), textBlock(JSON.stringify(await saved(file, store)))] };
 }

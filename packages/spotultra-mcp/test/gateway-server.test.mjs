@@ -179,10 +179,11 @@ test("a tool-returned error reaches the caller as its content blocks, unchanged 
   const limits = { diagnostic_inline_bytes: 4096 };
   const shortened = await upstreamGateway(t, large, limits);
   assert.equal(shortened.result.isError, true);
-  const [first, second, notice] = shortened.result.content;
+  const notice = shortened.result.content.at(-1);
+  const excerpt = shortened.result.content.slice(0, -1).map((block) => block.text).join("");
   const summary = (await configuration(t)).settings.gateway_limits.summary_chars;
-  assert.equal(first.text, result.content[0].text.slice(0, summary));
-  assert.equal(second.text.length, summary);
+  assert.equal(excerpt.length, summary);
+  assert.ok(excerpt.startsWith(result.content[0].text.slice(0, summary)));
   assert.equal(JSON.stringify(shortened.result).includes(credential), false);
   const { diagnostic_truncated: truncated, diagnostic_file: file, next_step: nextStep } = JSON.parse(notice.text);
   assert.equal(truncated, true);
@@ -190,6 +191,7 @@ test("a tool-returned error reaches the caller as its content blocks, unchanged 
   const saved = JSON.parse(await readFile(file, "utf8"));
   assert.equal(JSON.stringify(saved).includes(credential), false);
   assert.equal(JSON.parse(saved.content[1].text).large.length, 8192);
+  assert.equal(saved.tool, fixtureTool.name);
 });
 
 test("configuration assigns provenance", async (t) => {

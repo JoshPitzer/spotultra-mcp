@@ -5,5 +5,12 @@
   },
   "execution_outcomes": {
     "not_established": "not_established"
+  },
+  "result_members": {
+    "content": "content",
+    "structured_content": "structuredContent",
+    "is_error": "isError",
+    "type": "type",
+    "text": "text"
   }
 }

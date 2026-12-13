@@ -67,7 +67,6 @@ const routing = JSON.parse(await readFile(new URL("../config/routing/gateway.jso
 const contractsJson = JSON.parse(await readFile(new URL("../config/contracts/json.json", import.meta.url), "utf8"));
 const formerReplyLimit = 256 * 1024;
 const assertDepth = (value, depth) => assertJson(value, Number.MAX_SAFE_INTEGER, depth, routing.catalog_search_kind);
-const bytes = (value) => Buffer.byteLength(JSON.stringify(value), contractsJson.encoding);
 const position = { type: ["string", "null"] };
 const searchTool = {
   name: "catalog_lookup",
@@ -228,31 +227,39 @@ async function callResult(result) {
 const structured = { accepted: true, label: "ready", counts: { done: 2, left: 0 } };
 const textBlock = (value) => ({ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) });
 
-test("a successful call's reply content is the upstream content blocks themselves, in order, with no envelope and no second escaping", async (t) => {
-  const text = JSON.stringify({ items: [{ id: "a", name: "Sales \"Q1\"" }], total: 1 });
+test("a successful call's reply content is the upstream content blocks themselves, in order, with no envelope and no second escaping", async () => {
+  const answer = { items: [{ id: "a", name: "Sales \"Q1\"" }], total: 1 };
+  const text = JSON.stringify(answer);
   const image = { type: "image", data: "AAAA", mimeType: "image/png" };
   const upstream = { content: [{ type: "text", text }, image], _meta: { trace: "fixture" } };
   const reply = await callResult(upstream);
   assert.deepEqual(reply, { isError: false, content: upstream.content });
   assert.equal(reply.content[0].text, text);
-  const former = { kind: "tool_result", server_id: defaultDefinition.id, source: "shipped", tool: cases.tool.name, result: upstream };
-  t.diagnostic(`agent-facing characters with the former envelope: ${JSON.stringify(former).length}, now: ${reply.content[0].text.length}`);
-  assert.ok(reply.content[0].text.length < JSON.stringify(former).length);
+  assert.deepEqual(JSON.parse(reply.content[0].text), answer);
 });
 
-test("a call result whose single text block is the exact JSON copy of structuredContent, in any key order, is returned as that block alone", async () => {
-  const same = { structuredContent: structured, content: [textBlock(structured)] };
-  assert.deepEqual(await callResult(same), { isError: false, content: same.content });
-  const reordered = { structuredContent: structured, content: [textBlock({ counts: { left: 0, done: 2 }, label: "ready", accepted: true })] };
-  assert.deepEqual(await callResult(reordered), { isError: false, content: reordered.content });
+test("a call result with any text block that is the exact JSON copy of structuredContent, in any key order, is returned as its upstream blocks alone", async () => {
+  const restated = [
+    { structuredContent: structured, content: [textBlock(structured)] },
+    { structuredContent: structured, content: [textBlock({ counts: { left: 0, done: 2 }, label: "ready", accepted: true })] },
+    { structuredContent: structured, content: [textBlock(structured), textBlock(structured)] },
+    { structuredContent: structured, content: [{ ...textBlock(structured), annotations: { audience: ["user"] } }] },
+    { structuredContent: structured, content: [textBlock("RequestId: fixture"), textBlock(structured), { type: "image", data: "AAAA", mimeType: "image/png" }] },
+  ];
+  for (const result of restated) assert.deepEqual(await callResult(result), { isError: false, content: result.content });
+});
+
+test("an upstream error whose text restates structuredContent is returned as its content blocks alone, with isError", async () => {
+  const failure = { error: { code: "not_found", message: "The item was not found." } };
+  const result = { isError: true, structuredContent: failure, content: [textBlock(failure)] };
+  assert.deepEqual(await callResult(result), { isError: true, content: result.content });
 });
 
 test("a call result whose content does not restate structuredContent keeps the upstream blocks and adds structuredContent as one more text block", async () => {
   const added = [
     { structuredContent: structured, content: [textBlock({ ...structured, label: "not ready" })] },
-    { structuredContent: structured, content: [textBlock(structured), textBlock(structured)] },
     { structuredContent: structured, content: [textBlock("not json")] },
-    { structuredContent: structured, content: [{ ...textBlock(structured), annotations: { audience: ["user"] } }] },
+    { structuredContent: structured, content: [textBlock({ accepted: true }), { type: "image", data: "AAAA", mimeType: "image/png" }] },
     { structuredContent: structured, content: [] },
   ];
   for (const result of added) assert.deepEqual(await callResult(result), { isError: false, content: [...result.content, textBlock(structured)] });

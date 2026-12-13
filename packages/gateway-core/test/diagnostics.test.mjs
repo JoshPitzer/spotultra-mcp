@@ -208,6 +208,21 @@ test("an oversized tool-returned error keeps the start of each text block, then 
   assert.equal(fixture.saved.length, 1);
   assert.equal(JSON.stringify(fixture.saved).includes("s3cr3t"), false);
   assert.equal(fixture.saved[0].content[0].text, `${"x".repeat(8192)} password=${marker}`);
+  assert.equal(fixture.saved[0].server_id, definition.id);
+  assert.equal(fixture.saved[0].tool, cases.tool.name);
+  assert.equal(fixture.saved[0].isError, true);
+});
+
+test("an oversized tool-returned error of many short text blocks is cut to summary_chars in all", async () => {
+  const limits = { diagnostic_inline_bytes: 4096, summary_chars: 100 };
+  const blocks = Array.from({ length: 200 }, (_, index) => ({ type: "text", text: `failure ${String(index).padStart(3, "0")} ${"z".repeat(28)}` }));
+  const fixture = gateway({ limits, callTool: async () => ({ isError: true, content: blocks }) });
+  const reply = await call(fixture.gateway);
+  const excerpt = reply.content.slice(0, -1);
+  assert.equal(excerpt.map((block) => block.text).join(""), blocks.map((block) => block.text).join("").slice(0, limits.summary_chars));
+  assert.equal(excerpt.length, Math.ceil(limits.summary_chars / blocks[0].text.length));
+  assert.equal(JSON.parse(reply.content.at(-1).text).diagnostic_truncated, true);
+  assert.equal(fixture.saved[0].content.length, blocks.length);
 });
 
 test("an oversized tool-returned error that cannot be saved says so after its excerpt", async () => {

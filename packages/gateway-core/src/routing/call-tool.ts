@@ -39,7 +39,7 @@ export async function callTool(input: CallToolInput): Promise<CallReply> {
   }
   try {
     const reply = callReply(result);
-    return input.finish(reply.isError ? await diagnosticReply(reply, input.limits, input.services.diagnostics) : reply);
+    return input.finish(reply.isError ? await diagnosticReply(reply, { server: input.target.definition.id, tool: input.tool.name }, input.limits, input.services.diagnostics) : reply);
   } catch (error) {
     if (error instanceof GatewayError) {
       throw new GatewayError(error.code, error.message, { ...error.details, upstream_call_completed: true });

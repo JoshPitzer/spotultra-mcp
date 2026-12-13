@@ -1,11 +1,12 @@
 import { fromJsonSchema, McpServer, type ContentBlock } from "@modelcontextprotocol/server";
-import { GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { search as required, serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
-const { format } = serverConfig;
+const { errors, format } = serverConfig;
+const resultMembers = contractsConfig.replies.result_members;
 
 export interface CallServices {
   prepared(signal: AbortSignal): Promise<void>;
@@ -18,6 +19,10 @@ interface ServerServices {
   readonly compactSearch?: (reply: JsonObject) => JsonObject;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
+}
+
+function contentBlocks(content: unknown): content is ContentBlock[] {
+  return Array.isArray(content) && content.every((block) => isObject(block) && typeof block[resultMembers.type] === "string");
 }
 
 function searchInput(configuration: ApplicationConfiguration, dimensions: JsonObject): JsonObject {
@@ -38,10 +43,11 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     annotations: settings.tool.annotations,
   }, async (request, context) => {
     try {
-      const reply = await gateway.execute(request, context.mcpReq.signal);
-      if (reply.isError || context.mcpReq.signal.aborted) await services.call?.ended();
+      const { isError, content } = await gateway.execute(request, context.mcpReq.signal);
+      if (!contentBlocks(content)) throw new GatewayError(errors.unavailable.code, errors.unavailable.message);
+      if (isError || context.mcpReq.signal.aborted) await services.call?.ended();
       else await services.call?.prepared(context.mcpReq.signal);
-      return { isError: reply.isError, content: reply.content as ContentBlock[] };
+      return { isError, content };
     } catch (error) {
       await services.call?.ended();
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
