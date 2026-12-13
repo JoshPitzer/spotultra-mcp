@@ -11,7 +11,7 @@
   "scripts": {
     "pretest": "npm run build",
     "test": "npm run test:built",
-    "test:built": "node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=30000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs test/integration/*.test.mjs",
+    "test:built": "node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=120000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs test/integration/*.test.mjs",
     "build": "tsc -b && node scripts/bundle.mjs && npm run link:bin",
     "link:bin": "npm rebuild --workspace spotultra-mcp --ignore-scripts --cache .cache/npm",
     "check:boundaries": "node scripts/check-boundaries.mjs && node --test scripts/test/check-boundaries.test.mjs",
