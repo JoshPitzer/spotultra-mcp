@@ -1,11 +1,9 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { LifecycleKind } from "../contracts/index.js";
-import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import { LifecycleError } from "./errors.js";
-import { own } from "./paths.js";
 import type { LifecycleResult } from "./types.js";
 
 const { errors } = lifecycleConfig;
@@ -25,11 +23,3 @@ export function bytes(value: unknown): number {
   return Buffer.byteLength(encoded);
 }
 
-export function sameJson(left: unknown, right: unknown): boolean {
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return left === right;
-  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((item, index) => sameJson(item, right[index]));
-  if (!isObject(left) || !isObject(right)) return false;
-  const a = Object.keys(left).sort();
-  const b = Object.keys(right).sort();
-  return a.length === b.length && a.every((key, index) => key === b[index] && sameJson(own(left, key).value, own(right, key).value));
-}

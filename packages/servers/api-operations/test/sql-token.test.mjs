@@ -6,6 +6,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { questionOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
@@ -102,7 +103,8 @@ test("control 1: every declared field in the corpus is one of the eleven, and th
   }
   assert.deepEqual([...found.entries()].sort(), [...expected.entries()].sort());
   const described = await operationHandlers.operation_describe(runtime, { id: "power-bi/207" }, signal);
-  const slot = described.form.slots.find((candidate) => candidate.key === "body:paginatedReportConfiguration.identities");
+  const describedForm = expandedForm(described.form);
+  const slot = describedForm.slots.find((candidate) => candidate.key === "body:paginatedReportConfiguration.identities");
   assert.deepEqual(slot.descriptor.items.members.find((member) => member.name === "identityBlob.value").credential_input.sql_token, { marker, says: sqlToken.says, present: ["username"] });
 });
 

@@ -1,20 +1,19 @@
 import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
-import { jsonObject } from "../contracts/json.js";
-import type { DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, ServerDescription, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
+import { assertJson } from "../contracts/json.js";
+import type { CallReply, DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, ServerDescription, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
 import { diagnosticError } from "./diagnostics.js";
 import { parseRequest } from "./requests.js";
-import "./result.js";
 import { validatedSpooled, type SpooledStrings } from "./spooled.js";
 import { admitTools } from "./tools.js";
 import { validateArguments } from "./argument-validation.js";
 import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds, sources } = contractsConfig.replies;
+const { kinds } = contractsConfig.replies;
 const { json_kind: jsonKind, listed_tools_field: listedToolsField, codes, messages } = routingConfig.gateway;
 const { kinds: requestKinds, operations_filters: operationsFilters } = routingConfig.requests;
 
@@ -83,10 +82,11 @@ export function createGateway(input: GatewayInput): Gateway {
     return { kind: kinds.operation_search, server_id: definition.id, ...part };
   }
 
-  function finisher(signal: AbortSignal | undefined): (reply: JsonObject) => JsonObject {
+  function finisher(signal: AbortSignal | undefined): <T extends JsonObject>(reply: T) => T {
     return (reply) => {
       assertActive(signal);
-      return jsonObject(reply, undefined, limits.json_max_depth, jsonKind);
+      assertJson(reply, undefined, limits.json_max_depth, jsonKind);
+      return reply;
     };
   }
 
@@ -119,7 +119,7 @@ export function createGateway(input: GatewayInput): Gateway {
     }
   }
 
-  async function run(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
+  async function run(value: unknown, signal?: AbortSignal): Promise<CallReply> {
     assertActive(signal);
     const request = parseRequest(value, limits, requestKinds.call);
     const args = request.arguments ?? {};
@@ -128,10 +128,9 @@ export function createGateway(input: GatewayInput): Gateway {
     try {
       const tools = await listed(target, signal);
       assertActive(signal);
-      const origin = { server_id: target.definition.id, source: target.definition.source ?? sources.unknown };
       const tool = chosen(tools, request.tool!);
       if (!validatedSpooled(tool, args, input.spooled)) validateArguments(tool, args);
-      return await callTool({ services: input, target, tool, arguments: args, origin, limits, signal, finish });
+      return await callTool({ services: input, target, tool, arguments: args, limits, signal, finish });
     } catch (error) {
       throw unavailable(error, signal);
     }

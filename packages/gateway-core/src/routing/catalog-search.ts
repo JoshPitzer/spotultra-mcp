@@ -1,14 +1,15 @@
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
-import { isObject, jsonObject, parsed } from "../contracts/json.js";
+import { jsonObject, parsed } from "../contracts/json.js";
 import type { JsonObject, JsonValue, ResolvedUpstream, SearchToolDeclaration, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { redacted } from "../privacy/redaction.js";
 import { routingConfig } from "./config.js";
 import { validateArguments } from "./argument-validation.js";
+import { contentOf, failed, structuredOf, textOf } from "./result.js";
 
 const shared = contractsConfig.errors.codes;
 const names = routingConfig.requests.arguments;
-const { catalog_search_kind: kind, read_only_annotation: readOnly, text_content_type: textType, codes, messages } = routingConfig.gateway;
+const { catalog_search_kind: kind, read_only_annotation: readOnly, codes, messages } = routingConfig.gateway;
 
 interface CatalogSearchInput {
   readonly upstream: UpstreamProvider;
@@ -34,13 +35,11 @@ function refusal(tool: string, error: unknown): JsonObject {
 }
 
 function embedded(result: JsonObject): JsonValue {
-  if (isObject(result.structuredContent)) return result.structuredContent as JsonObject;
-  const content = result.content;
-  if (Array.isArray(content) && content.length === 1) {
-    const item = content[0];
-    if (isObject(item) && item.type === textType && typeof item.text === "string") return parsed(item.text) ?? item.text;
-  }
-  return result;
+  const structured = structuredOf(result);
+  if (structured !== undefined) return structured;
+  const content = contentOf(result);
+  const text = content.length === 1 ? textOf(content[0]) : undefined;
+  return text === undefined ? result : parsed(text) ?? text;
 }
 
 function fitted(input: CatalogSearchInput, part: JsonObject, withoutDetails?: JsonObject): JsonObject {
@@ -80,7 +79,7 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
     return fitted(input, refusal(name, error));
   }
   const answer = embedded(result);
-  if (result.isError === true) {
+  if (failed(result)) {
     const error = fitted(input, failure(name, codes.catalog_search_failed, messages.catalog_search_failed, answer), failure(name, codes.catalog_search_failed, messages.catalog_search_failed));
     return redacted(error) as JsonObject;
   }

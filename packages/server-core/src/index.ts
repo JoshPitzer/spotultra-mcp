@@ -28,7 +28,7 @@ export { distance } from "./shared/distance.js";
 export { ApiOperationsError } from "./shared/errors.js";
 export { validInvocationContext } from "./shared/identity.js";
 export { interleave } from "./shared/interleave.js";
-export { canonicalJson, isObject, type JsonObject, type JsonValue } from "./shared/json.js";
+export { canonicalJson, isObject, rowsOf, sameJson, type JsonObject, type JsonValue } from "./shared/json.js";
 export { sameNameKey } from "./shared/names.js";
 export { pattern } from "./shared/pattern.js";
 export { resolveSelect } from "./shared/select.js";

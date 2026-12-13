@@ -9,6 +9,7 @@ import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
+import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
@@ -79,8 +80,8 @@ test("an offered authored server is hosted and called by its own id, and a hidde
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
-  assert.equal(api.kind, "tool_result");
-  assert.equal(api.server_id, apiId);
+  assert.equal(api.isError, false, JSON.stringify(api).slice(0, 400));
+  assert.ok(Array.isArray(JSON.parse(api.content[0].text).items.rows));
 });
 
 test("operations returns api-operations' operation search first page, and the CLI server is not offered", async (t) => {
@@ -102,11 +103,10 @@ test("the gateway holds operation_search to its published seven-position list: a
   t.after(() => application.close());
   const valid = ["list", "workspace", "whole", null, "tenant", null, "tenant admin"];
   for (const dimensions of [[...valid, "extra"], valid.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "tenant admin"]]) {
-    await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && error.details.violations.every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
+    await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && violationsOf(error.details).every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
   }
   const called = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: valid, limit: 1 } });
-  assert.equal(called.kind, "tool_result");
-  assert.notEqual(called.result.isError, true, JSON.stringify(called).slice(0, 400));
+  assert.equal(called.isError, false, JSON.stringify(called).slice(0, 400));
   const found = await application.gateway.operations({ dimensions: valid, limit: 1 });
   assert.equal(found.error, undefined, JSON.stringify(found).slice(0, 400));
   assert.deepEqual(found.result.dimensions, { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "tenant admin" });
@@ -118,7 +118,7 @@ test("a server turned off in the profile is left out, and the other authored ser
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
-  assert.equal(api.kind, "tool_result");
+  assert.equal(api.isError, false, JSON.stringify(api).slice(0, 400));
 });
 
 async function searchToolOf(t, configuration, application) {

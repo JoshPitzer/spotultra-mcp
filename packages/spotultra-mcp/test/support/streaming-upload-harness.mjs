@@ -115,18 +115,21 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
     await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "streaming-upload-test", version: "0.0.0" } }).answered;
     await write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`]);
 
+    async function replied(request, pieces) {
+      return (await send("tools/call", { name: settings.tool.name, arguments: request }, pieces).answered).result;
+    }
     async function gateway(request, pieces) {
-      const reply = await send("tools/call", { name: settings.tool.name, arguments: request }, pieces).answered;
-      const body = JSON.parse(reply.result.content[0].text);
-      return body;
+      return JSON.parse((await replied(request, pieces)).content[0].text);
     }
+    const operationsRequest = (tool, args) => ({ server_id: "spotultra/api-operations", tool, arguments: args });
     async function called(tool, args, pieces) {
-      return gateway({ server_id: "spotultra/api-operations", tool, arguments: args }, pieces);
+      return gateway(operationsRequest(tool, args), pieces);
     }
-    async function upstream(tool, args, pieces) {
-      const body = await called(tool, args, pieces);
-      assert.equal(body.error, undefined, JSON.stringify(body.error));
-      return JSON.parse(body.result.content[0].text);
+    async function succeeded(tool, args, pieces) {
+      const result = await replied(operationsRequest(tool, args), pieces);
+      const body = JSON.parse(result.content[0].text);
+      assert.equal(result.isError, false, JSON.stringify(body).slice(0, 400));
+      return body;
     }
     function answersTo(id, count) {
       const found = () => written.map((text) => JSON.parse(text)).filter((message) => message.id === id);
@@ -148,8 +151,8 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       privateGate.tool = tool;
       return { reached, open };
     }
-    await upstream("operation_form", { id: operation });
-    const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate};
+    await succeeded("operation_form", { id: operation });
+    const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, succeeded, send, write, stdin, answersTo, holdPrivate};
     return h;
   };
 }

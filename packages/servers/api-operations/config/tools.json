@@ -128,7 +128,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "{\"id\":\"fabric/567\"}: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots[].key."
+            "description": "{\"id\":\"fabric/567\"}: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
           }
         }
       },
@@ -502,7 +502,7 @@
               "minLength": 1
             },
             "uniqueItems": true,
-            "description": "{\"select\":[\"displayName\",\"id\"]}, at start only: fields of the goal's records to return, dotted for nested; default every field. Valid names are operation_describe's selectable_response_paths; an unknown name is refused with the valid ones."
+            "description": "{\"select\":[\"displayName\",\"id\"]}, at start only: fields of the goal's records to return, dotted for nested; default every field. Valid names are operation_describe's form.response_variants selectable_paths; an unknown name is refused with the valid ones."
           },
           "max_items": {
             "type": "integer",
@@ -776,7 +776,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "{\"select\":[\"id\",\"displayName\"]} returns only those fields, up to 64: a bare name matches in the response and in each list record; a full path from operation_form's selectable_response_paths, e.g. \"response:value[].id\", is exact. Leave it out for every field."
+            "description": "{\"select\":[\"id\",\"displayName\"]} returns only those fields, up to 64: a bare name matches in the response and in each list record; a full path from operation_form's response_variants selectable_paths, e.g. \"response:value[].id\", is exact. Leave it out for every field."
           },
           "max_items": {
             "type": "integer",
@@ -803,7 +803,7 @@
             "properties": {
               "path": {
                 "type": "string",
-                "description": "\"path\":\"response:value[].displayName\": the list and the field to compare, a path from operation_form selectable_response_paths with one []."
+                "description": "\"path\":\"response:value[].displayName\": the list and the field to compare, a path from operation_form response_variants selectable_paths with one []."
               },
               "equals": {
                 "type": [

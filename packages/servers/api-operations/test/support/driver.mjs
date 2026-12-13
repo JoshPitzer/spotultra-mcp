@@ -1,11 +1,12 @@
 import { operationHandlers } from "../../dist/src/server/operations.js";
 import { guid, sample } from "./builders.mjs";
 import { optionalEntries, planOf, stepEntries } from "./plan-groups.mjs";
+import { expandedForm } from "./form-replies.mjs";
 
 const forms = new Map();
 
 async function formOf(api, id) {
-  if (!forms.has(id)) forms.set(id, await operationHandlers.operation_form(api, { id }));
+  if (!forms.has(id)) forms.set(id, expandedForm(await operationHandlers.operation_form(api, { id })));
   return forms.get(id);
 }
 

@@ -38,7 +38,7 @@ test("server config keeps its existing shape and order", () => {
     errors: {
       unavailable: { code: "gateway_unavailable", message: "The gateway could not complete the request." },
     },
-    format: { indent: 2, line_end: "\n", content_type: "text" },
+    format: { indent: 2, line_end: "\n" },
   }));
 });
 

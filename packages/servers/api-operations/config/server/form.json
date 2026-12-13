@@ -1,0 +1,64 @@
+{
+  "form": {
+    "slots": "slots",
+    "key": "key",
+    "location": "location",
+    "name": "name",
+    "required": "required",
+    "required_when_body_sent": "required_when_body_sent",
+    "descriptor": "descriptor",
+    "slot_columns": [
+      "key",
+      "required",
+      "descriptor",
+      "server_owned",
+      "required_when_body_sent",
+      "instruction"
+    ],
+    "empty_slot_columns": [
+      "key",
+      "required",
+      "descriptor"
+    ],
+    "required_wrappers": "required_wrappers",
+    "member_groups": "member_groups",
+    "group_columns": [
+      "members",
+      "choose"
+    ],
+    "choose": "choose",
+    "says": "says",
+    "selectable_response_paths": "selectable_response_paths",
+    "response_variants": "response_variants",
+    "variant_columns": [
+      "status",
+      "lifecycle",
+      "selectable_paths",
+      "headers"
+    ],
+    "status": "status",
+    "selectable_paths": "selectable_paths",
+    "file_downloads": "file_downloads",
+    "download_columns": [
+      "status",
+      "logical_filename"
+    ],
+    "value_sources": "value_sources",
+    "error": "error"
+  },
+  "value_sources": {
+    "status": "status",
+    "source_operations": "source_operations",
+    "pagings": "pagings",
+    "contexts": "contexts",
+    "meaning_lists": "meaning_lists"
+  },
+  "describe": {
+    "contract": "contract",
+    "form": "form",
+    "deprecated_values": "deprecated_values",
+    "form_id": "id",
+    "form_plane": "plane",
+    "record_provider": "provider"
+  }
+}

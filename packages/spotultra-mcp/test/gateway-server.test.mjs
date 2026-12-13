@@ -42,20 +42,20 @@ function request() {
   return { server_id: "microsoft/test", tool: "synthetic", arguments: {} };
 }
 
-test("broker propagates upstream tool failure to top-level isError without changing its body", async (t) => {
-  const body = { kind: "tool_result", result: { isError: true, content: [{ type: "text", text: "synthetic failure" }] } };
-  const { client, tool } = await pair(t, async () => body);
+test("broker propagates upstream tool failure to top-level isError and returns its content blocks unchanged", async (t) => {
+  const reply = { isError: true, content: [{ type: "text", text: "synthetic failure" }] };
+  const { client, tool } = await pair(t, async () => reply);
   const result = await client.callTool({ name: tool.name, arguments: request() }, { toolDefinition: tool });
   assert.equal(result.isError, true);
-  assert.deepEqual(JSON.parse(result.content[0].text), body);
+  assert.deepEqual(result.content, reply.content);
 });
 
-test("broker propagates successful tool result with isError false", async (t) => {
-  const body = { kind: "tool_result", result: { isError: false, content: [{ type: "text", text: "synthetic success" }] } };
-  const { client, tool } = await pair(t, async () => body);
+test("broker propagates successful tool result with isError false and returns its content blocks unchanged", async (t) => {
+  const reply = { isError: false, content: [{ type: "text", text: JSON.stringify({ value: "synthetic \"success\"" }) }, { type: "text", text: "second" }] };
+  const { client, tool } = await pair(t, async () => reply);
   const result = await client.callTool({ name: tool.name, arguments: request() }, { toolDefinition: tool });
   assert.equal(result.isError, false);
-  assert.deepEqual(JSON.parse(result.content[0].text), body);
+  assert.deepEqual(result.content, reply.content);
 });
 
 test("broker preserves typed gateway error and does not publish raw unexpected errors", async (t) => {
@@ -120,7 +120,6 @@ test("a Microsoft protocol error reaches the caller with its code, message and d
       ...microsoftError.data,
       "x-unfamiliar": { nested: { trace: ["first", { depth: 3, reason: null }] }, authorization: "[redacted]", note: "retry with Bearer [redacted]", accessToken: "[redacted]" },
     },
-    automatic_retry: false,
     execution_outcome: "not_established",
   });
 });
@@ -131,7 +130,7 @@ test("the broker delivers every row of a successful large upstream reply", async
   const response = { content: [{ type: "text", text: JSON.stringify({ rows }) }] };
   const { result, fixture } = await upstreamGateway(t, response);
   assert.equal(result.isError, false);
-  assert.deepEqual(JSON.parse(result.content[0].text).result.content, response.content);
+  assert.deepEqual(result.content, response.content);
   assert.equal(fixture.state.calls, 1);
 });
 
@@ -140,7 +139,8 @@ test("the broker returns a complete report definition larger than eight MiB in a
   const text = JSON.stringify(definition);
   const { result, fixture } = await upstreamGateway(t, { content: [{ type: "text", text }] });
   assert.equal(result.isError, false);
-  assert.ok(JSON.parse(result.content[0].text).result.content[0].text === text);
+  assert.equal(result.content.length, 1);
+  assert.ok(result.content[0].text === text);
   assert.equal(fixture.state.calls, 1);
 });
 
@@ -154,7 +154,7 @@ test("a Microsoft protocol error too large for the reply is flagged as shortened
   const { error } = JSON.parse(text);
   assert.equal(error.code, "upstream_protocol_error");
   const { diagnostic_file: file, next_step: nextStep, ...shortened } = error.details;
-  assert.deepEqual(shortened, { protocol_code: microsoftError.code, protocol_message: microsoftError.message, automatic_retry: false, execution_outcome: "not_established", diagnostic_truncated: true });
+  assert.deepEqual(shortened, { protocol_code: microsoftError.code, protocol_message: microsoftError.message, execution_outcome: "not_established", diagnostic_truncated: true });
   assert.equal(typeof nextStep, "string");
   assert.ok(file.startsWith(join(downloads, "gateway")));
   const saved = await readFile(file, "utf8");
@@ -162,29 +162,37 @@ test("a Microsoft protocol error too large for the reply is flagged as shortened
   assert.deepEqual(JSON.parse(saved), {
     code: "upstream_protocol_error",
     message: error.message,
-    details: { protocol_code: microsoftError.code, protocol_message: microsoftError.message, protocol_data: { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: "[redacted]" } }, automatic_retry: false, execution_outcome: "not_established" },
+    details: { protocol_code: microsoftError.code, protocol_message: microsoftError.message, protocol_data: { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: "[redacted]" } }, execution_outcome: "not_established" },
   });
 });
 
-test("a tool-returned error reaches the caller unchanged except for redacted credentials, and is saved complete when too large", async (t) => {
+test("a tool-returned error reaches the caller as its content blocks, unchanged except for redacted credentials, and is cut and saved complete when too large", async (t) => {
   const credential = "fixture-credential-value";
   const failure = { http_status: 400, error_code: "InvalidInput", error_text: `{"requestId":"00000000-0000-0000-0000-000000000000","password":"${credential}"}`, request_ids: { "x-ms-request-id": "00000000-0000-0000-0000-000000000000" } };
   const response = { isError: true, content: [{ type: "text", text: JSON.stringify({ error: { code: "api_error_response", details: failure } }) }], structuredContent: { detail: { client_secret: credential, kept: true } } };
   const { result } = await upstreamGateway(t, response);
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text.includes(credential), false);
-  const reply = JSON.parse(result.content[0].text);
-  assert.deepEqual(reply.result.structuredContent, { detail: { client_secret: "[redacted]", kept: true } });
-  assert.deepEqual(JSON.parse(JSON.parse(reply.result.content[0].text).error.details.error_text), { requestId: "00000000-0000-0000-0000-000000000000", password: "[redacted]" });
+  assert.equal(result.content.length, 2);
+  assert.deepEqual(JSON.parse(JSON.parse(result.content[0].text).error.details.error_text), { requestId: "00000000-0000-0000-0000-000000000000", password: "[redacted]" });
+  assert.deepEqual(JSON.parse(result.content[1].text), { detail: { client_secret: "[redacted]", kept: true } });
   const large = { ...response, structuredContent: { ...response.structuredContent, large: "x".repeat(8192) } };
-  const shortened = await upstreamGateway(t, large, { diagnostic_inline_bytes: 4096 });
+  const limits = { diagnostic_inline_bytes: 4096 };
+  const shortened = await upstreamGateway(t, large, limits);
   assert.equal(shortened.result.isError, true);
-  const { result: kept, diagnostic_truncated: truncated, diagnostic_file: file } = JSON.parse(shortened.result.content[0].text);
-  assert.deepEqual(kept, { isError: true });
+  const notice = shortened.result.content.at(-1);
+  const excerpt = shortened.result.content.slice(0, -1).map((block) => block.text).join("");
+  const summary = (await configuration(t)).settings.gateway_limits.summary_chars;
+  assert.equal(excerpt.length, summary);
+  assert.ok(excerpt.startsWith(result.content[0].text.slice(0, summary)));
+  assert.equal(JSON.stringify(shortened.result).includes(credential), false);
+  const { diagnostic_truncated: truncated, diagnostic_file: file, next_step: nextStep } = JSON.parse(notice.text);
   assert.equal(truncated, true);
+  assert.equal(typeof nextStep, "string");
   const saved = JSON.parse(await readFile(file, "utf8"));
   assert.equal(JSON.stringify(saved).includes(credential), false);
-  assert.equal(saved.result.structuredContent.large.length, 8192);
+  assert.equal(JSON.parse(saved.content[1].text).large.length, 8192);
+  assert.equal(saved.tool, fixtureTool.name);
 });
 
 test("configuration assigns provenance", async (t) => {

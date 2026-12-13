@@ -1,4 +1,4 @@
-import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
+import { fromJsonSchema, McpServer, type ContentBlock } from "@modelcontextprotocol/server";
 import { contractsConfig, GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { search as required, serverConfig } from "./config.js";
@@ -6,7 +6,7 @@ import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
 const { format } = serverConfig;
-const replyKinds = contractsConfig.replies.kinds;
+const textType = contractsConfig.replies.text_type as "text";
 
 export interface CallServices {
   prepared(signal: AbortSignal): Promise<void>;
@@ -41,15 +41,13 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     annotations: settings.tool.annotations,
   }, async (request, context) => {
     try {
-      const reply = await gateway.execute(request, context.mcpReq.signal);
-      const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
-      const text = JSON.stringify(reply);
-      if (upstreamError || context.mcpReq.signal.aborted) await services.call?.ended();
+      const { isError, content } = await gateway.execute(request, context.mcpReq.signal);
+      if (isError || context.mcpReq.signal.aborted) await services.call?.ended();
       else await services.call?.prepared(context.mcpReq.signal);
-      return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
+      return { isError, content: content as ContentBlock[] };
     } catch (error) {
       await services.call?.ended();
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const search = searchTool(configuration, gateway, compactSearch);
@@ -59,9 +57,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     annotations: settings.tools.instructions.annotations,
   }, async (request, context) => {
     try {
-      return { content: [{ type: format.content_type as "text", text: JSON.stringify(await search(request, context.mcpReq.signal)) }] };
+      return { content: [{ type: textType, text: JSON.stringify(await search(request, context.mcpReq.signal)) }] };
     } catch (error) {
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const report = services.status;
@@ -72,9 +70,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       annotations: settings.tools.status.annotations,
     }, async () => {
       try {
-        return { content: [{ type: format.content_type as "text", text: JSON.stringify(await report(), null, format.indent) }] };
+        return { content: [{ type: textType, text: JSON.stringify(await report(), null, format.indent) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+        return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
       }
     });
   }

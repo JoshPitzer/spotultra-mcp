@@ -7,7 +7,8 @@ import type { LifecycleLimits, LifecycleRequest, LifecycleResponse, LinkedCompos
 import { trackingUrl } from "./urls.js";
 import { header } from "./headers.js";
 import { LifecycleError } from "./errors.js";
-import { lifecycleKinds, sameJson } from "./support.js";
+import { sameJson } from "../shared/json.js";
+import { lifecycleKinds } from "./support.js";
 import { own, readPath } from "./paths.js";
 
 const { errors, patterns } = lifecycleConfig;

@@ -11,6 +11,7 @@ import { inputEntries, optionalEntries, planOf, rowsOf, writtenListEntries } fro
 import { contractOf, liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun, writeRows } from "./support/runs.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const writes = liveOperations.filter((id) => contractOf(id).method !== "GET" && valueSourceOf(id).members.some((member) => member.member.startsWith("body:") && member.member.includes("[].")));
 
@@ -31,7 +32,7 @@ test("every list of a request body whose elements a person writes is offered as 
     assert.deepEqual(shown.map((entry) => [entry.ref, entry.members]), offered.map((entry) => [entry.ref, [...entry.members]]), id);
     if (offered.length === 0) continue;
     counts.operations += 1;
-    const form = await operationHandlers.operation_form(api, { id });
+    const form = expandedForm(await operationHandlers.operation_form(api, { id }));
     for (const list of offered) {
       counts.lists += 1;
       const address = list.ref.slice("g1/".length);

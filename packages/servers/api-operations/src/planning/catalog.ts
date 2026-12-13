@@ -1,4 +1,4 @@
-import { compareModes, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { compareModes, interleave, isObject, rowsOf, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { requestInvalid } from "./request.js";
 import type { ListChild } from "./types.js";
@@ -14,10 +14,6 @@ function isChildRow(row: JsonObject): boolean {
 
 export function childLabel(member: string, list: string): string {
   return interleave(texts.child_member_label, [member, list]);
-}
-
-function rowsOf(value: JsonValue | undefined): JsonObject[] {
-  return Array.isArray(value) ? value.filter(isObject) : [];
 }
 
 function incompleteFacts(coverage: JsonValue | undefined): JsonObject | undefined {

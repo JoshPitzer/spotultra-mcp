@@ -1,11 +1,10 @@
 {
-  "error_result": {
-    "isError": true
-  },
   "members": {
     "truncated": "diagnostic_truncated",
     "file": "diagnostic_file",
-    "next_step": "next_step"
+    "next_step": "next_step",
+    "server": "server_id",
+    "tool": "tool"
   },
   "messages": {
     "saved": "This reply shows a diagnostic summary. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",

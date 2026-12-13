@@ -180,8 +180,58 @@ test("a tool-returned error is redacted inside the JSON its text carries", async
   const body = JSON.stringify({ error: { code: "api_error_response", details: { error_text: JSON.stringify({ errorCode: "InvalidInput", password: "s3cr3t", message: "The request has an invalid input" }) } } });
   const fixture = gateway({ callTool: async () => ({ isError: true, content: [{ type: "text", text: body }] }) });
   const reply = await call(fixture.gateway);
-  const details = JSON.parse(reply.result.content[0].text).error.details;
+  assert.equal(reply.isError, true);
+  assert.equal(reply.content.length, 1);
+  const details = JSON.parse(reply.content[0].text).error.details;
   assert.deepEqual(JSON.parse(details.error_text), { errorCode: "InvalidInput", password: marker, message: "The request has an invalid input" });
+});
+
+test("a small tool-returned error is its upstream content alone, with no envelope", async () => {
+  const content = [{ type: "text", text: JSON.stringify({ error: { code: "not_found", message: "The workspace was not found." } }) }];
+  const fixture = gateway({ callTool: async () => ({ isError: true, content }) });
+  assert.deepEqual(await call(fixture.gateway), { isError: true, content });
+  assert.equal(fixture.saved.length, 0);
+});
+
+test("an oversized tool-returned error keeps the start of each text block, then names the saved file holding the redacted whole", async () => {
+  const limits = { diagnostic_inline_bytes: 4096, summary_chars: 64 };
+  const body = `${"x".repeat(8192)} password=s3cr3t`;
+  const fixture = gateway({ limits, callTool: async () => ({ isError: true, content: [{ type: "text", text: body }, { type: "image", data: "A".repeat(8192), mimeType: "image/png" }] }) });
+  const reply = await call(fixture.gateway);
+  assert.equal(reply.isError, true);
+  assert.equal(reply.content.length, 2);
+  assert.equal(reply.content[0].text, "x".repeat(limits.summary_chars));
+  const notice = JSON.parse(reply.content[1].text);
+  assert.equal(notice.diagnostic_truncated, true);
+  assert.equal(notice.diagnostic_file, "/saved/diagnostic.json");
+  assert.equal(typeof notice.next_step, "string");
+  assert.equal(fixture.saved.length, 1);
+  assert.equal(JSON.stringify(fixture.saved).includes("s3cr3t"), false);
+  assert.equal(fixture.saved[0].content[0].text, `${"x".repeat(8192)} password=${marker}`);
+  assert.equal(fixture.saved[0].server_id, definition.id);
+  assert.equal(fixture.saved[0].tool, cases.tool.name);
+  assert.equal(fixture.saved[0].isError, true);
+});
+
+test("an oversized tool-returned error of many short text blocks is cut to summary_chars in all", async () => {
+  const limits = { diagnostic_inline_bytes: 4096, summary_chars: 100 };
+  const blocks = Array.from({ length: 200 }, (_, index) => ({ type: "text", text: `failure ${String(index).padStart(3, "0")} ${"z".repeat(28)}` }));
+  const fixture = gateway({ limits, callTool: async () => ({ isError: true, content: blocks }) });
+  const reply = await call(fixture.gateway);
+  const excerpt = reply.content.slice(0, -1);
+  assert.equal(excerpt.map((block) => block.text).join(""), blocks.map((block) => block.text).join("").slice(0, limits.summary_chars));
+  assert.equal(excerpt.length, Math.ceil(limits.summary_chars / blocks[0].text.length));
+  assert.equal(JSON.parse(reply.content.at(-1).text).diagnostic_truncated, true);
+  assert.equal(fixture.saved[0].content.length, blocks.length);
+});
+
+test("an oversized tool-returned error that cannot be saved says so after its excerpt", async () => {
+  const fixture = gateway({ limits: { diagnostic_inline_bytes: 4096 }, save: async () => { throw new Error("disk full"); }, callTool: async () => ({ isError: true, content: [{ type: "text", text: "y".repeat(8192) }] }) });
+  const reply = await call(fixture.gateway);
+  const notice = JSON.parse(reply.content.at(-1).text);
+  assert.equal(notice.diagnostic_truncated, true);
+  assert.equal(notice.diagnostic_file, undefined);
+  assert.match(notice.next_step, /could not be saved/u);
 });
 
 test("an oversized diagnostic is saved only after redaction", async () => {

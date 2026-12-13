@@ -6,7 +6,7 @@ import { GatewayError } from "../contracts/errors.js";
 import { canonicalJson } from "../contracts/json.js";
 import type { JsonObject, JsonValue, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
-import { argumentDiagnostics } from "./argument-diagnostics.js";
+import { argumentDiagnostics, diagnosedMessage } from "./argument-diagnostics.js";
 import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
@@ -28,7 +28,7 @@ export function argumentValidator(schema: JsonObject): Ajv {
 }
 
 export function argumentsRejected(tool: UpstreamTool, input: JsonObject, errors: readonly ErrorObject[]): GatewayError {
-  return new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.name, tool.inputSchema, input, errors));
+  return new GatewayError(codes.arguments_invalid, diagnosedMessage(messages.arguments_invalid), argumentDiagnostics(tool.inputSchema, input, errors));
 }
 
 export function validateArguments(tool: UpstreamTool, input: JsonObject): void {

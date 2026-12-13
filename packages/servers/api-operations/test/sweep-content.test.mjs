@@ -6,6 +6,7 @@ import { contractOf, liveOperations, sample, valueSourceOf } from "./support/gen
 import { fakeService } from "./support/service.mjs";
 import { inputEntries, questionOf, rowsOf } from "./support/plan-groups.mjs";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const sent = [];
 const service = fakeService(sent);
@@ -16,7 +17,7 @@ const planned = async (request) => {
   const internal = await buildPlan(api.planning, parsePlanRequest(request));
   return { internal, reply: planView(internal) };
 };
-const formOf = async (id) => { if (!forms.has(id)) forms.set(id, await operationHandlers.operation_form(api, { id })); return forms.get(id); };
+const formOf = async (id) => { if (!forms.has(id)) forms.set(id, expandedForm(await operationHandlers.operation_form(api, { id }))); return forms.get(id); };
 
 function required(form, skip = () => false) {
   const input = {};

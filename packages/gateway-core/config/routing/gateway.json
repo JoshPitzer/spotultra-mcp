@@ -2,7 +2,6 @@
   "json_kind": "result",
   "catalog_search_kind": "catalog_search",
   "read_only_annotation": "readOnlyHint",
-  "text_content_type": "text",
   "listed_tools_field": "tools",
   "codes": {
     "configuration_invalid": "configuration_invalid",

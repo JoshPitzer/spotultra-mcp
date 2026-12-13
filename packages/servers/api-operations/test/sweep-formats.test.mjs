@@ -7,6 +7,7 @@ import { answered, descriptorFor } from "./support/driver.mjs";
 import { contractOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun, tableRows } from "./support/runs.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const fits = JSON.parse(readFileSync(new URL("../config/planning/formats.json", import.meta.url), "utf8")).fits;
 
@@ -28,7 +29,7 @@ function returned(operation, address) {
 }
 
 const forms = new Map();
-const formOf = async (api, id) => { if (!forms.has(id)) forms.set(id, await operationHandlers.operation_form(api, { id })); return forms.get(id); };
+const formOf = async (api, id) => { if (!forms.has(id)) forms.set(id, expandedForm(await operationHandlers.operation_form(api, { id }))); return forms.get(id); };
 
 async function differing(api) {
   const found = [];
