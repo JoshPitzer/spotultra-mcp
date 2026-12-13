@@ -4,7 +4,7 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}
 ```
 
-- Refs: `questions[].ref`, `read_conditions[].ref`, or `g<N>/<member>` for any member under `inputs` or `optional`. Copy them from the reply.
+- Refs: `questions[].ref`, `read_conditions[].ref`, or `g<N>/<member>` for any member under `inputs` or `optional`, or a member of `answer_forms.branch[].members`. Copy them from the reply.
 - `questions` lists only required inputs: also answer the optional ones the person's words cover (a new name, a description, a setting).
 - Inputs in state `supplied_by_step` need no answer.
 
@@ -20,7 +20,7 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"id":"<workspace id>"}
 ```
 
-`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, syntax in `condition_forms`.
+`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, forms named in `condition_forms`, defined under Condition forms in the `operation_plan` tool instructions.
 ```json
 {"set":"all"}
 {"set":{"where":{"displayName":{"starts_with":"Test"},"type":{"any_of":["Report","Dashboard"]}}}}
@@ -51,7 +51,7 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"file":"definition.json"}
 ```
 
-`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call.
+`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call. An entry's `member_forms` gives the answer forms of each member looked up in a list, as its own question would.
 ```json
 {"g1/choice:body:principal":{"branch":"User"},"g1/body:principal.id":{"match":{"userPrincipalName":"<sign-in name>"}}}
 ```

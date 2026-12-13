@@ -69,6 +69,7 @@
     },
     "pattern_flags": "u",
     "undeclared_segment": "*",
+    "case_variant_field": "declared_name",
     "max_violations": 20,
     "notes": {
       "none": "The supplied members select none of the accepted forms. Supply the members one form requires and none it excludes.",
@@ -76,6 +77,7 @@
       "undeclared": "A member the schema does not declare here was supplied; its name is not repeated. members lists the names the schema declares here.",
       "undeclared_path": "A * in path stands for a member name the schema does not declare; supplied names are never repeated.",
       "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here.",
+      "case_variant": "A supplied member matches the missing member except for letter case; its name is not repeated. Member names are case-sensitive: supply the value under declared_name.",
       "cut": "The list is cut; violations_omitted counts the failures not listed. Correct those listed and call again to see the rest."
     }
   }

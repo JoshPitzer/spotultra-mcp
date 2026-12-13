@@ -12,6 +12,15 @@
     "steps": "steps",
     "inputs": "inputs"
   },
+  "replies": {
+    "member_forms": "member_forms",
+    "unchecked": "unchecked",
+    "says": "says",
+    "ref": "ref",
+    "value": "value",
+    "remedy": "remedy",
+    "lists": "lists"
+  },
   "goal_step": "goal",
   "goal_prefix": "g",
   "choice_marker": "choice:",
@@ -36,12 +45,12 @@
   "own_identity": "id",
   "own_member_separator": ".",
   "condition_forms": {
+    "expressions": "expressions",
     "absent": "absent",
     "several_values": "several_values",
     "fragment": "fragment",
     "bounds": "bounds",
-    "child_list": "child_list",
-    "expressions": "expressions"
+    "child_list": "child_list"
   },
   "element_forms": {
     "match": "match",

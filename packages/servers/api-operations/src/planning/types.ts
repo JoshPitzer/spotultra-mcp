@@ -152,6 +152,12 @@ export interface PlanInput {
   readonly answered?: true;
   readonly mapped_from?: JsonValue;
   readonly deprecated?: MemberDeprecation;
+  readonly unchecked?: UncheckedValue;
+}
+
+export interface UncheckedValue {
+  readonly remedy: string;
+  readonly lists: readonly string[];
 }
 
 export interface ProposedBinding {

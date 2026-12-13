@@ -15,7 +15,7 @@ import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources } = contractsConfig.replies;
-const { json_kind: jsonKind, codes, messages } = routingConfig.gateway;
+const { json_kind: jsonKind, listed_tools_field: listedToolsField, codes, messages } = routingConfig.gateway;
 const { kinds: requestKinds, operations_filters: operationsFilters } = routingConfig.requests;
 
 interface GatewayInput {
@@ -32,7 +32,7 @@ function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
   if (exact) return exact;
   const matches = tools.filter((entry) => entry.name.toLowerCase() === name.toLowerCase());
   if (matches.length > 1) throw new GatewayError(codes.tool_ambiguous, messages.tool_ambiguous, { tool: name, matches: matches.map((entry) => entry.name) });
-  if (matches.length === 0) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name });
+  if (matches.length === 0) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name, [listedToolsField]: tools.map((entry) => entry.name) });
   return matches[0]!;
 }
 

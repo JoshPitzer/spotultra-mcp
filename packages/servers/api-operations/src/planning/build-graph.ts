@@ -47,18 +47,27 @@ export class PlanGraph {
     return this._goalSteps.slice(0, context.goalIndex).filter((key) => operations.includes(this._steps.get(key)!.operation));
   }
 
-  async holder(context: StepContext, source: IdentitySource): Promise<{ readonly step: string; readonly source: IdentitySource; readonly list: ListEntry } | undefined> {
-    for (const entry of source[KEYS.held_by] ?? []) {
+  private heldBy(context: StepContext, source: IdentitySource): { readonly step: string; readonly entry: NonNullable<IdentitySource["held_by"]>[number]; readonly heldContext: NonNullable<NonNullable<IdentitySource["held_by"]>[number]["context"]> }[] {
+    return (source[KEYS.held_by] ?? []).flatMap((entry) => {
       const producers = this.earlierProducer(context, [entry[KEYS.operation]]);
       const heldContext = entry[KEYS.context] ?? [];
-      if (producers.length !== 1 || !heldContext.length) continue;
+      if (producers.length !== 1 || !heldContext.length) return [];
       const step = producers[0]!;
-      if (this._steps.get(step)!.effect !== effects.read || this.registry.inputs.some((input) => input.step === step && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined)) continue;
+      if (this._steps.get(step)!.effect !== effects.read || this.registry.inputs.some((input) => input.step === step && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined)) return [];
       const shared = heldContext.every((binding) => {
         const producer = this.registry.byRef.get(ref(step, binding[KEYS.from_producer]))?.binding;
         return this.answers.given[ref(context.key, binding[KEYS.input])]?.same_as === ref(step, binding[KEYS.from_producer]) && producer?.kind === bindings.set;
       });
-      if (!shared) continue;
+      return shared ? [{ step, entry, heldContext }] : [];
+    });
+  }
+
+  holds(context: StepContext, source: IdentitySource): boolean {
+    return this.heldBy(context, source).length > 0;
+  }
+
+  async holder(context: StepContext, source: IdentitySource): Promise<{ readonly step: string; readonly source: IdentitySource; readonly list: ListEntry } | undefined> {
+    for (const { step, entry, heldContext } of this.heldBy(context, source)) {
       const found = await this.catalog.loaded(entry[KEYS.operation]);
       if (typeof found === "string") continue;
       const lists = found.loaded.document[KEYS.lists] ?? [];

@@ -2,6 +2,7 @@ import { inputLabel, inputReason, takesEachElement } from "./input-forms.js";
 import { type StepContext, ref } from "./step-context.js";
 import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
 import { listedValues } from "./input-facts.js";
+import { branchMembers } from "./question-shape.js";
 import { conditionName, conditionKey, inChildList, fragmentOperators, perRecord, comparisonsCompatible } from "./condition-facts.js";
 import { selectionRecordMembers, selectionShortMember } from "./build-facts.js";
 import { listLabel, matchNames } from "./identity-inputs.js";
@@ -150,6 +151,16 @@ export class PlanForms {
       ref: ref(context.key, refs.choice_marker + choice[KEYS.at]), kind: questionKinds.choice, ask: interleave(texts.choice_ask, [inputLabel(context, choice[KEYS.at])]), why: inputReason(context),
       answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })), ...(clarify === undefined ? {} : { clarify }) },
     };
+  }
+
+  withMemberForms(question: Question, forms: ReadonlyMap<string, JsonObject>): Question {
+    const branches = question.answer_forms.branch;
+    if (!Array.isArray(branches)) return question;
+    const withForms = (branch: JsonValue): JsonValue => {
+      const members = branchMembers(branch).filter((member) => forms.has(member));
+      return members.length ? { ...branch as JsonObject, [refs.replies.member_forms]: Object.fromEntries(members.map((member) => [member, forms.get(member)!])) } : branch;
+    };
+    return { ...question, answer_forms: { ...question.answer_forms, branch: branches.map(withForms) } };
   }
 
   fixedQuestion(context: StepContext, member: ValueMember, source: FixedSource, shown: OfferedValues, instruction: string | undefined): Question {

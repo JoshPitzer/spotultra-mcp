@@ -161,6 +161,14 @@ function memberOf(error: ErrorObject): string | undefined {
   return settings.member_parameters.map((name) => error.params[name]).find((value) => typeof value === "string") as string | undefined;
 }
 
+function caseVariant(root: JsonObject, located: Located, member: string | undefined): JsonObject {
+  if (member === undefined || located.undeclared || !isObject(located.data)) return {};
+  const declared = declaredNames(root, located.schema);
+  const folded = member.toLowerCase();
+  const matched = Object.keys(located.data).some((key) => key !== member && !declared.has(key) && key.toLowerCase() === folded);
+  return matched ? { note: notes.case_variant, [settings.case_variant_field]: member } : {};
+}
+
 function violation(node: ErrorNode, located: Located, root: JsonObject, input: JsonObject): JsonObject {
   const { error } = node;
   const member = memberOf(error);
@@ -199,7 +207,7 @@ function violation(node: ErrorNode, located: Located, root: JsonObject, input: J
     ...base,
     constraint: error.schema as JsonValue,
     ...(accepts === undefined || accepts === root ? {} : { accepts }),
-    ...(withheld.length ? { note: withheld[0]!, members: [...declaredNames(root, located.schema)] } : {}),
+    ...(withheld.length ? { note: withheld[0]!, members: [...declaredNames(root, located.schema)] } : caseVariant(root, located, member)),
   };
 }
 

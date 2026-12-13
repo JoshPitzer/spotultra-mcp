@@ -4,19 +4,23 @@ import { KEYS, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet } from "./request.js";
-import type { Question } from "./types.js";
+import type { PlanInput, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 
-const { errors } = planningConfig;
+const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
-export interface PersonOptions extends PersonPrompt {
-  readonly remedy?: string;
+export type PersonOptions = PersonPrompt & Partial<UncheckedValue>;
+
+export function uncheckedInput(member: ValueMember, options: Partial<UncheckedValue>): Pick<PlanInput, "unchecked"> {
+  if (member[KEYS.lookup] === undefined && member[KEYS.existing] === undefined) return {};
+  const remedy = options.remedy?.trim() ?? "";
+  return { unchecked: { remedy: remedy.length ? remedy : texts.unchecked_remedy, lists: [...options.lists ?? []] } };
 }
 
 export type PersonBinding = (context: StepContext, member: ValueMember, required: boolean, exact: boolean, options?: PersonOptions) => void;
@@ -62,7 +66,7 @@ export class PersonBindings {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
       checkStated(context, member, key, answer.value, stated, exact, options.remedy);
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, options) }));
       return;
     }
     if (member[KEYS.qualifies] !== undefined) this.ports.relations.deferQualifier({ ref: key, context, member, prompt: options });

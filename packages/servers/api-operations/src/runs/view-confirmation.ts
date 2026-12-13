@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, roles, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, roles, uncheckedView, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, skipSays, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -121,6 +121,7 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
       ...(runsOnce(run, reviewed[0]!.step) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
     },
     ...filledBy(run, new Set(shown.map((write) => String(write.step)))),
+    ...uncheckedView(run.plan.inputs),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays(startsWork) }),
     ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
   };
@@ -178,6 +179,7 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     ...filledBy(run, new Set(byStep.keys())),
     ...(run.conversions.length === 0 ? {} : { converted: capped(run.conversions).map((entry) => ({ says: convertedSays(entry), ref: entry.ref, read: entry.read, sent: entry.sent })) }),
     ...lookedUp(run, new Set(byStep.keys())),
+    ...uncheckedView(run.plan.inputs),
     ...(run.plan.sets ? { sets: run.plan.sets.map((group) => {
       const selected = run.selections.get(group.ref);
       return { ref: group.ref, step: group.step, count: selected?.records.length ?? 0, records_read: selected?.read.records.length ?? 0,

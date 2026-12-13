@@ -653,3 +653,20 @@ test("independent file selections in successive goals upload only their own file
   assert.equal(view.status, "completed", JSON.stringify(view.stop));
   assert.deepEqual(calls.map(({ path, body }) => [path, body.toString()]), [["a.csv", "first"], ["b.csv", "second"]]);
 });
+
+test("a file set's confirmation lists a looked-up path stated as a value as unchecked, as the plan does, and a path taken from each file's record is not listed", async (t) => {
+  const api = await corpusRuntime(t, service([]), { files_root: folder({ "Files/crm/a.csv": "a", "Files/crm/b.csv": "b" }) });
+  const pathRef = "g1/path_parameters:itemRelativePath";
+  const plan = (path) => answered(api, ["onelake/21"], { set: false, preset: { [root]: { set: { folder: "Files/crm" } }, [pathRef]: path } });
+  const fromRecord = await plan({ from_record: { set: root, member: "path" } });
+  assert.equal(fromRecord.plan.runnable, true, JSON.stringify(fromRecord.plan.questions));
+  assert.equal(fromRecord.plan.unchecked, undefined);
+  assert.equal((await run(api, fromRecord)).confirmation.unchecked, undefined);
+  const stated = await plan({ value: "Files/crm/a.csv" });
+  assert.equal(stated.plan.runnable, true, JSON.stringify(stated.plan.questions));
+  assert.deepEqual(stated.plan.unchecked.inputs.map((entry) => [entry.ref, entry.value, entry.lists.map((list) => list.split(" ")[0])]), [[pathRef, "Files/crm/a.csv", ["onelake/72"]]]);
+  const waiting = await run(api, stated);
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(typeof waiting.confirmation.set.bytes, "number");
+  assert.deepEqual(waiting.confirmation.unchecked, stated.plan.unchecked);
+});

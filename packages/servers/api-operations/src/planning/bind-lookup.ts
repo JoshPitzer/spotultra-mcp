@@ -1,5 +1,5 @@
 import { listLabel, matchNames, namesRecord, selectSpec } from "./identity-inputs.js";
-import { checkStated, checkStatedItems, inputLabel } from "./input-forms.js";
+import { checkStated, checkStatedItems, inputLabel, personQuestion, type PersonPrompt } from "./input-forms.js";
 import { elementStep, lookupListRef, ref, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type IdentitySource, type JsonObject, type ValueMember } from "@spotultra/server-core";
@@ -16,7 +16,7 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
 import { baseInput } from "./input-facts.js";
 import type { Known } from "./build-types.js";
-import type { PersonBinding } from "./bind-person.js";
+import { uncheckedInput, type PersonBinding } from "./bind-person.js";
 import { elementLevels, elementLookupAnswer, firstAt, statedLeaves, withAt, type ElementAnswer } from "./element-answers.js";
 import { lookupSources, unionNames, type LookupSources, type MemberLookup, type Resolution } from "./lookup-sources.js";
 
@@ -46,7 +46,7 @@ interface LookupBindingsContext {
   readonly person: PersonBinding;
   readonly sets: Pick<PlanSets, "identitySources" | "registerIdentity">;
   readonly relations: Pick<PlanInputRelations, "deferSameAs">;
-  readonly supply: Pick<SourceSupply, "selectSet" | "supplied">;
+  readonly supply: Pick<SourceSupply, "selectSet" | "suppliable" | "supplied">;
   readonly sources: LookupSources;
 }
 
@@ -68,7 +68,7 @@ export class LookupBindings {
     if (given !== undefined && (selectedSet(given.set) || given.same_as !== undefined)) { await this.chosen(context, member, required, lookup, known, given, false); return; }
     if (given === undefined || !namesRecord(given)) {
       const found = await this.ports.sources.resolve(context, member, lookup, known, [], undefined, listKey);
-      if (given !== undefined) this.ports.person(context, member, required, exact, { remedy: this.ports.sources.remedy(lookup, found) });
+      if (given !== undefined) this.ports.person(context, member, required, exact, this.ports.sources.unchecked(lookup, found));
       else if (!await this.supplied(context, member, required, lookup, found, false)) this.unanswered(context, member, required, exact, known, found, scalarPrompt);
       return;
     }
@@ -95,14 +95,14 @@ export class LookupBindings {
       if (!await this.supplied(context, member, required, lookup, first, true)) this.unanswered(context, member, required, exact, known, first, this.elementPrompt(key));
       return;
     }
-    const remedy = this.ports.sources.remedy(lookup, first);
+    const unchecked = this.ports.sources.unchecked(lookup, first);
     const parsed = elementLookupAnswer(key, given, levels);
-    if (parsed === undefined) { this.ports.person(context, member, required, exact, { remedy }); return; }
+    if (parsed === undefined) { this.ports.person(context, member, required, exact, unchecked); return; }
     this.ports.answers.markUsed(key);
     const answer = this.settled(key, parsed);
-    this.check(context, member, key, answer, exact, remedy);
+    this.check(context, member, key, answer, exact, unchecked.remedy);
     if (!answer.matches.length) {
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, unchecked) }));
       return;
     }
     const found: { readonly lookup: ElementLookup; readonly source: IdentitySource }[] = [];
@@ -121,14 +121,27 @@ export class LookupBindings {
     }
     for (const entry of found) this.ports.graph.defer({ ref: entry.lookup.step, serves: key, at: entry.lookup.at, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: entry.source, role: roles.lookup });
     if (this.asked(context, member, required, lists)) return;
-    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.elements, value: answer.value, lookups: found.map((entry) => entry.lookup) }, ...answered }));
+    const plain = statedLeaves(answer.value, answer.matches).length ? uncheckedInput(member, unchecked) : {};
+    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.elements, value: answer.value, lookups: found.map((entry) => entry.lookup) }, ...answered, ...plain }));
   }
 
   private async supplied(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, found: Resolution, fills: boolean): Promise<boolean> {
-    const acceptsList = takesList(member) || context.form.takesArray?.(member[KEYS.member]) === true;
-    const sources = isSourceLookup(lookup) || isAnyOfLookup(lookup) ? lookupSources(lookup) : found.sources ?? [];
-    for (const source of sources) if (await this.ports.supply.supplied(context, member, required, source, acceptsList, fills)) return true;
+    const acceptsList = this.acceptsList(context, member);
+    for (const source of this.supplySources(lookup, found)) if (await this.ports.supply.supplied(context, member, required, source, acceptsList, fills)) return true;
     return false;
+  }
+
+  private suppliable(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, found: Resolution): boolean {
+    const acceptsList = this.acceptsList(context, member);
+    return this.supplySources(lookup, found).some((source) => this.ports.supply.suppliable(context, member, required, source, acceptsList));
+  }
+
+  private acceptsList(context: StepContext, member: ValueMember): boolean {
+    return takesList(member) || context.form.takesArray?.(member[KEYS.member]) === true;
+  }
+
+  private supplySources(lookup: MemberLookup, found: Resolution): readonly IdentitySource[] {
+    return isSourceLookup(lookup) || isAnyOfLookup(lookup) ? lookupSources(lookup) : found.sources ?? [];
   }
 
   private async chosen(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, known: Known, given: Answer, fills: boolean): Promise<void> {
@@ -179,17 +192,31 @@ export class LookupBindings {
     return this.ports.answers.writtenListOf(key) === undefined ? { says: texts.elements_lookup_says, forms: { [names.modes.each]: true } } : { says: texts.written_list_lookup_says, forms: {} };
   }
 
-  private unanswered(context: StepContext, member: ValueMember, required: boolean, exact: boolean, known: Known, found: Resolution, { says, forms }: ElementPrompt): void {
+  async answerForms(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<JsonObject | undefined> {
+    const lookup = member[KEYS.lookup];
+    if (lookup === undefined) return undefined;
+    const key = ref(context.key, member[KEYS.member]);
+    const levels = elementLevels(context, member);
+    const found = await this.ports.sources.resolve(context, member, lookup, known, levels === 0 ? [] : firstAt(levels));
+    if (this.suppliable(context, member, required, lookup, found)) return undefined;
+    const prompt = this.offered(context, member, found, levels === 0 ? scalarPrompt : this.elementPrompt(key));
+    return prompt === undefined ? undefined : personQuestion(context, member, undefined, prompt).answer_forms;
+  }
+
+  private offered(context: StepContext, member: ValueMember, found: Resolution, { says, forms }: ElementPrompt): PersonPrompt | undefined {
     const label = inputLabel(context, member[KEYS.member]);
     const [single, ...rest] = found.sources ?? [];
-    if (single !== undefined) {
-      const several = rest.length > 0;
-      const sources = [single, ...rest];
-      const ask = several ? interleave(texts.any_of_lookup_ask, [label, sources.map(listLabel).join(texts.list_separator)]) : found.kind === undefined ? interleave(texts.source_lookup_ask, [label, listLabel(single)]) : interleave(texts.lookup_ask, [found.kind, label, listLabel(single)]);
-      const offered = several ? { match_by_list: Object.fromEntries(sources.map((source) => [sourceKey(source), matchNames(source)])) } : { match: unionNames(sources) };
-      this.ports.person(context, member, required, exact, { ask: ask + says, forms: { ...offered, ...forms } });
-      return;
-    }
+    if (single === undefined) return undefined;
+    const several = rest.length > 0;
+    const sources = [single, ...rest];
+    const ask = several ? interleave(texts.any_of_lookup_ask, [label, sources.map(listLabel).join(texts.list_separator)]) : found.kind === undefined ? interleave(texts.source_lookup_ask, [label, listLabel(single)]) : interleave(texts.lookup_ask, [found.kind, label, listLabel(single)]);
+    const offered = several ? { match_by_list: Object.fromEntries(sources.map((source) => [sourceKey(source), matchNames(source)])) } : { match: unionNames(sources) };
+    return { ask: ask + says, forms: { ...offered, ...forms } };
+  }
+
+  private unanswered(context: StepContext, member: ValueMember, required: boolean, exact: boolean, known: Known, found: Resolution, prompt: ElementPrompt): void {
+    const offered = this.offered(context, member, found, prompt);
+    if (offered !== undefined) { this.ports.person(context, member, required, exact, offered); return; }
     if (found.off !== undefined) { this.ports.person(context, member, required, exact, { ask: found.off }); return; }
     if (found.unknown !== undefined && required && this.awaited(context, found.unknown, known)) { this.ports.registry.record(baseInput(context, member, required, states.awaiting_choice)); return; }
     this.ports.person(context, member, required, exact);

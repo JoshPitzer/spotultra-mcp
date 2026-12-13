@@ -1,8 +1,10 @@
 import { KEYS, deprecationView, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, effects, roles } from "./codes.js";
+import { bindings, effects, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanStep } from "./types.js";
+import type { Plan, PlanInput, PlanStep } from "./types.js";
 import { conditionForms } from "./catalog.js";
+import { choiceMembers } from "./question-shape.js";
+import { statedLeaves } from "./element-answers.js";
 import { repeatsPerRecord } from "./repeats.js";
 import { ref } from "./step-context.js";
 
@@ -151,8 +153,13 @@ function splitRef(key: string): { goal: string; member: string } {
   return { goal: key.slice(0, at), member: key.slice(at + separator.length) };
 }
 
+function askedInChoice(plan: Plan, input: PlanInput): boolean {
+  const prefix = ref(input.step, planningConfig.refs.choice_marker);
+  return input.state === states.awaiting_choice && plan.questions.some((question) => question.ref.startsWith(prefix) && choiceMembers(question).includes(input.member));
+}
+
 function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
-  return goalGroups(plan, plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => {
+  return goalGroups(plan, plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref) && !askedInChoice(plan, input)).map((input) => {
     const { goal, member } = splitRef(input.ref);
     return {
       goal,
@@ -170,6 +177,24 @@ function writtenListsView(plan: Plan): JsonObject[] {
     const { goal, member } = splitRef(key);
     return { goal, entry: { member, ...entry } as unknown as JsonObject };
   }), planningConfig.refs.grouped.inputs);
+}
+
+function statedValue(input: PlanInput): JsonValue | undefined {
+  const binding = input.binding;
+  if (binding?.kind === bindings.value) return binding.value;
+  return binding?.kind === bindings.elements ? statedLeaves(binding.value, binding.lookups) : undefined;
+}
+
+export function uncheckedView(inputs: readonly PlanInput[]): JsonObject {
+  const { replies: names, grouped } = planningConfig.refs;
+  const entries = inputs.flatMap((input) => {
+    const value = statedValue(input);
+    return input.unchecked === undefined || value === undefined ? [] : [{
+      [names.ref]: input.ref, [names.value]: value, [names.remedy]: input.unchecked.remedy,
+      ...(input.unchecked.lists.length ? { [names.lists]: [...input.unchecked.lists] } : {}),
+    }];
+  });
+  return entries.length ? { [names.unchecked]: { [names.says]: planningConfig.texts.unchecked_says, [grouped.inputs]: entries } } : {};
 }
 
 export function planView(plan: Plan): JsonObject {
@@ -202,6 +227,7 @@ export function planView(plan: Plan): JsonObject {
     ...stepsView(plan, plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!))),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
     inputs: inputsView(plan, optional),
+    ...uncheckedView(plan.inputs),
     ...copied(plan),
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),

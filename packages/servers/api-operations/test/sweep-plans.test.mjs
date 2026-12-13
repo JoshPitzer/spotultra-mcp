@@ -10,6 +10,7 @@ import { requestsConfig } from "@spotultra/server-core";
 const credentialsConfig = requestsConfig.credentials;
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
+const conditionFormsSays = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8")).condition_forms_says;
 const fits = (compare, operator) => where.operators[operator]?.compare.includes(compare) === true || compare === "child_list" && [where.syntax.count, where.syntax.latest].includes(operator);
 
 test("every live operation plans with no answers: the plan builds, each set question finds its list, and each condition offers only operators its comparison takes", async () => {
@@ -53,7 +54,8 @@ test("every input or wrapper a request cannot be sent without is either given, a
       groups += 1;
       const inputs = inputEntries(plan).filter((input) => input.ref.startsWith("g1/") && !input.ref.slice(3).includes("/") && (under(input.ref.slice(3), group.address) || under(group.address, input.ref.slice(3))));
       const copies = (plan.copied_from_record?.groups ?? []).flatMap((entry) => entry.inputs).some((ref) => under(ref.slice(3), group.address) || under(group.address, ref.slice(3)));
-      const settled = copies || inputs.some((input) => input.state !== "left_out" && input.state !== "not_chosen");
+      const chosen = plan.questions.some((entry) => entry.kind === "choice" && entry.ref.startsWith("g1/choice:") && (entry.answer_forms.branch ?? []).some((branch) => (branch.members ?? []).some((member) => under(member, group.address) || under(group.address, member))));
+      const settled = copies || chosen || inputs.some((input) => input.state !== "left_out" && input.state !== "not_chosen");
       const question = plan.questions.find((entry) => entry.ref === `g1/required:${group.address}`);
       const blocked = plan.blocked.some((entry) => entry.ref === `g1/required:${group.address}`);
       assert.ok(settled || question !== undefined || blocked, `${id}: nothing gives, asks for or names ${group.address}`);
@@ -107,7 +109,7 @@ test("a plan publishes child predicate schemas on expand and only the condition 
       assert.ok(Array.isArray(condition.distinct_by) && condition.distinct_by.every((member) => typeof member === "string" && member.length > 0 && !member.includes("[]")), `${id} ${condition.member}: distinct fields must be scalar`);
     }
     const names = plan.condition_forms?.names ?? [];
-    assert.deepEqual(Object.keys(plan.condition_forms?.texts ?? {}), names, id);
+    assert.equal(plan.condition_forms === undefined || plan.condition_forms.texts === undefined && plan.condition_forms.says === conditionFormsSays, true, id);
     assert.equal(names.every((name) => Object.values(plan.lists).some((list) => (list.forms ?? []).includes(name))), true, id);
   }
   assert.ok(children > 0);

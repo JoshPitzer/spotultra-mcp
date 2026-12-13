@@ -183,6 +183,13 @@ test("with the lookup chosen, a principal's ID waits for its type and only the t
   assert.equal(input(made, "g1/body:principal.id").state, "awaiting_choice");
 });
 
+test("rows a choice question does not list stay in inputs while the choice is open: the discriminator and an ID waiting on its kind", async (t) => {
+  const { plan } = await setup(t, both);
+  const made = await plan(grant());
+  assert.ok(made.questions[0].answer_forms.branch.every((branch) => branch.members.length === 0));
+  assert.deepEqual(["g1/body:principal.type", "g1/body:principal.id"].map((ref) => input(made, ref)?.state), ["awaiting_choice", "awaiting_choice"]);
+});
+
 test("with the lookup chosen, the question for a user's ID offers a match on sign-in name, mail and display name, or the stated ID", async (t) => {
   const { plan } = await setup(t, both);
   const made = await plan(grant(asKind("User")));

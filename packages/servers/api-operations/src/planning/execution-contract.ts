@@ -9,6 +9,7 @@ export { absentValue, excludesValues, fieldOperand } from "./comparison-primitiv
 export { fragmentAlso, fragmentSays, testReadings, type TestReading } from "./condition-readings.js";
 export { absentOnly, boundedAfter, conditionLeaves, conditionMembers, countRange, orderedReading, readable, sameReading, testsMet, typedMatch } from "./condition-evaluation.js";
 export { conditionForms, isChildRow } from "./catalog.js";
+export { uncheckedView } from "./view.js";
 export { pathParameter, parentPathParameter } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
 export { atIndex, memberAt, withAt } from "./element-answers.js";

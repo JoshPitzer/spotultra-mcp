@@ -78,7 +78,7 @@ test("an unknown kind, a missing required key and a mismatched identity are each
 });
 
 test("the shape vocabulary in config matches the kinds the fixture uses", () => {
-  assert.deepEqual(shape.vocabularies.kind, ["identity", "fixed_values", "person", "same_record", "option", "runtime", "gap"]);
+  assert.deepEqual(shape.vocabularies.kind, ["identity", "fixed_values", "person", "same_record", "option", "runtime", "gap", "from_inputs"]);
 });
 
 test("value-source members map onto slot keys by section and longest prefix", () => {

@@ -11,6 +11,7 @@ import { childMembers, expandedList, isChild, resolveValues } from "./support/ca
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
+const planningTexts = JSON.parse(readFileSync(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const api = await sharedRuntime();
 const requestFor = (id) => ({ goal: { operations: [id] }, answers: {} });
 
@@ -75,9 +76,9 @@ test("value_sets hold only enumerations used more than once, every values_in res
   }
 });
 
-test("every plan that uses condition forms carries their texts", corpusSweep, async () => {
-  assert.ok(firstPlans.some(({ view }) => view.condition_forms?.texts !== undefined));
-  assert.ok(firstPlans.every(({ view }) => view.condition_forms === undefined || view.condition_forms.texts !== undefined && !Object.hasOwn(view.condition_forms, "sha256")));
+test("every plan that uses condition forms names them and points to the operation_plan instructions instead of repeating their texts", corpusSweep, async () => {
+  assert.ok(firstPlans.some(({ view }) => view.condition_forms?.names?.length > 0));
+  assert.ok(firstPlans.every(({ view }) => view.condition_forms === undefined || view.condition_forms.says === planningTexts.condition_forms_says && view.condition_forms.texts === undefined && !Object.hasOwn(view.condition_forms, "sha256")));
 });
 
 test("a run stopped on a first plan's questions shows the same list catalog as the plan, so the expand check above holds for run views too, and names a working expand route", corpusSweep, async () => {

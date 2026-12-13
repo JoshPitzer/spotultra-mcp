@@ -6,7 +6,7 @@ import { KEYS, interleave, isAnyOfLookup, isObject, isSourceLookup, type Identit
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
-import type { PlanningCorpus, Question } from "./types.js";
+import type { PlanningCorpus, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { Known } from "./build-types.js";
 import type { PlanCatalog } from "./build-catalog.js";
@@ -92,7 +92,11 @@ export class LookupSources {
     return formInvalid(key, reasons.lookup_kind_first + inputLabel(context, found.unknown ?? ""));
   }
 
-  remedy(lookup: MemberLookup, found: Resolution): string {
+  unchecked(lookup: MemberLookup, found: Resolution): UncheckedValue {
+    return { remedy: this.remedy(lookup, found), lists: (found.sources ?? []).map(sourceKey) };
+  }
+
+  private remedy(lookup: MemberLookup, found: Resolution): string {
     if (found.sources !== undefined) return interleave(isSourceLookup(lookup) || isAnyOfLookup(lookup) ? reasons.source_name_with_match : reasons.lookup_name_with_match, [unionNames(found.sources).join(texts.list_separator)]);
     return found.off === undefined ? "" : texts.sentence_separator + found.off;
   }

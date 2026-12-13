@@ -16,9 +16,14 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 const { texts } = planningConfig;
 const answered = { answered: true } as const;
 
+interface Producing {
+  readonly usable: readonly NonNullable<IdentitySource["handed_over_by"]>[number][];
+  readonly producers: readonly string[];
+}
+
 interface SourceSupplyContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
-  readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "steps">;
+  readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "steps">;
   readonly sets: Pick<PlanSets, "select">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
   readonly answers: Pick<PlanAnswers, "dormantChoices">;
@@ -31,11 +36,20 @@ interface SourceSupplyContext {
 export class SourceSupply {
   constructor(private readonly ports: SourceSupplyContext) {}
 
-  async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
-    const key = ref(context.key, member[KEYS.member]);
+  private producing(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean): Producing {
     const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
     const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.ports.answers.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
     const producers = this.ports.graph.feedsContent(context) || unopened ? [] : this.ports.graph.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
+    return { usable, producers };
+  }
+
+  suppliable(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean): boolean {
+    return this.producing(context, member, required, source, acceptsList).producers.length > 0 || this.ports.graph.holds(context, source);
+  }
+
+  async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
+    const key = ref(context.key, member[KEYS.member]);
+    const { usable, producers } = this.producing(context, member, required, source, acceptsList);
     const override = { match: matchNames(source), ...(member[KEYS.kind] === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]) } : {}) };
     if (producers.length === 1) {
       const step = producers[0]!;

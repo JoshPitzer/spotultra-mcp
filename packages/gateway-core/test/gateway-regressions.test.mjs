@@ -304,6 +304,14 @@ for (const entry of cases.invalid_arguments) {
   });
 }
 
+test("a tool name the server does not list is refused with the names it lists, so a dynamic tool is found in one call", async () => {
+  const listedField = routing.listed_tools_field;
+  const dynamic = { ...structuredClone(cases.tool), name: "DataAgent_Sales" };
+  const { gateway, requests } = fixture({ tools: [structuredClone(cases.tool), dynamic] });
+  await rejectsCode(gateway.execute(callRequest(target(), undefined, { tool: "DataAgent_Finance" })), "tool_not_found", { tool: "DataAgent_Finance", [listedField]: [cases.tool.name, dynamic.name] });
+  assert.equal(requests.calls.length, 0);
+});
+
 test("read-only and write tools are both called without schema_sha256", async () => {
   const reader = { ...structuredClone(cases.tool), name: "reader", annotations: { readOnlyHint: true } };
   const { gateway, requests } = fixture({ tools: [reader, structuredClone(cases.tool)] });
@@ -540,6 +548,23 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   assert.equal(details.violations_note, toolsConfig.notes.cut);
   assert.deepEqual(details.violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
   assert.ok(elapsed < 10000, `${count} invalid items took ${Math.round(elapsed)} ms`);
+  assert.equal(requests.calls.length, 0);
+});
+
+test("a missing required member names the declared key a supplied key matches except for case, at top level and in a declared object, without repeating the supplied name", async () => {
+  const toolsConfig = JSON.parse(await readFile(new URL("../config/routing/tools.json", import.meta.url), "utf8")).argument_diagnostics;
+  const keys = { type: "object", properties: { WorkspaceId: { type: "string" }, ItemId: { type: "string" } }, required: ["WorkspaceId", "ItemId"] };
+  const keyedTool = { ...cases.tool, inputSchema: { ...keys, properties: { ...keys.properties, target: keys } } };
+  const { gateway, requests } = fixture({ tools: [keyedTool] });
+  const refused = await gateway.execute(callRequest(target(), { workspaceId: "w", target: { workspaceId: "w" } })).then(() => undefined, (error) => error);
+  assert.equal(refused.code, "arguments_invalid");
+  const byPath = Object.fromEntries(refused.details.violations.map((entry) => [entry.path, entry]));
+  for (const path of ["/WorkspaceId", "/target/WorkspaceId"]) {
+    assert.equal(byPath[path].note, toolsConfig.notes.case_variant, path);
+    assert.equal(byPath[path][toolsConfig.case_variant_field], "WorkspaceId", path);
+  }
+  assert.equal(Object.hasOwn(byPath["/ItemId"], toolsConfig.case_variant_field), false);
+  assert.equal(JSON.stringify(refused.details).includes("workspaceId"), false);
   assert.equal(requests.calls.length, 0);
 });
 

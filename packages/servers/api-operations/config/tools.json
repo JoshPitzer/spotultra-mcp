@@ -230,7 +230,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions, keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply defines each form."
+                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions, keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply names the forms the lists take; the operation_plan instructions define each."
                         }
                       }
                     },

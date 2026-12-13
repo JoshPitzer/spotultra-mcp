@@ -17,8 +17,8 @@ function setOf(result, ref) {
   const list = forms.conditions_in === undefined ? {} : result.lists[forms.conditions_in];
   const expanded = result.expanded?.[forms.conditions_in] ?? {};
   const conditions = list.conditions?.map((row) => expanded[row.member] ?? row);
-  const says = conditionForms(result.lists).condition_forms?.texts ?? {};
-  return { ...forms, ...list, ...(conditions === undefined ? {} : { conditions }), ...Object.fromEntries((list.forms ?? []).map((name) => [name, says[name]])) };
+  const named = conditionForms(result.lists).condition_forms?.names ?? [];
+  return { ...forms, ...list, ...(conditions === undefined ? {} : { conditions }), ...Object.fromEntries((list.forms ?? []).filter((name) => named.includes(name)).map((name) => [name, true])) };
 }
 
 function goal(operations) {
@@ -566,7 +566,7 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   assert.deepEqual(tests(result)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
   const asked = await plan(goal(["fabric/71"]));
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
-  assert.match(setOf(asked, "g1/path_parameters:connectionId").bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
+  assert.equal(setOf(asked, "g1/path_parameters:connectionId").bounds, true);
   assert.deepEqual(asked.lists["fabric/70"].forms, ["absent", "several_values", "fragment", "bounds", "expressions"]);
   assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"], or_absent: true, groups: ["$or"] });
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"], or_absent: true, groups: ["$or"] });
@@ -583,9 +583,7 @@ function datasetSet(where) {
 test("a set question offers each child list of the records as one row, and expand gives that list's own conditions", async () => {
   const result = await plan(goal(["power-bi/184"]), inGroup);
   const set = setOf(result, datasetRef);
-  assert.match(set.child_list, /at least one record/u);
-  assert.match(set.child_list, /where form never means the latest/u);
-  assert.match(set.child_list, /expand/u);
+  assert.equal(set.child_list, true);
   const rows = set.conditions.filter((condition) => condition.compare === "child_list");
   assert.deepEqual(rows.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
   assert.deepEqual(rows[0], { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
@@ -598,7 +596,6 @@ test("a set question offers each child list of the records as one row, and expan
   assert.deepEqual(history.operators, ["where", "none", "count_where"]);
   assert.deepEqual(history.conditions.map((entry) => entry.member), ["refreshType", "startTime", "status"]);
   assert.ok(history.count_comparisons.includes("at_least"));
-  assert.match(set.child_list, /operation_describe of that operation also shows fields under value_sources\.lists/u);
 });
 
 test("a child-list condition on power-bi/160 against its refresh history power-bi/183 gives a runnable plan", async () => {
@@ -735,8 +732,7 @@ test("each value of an identity condition is looked up in its own step, ordered 
 test("a set question lists any_of and none_of on each condition that takes them, and says what they mean", async () => {
   const result = await plan(goal(["fabric/3"]));
   const set = setOf(result, "g1/body:items");
-  assert.match(set.several_values, /a record without the field is selected too/u);
-  assert.match(set.several_values, /no element has any of them/u);
+  assert.equal(set.several_values, true);
   assert.ok(set.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(condition.compare === "value" ? text : several)));
   const perRecord = setOf(await plan(goal(["fabric/49"])));
   assert.equal(perRecord.several_values, undefined);
@@ -810,7 +806,7 @@ test("a fragment answered on the condition's own ref is read the same way, and t
   const result = await workspaceSet({ displayName: "Test" }, { [nameRef]: { value: { starts_with: "Test" } } });
   assert.deepEqual(input(result, workspaceRef).binding.where[0].tests, [{ operator: "starts_with", operand: "Test" }]);
   const set = setOf(await plan(goal(["fabric/71"])), connectionRef);
-  assert.match(set.fragment, /part of a name selects nothing/u);
+  assert.equal(set.fragment, true);
   assert.deepEqual(set.conditions.find((condition) => condition.member === "displayName").operators, text);
   assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several, groups: ["all_of", "$or"] });
   assert.deepEqual(set.conditions.find((condition) => condition.member === lastUsed).operators, ["before", "after", "absent", "present"]);

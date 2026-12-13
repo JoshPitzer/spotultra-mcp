@@ -8,14 +8,7 @@ type ChildRows = ReadonlyMap<string, ReadonlyMap<string, JsonObject>>;
 
 const { answers, errors, limits, refs, texts, where } = planningConfig;
 const formNames = refs.condition_forms;
-const formTexts: Readonly<Record<string, string>> = {
-  [formNames.expressions]: where.expressions_says,
-  [formNames.absent]: texts.absent_says,
-  [formNames.several_values]: texts.several_values_says,
-  [formNames.fragment]: texts.fragment_says,
-  [formNames.bounds]: texts.bounds_says,
-  [formNames.child_list]: texts.child_list_says,
-};
+const formOrder: readonly string[] = Object.values(formNames);
 
 interface CatalogOptions {
   readonly expanded?: Plan["expanded"];
@@ -102,9 +95,9 @@ function sharedValueSets(lists: Rows): { readonly lists: Rows; readonly value_se
 
 function formsView(lists: Rows): JsonObject {
   const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms.map(String) : []));
-  const names = Object.keys(formTexts).filter((name) => used.has(name));
+  const names = formOrder.filter((name) => used.has(name));
   if (!names.length) return {};
-  return { condition_forms: { names, texts: Object.fromEntries(names.map((name) => [name, formTexts[name]!])) } };
+  return { condition_forms: { names, [refs.replies.says]: texts.condition_forms_says } };
 }
 
 export function conditionForms(lists: Rows, options: CatalogOptions = {}): JsonObject {

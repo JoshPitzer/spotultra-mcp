@@ -267,6 +267,15 @@ test("a schedule's occurrence choice applies only under the Monthly type, where 
   assert.equal(states(waiting, [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
 });
 
+test("while a choice is open, inputs drops the rows its branches list and keeps the discriminator and the members of a scoped choice still undecided", async (t) => {
+  const { plan } = await setup(t);
+  const waiting = await plan(goal("fabric/72", start));
+  const listed = waiting.questions[0].answer_forms.branch.flatMap((branch) => branch.members);
+  assert.ok(listed.includes("body:configuration.interval") && listed.includes("body:configuration.recurrence"));
+  assert.ok(inputEntries(waiting).every((entry) => !listed.includes(entry.ref.slice("g1/".length))));
+  assert.deepEqual(states(waiting, ["configuration.type", occurrence("dayOfMonth")]), { "configuration.type": "awaiting_choice", [occurrence("dayOfMonth")]: "awaiting_choice" });
+});
+
 test("operation_form and operation_describe publish each choice's scope as the value source states it", async (t) => {
   const { form, describe } = await setup(t);
   for (const [id, discriminator] of [["fabric/71", credentialType], ["fabric/72", occurrenceType]]) {

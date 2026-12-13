@@ -89,3 +89,16 @@ test("the shipped dimensions page tabulates the dimension names in order, with t
     assert.equal(fallback, stated.required === true ? "None: always give one." : `\`${stated.default === null ? "null" : stated.default}\``, name);
   }
 });
+
+test("the shipped operation_plan instructions define every condition form api-operations names in a reply", async () => {
+  const formNames = Object.values(JSON.parse(await readFile(new URL("../../servers/api-operations/config/planning/refs.json", import.meta.url), "utf8")).condition_forms);
+  const page = await readFile(join(shipped, "operation_plan", files.tool_file + files.extension), "utf8");
+  const sections = Object.fromEntries(page.split(/^### /mu).slice(1).map((part) => [part.slice(1, part.indexOf("`", 1)), part]));
+  assert.deepEqual(Object.keys(sections).sort(), [...formNames].sort());
+  assert.match(sections.expressions, /\$coalesce/u);
+  assert.match(sections.bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
+  assert.match(sections.several_values, /a record without the field is selected too/u);
+  assert.match(sections.several_values, /no element has any of them/u);
+  assert.match(sections.fragment, /part of a name selects nothing/u);
+  for (const pattern of [/at least one record/u, /where form never means the latest/u, /conditions gives how many conditions/u, /expand: \[\{"list"/u, /latest: true/u, /complete_below, it is decided only when fewer records than that are read, and a date bound does not change that/u, /retained_from, only within the window that field keeps/u, /A where that finds a match is decided, and so is latest_where when that list's ordering shows includes_newest/u, /operation_describe of that operation also shows fields under value_sources\.lists/u]) assert.match(sections.child_list, pattern);
+});

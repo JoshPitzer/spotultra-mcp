@@ -13,7 +13,6 @@ import { stepEntries } from "./support/plan-groups.mjs";
 const corpus = planningCorpus();
 const config = async (name) => JSON.parse(await readFile(new URL(`../config/planning/${name}.json`, import.meta.url), "utf8"));
 const texts = await config("texts");
-const where = await config("where");
 const limits = await config("limits");
 
 const datasetRef = "g1/path_parameters:datasetId";
@@ -80,25 +79,13 @@ test("a child condition stated without expand plans the same as before, and the 
   assert.ok(stepEntries(unanswered).every((step) => step.where === undefined));
 });
 
-test("condition_forms carries the texts of the forms the lists use", async () => {
+test("condition_forms names the forms the lists use and points to the operation_plan instructions instead of repeating their texts", async () => {
   const plain = await view({ goal: refreshGoal, answers: inGroup });
   const forms = plain.condition_forms;
-  const all = { expressions: where.expressions_says, absent: texts.absent_says, several_values: texts.several_values_says, fragment: texts.fragment_says, bounds: texts.bounds_says, child_list: texts.child_list_says };
-  assert.equal(Object.hasOwn(forms, "sha256"), false);
-  assert.deepEqual(Object.keys(forms.texts), forms.names);
-  assert.ok(forms.names.every((name) => forms.texts[name] === all[name]));
+  assert.deepEqual(Object.keys(forms), ["names", "says"]);
+  assert.equal(forms.says, texts.condition_forms_says);
+  assert.ok(forms.names.length > 0 && forms.names.every((name) => Object.values(plain.lists).some((list) => list.forms.includes(name))));
   assert.equal(Object.values(plain.lists).some((list) => list.expressions !== undefined), false);
-});
-
-test("the child_list text says the row gives a count and expand gives the conditions, and no longer says the schema is published in the row", () => {
-  assert.match(texts.child_list_says, /conditions gives how many conditions/u);
-  assert.match(texts.child_list_says, /expand: \[\{"list"/u);
-  assert.match(texts.child_list_says, /latest: true/u);
-  assert.match(texts.child_list_says, /incomplete/u);
-  assert.match(texts.child_list_says, /complete_below, it is decided only when fewer records than that are read, and a date bound does not change that/u);
-  assert.match(texts.child_list_says, /retained_from, only within the window that field keeps, so only there does a where bounding that field/u);
-  assert.match(texts.child_list_says, /A where that finds a match is decided, and so is latest_where when that list's ordering shows includes_newest/u);
-  assert.doesNotMatch(texts.child_list_says, /child schema is published under conditions/u);
 });
 
 test("an enumeration repeated in lists is sent once under value_sets, one used once stays inline, and resolving gives back every value and meaning", () => {

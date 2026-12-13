@@ -33,7 +33,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
   assert.match(relationship.ordering.basis, /learn.microsoft.com/u);
   const dates = relationship.conditions.filter((entry) => entry.compare === "date" && !entry.member.includes("[]"));
   assert.ok(dates.every((entry) => entry.comparison.unit === "UTC instant" && entry.field_operand));
-  assert.ok(discovery.condition_forms.texts.expressions.includes("$coalesce"));
+  assert.ok(discovery.condition_forms.names.includes("expressions"));
 
   const cases = [
     [{ name: { $or: ["first", "second"] } }, records.map((record) => record.id)],

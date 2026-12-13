@@ -23,9 +23,13 @@ interface GapBindingsContext {
 export class GapBindings {
   constructor(private readonly ports: GapBindingsContext) {}
 
+  external(member: ValueMember): boolean {
+    return (member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix);
+  }
+
   async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
     const key = ref(context.key, member[KEYS.member]);
-    if ((member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix)) return this.ports.lookups.member(context, member, required, known, true);
+    if (this.external(member)) return this.ports.lookups.member(context, member, required, known, true);
     if (this.ports.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
     this.ports.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
     this.ports.unanswerable.add(key);
