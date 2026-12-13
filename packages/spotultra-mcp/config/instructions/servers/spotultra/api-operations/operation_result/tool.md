@@ -14,8 +14,8 @@ Required: `result`. Filtering and paging work on list responses; for a single ob
 |---|---|---|
 | `result` | Always: the `result` of the `operation_call` reply, in this session. | `"<result>"` |
 | `offset` | The next page: the reply's `next_offset`. | `20` |
-| `max_items` | Items in this reply, 1–100 (default 20). | `100` |
-| `max_bytes` | Reply size, 256–32768 bytes (default 8192). | `16384` |
+| `max_items` | Items in this reply (default: every item). | `100` |
+| `max_bytes` | Reply size, 256 bytes or more (default: no limit). | `16384` |
 | `select` | Only some fields. | `["id","displayName"]` |
 | `where` | Items whose field matches, by full path. | `[{"path":"response:value[].state","equals":"Active"}]` |
 | `search` | Items holding some text in any field. | `"finance"` |

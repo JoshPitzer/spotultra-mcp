@@ -31,7 +31,7 @@ export async function run(parts: ExecutorParts, request: unknown, step: Executor
   try {
     const document = await step(observation);
     truncated = document.truncated === true;
-    text = finiteJson(observation.earlier_write_verified ? { ...document, earlier_write_verified: true, ...(observation.original_write_http_status === undefined ? {} : { original_write_http_status: observation.original_write_http_status }) } : document, limits.result_max_bytes, limits.json_max_depth);
+    text = finiteJson(observation.earlier_write_verified ? { ...document, earlier_write_verified: true, ...(observation.original_write_http_status === undefined ? {} : { original_write_http_status: observation.original_write_http_status }) } : document, undefined, limits.json_max_depth);
   } catch (error) {
     code = errorCode(error);
     const details = errorDetails(error);

@@ -15,6 +15,7 @@ import { settledRun } from "./support/runs.mjs";
 
 const settings = executionConfig.settings;
 const limits = settings.limits;
+const middleSize = 262144;
 const local = storageConfig.local;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_, index) => (index * 31 + seed) % 251));
@@ -69,7 +70,7 @@ function referenceFor(slot, file) {
 }
 
 function sizesFor(limit) {
-  const sizes = [0, 1, 1000, limits.result_max_bytes, formerBodyLimit - 1, formerBodyLimit, formerBodyLimit + 1, ordinary];
+  const sizes = [0, 1, 1000, middleSize, formerBodyLimit - 1, formerBodyLimit, formerBodyLimit + 1, ordinary];
   if (limit === undefined) return [...sizes, unbounded];
   const within = sizes.filter((size) => size <= limit);
   return [...new Set(limit <= streamedWhole ? [...within, limit - 1, limit] : within)];
@@ -204,7 +205,7 @@ test("a file for an input the corpus says a sibling encodes is streamed into the
     if (init.method !== "GET") { sent.push({ text: await new Response(init.body).text(), streamed: init.body instanceof ReadableStream, length: new Headers(init.headers).get("content-length") }); return fakeService()(url, { ...init, body: undefined }); }
     return fakeService()(url, init);
   }, { files_root: files });
-  const sizes = [0, 1, 2, 1000, limits.result_max_bytes, formerBodyLimit, ordinary, unbounded];
+  const sizes = [0, 1, 2, 1000, middleSize, formerBodyLimit, ordinary, unbounded];
   for (const [index, size] of sizes.entries()) await writeFile(join(files, `part-${index}.bin`), content(size, index));
   let proven = 0;
   for (const id of liveOperations) {
@@ -253,7 +254,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   assert.ok(planned === direct.length && planned >= 8, `${planned} of ${direct.length}`);
   const { id, limit } = direct.find((entry) => contractOf(entry.id).body.inline_binary === undefined && entry.slot.descriptor.max_decoded_bytes !== undefined);
   target.id = id;
-  const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": limits.result_max_bytes, "old.csv": formerBodyLimit + 1, "ordinary.csv": ordinary };
+  const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": middleSize, "old.csv": formerBodyLimit + 1, "ordinary.csv": ordinary };
   for (const [name, size] of Object.entries(sizes)) await writeFile(join(files, name), content(size, size));
   await writeFile(join(files, "large.csv"), "");
   await truncate(join(files, "large.csv"), limit + 1);

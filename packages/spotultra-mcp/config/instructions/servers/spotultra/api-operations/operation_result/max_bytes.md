@@ -1,4 +1,4 @@
-Reply size limit: 256–32768 bytes, default 8192.
+Reply size limit: 256 bytes or more. Leave it out for no size limit.
 
 ```json
 {"result":"<result>","select":["id","displayName"],"max_bytes":32768}

@@ -540,7 +540,7 @@ test("an empty page is refused with the reason and the saved file", async (t) =>
   assert.ok(Object.hasOwn(reply, "content_length"));
 });
 
-async function bodyReply(t, document, response, evidence) {
+async function bodyReply(t, document, response, evidence, projection = {}) {
   const root = await corpus(t, document);
   if (evidence !== undefined) await write(root, "fabric/70/evidence.md", evidence);
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
@@ -548,7 +548,7 @@ async function bodyReply(t, document, response, evidence) {
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => response() });
   t.after(() => runtime.close());
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
-  return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
+  return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {}, ...projection }, context)).text);
 }
 
 test("a body declared but not received is refused as lost, and an unpaged unreadable body is refused, not returned as a bare download", async (t) => {
@@ -836,9 +836,18 @@ test("a paged list sent under its alias or another case is read, counted and kep
   assert.equal(empty.outcome, "completed");
 });
 
+test("a read with no max_items or max_bytes returns every item untrimmed", async (t) => {
+  const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index), name: "x".repeat(200) }));
+  const whole = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }));
+  assert.equal(whole.outcome, "completed");
+  assert.equal(whole.truncated, false);
+  assert.deepEqual(whole.items, { total: many.length, returned: many.length });
+  assert.equal(whole.next_step, undefined);
+});
+
 test("a read saves the complete list even when its displayed preview is trimmed", async (t) => {
   const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
-  const finished = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }));
+  const finished = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }), undefined, { max_items: 20 });
   assert.equal(finished.outcome, "completed");
   assert.equal(finished.operation_complete, true);
   assert.equal(finished.result_complete, true);
@@ -849,7 +858,7 @@ test("a read saves the complete list even when its displayed preview is trimmed"
   const saved = JSON.parse(await readFile(join(finished.download.path, finished.download.files[0]), "utf8"));
   assert.deepEqual(saved.value, many);
   let requests = 0;
-  const more = await bodyReply(t, paged, () => new Response(JSON.stringify(++requests === 1 ? { value: many, continuationToken: "next" } : { value: [{ id: "last" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  const more = await bodyReply(t, paged, () => new Response(JSON.stringify(++requests === 1 ? { value: many, continuationToken: "next" } : { value: [{ id: "last" }] }), { status: 200, headers: { "content-type": "application/json" } }), undefined, { max_items: 20 });
   assert.equal(requests, 2);
   assert.equal(more.outcome, "completed");
   assert.equal(more.operation_complete, true);

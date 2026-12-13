@@ -2,12 +2,13 @@ import type { NormalizedProjectionRequest, ProjectionLimits, ProjectionRequest }
 import { isNonblankString, utf8Bytes } from "../contracts/index.js";
 import { ownEnumerableDataKeys, readRequestValue } from "./json.js";
 import { isPlainJsonArray, isPlainJsonObject } from "../contracts/index.js";
+import { UNLIMITED } from "./budget.js";
 
 const REQUEST_SHAPE: Readonly<Record<keyof ProjectionRequest, true>> = { select: true, maxItems: true, maxBytes: true };
 
 const REQUEST_KEYS: ReadonlySet<string> = new Set(Object.keys(REQUEST_SHAPE));
 
-export function normalizeProjectionRequest(request: unknown, limits: ProjectionLimits, stored = false): NormalizedProjectionRequest | null {
+export function normalizeProjectionRequest(request: unknown, limits: ProjectionLimits): NormalizedProjectionRequest | null {
   try {
     if (!isPlainJsonObject(request)) {
       return null;
@@ -44,28 +45,26 @@ export function normalizeProjectionRequest(request: unknown, limits: ProjectionL
       select.push(entry);
     }
 
-    let maxItems = limits.defaultMaxItems;
+    let maxItems = UNLIMITED;
     if ("maxItems" in fields) {
       const maxItemsRaw = fields.maxItems;
       if (
         typeof maxItemsRaw !== "number" ||
-        !Number.isInteger(maxItemsRaw) ||
-        maxItemsRaw < limits.minMaxItems ||
-        maxItemsRaw > (stored ? limits.storedMaxItems : limits.maxMaxItems)
+        !Number.isSafeInteger(maxItemsRaw) ||
+        maxItemsRaw < limits.minMaxItems
       ) {
         return null;
       }
       maxItems = maxItemsRaw;
     }
 
-    let maxBytes = limits.defaultMaxBytes;
+    let maxBytes = UNLIMITED;
     if ("maxBytes" in fields) {
       const maxBytesRaw = fields.maxBytes;
       if (
         typeof maxBytesRaw !== "number" ||
-        !Number.isInteger(maxBytesRaw) ||
-        maxBytesRaw < limits.minMaxBytes ||
-        maxBytesRaw > (stored ? limits.storedMaxBytes : limits.maxMaxBytes)
+        !Number.isSafeInteger(maxBytesRaw) ||
+        maxBytesRaw < limits.minMaxBytes
       ) {
         return null;
       }

@@ -21,8 +21,8 @@ Start: `goal`, `answers`, `start_token`, and optionally `select`, `max_items`, `
 | `answers` | Starting: the plan's answers. Later, with `run_id`, when `status` is `needs_answer`. | `{"g1/path_parameters:workspaceId":{"token":"<token>"}}` |
 | `start_token` | Starting: a new random string for each run. The same token returns the same run. | `"r7k2"` |
 | `select` | Starting: only some fields of the goal's records. | `["displayName","id"]` |
-| `max_items` | Starting: goal records in the reply, 1–100. | `100` |
-| `max_bytes` | Starting: reply size for a single goal response, 256–32768. | `16384` |
+| `max_items` | Starting: goal records in the reply, 1 or more. | `100` |
+| `max_bytes` | Starting: reply size for a single goal response, 256 or more (default: no limit). | `16384` |
 | `run_id` | Every call after the start. | `"<run_id>"` |
 | `wait` | `status` is `running`. | `true` |
 | `confirm` | `status` is `needs_confirmation` and the person approved the writes. | `"<confirmation.digest>"` |

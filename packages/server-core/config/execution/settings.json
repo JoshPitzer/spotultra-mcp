@@ -73,7 +73,6 @@
   "limits": {
     "enum_max_bytes": 16384,
     "value_directory_max_bytes": 65536,
-    "result_max_bytes": 262144,
     "json_max_depth": 64,
     "requests": {
       "max_value_depth": 32,
@@ -81,17 +80,11 @@
       "display_max_text_bytes": 256
     },
     "projection": {
-      "defaultMaxItems": 20,
-      "defaultMaxBytes": 8192,
       "minMaxItems": 1,
-      "maxMaxItems": 100,
       "minMaxBytes": 256,
-      "maxMaxBytes": 32768,
       "maxSelectPaths": 64,
       "maxPathBytes": 512,
       "workUnits": 4096,
-      "storedMaxItems": 10000,
-      "storedMaxBytes": 67108864,
       "storedWorkUnits": 1048576,
       "maxCollectionScanContainers": 256
     }

@@ -2,7 +2,7 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { contractsConfig } from "../contracts/config.js";
 import { isBinaryRoot, utf8Bytes, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
 import { responsesConfig } from "../responses/config.js";
-import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type MatchCheckpoint, type MatchSlice, type ProjectionMatchMetadata, type ProjectionResult } from "../responses/index.js";
+import { UNLIMITED, normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type MatchCheckpoint, type MatchSlice, type ProjectionMatchMetadata, type ProjectionResult } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
@@ -32,12 +32,12 @@ export interface ResponsePolicy {
 export function responsePolicy(input: Record<string, unknown>, settings: OperationExecutorInput): ResponsePolicy {
   const limits = settings.limits.projection;
   const select = input[args.select] ?? [];
-  const maxItems = input[args.max_items] ?? limits.defaultMaxItems;
-  const maxBytes = input[args.max_bytes] ?? limits.defaultMaxBytes;
+  const maxItems = input[args.max_items] ?? UNLIMITED;
+  const maxBytes = input[args.max_bytes] ?? UNLIMITED;
   if (!Array.isArray(select) || select.length > limits.maxSelectPaths || new Set(select).size !== select.length
     || select.some((path) => typeof path !== "string" || !path || Buffer.byteLength(path) > limits.maxPathBytes)
-    || !Number.isSafeInteger(maxItems) || (maxItems as number) < limits.minMaxItems || (maxItems as number) > limits.maxMaxItems
-    || !Number.isSafeInteger(maxBytes) || (maxBytes as number) < limits.minMaxBytes || (maxBytes as number) > limits.maxMaxBytes) throw new OperationExecutorError(refusals.invalid_projection_request);
+    || !Number.isSafeInteger(maxItems) || (maxItems as number) < limits.minMaxItems
+    || !Number.isSafeInteger(maxBytes) || (maxBytes as number) < limits.minMaxBytes) throw new OperationExecutorError(refusals.invalid_projection_request);
   return { select: select as string[], maxItems: maxItems as number, maxBytes: maxBytes as number, ...(input[args.match] === undefined ? {} : { match: input[args.match] }) };
 }
 

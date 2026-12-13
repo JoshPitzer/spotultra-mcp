@@ -64,7 +64,7 @@ test("every limit a tool schema names is advertised as the number its owner hold
       stated += 1;
     }
   }
-  assert.ok(stated >= 13, `${stated} limits are stated by name`);
+  assert.ok(stated >= 9, `${stated} limits are stated by name`);
 });
 
 test("every count a tool schema names is advertised as the length of the list its owner holds, and no listed schema keeps a name in place of a number", async (t) => {

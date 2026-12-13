@@ -34,7 +34,7 @@ export function projectOperationResponse(
   }
   const limits = runtime.limits;
   if (!validProjectionLimits(limits)) {return refused(refusals.invalid_projection_request);}
-  const normalized = normalizeProjectionRequest(request, limits, runtime.storedResult === true);
+  const normalized = normalizeProjectionRequest(request, limits);
   if (normalized === null) {
     return refused(refusals.invalid_projection_request);
   }

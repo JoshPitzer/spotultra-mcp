@@ -145,17 +145,11 @@ export type MatchScanResult =
   | { readonly kind: "result"; readonly metadata: ProjectionMatchMetadata };
 
 export interface ProjectionLimits {
-  readonly defaultMaxItems: number;
-  readonly defaultMaxBytes: number;
   readonly minMaxItems: number;
-  readonly maxMaxItems: number;
   readonly minMaxBytes: number;
-  readonly maxMaxBytes: number;
   readonly maxSelectPaths: number;
   readonly maxPathBytes: number;
   readonly workUnits: number;
-  readonly storedMaxItems: number;
-  readonly storedMaxBytes: number;
   readonly storedWorkUnits: number;
   readonly maxCollectionScanContainers: number;
 }

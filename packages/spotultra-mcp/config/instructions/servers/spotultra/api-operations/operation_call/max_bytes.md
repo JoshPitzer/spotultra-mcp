@@ -1,4 +1,4 @@
-Reply size limit: 256–32768 bytes, default 8192. Applies with `max_items`; whichever is reached first ends the reply.
+Reply size limit: 256 bytes or more. Leave it out for no size limit. Applies with `max_items`; whichever is reached first ends the reply.
 
 ```json
 {"id":"fabric/106","select":["id","displayName"],"max_items":100,"max_bytes":32768}

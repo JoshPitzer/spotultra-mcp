@@ -25,8 +25,8 @@ Required: `id` (except with `resume_token`); `input` when the operation has requ
 | `from_result` | A body value is in an earlier saved response. | `{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}` |
 | `from_file` | A body value is in a file in `files_to_send`. | `{"body:content":{"file":"report.json"}}` |
 | `select` | Only some fields. | `["id","displayName"]` |
-| `max_items` | List items in this reply (default 20). | `50` |
-| `max_bytes` | Reply size (default 8192 bytes). | `16384` |
+| `max_items` | List items in this reply (default: every item). | `50` |
+| `max_bytes` | Reply size (default: no limit). | `16384` |
 | `match` | The one list record with an exact value. | `{"path":"response:value[].displayName","equals":"Sales"}` |
 | `wait_for_completion` | `false`: return at once instead of waiting for long-running work. | `false` |
 | `lro_operation_id` | Following a Fabric long-running operation: with the same `id`, no `input`. | `"<operation_id>"` |

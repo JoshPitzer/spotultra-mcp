@@ -1,4 +1,4 @@
-At the start only: goal records in the reply, 1–100. Default 50 for a list goal, 20 otherwise.
+At the start only: goal records in the reply, 1 or more. Default 50 for a list goal; otherwise no limit.
 
 ```json
 {"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"set":"all"}},"max_items":100,"start_token":"m8c3"}

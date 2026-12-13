@@ -41,14 +41,12 @@ const FALSE_JSON_BYTES = projection.literal_bytes.false;
 
 export const NULL_JSON_BYTES = projection.literal_bytes.null;
 
+// A projection with no max_items or max_bytes given is not limited by either.
+export const UNLIMITED = Number.MAX_SAFE_INTEGER;
+
 export function validProjectionLimits(value: ProjectionLimits | undefined): value is ProjectionLimits {
   return value !== undefined && [
-    value.defaultMaxItems, value.defaultMaxBytes, value.minMaxItems, value.maxMaxItems,
-    value.minMaxBytes, value.maxMaxBytes, value.maxSelectPaths, value.maxPathBytes,
-    value.workUnits, value.storedMaxItems, value.storedMaxBytes, value.storedWorkUnits,
-    value.maxCollectionScanContainers,
-  ].every((bound) => Number.isSafeInteger(bound) && bound > 0)
-    && value.minMaxItems <= value.defaultMaxItems && value.defaultMaxItems <= value.maxMaxItems
-    && value.minMaxBytes <= value.defaultMaxBytes && value.defaultMaxBytes <= value.maxMaxBytes
-    && value.storedMaxItems >= value.maxMaxItems && value.storedMaxBytes >= value.maxMaxBytes;
+    value.minMaxItems, value.minMaxBytes, value.maxSelectPaths, value.maxPathBytes,
+    value.workUnits, value.storedWorkUnits, value.maxCollectionScanContainers,
+  ].every((bound) => Number.isSafeInteger(bound) && bound > 0);
 }

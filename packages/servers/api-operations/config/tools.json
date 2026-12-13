@@ -503,12 +503,12 @@
           "max_items": {
             "type": "integer",
             "minimum": 1,
-            "description": "At start only. Goal records in the reply, 1–100; default 50 for a list, 20 otherwise. When result.records_listed is below result.total, read the rest with read {\"step\":\"<goal step>\",\"offset\":<records_listed>}. For a goal repeated over a set the reply shows only part; read {\"step\":\"<goal step>\",\"offset\":0} returns every record with its parent."
+            "description": "At start only. Goal records in the reply, 1 or more; default 50 for a list, otherwise no limit. When result.records_listed is below result.total, read the rest with read {\"step\":\"<goal step>\",\"offset\":<records_listed>}. For a goal repeated over a set the reply shows only part; read {\"step\":\"<goal step>\",\"offset\":0} returns every record with its parent."
           },
           "max_bytes": {
             "type": "integer",
             "minimum": 1,
-            "description": "At start only. Size cap for a single (non-list) goal response in the reply, 256–32768; default 8192. Raise it when a response arrives cut short."
+            "description": "At start only. Size cap for a single (non-list) goal response in the reply, 256 or more; default no limit. Raise it when a response arrives cut short."
           },
           "start_token": {
             "type": "string",
@@ -775,20 +775,14 @@
             "minimum": {
               "$limit": "projection.minMaxItems"
             },
-            "maximum": {
-              "$limit": "projection.maxMaxItems"
-            },
-            "description": "For a list response: items in this reply, 1–100 (default 20). Every page is fetched and saved; when reply items.total exceeds items.returned, read the rest with operation_result, the reply's result handle and offset."
+            "description": "For a list response: items in this reply, 1 or more (default: every item). Every page is fetched and saved; when reply items.total exceeds items.returned, read the rest with operation_result, the reply's result handle and offset."
           },
           "max_bytes": {
             "type": "integer",
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "maximum": {
-              "$limit": "projection.maxMaxBytes"
-            },
-            "description": "Reply size limit, 256–32768 bytes (default 8192), applied together with max_items; what does not fit is left out and reply truncated is true. Raise it to get more in this reply, or read the rest with operation_result."
+            "description": "Reply size limit, 256 bytes or more (default: no limit), applied together with max_items; what does not fit is left out and reply truncated is true. Raise it to get more in this reply, or read the rest with operation_result."
           },
           "match": {
             "type": "object",
@@ -993,20 +987,14 @@
             "minimum": {
               "$limit": "projection.minMaxItems"
             },
-            "maximum": {
-              "$limit": "projection.maxMaxItems"
-            },
-            "description": "Items per reply, 1–100 (default 20). 1 to count via items.matched."
+            "description": "Items per reply, 1 or more (default: every item). 1 to count via items.matched."
           },
           "max_bytes": {
             "type": "integer",
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "maximum": {
-              "$limit": "projection.maxMaxBytes"
-            },
-            "description": "Reply size, 256–32768 bytes (default 8192). Raise it when returned is 0 and truncated is true."
+            "description": "Reply size, 256 bytes or more (default: no limit). Raise it when returned is 0 and truncated is true."
           }
         }
       },

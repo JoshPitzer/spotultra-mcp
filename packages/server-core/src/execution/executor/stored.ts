@@ -38,12 +38,7 @@ export async function describeStored(parts: ExecutorParts, result: LifecycleResu
   const collection = variant === undefined ? undefined : responseCollection(variant);
   const returned = collection === undefined ? undefined : projectedItems(document.response, collection);
   if (received !== undefined) {
-    const reply = { ...document, result: handle, ...(returned === undefined ? {} : { items: { total: received, returned } }) };
-    if (isObject(document.download) && Array.isArray(document.download.files) && Buffer.byteLength(JSON.stringify(reply)) > parts.input.limits.result_max_bytes) {
-      const { files: names, ...folder } = document.download;
-      return { ...reply, download: { ...folder, file_count: names.length } };
-    }
-    return reply;
+    return { ...document, result: handle, ...(returned === undefined ? {} : { items: { total: received, returned } }) };
   }
   const ticket = variant === undefined || collection === undefined ? undefined : parts.results.read(handle, context);
   const countedBody = result.complete || inventoryTotal !== undefined ? stored.body
