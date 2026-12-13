@@ -71,6 +71,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.2.0 — 2026-12-07
 
+Withdrawn on npm 2026-12-13: superseded; install 0.3.0 or later.
+
 ### Breaking
 
 - SpotUltra MCP 0.2.0 and SpotUltra CLI 0.2.0 work only with each other: update both together. The MCP reads a CLI payload folder only through its `parts.json`, in the short-name layout CLI 0.2.0 writes, and refuses a folder from CLI 0.1.x as `payload_invalid`. CLI 0.2.0 in turn needs an MCP that reads `parts.json`.
