@@ -6,12 +6,13 @@ import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations, sample, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const lists = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1);
 const wrong = "no such member anywhere";
 
 async function inputFor(api, id) {
-  const form = await operationHandlers.operation_form(api, { id });
+  const form = expandedForm(await operationHandlers.operation_form(api, { id }));
   const input = {};
   for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
   return { form, base: { id, input } };
@@ -61,7 +62,7 @@ test("in a run, select takes a member by its short name or its full address and 
   let proven = 0;
   for (const id of lists) {
     const records = valueSourceOf(id).lists[0].records;
-    const form = await operationHandlers.operation_form(api, { id });
+    const form = expandedForm(await operationHandlers.operation_form(api, { id }));
     const full = form.selectable_response_paths.find((path) => path.startsWith(`${records}.`) && !/[.[]/u.test(shortMember(records, path)));
     if (full === undefined) continue;
     let made;

@@ -1,0 +1,55 @@
+import { contractsConfig, isObject, shared, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { table } from "../planning/reply-tables.js";
+import { serverConfig } from "./config.js";
+import { objects, same, withoutEmpty } from "./json-shape.js";
+import { valueSourcesView, type RequiredOf } from "./sources-view.js";
+
+const names = serverConfig.form.form;
+const { location_separator: locationSeparator } = shared.addresses;
+
+type Shaper = (value: JsonValue, requiredOf: RequiredOf) => JsonValue | undefined;
+
+function requiredOf(slot: JsonObject): boolean {
+  return slot[names.required] === true || slot[names.required_when_body_sent] === true;
+}
+
+function slotEntry(slot: JsonObject): JsonObject {
+  const { [names.location]: location, [names.name]: name, [names.descriptor]: descriptor, ...rest } = slot;
+  const derived = typeof location === "string" && typeof name === "string" && slot[names.key] === location + locationSeparator + name;
+  const stated: JsonObject = { [names.name]: name ?? null, [names.required]: requiredOf(slot) };
+  const described = isObject(descriptor) ? Object.fromEntries(Object.entries(descriptor).filter(([field, value]) => !same(value, stated[field]))) : descriptor;
+  return { ...rest, ...(derived ? {} : { [names.location]: location ?? null, [names.name]: name ?? null }), ...(described === undefined ? {} : { [names.descriptor]: described }) };
+}
+
+function memberGroups(value: JsonValue): JsonValue | undefined {
+  const groups = objects(value);
+  const shown = table(groups.map(({ [names.says]: _says, ...group }) => group), names.group_columns, names.choose, names.group_columns);
+  const says = groups.flatMap((group) => { const text = group[names.says]; return text === undefined ? [] : [[String(group[names.choose]), text] as const]; });
+  return shown === undefined ? undefined : { ...shown, ...(says.length === 0 ? {} : { [names.says]: Object.fromEntries(says) }) };
+}
+
+function selectablePaths(variants: JsonValue | undefined): JsonValue[] {
+  return [...new Set(objects(variants).flatMap((variant) => { const paths = variant[names.selectable_paths]; return Array.isArray(paths) ? paths : []; }))];
+}
+
+const shapers: Readonly<Record<string, Shaper>> = {
+  [names.slots]: (value) => table(objects(value).map(slotEntry), names.slot_columns, names.key) ?? [],
+  [names.required_wrappers]: (value) => table(objects(value), names.wrapper_columns, contractsConfig.keys.path),
+  [names.member_groups]: memberGroups,
+  [names.response_variants]: (value) => table(objects(value).map(withoutEmpty), names.variant_columns, names.status),
+  [names.file_downloads]: (value) => table(objects(value).map(withoutEmpty), names.download_columns, names.status),
+  [names.value_sources]: valueSourcesView,
+};
+
+export function formView(reply: JsonObject): JsonObject {
+  if (isObject(reply.error)) return reply;
+  const slots = new Map(objects(reply[names.slots]).map((slot) => [String(slot[names.key]), slot]));
+  const required: RequiredOf = (key) => { const slot = slots.get(key); return slot === undefined ? undefined : requiredOf(slot); };
+  const derived = same(selectablePaths(reply[names.response_variants]), reply[names.selectable_response_paths]);
+  return Object.fromEntries(Object.entries(reply).flatMap(([key, value]) => {
+    if (key === names.selectable_response_paths && derived) return [];
+    const shape = shapers[key];
+    const shown = shape === undefined ? value : shape(value, required);
+    return shown === undefined ? [] : [[key, shown]];
+  }));
+}

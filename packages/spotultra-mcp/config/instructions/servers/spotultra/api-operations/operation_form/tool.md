@@ -16,16 +16,16 @@ Use it after `operation_search` gives an `id` and before that operation's first 
 
 | Reply shows | Do |
 |---|---|
-| `slots[].key` | The `input` keys of `operation_call`, exactly: `path:workspaceId`, `query:recursive`, `body:definition.parts`. |
-| `slots[].required` | Send every required slot. `required_when_body_sent: true`: required once any body slot is sent. |
-| `slots[].descriptor` | The value's `type` and `format`; `permitted_values` are the only values accepted when `values_closed` is true. |
-| `slots[].server_owned` | Leave it out: the server sets it. |
+| `slots` `key` | The `input` keys of `operation_call`, exactly: `path:workspaceId`, `query:recursive`, `body:definition.parts`. |
+| `slots` `required` | Send every required slot. `required_when_body_sent: true`: required once any body slot is sent. |
+| `slots` `descriptor` | The value's `type` and `format`; `permitted_values` are the only values accepted when `values_closed` is true. |
+| `slots` `server_owned` | Leave it out: the server sets it. |
 | `member_groups` | `choose: exactly_one`: send slots under exactly one of the listed body members. |
 | `required_wrappers` | That body object must be present (`when: always`), or once its parent is sent (`when: parent_present`). |
-| `selectable_response_paths` | Values for `operation_call` `select` and `match.path`. |
-| `response_variants[].lifecycle.kind` | `terminal`: the answer comes in the reply. Anything else: long-running work that `operation_call` follows. |
-| `file_downloads` | Not empty: the response is a file. |
+| `response_variants` `selectable_paths` | Values for `operation_call` `select` and `match.path`. |
+| `response_variants` `lifecycle.kind` | `terminal`: the answer comes in the reply. Anything else: long-running work that `operation_call` follows. |
+| `file_downloads` | Present: the response is a file. |
 | `secret_inputs` | Inputs that can hold a secret: send none; follow its `instruction`. |
-| `value_sources.members[]` | Where each input's value comes from, by `kind`: `identity` (look it up in `source.operation` by a `match_on` path, take `source.identity`), `fixed_values` (one of `source.values`), `person` (the person states it), `option` (your choice), `runtime` (paging), `same_record`, `gap` (no list has it: the person states it). Member `path_parameters:x` is slot `path:x`. |
+| `value_sources.members` | Where each input's value comes from, keyed by member, by `kind`: `identity` (look it up in `source.operation` by a `match_on` path, take `source.identity`), `fixed_values` (one of `source.values`), `person` (the person states it), `option` (your choice), `runtime` (paging), `same_record`, `gap` (no list has it: the person states it). Member `path_parameters:x` is slot `path:x`. A `source.operation`'s shared fields are in `source_operations`, and a number in `paging`, `context` or `meanings` is a key of `pagings`, `contexts` or `meaning_lists`. |
 
 Errors: `operation_not_found`: no such id. `operation_retired`: use the id in `error.retired.replaced_by`.

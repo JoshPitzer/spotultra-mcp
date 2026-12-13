@@ -5,7 +5,7 @@ Returns the one record of a list whose field equals a value, scanning every page
 {"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"},"match":{"path":"response:value[].id","equals":"<report id>"}}
 ```
 
-- `path`: a path from `operation_form` `selectable_response_paths` with one `[]`.
+- `path`: a path from `operation_form` `response_variants` `selectable_paths` with one `[]`.
 - `equals`: string, number or boolean, compared exactly, case included.
 - `slice_ms`: omit.
 - `select` applies to the returned record.

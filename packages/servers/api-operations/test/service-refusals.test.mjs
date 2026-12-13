@@ -7,6 +7,7 @@ import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 import { context, corpusRoot, signal } from "./support/corpus.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const operations = ["fabric/677", "fabric/678", "fabric/679"];
 const files = ["operation-contract/operation-contract.json", "operation-contract/operation-contract-value-source.json", "operation-contract/operation-contract-value-directory.json", "what-it-does.md", "search-terms.md"];
@@ -51,7 +52,7 @@ async function fixture(t, refusals) {
   const pinned = (id) => ({ id});
   return {
     runtime, sent,
-    form: (id) => operationHandlers.operation_form(runtime, { id }, signal),
+    form: async (id) => expandedForm(await operationHandlers.operation_form(runtime, { id }, signal)),
     call: (id, input) => operationHandlers.operation_call(runtime, { ...pinned(id), input }, signal),
   };
 }

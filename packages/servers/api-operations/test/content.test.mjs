@@ -10,6 +10,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -272,7 +273,7 @@ test("a required member of an optional body is demanded only when a body is sent
   const partial = await call({ "body:retryCount": 2 });
   assert.match(JSON.stringify(partial), /"key":"body:notifyOption","path":"notifyOption","code":"missing_required"/u);
   assert.equal(state.sent.length, 2);
-  const form = await operationHandlers.operation_form(runtime, { id: "fabric/900" }, signal);
+  const form = expandedForm(await operationHandlers.operation_form(runtime, { id: "fabric/900" }, signal));
   const slot = form.slots.find((entry) => entry.key === "body:notifyOption");
   assert.deepEqual([slot.required, slot.required_when_body_sent], [false, true]);
   assert.equal(form.slots.find((entry) => entry.key === "body:retryCount").required_when_body_sent, undefined);

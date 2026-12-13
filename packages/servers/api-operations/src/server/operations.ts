@@ -6,6 +6,8 @@ import { planningConfig } from "../planning/config.js";
 import { plannedConditions } from "../runs/condition-sentences.js";
 import { operationChain } from "../planning/chain.js";
 import { compactItems } from "./compact.js";
+import { describeView } from "./describe-view.js";
+import { formView } from "./form-view.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
@@ -99,7 +101,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return runtime.catalog.hierarchy(request as CatalogFilters);
   },
   async operation_form(runtime, request) {
-    return withValueSources(runtime, live(runtime, request).id, executorReply(await runtime.executor.form(operation(runtime, request))));
+    return formView(await withValueSources(runtime, live(runtime, request).id, executorReply(await runtime.executor.form(operation(runtime, request)))));
   },
   async operation_describe(runtime, request) {
     const selected = entry(runtime, request);
@@ -107,7 +109,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
     const { [requestsConfig.secrets.reply.secret_inputs]: secrets, ...shown } = await withValueSources(runtime, selected.id, executorReply(form));
     const deprecated = await deprecatedEnumValues(runtime, description.contract);
-    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, form: shown, ...(Object.keys(deprecated).length === 0 ? {} : { deprecated_values: deprecated }) };
+    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...describeView(selected, description, shown, deprecated) };
   },
   async operation_plan(runtime, request) {
     const parsed = parsePlanRequest(request);

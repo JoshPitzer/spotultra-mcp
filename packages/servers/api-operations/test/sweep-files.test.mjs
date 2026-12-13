@@ -7,6 +7,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const encoded = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.encoded !== undefined).map((member) => ({ id, member })));
 const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80, 0x41, 0x0a]);
@@ -28,7 +29,7 @@ test("every input the corpus says a sibling encodes takes a file's bytes as base
   let sent = 0;
   const ungenerated = [];
   for (const { id, member } of encoded) {
-    const form = await operationHandlers.operation_form(api, { id });
+    const form = expandedForm(await operationHandlers.operation_form(api, { id }));
     const [list, leaf] = member.member.slice("body:".length).split("[].");
     const sibling = member.encoded.when.member.split("[].")[1];
     assert.ok(leaf !== undefined && sibling !== undefined, `${id}: ${member.member}`);

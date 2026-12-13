@@ -13,6 +13,7 @@ import { fakeService } from "./support/service.mjs";
 import { executionConfig, storageConfig } from "@spotultra/server-core";
 import { settledRun, writeRows } from "./support/runs.mjs";
 import { formOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const settings = executionConfig.settings;
 const limits = settings.limits;
@@ -52,7 +53,7 @@ async function wholeBodyOperations(api) {
   const found = [];
   for (const id of liveOperations) {
     if (contractOf(id).body?.root?.format !== "binary") continue;
-    const form = await operationHandlers.operation_form(api, { id });
+    const form = expandedForm(await operationHandlers.operation_form(api, { id }));
     const slot = form.slots.find((candidate) => candidate.key === root && candidate.server_owned !== true);
     if (slot !== undefined) found.push({ id, form, slot, limit: slot.descriptor.max_decoded_bytes });
   }
@@ -212,7 +213,7 @@ test("a file for an input the corpus says a sibling encodes is streamed into the
   for (const id of liveOperations) {
     const member = valueSourceOf(id).members.find((entry) => entry.encoded !== undefined && entry.member.split("[].").length === 2);
     if (member === undefined) continue;
-    const form = await operationHandlers.operation_form(api, { id });
+    const form = expandedForm(await operationHandlers.operation_form(api, { id }));
     const [list, leaf] = member.member.slice("body:".length).split("[].");
     const sibling = member.encoded.when.member.split("[].")[1];
     const top = list.split(".")[0];

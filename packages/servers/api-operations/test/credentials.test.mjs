@@ -7,6 +7,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { requestsConfig } from "@spotultra/server-core";
 import { formOf, optionalEntries, planOf, questionOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
@@ -78,8 +79,8 @@ test("a secret-free credentials value for single sign-on is sent unchanged", asy
 
 test("the form's credential input says which values are given as they are", async (t) => {
   const { runtime } = await setup(t);
-  const described = await operationHandlers.operation_describe(runtime, { id: "power-bi/127" }, signal);
-  const slot = described.form.slots.find((candidate) => candidate.key === "body:credentialDetails.credentials");
+  const described = expandedForm((await operationHandlers.operation_describe(runtime, { id: "power-bi/127" }, signal)).form);
+  const slot = described.slots.find((candidate) => candidate.key === "body:credentialDetails.credentials");
   assert.equal(slot.descriptor.credential_input.mode, "opaque_binding");
   assert.equal(slot.descriptor.credential_input.accepts, credentialsConfig.accepts);
 });
@@ -322,13 +323,13 @@ test("a credential input carries the corpus's own instruction on the form, in de
   const { runtime } = await setup(t);
   for (const id of ["127", "124"]) {
     const expected = corpusInstruction(id, "body:credentialDetails.credentials");
-    const described = await operationHandlers.operation_describe(runtime, { id: `power-bi/${id}` }, signal);
-    assert.equal(described.form.value_sources.status, "available");
-    assert.equal(described.form.instructions, undefined);
-    const slot = described.form.slots.find((candidate) => candidate.key === "body:credentialDetails.credentials");
+    const described = expandedForm((await operationHandlers.operation_describe(runtime, { id: `power-bi/${id}` }, signal)).form);
+    assert.equal(described.value_sources.status, "available");
+    assert.equal(described.instructions, undefined);
+    const slot = described.slots.find((candidate) => candidate.key === "body:credentialDetails.credentials");
     assert.equal(slot.descriptor.credential_input.instruction, expected, id);
     assert.equal(slot.descriptor.credential_input.accepts, credentialsConfig.accepts);
-    const other = described.form.slots.find((candidate) => candidate.key === "body:credentialDetails.credentialType");
+    const other = described.slots.find((candidate) => candidate.key === "body:credentialDetails.credentialType");
     assert.equal(other.descriptor.credential_input, undefined);
   }
   const plan = await planWith(runtime);
@@ -388,8 +389,8 @@ test("the inputs beside a credential input carry the corpus's instruction on the
   const { runtime } = await setup(t);
   const directory = (id) => readCorpusJson("power-bi", id, "operation-contract", "operation-contract-value-directory.json").members;
   for (const id of ["127", "124"]) {
-    const described = await operationHandlers.operation_describe(runtime, { id: `power-bi/${id}` }, signal);
-    for (const slot of described.form.slots) {
+    const described = expandedForm((await operationHandlers.operation_describe(runtime, { id: `power-bi/${id}` }, signal)).form);
+    for (const slot of described.slots) {
       const record = directory(id).find((entry) => entry.member === slot.key.replace(/^path:/u, "path_parameters:"));
       if (slot.descriptor.credential_input !== undefined) assert.equal(slot.instruction, undefined, slot.key);
       else if (slot.key.startsWith("body:credentialDetails.")) assert.equal(slot.instruction, record.instruction, slot.key);
@@ -407,5 +408,5 @@ test("the inputs beside a credential input carry the corpus's instruction on the
   const required = questionOf(reply, "g1/body:credentialDetails.privacyLevel");
   assert.equal(required.form.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.privacyLevel").instruction);
   const other = await operationHandlers.operation_describe(runtime, { id: "power-bi/126" }, signal);
-  assert.equal(other.form.slots.some((slot) => slot.instruction !== undefined), false);
+  assert.equal(expandedForm(other.form).slots.some((slot) => slot.instruction !== undefined), false);
 });

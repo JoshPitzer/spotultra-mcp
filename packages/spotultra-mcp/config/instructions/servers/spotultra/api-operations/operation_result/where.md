@@ -12,4 +12,4 @@ Keeps only items whose field matches. Use it when you know which field to test.
 - One of `equals` or `contains` per condition. Items must meet every condition, and `search` too.
 - On a nested list, a condition holds if any element matches; two conditions on one list can match different elements.
 - No not-equals, starts-with or missing-field test: `select` the field and filter the items yourself.
-- Error `invalid_projection_request`: a `path` is not a full path, or the response is not a list. It names no valid paths: get them from `operation_form` `selectable_response_paths`.
+- Error `invalid_projection_request`: a `path` is not a full path, or the response is not a list. It names no valid paths: get them from `operation_form` `response_variants` `selectable_paths`.

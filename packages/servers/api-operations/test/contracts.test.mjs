@@ -15,6 +15,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { contractsConfig, enumChoicesView, executionConfig, heldBody, requestDescriptorAt, requestsConfig, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+import { slotsOf } from "./support/form-replies.mjs";
 
 const shape = sourcesConfig.shape;
 const checks = contractsConfig.codes.checks;
@@ -756,7 +757,8 @@ test("a deprecated enum value stays accepted in requests and responses, and the 
   assert.deepEqual(kind.deprecated_values, [retired]);
   const [{ id }] = runtime.catalog.list();
   const described = await operationHandlers.operation_describe(runtime, { id });
-  assert.deepEqual(described.form.slots.find((slot) => slot.key === "query:kind").descriptor.deprecated_values, [retired]);
+  assert.equal(Object.hasOwn(slotsOf(described.form).find((slot) => slot.key === "query:kind").descriptor, "deprecated_values"), false);
+  assert.deepEqual(described.contract.query_parameters.members, [{ name: "kind", enum_ref: 1 }]);
   assert.deepEqual(described.deprecated_values, { 1: [retired] });
   const asked = JSON.parse((await runtime.executor.send({ ...request, values: { "query:kind": "Workspace" } }, context)).text);
   assert.equal(asked.violations, undefined, JSON.stringify(asked));

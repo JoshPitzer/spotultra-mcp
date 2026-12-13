@@ -11,6 +11,7 @@ import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { settledRun } from "./support/runs.mjs";
 import { formOf, inputEntries, optionalEntries, rowsOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -323,7 +324,7 @@ test("while a choice is open, inputs drops the rows its branches list and keeps 
 test("operation_form and operation_describe publish each choice's scope as the value source states it", async (t) => {
   const { form, describe } = await setup(t);
   for (const [id, discriminator] of [["fabric/71", credentialType], ["fabric/72", occurrenceType]]) {
-    for (const reply of [await form(id), (await describe(id)).form]) {
+    for (const reply of [expandedForm(await form(id)), expandedForm((await describe(id)).form)]) {
       assert.equal(reply.value_sources.status, "available", id);
       const [outer, inner] = reply.value_sources.choices;
       assert.equal(Object.hasOwn(outer, "scope"), false, id);

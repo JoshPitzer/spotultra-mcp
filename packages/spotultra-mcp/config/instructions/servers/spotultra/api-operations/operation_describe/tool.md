@@ -1,4 +1,4 @@
-Returns everything about one operation: its catalog record, full request and response contract, deprecated fields and values, and the same `form` `operation_form` returns.
+Returns everything about one operation: its catalog record, request and response contract (without what the record or `form` states), deprecated fields and values, and the same `form` `operation_form` returns.
 
 Use it when you need more than the inputs: the response shape, deprecations, or a retired operation's replacement. For the inputs alone use `operation_form`: describe replies can exceed 80 KB.
 
@@ -16,7 +16,7 @@ Use it when you need more than the inputs: the response shape, deprecations, or 
 
 | Reply shows | Do |
 |---|---|
-| `form` | The same as `operation_form`: key `operation_call` `input` by `form.slots[].key`. |
+| `form` | The same as `operation_form`, without what the record and `contract` state: key `operation_call` `input` by the `form.slots` `key` column. |
 | `description` | What the operation does and its limits. |
 | `contract.response` | The full response shape; `always_present: false` means a field can be missing. |
 | `deprecated` | The operation is going away: use `deprecated.replaced_by[].id`. |

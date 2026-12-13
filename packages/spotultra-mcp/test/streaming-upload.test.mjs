@@ -456,7 +456,11 @@ test("a spooled text for a member with format byte is checked as base64 as a tex
   const h = await harness(t, { threshold: 64 });
   const form = await h.succeeded("operation_form", { id: "onelake/23" });
   const input = {};
-  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = slot.name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
+  const { columns, rows, server_owned: serverOwned = {} } = form.slots;
+  for (const slot of rows.map((row) => Object.fromEntries(columns.map((column, index) => [column, row[index]])))) {
+    const [location, name] = [slot.key.slice(0, slot.key.indexOf(":")), slot.key.slice(slot.key.indexOf(":") + 1)];
+    if (slot.required && serverOwned[slot.key] !== true && slot.server_owned !== true && location !== "body") input[slot.key] = name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
+  }
   const block = Buffer.alloc(60, 7).toString("base64");
   const taken = await h.called("operation_call", { id: "onelake/23", input: { ...input, "body:Latest": [block] } });
   assert.equal(taken.http_status, 200, JSON.stringify(taken.error ?? taken.violations));

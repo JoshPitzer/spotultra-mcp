@@ -10,6 +10,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
 import { formOf, inputEntries, optionalEntries, planOf, questionOf, rowsOf } from "./support/plan-groups.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const secrets = requestsConfig.secrets;
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -29,7 +30,7 @@ const withheld = {
 };
 const without = ["power-bi/127", "fabric/15"];
 
-const form = async (id) => operationHandlers.operation_form(await sharedRuntime(), { id }, signal);
+const form = async (id) => expandedForm(await operationHandlers.operation_form(await sharedRuntime(), { id }, signal));
 const describe = async (id) => operationHandlers.operation_describe(await sharedRuntime(), { id }, signal);
 const notice = (members, named = reply.key) => ({ [reply.members]: members.map(([key, when]) => ({ [named]: key, [reply.when]: when })), [reply.instruction]: instruction, [reply.address]: secrets.guidance.address });
 const corpusMembers = (id) => readCorpusJson(...id.split("/"), "operation-contract", "operation-contract-value-source.json").members;
@@ -62,13 +63,13 @@ test("operation_describe states the same notice first, once, and the form it emb
     assert.equal(Object.keys(described)[0], reply.secret_inputs, id);
     assert.deepEqual(described[reply.secret_inputs], notice(members), id);
     assert.equal(described.form[reply.secret_inputs], undefined, id);
-    assert.ok(Array.isArray(described.form.slots), id);
+    assert.ok(Array.isArray(expandedForm(described.form).slots), id);
   }
 });
 
 test("the value-source view marks each member that takes a secret, never as something to ask, and otherwise publishes the corpus's members unchanged", async () => {
   for (const [id, members] of Object.entries(withheld)) {
-    for (const view of [(await form(id)).value_sources, (await describe(id)).form.value_sources]) {
+    for (const view of [(await form(id)).value_sources, expandedForm((await describe(id)).form).value_sources]) {
       assert.equal(view.status, "available", id);
       const marked = view.members.filter((entry) => Object.hasOwn(entry, reply.secret_input));
       assert.deepEqual(marked.map((entry) => contractKey(entry.member)).sort(), members.map(([key]) => key).sort(), id);
@@ -185,7 +186,7 @@ test("a body the operation's wire policy never sends is not blocked as a secret,
 
 test("a required input that takes a secret is blocked with the notice, a required address input is asked with its condition, and other questions carry nothing", async (t) => {
   const { runtime, calls } = await syntheticRuntime(t);
-  const shown = await operationHandlers.operation_form(runtime, { id: "fabric/91" }, signal);
+  const shown = expandedForm(await operationHandlers.operation_form(runtime, { id: "fabric/91" }, signal));
   assert.deepEqual(shown[reply.secret_inputs], notice([["body:signature", always], ["body:source", address]]));
   const made = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
   assert.equal(made.runnable, false);

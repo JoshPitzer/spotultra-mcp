@@ -10,6 +10,7 @@ import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { rowsOf } from "./support/plan-groups.mjs";
+import { slotsOf } from "./support/form-replies.mjs";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const signal = new AbortController().signal;
@@ -86,9 +87,10 @@ test("a deprecated operation named explicitly is described and called, each with
   const described = await operationHandlers.operation_describe(runtime, { id: "fabric/71" }, signal);
   assert.equal(described.deprecated.retires_on, "2027-03-31");
   assert.equal(described.deprecated.evidence, "Microsoft announced its retirement.");
-  assert.equal(described.contract.operation, "Things_ListOld");
+  assert.equal(described.operation, "Things_ListOld");
+  assert.equal(Object.hasOwn(described.contract, "operation"), false);
   assert.equal(Object.hasOwn(described, "operation_sha256"), false);
-  assert.ok(Array.isArray(described.form.slots));
+  assert.ok(Array.isArray(slotsOf(described.form)));
   const pinned = { id: "fabric/71", input: {} };
   const called = await operationHandlers.operation_call(runtime, pinned, signal);
   assert.equal(called.error, undefined, JSON.stringify(called));

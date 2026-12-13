@@ -7,6 +7,7 @@ import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRoot, corpusRuntime } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { expandedForm } from "./support/form-replies.mjs";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const ids = {
@@ -84,7 +85,7 @@ test("the corpus's value sources are read and shown with an operation's form", a
   const api = await runtime(calls);
   t.after(() => api.close());
   assert.equal(api.sources.status, "available");
-  const form = await operationHandlers.operation_form(api, { id: "fabric/347" });
+  const form = expandedForm(await operationHandlers.operation_form(api, { id: "fabric/347" }));
   assert.equal(form.value_sources.status, "available");
   assert.ok(form.value_sources.members.some((member) => member.member === "body:items" && member.many !== undefined));
   assert.equal(calls.length, 0);

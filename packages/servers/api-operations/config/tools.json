@@ -128,7 +128,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "Operation to inspect, e.g. fabric/567: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots[].key."
+            "description": "Operation to inspect, e.g. fabric/567: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
           }
         }
       },
@@ -502,7 +502,7 @@
               "minLength": 1
             },
             "uniqueItems": true,
-            "description": "At start only. Fields of the goal's records to return, e.g. [\"displayName\",\"id\"]; dotted for nested. Default: every field. Valid names are operation_describe selectable_response_paths; an unknown name is refused with the valid ones."
+            "description": "At start only. Fields of the goal's records to return, e.g. [\"displayName\",\"id\"]; dotted for nested. Default: every field. Valid names are operation_describe form.response_variants selectable_paths; an unknown name is refused with the valid ones."
           },
           "max_items": {
             "type": "integer",
@@ -776,7 +776,7 @@
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
             },
-            "description": "To get only some fields of a large response, up to 64. A bare name is matched in the response and in each list record, e.g. [\"id\",\"displayName\"]; a full path from operation_form selectable_response_paths is exact, e.g. [\"response:value[].id\"]. Omit to get every field."
+            "description": "To get only some fields of a large response, up to 64. A bare name is matched in the response and in each list record, e.g. [\"id\",\"displayName\"]; a full path from operation_form response_variants selectable_paths is exact, e.g. [\"response:value[].id\"]. Omit to get every field."
           },
           "max_items": {
             "type": "integer",
@@ -803,7 +803,7 @@
             "properties": {
               "path": {
                 "type": "string",
-                "description": "The list and the field to compare: a path from operation_form selectable_response_paths with one [], e.g. response:value[].displayName."
+                "description": "The list and the field to compare: a path from operation_form response_variants selectable_paths with one [], e.g. response:value[].displayName."
               },
               "equals": {
                 "type": [
