@@ -936,6 +936,13 @@
     ". "
   ],
   "defaulted_says": "These inputs were filled by default from the record named under record (in a run over a set, once for each record named under item), not stated by the person. Before confirming, answer an input with value to send another.",
+  "default_other_list": [
+    "No default is filled for ",
+    ": ",
+    " was found in the list of ",
+    ", and the default applies only to a record found in the list of ",
+    ". "
+  ],
   "default_elements": [
     " at elements ",
     ""

@@ -104,6 +104,7 @@ export interface Selection {
   readonly child_reads?: readonly ChildReads[];
   readonly unreadable?: readonly Unreadable[];
   readonly gone?: readonly Gone[];
+  readonly list?: string;
 }
 
 interface MatchedChild {
@@ -415,6 +416,7 @@ export interface Pick {
 export interface RecordToken {
   readonly kind: (typeof runsConfig.codes.token_kinds)[keyof typeof runsConfig.codes.token_kinds];
   readonly operation: string;
+  readonly list?: string;
   readonly value: JsonValue;
   readonly record?: unknown;
   readonly name: string;

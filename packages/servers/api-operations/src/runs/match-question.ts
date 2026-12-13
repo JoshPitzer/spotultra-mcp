@@ -1,9 +1,10 @@
-import { answerModes, recordForms, goalReason, listLabel, questionRef, valueKinds, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { answerModes, recordForms, goalReason, listLabel, questionRef, valueKinds, type PlanStep, type Question, type SelectSpec } from "../planning/execution-contract.js";
 import { KEYS, interleave, shortMember, type IdentitySource, type JsonObject, type JsonValue, type ValueKind } from "@spotultra/server-core";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { kinComplete, memberValue, shownRecords } from "./match.js";
 import type { ListRead, ProbeRead } from "./types.js";
+import type { PooledList } from "./selection-questions.js";
 
 const { limits, texts } = runsConfig;
 
@@ -69,10 +70,46 @@ export function unsendableQuestion(step: PlanStep, source: IdentitySource, recor
   };
 }
 
+interface PooledFacts {
+  readonly step: PlanStep;
+  readonly lists: readonly PooledList[];
+  readonly spec: Pick<SelectSpec, "match" | "id">;
+  readonly shown: readonly { readonly name: string; readonly id: JsonValue; readonly list: string; readonly token: string }[];
+  readonly count: number;
+  readonly offered: number;
+  readonly needing: PlanStep | undefined;
+  readonly served: ServedLookup;
+}
+
+function givenText(source: IdentitySource, spec: Pick<SelectSpec, "match" | "id">): string {
+  return spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
+    : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
+}
+
+function askFor(count: number): readonly string[] {
+  return count === 0 ? texts.zero_match : count === 1 ? texts.single_unconfirmed : texts.several_match;
+}
+
+export function pooledQuestion({ step, lists, spec, shown, count, offered, needing, served }: PooledFacts): Question {
+  const [first] = lists;
+  const labels = lists.map((list) => listLabel(list.source)).join(texts.list_separator);
+  const qualification = lists.some((list) => list.read.first_page_only) ? texts.first_page_only : "";
+  const ask = interleave(askFor(count), [labels, first === undefined ? "" : givenText(first.source, spec), qualification]) + (count === 0 && takesValue(served) ? texts.lookup_value_ask : "");
+  const match = [...new Set(lists.flatMap((list) => list.source[KEYS.match_on].map((member) => shortMember(list.source[KEYS.records], member))))];
+  return {
+    ref: questionRef(step), kind: served.kind, ask, why: reasonFor(step, needing),
+    answer_forms: { id: true, token: shown.length > 0, match, ...servedForms(served) },
+    facts: {
+      records_read: lists.reduce((total, list) => total + list.read.records.length, 0), list_complete: lists.every((list) => list.read.complete),
+      lists: lists.map((list) => ({ list: listLabel(list.source), records_read: list.read.records.length, list_complete: list.read.complete })),
+      ...(shown.length ? { candidates: shown.map((entry) => ({ ...entry })), candidate_count: offered, candidates_cut_short: shown.length < offered, candidates_are: texts.candidates_matching } : {}),
+    },
+  };
+}
+
 export function matchQuestion({ step, source, read, spec, shown, unconfirmed, suggestion, everything, hasReader, candidateCount, offeredCount, unreturned, needing, served }: MatchFacts): Question {
   const label = listLabel(source);
-  const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
-    : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
+  const given = givenText(source, spec);
   const qualification = (read.first_page_only ? texts.first_page_only : "") + (source[KEYS.scope] === listScopes.caller && candidateCount === 0 ? texts.caller_scope : "")
     + (candidateCount === 0 ? unlistedSentence(step, spec, hasReader, unconfirmed) : "");
   const used = Object.keys(spec.match ?? {});
@@ -90,7 +127,7 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
     : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
   const client = shortened ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
   const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
-  const ask = interleave(candidateCount === 0 ? texts.zero_match : candidateCount === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read)) + (candidateCount === 0 && takesValue(served) ? texts.lookup_value_ask : "");
+  const ask = interleave(askFor(candidateCount), [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read)) + (candidateCount === 0 && takesValue(served) ? texts.lookup_value_ask : "");
   const why = reasonFor(step, needing);
   return {
     ref, kind: served.kind, ask, why,

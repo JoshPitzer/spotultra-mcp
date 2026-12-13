@@ -1,4 +1,4 @@
-import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, catalogConfig, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -79,7 +79,10 @@ async function withChains(runtime: ApiOperationsRuntime, found: JsonObject): Pro
   if (!Array.isArray(found.items)) return found;
   const entries = runtime.catalog.list();
   const enabled = (operation: string) => runtime.planning.lookupEnabled(operation);
-  return { ...found, items: await Promise.all(found.items.map(async (item) => isObject(item) && typeof item.id === "string" ? { ...item, ...await operationChain(runtime.sources, entries, item.id, enabled) } : item)) };
+  const items = await Promise.all(found.items.map(async (item) => isObject(item) && typeof item.id === "string" ? { ...item, ...await operationChain(runtime.sources, entries, item.id, enabled) } : item));
+  const { plan_first: planFirst } = result;
+  const plans = items.some((item) => isObject(item) && item.effect === catalogConfig.effects.write && (item.sources !== undefined || item.by_name !== undefined));
+  return { ...found, items, ...(plans ? { [planFirst.key]: planFirst.says } : {}) };
 }
 
 function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {

@@ -1,8 +1,8 @@
 import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
-export type InputState = "stated" | "defaulted" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
+export type InputState = "stated" | "defaulted" | "searched" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
-export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_list";
+export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_list" | "search";
 
 export type StepEffect = "read" | "write";
 
@@ -48,6 +48,7 @@ export interface SelectSpec {
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;
   readonly token?: string;
+  readonly pool?: readonly SelectSpec[];
 }
 
 export interface ElementLookup extends SelectSpec {
@@ -114,6 +115,12 @@ export interface DefaultedBinding {
   readonly identity_from: string;
   readonly parts: readonly DefaultPart[];
   readonly separator: string;
+  readonly when?: DefaultWhen;
+}
+
+export interface DefaultWhen {
+  readonly ref: string;
+  readonly resolved_by: string;
 }
 
 export type Binding =
@@ -124,6 +131,7 @@ export type Binding =
   | { readonly kind: "elements"; readonly value: JsonValue; readonly lookups: readonly ElementLookup[] }
   | { readonly kind: "joined"; readonly parts: readonly string[]; readonly separator: string }
   | DefaultedBinding
+  | { readonly kind: "searched"; readonly step: string }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
   | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
@@ -181,6 +189,14 @@ export interface ProposedBinding {
   readonly list?: string;
   readonly override?: { readonly match: readonly string[]; readonly id?: string };
   readonly content?: { readonly from: string; readonly instead: readonly string[] };
+}
+
+export interface UnopenedChoice {
+  readonly ref: string;
+  readonly step: string;
+  readonly selected_by?: string;
+  readonly branches: readonly JsonValue[];
+  readonly members: readonly string[];
 }
 
 interface OptionalInput {
@@ -306,6 +322,7 @@ export interface Plan {
   readonly secret_inputs: readonly SecretInput[];
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
+  readonly unopened: readonly UnopenedChoice[];
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
@@ -315,6 +332,7 @@ export interface Plan {
   readonly set?: PlanSet;
   readonly sets?: readonly PlanSet[];
   readonly follow_ups: readonly FollowUp[];
+  readonly unused?: readonly string[];
   readonly operations: readonly PlannedOperation[];
   readonly rules_sha256: string;
   readonly runnable: boolean;

@@ -26,7 +26,7 @@ interface SourceSupplyContext {
   readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "steps">;
   readonly sets: Pick<PlanSets, "select">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
-  readonly answers: Pick<PlanAnswers, "dormantChoices">;
+  readonly answers: Pick<PlanAnswers, "dormant">;
   readonly feedback: Pick<PlanFeedback, "block">;
   readonly compiler: Pick<PlanConditions, "conditions">;
   readonly relations: Pick<PlanInputRelations, "deferHandOverContext">;
@@ -38,7 +38,7 @@ export class SourceSupply {
 
   private producing(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean): Producing {
     const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
-    const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.ports.answers.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
+    const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.ports.answers.dormant(context.key, choice[KEYS.at]) && isUnder(member[KEYS.member], choice[KEYS.at]));
     const producers = this.ports.graph.feedsContent(context) || unopened ? [] : this.ports.graph.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
     return { usable, producers };
   }

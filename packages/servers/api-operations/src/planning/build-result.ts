@@ -6,6 +6,7 @@ import type { Plan, PlanningCorpus, PlanSet, PlanRequest, SetCondition } from ".
 import { fieldOperand } from "./where.js";
 import { namesOf } from "./words.js";
 import { expandedRows } from "./catalog.js";
+import { sharedForms } from "./question-shape.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -20,9 +21,9 @@ const { texts } = planningConfig;
 
 export class PlanResultBuilder {
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "kin" | "layer">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "kinUsed" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "fixedOptions" | "proposals" | "readConditions" | "unanswerable">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "kin" | "layer">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "kinUsed" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "unopened" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "fixedOptions" | "proposals" | "readConditions" | "unanswerable">) {}
 
-  result(): Plan {
+  result(unused: readonly string[]): Plan {
     const goals = new Set(this.graph.goalSteps);
     const steps = this.graph.ordered(this.compiler.conditionMatches);
     this.sets.unplaceable(goals);
@@ -77,13 +78,14 @@ export class PlanResultBuilder {
     const lists = this.forms.referencedLists(this.feedback.questions, this.inputPlanner.readConditions);
     const expand = this.request.expand;
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), unopened: Object.freeze(this.answers.unopened.filter((choice) => goals.has(choice.step)).map((choice) => this.answers.credentials.withSecretNotice(choice))), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
       ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.map((entry) => this.answers.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.graph.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(sharedForms(this.feedback.questions).map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
       secret_inputs: Object.freeze(this.answers.credentials.secretInputsForPlan()),
       ...(sets.length ? { set: { ...sets[0]!, ...(this.sets.once.length ? { once: this.sets.once } : {}) } } : {}),
       ...(sets.length > 1 ? { sets } : {}),
       follow_ups: this.graph.followUps(),
+      ...(unused.length ? { unused: Object.freeze([...unused]) } : {}),
       operations, rules_sha256: rules, runnable: this.feedback.questions.length === 0 && this.feedback.blocked.length === 0, plan_sha256,
     });
   }

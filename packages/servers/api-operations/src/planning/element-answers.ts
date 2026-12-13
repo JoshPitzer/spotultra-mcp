@@ -26,6 +26,10 @@ export function memberAt(member: string, at: readonly number[]): readonly number
   return at.slice(0, levelsOf(member, refs.array_marker));
 }
 
+export function within(at: readonly number[], prefix: readonly number[]): boolean {
+  return prefix.every((index, depth) => at[depth] === index);
+}
+
 export function atIndex(value: JsonValue | undefined, at: readonly number[]): JsonValue | undefined;
 export function atIndex(value: unknown, at: readonly number[]): unknown;
 export function atIndex(value: unknown, at: readonly number[]): unknown {

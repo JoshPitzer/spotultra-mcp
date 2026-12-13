@@ -1,6 +1,7 @@
-import { atIndex, listLabel, memberAt, replyMembers, type DefaultedBinding, type PlanInput, type PlanStep, type SelectSpec } from "../planning/execution-contract.js";
+import { atIndex, listLabel, memberAt, replyMembers, servedSpecs, within, type DefaultedBinding, type PlanInput, type PlanStep, type SelectSpec } from "../planning/execution-contract.js";
 import { KEYS, interleave, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import type { RunView, RunItemView } from "./state.js";
+import type { RunSelectionState, RunView, RunItemView } from "./state.js";
+import { listedIn, planStep, poolMembers } from "./run-facts.js";
 import { executionInput } from "./execution-facts.js";
 import { Waiting, type RunInputs } from "./execution-inputs.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
@@ -14,10 +15,11 @@ const { codes, texts } = runsConfig;
 type Matcher = (records: readonly unknown[], spec: Pick<SelectSpec, "id">) => unknown[];
 
 export class RunDefaultSelection {
-  constructor(private readonly run: Pick<RunView, "plan">, private readonly inputs: Pick<RunInputs, "resolveBinding">) {}
+  constructor(private readonly run: Pick<RunView, "plan">, private readonly inputs: Pick<RunInputs, "resolveBinding">, private readonly selections: Pick<RunSelectionState, "selectedAt">) {}
 
   select(step: PlanStep, source: IdentitySource, read: ListRead, input: PlanInput, binding: DefaultedBinding, matching: Matcher, item?: RunItemView): Selection {
     const at = step.at ?? [];
+    this.resolvedBy(step, input, binding, at, item);
     const valueOf = (ref: string): unknown => {
       const target = executionInput(this.run, ref);
       return target === undefined ? undefined : atIndex(this.inputs.resolveBinding(target, target.binding, item), memberAt(target.member, at));
@@ -34,6 +36,20 @@ export class RunDefaultSelection {
     const name = recordName(record, source);
     if (joined.kind === joinedKinds.lacks) throw this.unavailable(step, input, binding, interleave(texts.default_field, [label, name, list, joined.fields.map((part) => shortMember(source[KEYS.records], part[KEYS.field])).join(texts.list_separator)]));
     return { records: [record], identities: [joined.text], names: [name], read };
+  }
+
+  private resolvedBy(step: PlanStep, input: PlanInput, binding: DefaultedBinding, at: readonly number[], item?: RunItemView): void {
+    const when = binding.when;
+    if (when === undefined) return;
+    for (const spec of servedSpecs(executionInput(this.run, when.ref)?.binding)) {
+      const placed = spec.at ?? [];
+      const first = planStep(this.run, spec.step);
+      if (first === undefined || !within(placed, at) && !within(at, placed)) continue;
+      const selection = this.selections.selectedAt(spec.step, item);
+      if (selection === undefined) throw new Waiting(step.key);
+      const list = (selection.list === undefined ? first : listedIn(poolMembers(this.run, first), selection) ?? first).operation;
+      if (list !== when.resolved_by) throw this.unavailable(step, input, binding, interleave(texts.default_other_list, [this.label(step, input, binding), when.ref, list, when.resolved_by]));
+    }
   }
 
   private served(step: PlanStep, binding: DefaultedBinding): JsonValue[] {

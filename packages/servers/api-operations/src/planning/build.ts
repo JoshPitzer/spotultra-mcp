@@ -75,9 +75,10 @@ class Planner {
     this.inputPlanner.finishAfterSets();
     for (const pending of this.inputPlanner.personQuestions) this.feedback.ask(this.forms.withRecordForm(pending.question, this.sets.groupOf(pending.step)));
     for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, this.answers.writtenListQuestion(question));
-    const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key));
-    if (unknown !== undefined) refuse(errors.ref_unknown, [unknown], { valid_refs: this.forms.validRefs(this.registry.inputs, this.inputPlanner.proposals, this.feedback.questions, this.inputPlanner.readConditions, this.inputPlanner.answeredReads) });
-    return this.output.result();
+    const unused = this.answers.unused;
+    const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key) && !unused.includes(key));
+    if (unknown !== undefined) refuse(errors.ref_unknown, [unknown], this.forms.validRefs(this.registry.inputs, this.inputPlanner.proposals, this.feedback.questions, this.inputPlanner.readConditions, this.inputPlanner.answeredReads));
+    return this.output.result(unused);
   }
 }
 

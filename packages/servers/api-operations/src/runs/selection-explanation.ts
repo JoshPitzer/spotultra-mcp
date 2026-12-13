@@ -1,7 +1,8 @@
-import { KEYS, interleave, shortMember, type JsonValue, type IdentitySource } from "@spotultra/server-core";
+import { KEYS, interleave, sameNameKey, shortMember, type JsonValue, type IdentitySource } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
 import { kinSummary, probeText, statusText } from "./match-question.js";
+import { hasIdentity, recordName, sendsDerived, sentRecordIdentity } from "./match.js";
 import type { Gone, ListRead, OutsideList, Unreadable } from "./types.js";
 import type { Matching, ObservedCondition, UnmatchedCondition } from "./selection-evidence.js";
 
@@ -49,8 +50,11 @@ export function undecidedExplanation(count: number): string {
   return interleave(texts.undecided, [String(count)]);
 }
 
-export function ambiguousConditionExplanation(name: string, collection: string, candidates: readonly string[]): string {
-  return interleave(texts.record_condition_ambiguous, [name, collection, candidates.join(texts.list_separator)]);
+export function ambiguousConditionExplanation(name: string, resource: IdentitySource, candidates: readonly unknown[]): string {
+  const names = candidates.map((record) => recordName(record, resource));
+  const told = sendsDerived(resource) || new Set(names.map(sameNameKey)).size < names.length;
+  const shown = told ? candidates.map((record, index) => { const sent = sentRecordIdentity(record, resource); return hasIdentity(sent) ? String(sent) : names[index]!; }) : names;
+  return interleave(texts.record_condition_ambiguous, [name, resource[KEYS.collection], shown.join(texts.list_separator)]);
 }
 
 export function goneParentExplanation(name: string, list: string, status: number | undefined): string {

@@ -1,4 +1,4 @@
-import { catalogConfig, sourcesConfig, type AbsenceRule, type AppliedMode, type BranchOwnership, type ChoiceApplies, type ChoiceRule, type ManyFill, type ValueKind } from "@spotultra/server-core";
+import { catalogConfig, sourcesConfig, type AbsenceRule, type AppliedMode, type BranchOwnership, type ChoiceApplies, type ChoiceRule, type ManyFill, type MatchAbsenceRule, type ValueKind } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import type { Answer, Binding, InputState, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
 import type { ChoiceStatus } from "./build-types.js";
@@ -23,6 +23,8 @@ export const readerKinds = named<ReaderKind>(readers.order);
 export const effects = catalogConfig.effects as Named<StepEffect>;
 export const valueKinds = named<ValueKind>(vocabularies.kind);
 export const absenceRules = named<AbsenceRule>(vocabularies.when_absent);
+export const matchAbsenceRules = named<MatchAbsenceRule>(vocabularies.match_absent);
+export const blockedReasons = codes.blocked;
 export const choiceRules = named<ChoiceRule>(vocabularies.choose);
 export const ownerships = named<BranchOwnership>(vocabularies.ownership);
 export const choiceApplies = named<ChoiceApplies>(vocabularies.applies);

@@ -1,16 +1,28 @@
-import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { canonicalJson, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { MemberForms, Question } from "./types.js";
 
-const { answers: names, refs } = planningConfig;
+const { answers: names, refs, texts } = planningConfig;
+const sameAs = names.modes.same_as;
 
 export function branchMembers(branch: JsonValue): string[] {
   return isObject(branch) && Array.isArray(branch.members) ? branch.members.map(String) : [];
 }
 
+function branchOptional(branch: JsonValue): string[] {
+  const optional = isObject(branch) ? branch[refs.replies.optional] : undefined;
+  return Array.isArray(optional) ? optional.map(String) : [];
+}
+
 export function branchRequired(branch: JsonValue): string[] {
-  return isObject(branch) && Array.isArray(branch.required) ? branch.required.map(String) : [];
+  const optional = branchOptional(branch);
+  return branchMembers(branch).filter((member) => !optional.includes(member));
+}
+
+export function optionalMembers(members: readonly string[], required: readonly string[]): JsonObject {
+  const optional = members.filter((member) => !required.includes(member));
+  return optional.length ? { [refs.replies.optional]: optional } : {};
 }
 
 export function memberForms({ ask, answer_forms }: Question): MemberForms {
@@ -46,26 +58,50 @@ export function setLists(question: Question): string[] {
   return questionForms(question).flatMap(conditionsIn);
 }
 
-export function offersMatch(question: Question): boolean {
-  return questionForms(question).some(offers);
+export function namedRecords(questions: readonly Question[], shown: ReadonlySet<string>, looksUp: boolean): JsonObject {
+  const forms = questions.flatMap(questionForms);
+  const says = looksUp || forms.some(offers);
+  const matchAlso = forms.some((entry) => isObject(entry) && Object.hasOwn(entry, refs.replies.match_also));
+  const unshown = forms.flatMap(conditionsIn).some((key) => !shown.has(key));
+  const notes = {
+    ...(says ? { [refs.replies.says]: texts.named_records_says } : {}),
+    ...(matchAlso ? { [refs.replies.match_also]: texts.match_also_says } : {}),
+    ...(unshown ? { [names.modes.set]: interleave(texts.set_lists_says, [JSON.stringify({ [names.request.lists]: true })]) } : {}),
+  };
+  return Object.keys(notes).length ? { [refs.replies.named_records]: notes } : {};
 }
 
-function withoutPointer(forms: JsonObject, shown: ReadonlySet<string>): JsonObject {
-  const set = forms[names.modes.set];
-  if (!isObject(set) || !conditionsIn(forms).some((key) => shown.has(key))) return forms;
-  const { [refs.replies.says]: _pointer, ...kept } = set;
-  return { ...forms, [names.modes.set]: kept };
+function withoutSameAs(forms: JsonObject): string {
+  const { [sameAs]: _sameAs, ...rest } = forms;
+  return canonicalJson(rest);
 }
 
-function shownBranch(branch: JsonValue, shown: ReadonlySet<string>): JsonValue {
-  const forms = isObject(branch) ? branch[refs.replies.member_forms] : undefined;
-  if (!isObject(branch) || !isObject(forms)) return branch;
-  const entries = Object.entries(forms).map(([member, entry]) => [member, isObject(entry) && isObject(entry.answer_forms) ? { ...entry, answer_forms: withoutPointer(entry.answer_forms, shown) } : entry]);
-  return { ...branch, [refs.replies.member_forms]: Object.fromEntries(entries) };
+function sharedEntry(forms: JsonObject, shown: readonly (readonly [string, JsonObject])[]): JsonObject | undefined {
+  const own = forms[sameAs];
+  const found = shown.find(([, other]) => withoutSameAs(other) === withoutSameAs(forms) && (own !== undefined || other[sameAs] === undefined));
+  if (found === undefined) return undefined;
+  const [key, other] = found;
+  const theirs = other[sameAs];
+  const differs = own !== undefined && (theirs === undefined || canonicalJson(own) !== canonicalJson(theirs));
+  return { [refs.replies.answer_forms_as]: key, ...(differs ? { answer_forms: { [sameAs]: own } } : {}) };
 }
 
-export function withShownLists(question: Question, shown: ReadonlySet<string>): Question {
-  const branches = question.answer_forms.branch;
-  const forms = withoutPointer(question.answer_forms, shown);
-  return { ...question, answer_forms: Array.isArray(branches) ? { ...forms, branch: branches.map((branch) => shownBranch(branch, shown)) } : forms };
+export function sharedForms(questions: readonly Question[]): Question[] {
+  return questions.map((question) => {
+    const branches = question.answer_forms.branch;
+    if (!Array.isArray(branches)) return question;
+    const shown: [string, JsonObject][] = questions.filter((other) => other !== question).map((other) => [other.ref, other.answer_forms]);
+    const entry = (member: string, value: JsonValue): JsonValue => {
+      const forms = isObject(value) ? value.answer_forms : undefined;
+      if (!isObject(forms)) return value;
+      const shared = sharedEntry(forms, shown);
+      if (shared === undefined) shown.push([member, forms]);
+      return shared ?? value;
+    };
+    const withShared = (branch: JsonValue): JsonValue => {
+      const entries = isObject(branch) ? branch[refs.replies.member_forms] : undefined;
+      return isObject(entries) ? { ...branch as JsonObject, [refs.replies.member_forms]: Object.fromEntries(Object.entries(entries).map(([member, value]) => [member, entry(member, value)])) } : branch;
+    };
+    return { ...question, answer_forms: { ...question.answer_forms, branch: branches.map(withShared) } };
+  });
 }

@@ -6,7 +6,7 @@ import type { RunInputs } from "./execution-inputs.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunSelectionLookup } from "./selection-lookup.js";
 import type { GoneParent, NestedSelectionProgress, OuterRecord, ChildMatchProgress, RecordConditionProgress, Excluded, ListRead, Selection } from "./types.js";
-import { traverseNestedSelection, traverseChildSelection, traverseRecordTargets, type NestedContext } from "./selection-relations.js";
+import { traverseNestedSelection, traverseChildSelection, traverseRecordTargets, type NestedContext, type KnownForRecord } from "./selection-relations.js";
 import type { Matching } from "./selection-evidence.js";
 import { executionInput, executionFailedRecord, executionTracksRecordSelection } from "./execution-facts.js";
 import { sourceRef, planStep, recordDependent, resultItem, goneBefore, markGone } from "./run-facts.js";
@@ -35,7 +35,7 @@ interface TraversalActions {
 }
 
 export class RunSelectionTraversal {
-  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: SelectionTraversalCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "bound">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "recordValues" | "narrowing" | "constraints" | "unique">, private readonly actions: TraversalActions) {}
+  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: SelectionTraversalCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "bound">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "readEntries" | "recordValues" | "narrowing" | "constraints">, private readonly actions: TraversalActions) {}
 
   async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
     const step = planStep(this.run, sourceRef(this.run, inner));
@@ -103,7 +103,7 @@ export class RunSelectionTraversal {
           if (this.deniedLookup(error, step.operation, context)) return false;
           throw error;
         }
-        if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(context.name, resource[KEYS.collection], matches.map((record) => recordName(record, resource))));
+        if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(context.name, resource, matches));
         context.conditionValues.set(step.key, matches.length ? sentIdentity(resource, (member) => this.inputs.bound(matches[0], resource[KEYS.records], member, step.key)) ?? null : undefined);
       }
     }
@@ -183,7 +183,7 @@ export class RunSelectionTraversal {
     return { kept, undecided: progress.undecided };
   }
 
-  async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext, known?: (record: unknown) => ReadonlyMap<string, JsonValue | undefined> | undefined): Promise<Map<unknown, JsonValue> | undefined> {
+  async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext, known?: (record: unknown) => KnownForRecord): Promise<Map<unknown, JsonValue> | undefined> {
     const step = planStep(this.run, condition.resource_step!);
     const resource = step?.source;
     if (step === undefined || resource === undefined) return undefined;
@@ -193,9 +193,9 @@ export class RunSelectionTraversal {
     const { targets } = progress;
     await traverseRecordTargets(source, records, condition, step, resource, progress, this.signal, context !== undefined, {
       advance: () => { progress.cursor += 1; },
-      values: (record) => this.lookups.recordValues(step, source, record, context, known?.(record)),
-      read: (values, entries) => this.lists.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries),
-      unique: (read) => this.lookups.unique(read, resource, step),
+      known: (record) => known?.(record),
+      values: (record, values) => this.lookups.recordValues(step, source, record, context, values),
+      read: (entries, values) => this.lookups.readEntries(step, resource, entries, context, values),
       incomplete: (collection, read) => incompleteSelectionRead(collection, read),
       denied: (error, record) => this.deniedLookup(error, step.operation, context, record),
       narrowing: () => this.lookups.narrowing(resource),

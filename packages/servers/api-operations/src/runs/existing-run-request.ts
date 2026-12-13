@@ -2,13 +2,13 @@ import { runRequestMembers } from "../protocol/runs.js";
 import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswers, parsePlanRequest, sourceKey } from "../planning/execution-contract.js";
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
-import { choiceItem, choiceScope, inputOf, lookupStepFor, planStep } from "./run-facts.js";
+import { choiceItem, choiceScope, inputOf, listedIn, lookupStepFor, planStep, poolMembers } from "./run-facts.js";
 import { ApiOperationsError, KEYS, interleave, isAnyOfLookup, isLoaded, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { Confirmation, RunState } from "./types.js";
-import { chosen } from "./tokens.js";
+import { chosenIn } from "./tokens.js";
 import { Execution } from "./execution.js";
 import type { createRunFactory } from "./run-creation.js";
 import type { createRunPersistence } from "./persistence.js";
@@ -46,7 +46,8 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       const owner = input === undefined ? undefined : planStep(run, input.step)?.operation;
       const loaded = owner === undefined ? undefined : deps.corpus.valueSource(owner);
       const lookup = isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input?.member)?.[KEYS.lookup] : undefined;
-      const source = step?.source;
+      const picked = answer.token === undefined ? undefined : run.tokens.get(answer.token);
+      const source = (step === undefined || picked === undefined ? undefined : listedIn(poolMembers(run, step), picked))?.source ?? step?.source;
       const pin = lookupListRef(ref);
       return source === undefined || lookup === undefined || !isAnyOfLookup(lookup) || Object.hasOwn(answers, pin) ? [] : [[pin, { [answerModes.branch]: sourceKey(source) }]];
     }));
@@ -71,8 +72,9 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       if (key === undefined) return false;
     }
     const token = run.tokens.get(key);
-    if (token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
-    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind === bindings.each ? undefined : chosen(token), { ref, name: token.name }, () => ({ ref, token: key,
+    const pool = poolMembers(run, step);
+    if (token === undefined || token.kind !== tokenKinds.record || listedIn(pool, token) === undefined) refuse(errors.answers_after_writes);
+    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind === bindings.each ? undefined : chosenIn(token, pool), { ref, name: token.name }, () => ({ ref, token: key,
       ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
     }), step.repeat === undefined ? undefined : item);
     new RunLifecycle(run).resetReview();

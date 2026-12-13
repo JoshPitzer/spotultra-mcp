@@ -7,6 +7,7 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
 import { inputEntries, optionalEntries } from "./support/plan-groups.mjs";
 
@@ -96,7 +97,7 @@ test("an operation whose credential input takes a binding, and one with no secre
 
 const plan = async (operation, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [operation] }, answers }, signal);
 
-test("a plan states the secret inputs of its steps up front by ref, and the question that opens them carries the notice", async () => {
+test("a plan states the secret inputs of its steps up front by ref, the question that opens them and the choice not yet open that holds them carry the notice, and optional leaves that choice out while its type is asked", async () => {
   const made = await plan("fabric/16", { "g1/choice:body:": { branch: "ShareableCloud" } });
   const refs = connectionSecrets.map((key) => [`g1/${key}`, always]);
   const sorted = (shown) => ({ ...shown, [reply.members]: [...shown[reply.members]].sort((left, right) => left[reply.ref].localeCompare(right[reply.ref])) });
@@ -109,6 +110,10 @@ test("a plan states the secret inputs of its steps up front by ref, and the ques
   assert.ok(order.indexOf(reply.secret_inputs) < order.indexOf("answer_forms"));
   for (const question of made.questions.filter((entry) => entry !== opening)) assert.equal(question[reply.secret_inputs], undefined, question.ref);
   assert.deepEqual(made.blocked, []);
+  const built = await buildPlan((await sharedRuntime()).planning, parsePlanRequest({ goal: { operations: ["fabric/16"] }, answers: { "g1/choice:body:": { branch: "ShareableCloud" } } }));
+  const dormant = built.unopened.find((choice) => choice.ref === "g1/choice:body:credentialDetails.credentials");
+  assert.deepEqual(sorted(dormant[reply.secret_inputs]), notice(refs, reply.ref));
+  assert.equal(optionalEntries(made).some((entry) => entry.ref === dormant.ref), false);
 });
 
 test("a plan's optional input that takes an address states the condition, and a plan with no secret input shows nothing new", async () => {

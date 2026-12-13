@@ -10,7 +10,7 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { resourceSteps } from "./condition-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
 import { resolveSupplierBindings } from "./supplier-bindings.js";
-import { defaultInputs, inputParts, stepSpec } from "./references.js";
+import { defaultWaits, inputParts, poolSteps, stepSpec } from "./references.js";
 
 const { texts } = planningConfig;
 
@@ -181,9 +181,10 @@ export class PlanGraph {
     const binding = this.registry.byRef.get(key)?.binding;
     if (binding === undefined) return this._steps.has(key) ? [key] : [];
     switch (binding.kind) {
-      case bindings.select: case bindings.set: case bindings.hand_over: return [binding.step];
+      case bindings.select: return poolSteps(binding);
+      case bindings.set: case bindings.hand_over: case bindings.searched: return [binding.step];
       case bindings.each: return [key];
-      case bindings.elements: return binding.lookups.map((lookup) => lookup.step);
+      case bindings.elements: return binding.lookups.flatMap(poolSteps);
       case bindings.joined: return binding.parts.flatMap((part) => this.producers(part, seen));
       case bindings.defaulted: return [...binding.lookups.map((lookup) => lookup.step), ...inputParts(binding.parts).flatMap((part) => this.producers(part, seen))];
       case bindings.same_as: case bindings.context: return this.producers(binding.ref, seen);
@@ -209,7 +210,7 @@ export class PlanGraph {
         for (const producer of served === undefined ? [] : this.producers(ref(served.step, match[KEYS.equals]))) if (producer !== step.key) step.after.add(producer);
       }
       const binding = served?.binding;
-      const used = binding?.kind === bindings.defaulted ? defaultInputs(binding.identity_from, binding.parts) : [];
+      const used = binding?.kind === bindings.defaulted ? defaultWaits(binding) : [];
       for (const producer of used.flatMap((key) => this.producers(key))) if (producer !== step.key) step.after.add(producer);
     }
     const result: PlanStep[] = [];

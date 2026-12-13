@@ -1,11 +1,11 @@
 import { atIndex, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
-import { memberValue, recordName } from "./match.js";
+import { memberValue, recordName, sendsDerived } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
@@ -33,6 +33,10 @@ function placed(target: Readonly<Record<string, unknown>>, path: readonly string
   return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
 }
 
+function statesIdentity(source: IdentitySource, recordMember: string): boolean {
+  return source[KEYS.identity] === recordMember && !sendsDerived(source);
+}
+
 export class Waiting {
   constructor(readonly step: string) {}
 }
@@ -43,7 +47,17 @@ class StandIn {
 
 type Resolved = unknown;
 
-type InputEvaluation = RehearsalEvaluation | undefined;
+export type KnownValues = ReadonlyMap<string, Resolved>;
+
+type InputEvaluation = RehearsalEvaluation | KnownEvaluation | undefined;
+
+class KnownEvaluation {
+  constructor(readonly values: KnownValues) {}
+}
+
+function knownEvaluation(values: KnownValues | undefined): InputEvaluation {
+  return values === undefined ? undefined : new KnownEvaluation(values);
+}
 
 class RehearsalEvaluation {
   readonly substituted = new Set<string>();
@@ -76,8 +90,8 @@ export class RunInputs {
     return memberValue(record, records, member);
   }
 
-  resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItemView): Resolved {
-    return this.evaluateBinding(input, binding, item, undefined);
+  resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItemView, values?: KnownValues): Resolved {
+    return this.evaluateBinding(input, binding, item, knownEvaluation(values));
   }
 
   private evaluateBinding(input: PlanInput, binding: Binding | undefined, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
@@ -135,12 +149,13 @@ export class RunInputs {
       }
 
       case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item, evaluation), item, evaluation);
-      case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
+      case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item, evaluation));
       default: return undefined;
     }
   }
 
   private contextValue(input: PlanInput, binding: ContextBinding, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
+    if (evaluation instanceof KnownEvaluation && evaluation.values.has(binding.ref)) return evaluation.values.get(binding.ref);
     if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
     const target = executionInput(this.run, binding.ref);
     if (target === undefined) return this.selections.selectedAt(binding.ref, item)?.identities[0];
@@ -211,7 +226,7 @@ export class RunInputs {
     return value;
   }
 
-  private sameRecord(anchorRef: string, recordMember: string, item?: RunItemView): Resolved {
+  private sameRecord(anchorRef: string, recordMember: string, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = executionInput(this.run, anchorRef);
     const binding = anchor?.binding;
@@ -221,9 +236,10 @@ export class RunInputs {
     });
     const stepKey = binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step : anchorRef;
     const declared = anchor === undefined ? undefined : this.catalog.memberDocument(anchor)?.[KEYS.source];
-    const records = planStep(this.run, stepKey)?.source?.[KEYS.records] ?? (isIdentitySource(declared) ? declared[KEYS.records] : undefined);
-    if (found === undefined || records === undefined) return undefined;
-    const values = found.records.map((record) => this.bound(record, records, recordMember, anchorRef));
+    const source = planStep(this.run, stepKey)?.source ?? (isIdentitySource(declared) ? declared : undefined);
+    if (source === undefined) return undefined;
+    if (found === undefined) return anchor !== undefined && statesIdentity(source, recordMember) ? this.evaluateBinding(anchor, binding, item, evaluation) : undefined;
+    const values = found.records.map((record) => this.bound(record, source[KEYS.records], recordMember, anchorRef));
     return found.many ? values : values[0];
   }
 
@@ -231,7 +247,7 @@ export class RunInputs {
     const result = executionHeld(this.run, item, producer);
     const saved = result?.returned?.find((entry) => entry.ref === input.ref);
     if (saved !== undefined) return saved.value;
-    if (evaluation !== undefined && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
+    if (evaluation instanceof RehearsalEvaluation && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
     if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
     return this.tokens.extract(input, producer, returns, result);
   }
@@ -251,8 +267,8 @@ export class RunInputs {
     return filled;
   }
 
-  memberValues(stepKey: string, item?: RunItemView): MemberValue[] {
-    return this.evaluateMembers(stepKey, item, undefined);
+  memberValues(stepKey: string, item?: RunItemView, values?: KnownValues): MemberValue[] {
+    return this.evaluateMembers(stepKey, item, knownEvaluation(values));
   }
 
   private evaluateMembers(stepKey: string, item: RunItemView | undefined, evaluation: InputEvaluation): MemberValue[] {
@@ -260,7 +276,7 @@ export class RunInputs {
     for (const input of this.run.plan.inputs) {
       if (input.step !== stepKey) continue;
       const resolved = this.evaluateBinding(input, input.binding, item, evaluation);
-      const value = evaluation !== undefined && (resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value) ? evaluation.standIn(input) : resolved;
+      const value = evaluation instanceof RehearsalEvaluation && (resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value) ? evaluation.standIn(input) : resolved;
       if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
     }
     return entries;

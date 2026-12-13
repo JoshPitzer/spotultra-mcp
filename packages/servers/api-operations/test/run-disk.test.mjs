@@ -94,7 +94,8 @@ test("the tokens a run gives out are written with what each refers to", async (t
   const candidates = asked.questions[0].facts.candidates;
   assert.ok(candidates.length > 0);
   for (const candidate of candidates) assert.equal(tokens[candidate.token].name, candidate.name);
-  assert.deepEqual((await record(root, started.run_id)).questions, asked.questions);
+  const withoutWhy = (questions) => questions.map(({ why, ...question }) => question);
+  assert.deepEqual(withoutWhy((await record(root, started.run_id)).questions), withoutWhy(asked.questions));
 });
 
 test("unloading preserves unfinished checkpoints and expiry cleanup removes only finished runs past retention", async (t) => {

@@ -41,6 +41,15 @@ test("an identity part is a URL part with a lower-case scheme or a plain path, e
   invalid({ ...source, identity_part: { ...part, url_scheme: "HTTPS" } }, "identity_source");
 });
 
+test("either identity part form may match a trailing run of its segments, never beside a composed value", () => {
+  const path = { member: part.member, path_from: 1 };
+  valid({ ...source, identity_part: { ...part, match_tail: true } }, "identity_source");
+  valid({ ...source, identity_part: { ...path, match_tail: false } }, "identity_source");
+  invalid({ ...source, identity_part: { ...path, match_tail: "yes" } }, "identity_source");
+  invalid({ ...source, identity_part: { ...part, match_tail: 1 } }, "identity_source");
+  invalid({ ...source, composed, identity_part: { ...path, match_tail: true } }, "identity_source");
+});
+
 test("a person lookup may hold any_of several sources", () => {
   valid(person({ any_of: [source, { ...source, operation: "onelake/72", records: "response:paths[]", identity: "response:paths[].name", name: "response:paths[].name", match_on: ["response:paths[].name"] }] }), "member");
   invalid(person({ any_of: [] }), "member");

@@ -8,6 +8,8 @@ import { lookupCandidates, memberValues, recordIdentity, recordName, sentRecordI
 import type { RunLists } from "./execution-lists.js";
 import type { Matching } from "./selection-evidence.js";
 import type { MemberValue } from "./values.js";
+import type { KnownValues } from "./execution-inputs.js";
+import { ambiguousConditionExplanation } from "./selection-explanation.js";
 
 const { codes, limits, texts } = runsConfig;
 const stops = codes.stop_reasons;
@@ -147,11 +149,13 @@ export async function traverseChildSelection(records: readonly unknown[], source
   }
 }
 
+export type KnownForRecord = KnownValues | undefined;
+
 interface RecordTargetActions {
   readonly advance: () => void;
-  readonly values: ChildSelectionActions["values"];
-  readonly read: (values: Record<string, unknown>, entries: MemberValue[]) => Promise<ListRead>;
-  readonly unique: (read: ListRead) => ListRead;
+  readonly known: (record: unknown) => KnownForRecord;
+  readonly values: (record: unknown, known: KnownForRecord) => ReturnType<ChildSelectionActions["values"]>;
+  readonly read: (entries: readonly MemberValue[], known: KnownForRecord) => Promise<ListRead>;
   readonly incomplete: (collection: string, read: ListRead) => RunStop;
   readonly denied: ChildSelectionActions["denied"];
   readonly narrowing: () => Promise<Map<string, Narrowing>>;
@@ -163,10 +167,11 @@ export async function traverseRecordTargets(source: IdentitySource, records: rea
     executionWorkBudget(signal);
     const record = records[progress.cursor];
     if (memberValues(record, source[KEYS.records], condition.member).every((value) => value === undefined || value === null)) continue;
-    const { entries, values } = await actions.values(record);
+    const known = actions.known(record);
+    const { entries } = await actions.values(record, known);
     let read: ListRead;
     try {
-      read = actions.unique(await actions.read(values, entries));
+      read = await actions.read(entries, known);
       if (nested && !read.complete) throw actions.incomplete(resource[KEYS.collection], read);
     } catch (error) {
       if (actions.denied(error, { name: recordName(record, source), id: recordIdentity(record, source) ?? null })) continue;
@@ -177,7 +182,7 @@ export async function traverseRecordTargets(source: IdentitySource, records: rea
     if (candidates.length === 0 && !read.complete) throw actions.incomplete(resource[KEYS.collection], read);
     if (candidates.length === 0) continue;
     if (candidates.length > 1 || !read.complete) {
-      throw new RunStop(stops.record_condition_ambiguous, interleave(texts.record_condition_ambiguous, [recordName(record, source), resource[KEYS.collection], candidates.map((candidate) => recordName(candidate, resource)).join(texts.list_separator)]));
+      throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(recordName(record, source), resource, candidates));
     }
     actions.target(record, sentRecordIdentity(candidates[0], resource) ?? null);
   }

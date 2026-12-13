@@ -1,7 +1,7 @@
 import { KEYS, compareModes, interleave, isChildList, type JsonValue } from "@spotultra/server-core";
 import { listLabel } from "./identity-inputs.js";
 import { ref, stepSpec } from "./references.js";
-import { absenceRules, appliedModes, bindings, roles, states } from "./codes.js";
+import { absenceRules, appliedModes, matchAbsenceRules, bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { filterText } from "./input-facts.js";
 import { memberAt } from "./element-answers.js";
@@ -31,6 +31,7 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
     if (condition !== undefined) { bound.set(binding[KEYS.input], condition); continue; }
     const matched = fromMatch === undefined ? undefined : stated(fromMatch);
     if (matched !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value: matched }); continue; }
+    if (fromMatch !== undefined && binding[KEYS.when_absent] === matchAbsenceRules["search-each"]) { bound.set(binding[KEYS.input], { kind: bindings.searched, step: ref(task.ref, binding[KEYS.input]) }); continue; }
     const fromMember = binding[KEYS.from_member];
     const from = binding[KEYS.from];
     const fallback = binding[KEYS.fallback];

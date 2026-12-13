@@ -58,6 +58,12 @@ function partValue(value: unknown, part: IdentityPart): string | null {
   return isPathIdentityPart(part) ? plainPath(value, part) : urlPath(value, part);
 }
 
+function partTails(sent: unknown, part: IdentityPart): readonly unknown[] {
+  if (part[KEYS.match_tail] !== true || typeof sent !== "string") return [sent];
+  const segments = segmentsFrom(sent, 0) ?? [];
+  return segments.map((_, from) => segments.slice(from).join(shared.paths.separator));
+}
+
 export function sentIdentity(source: Keyed & Partial<Pick<IdentitySource, "composed" | "identity_part">>, read: (member: string) => unknown): JsonValue | undefined {
   const part = source[KEYS.identity_part];
   if (part !== undefined) return partValue(read(part[KEYS.member]), part);
@@ -202,6 +208,7 @@ function matchedValue(value: unknown, given: JsonValue, allowed: Narrowing | und
 }
 
 function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
+  const part = source[KEYS.identity_part];
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;
     const identities = recordIdentities(record, source);
@@ -211,7 +218,7 @@ function matchingRecords(records: readonly unknown[], source: IdentitySource, sp
     for (const [member, given] of Object.entries(spec.match ?? {})) {
       const allowed = narrow.get(member);
       const fits = (value: unknown): boolean => matchedValue(value, given, allowed);
-      if (fits(memberValue(record, source[KEYS.records], member)) || source[KEYS.identity_part]?.[KEYS.member] === member && fits(sent)) continue;
+      if (fits(memberValue(record, source[KEYS.records], member)) || part?.[KEYS.member] === member && partTails(sent, part).some(fits)) continue;
       if (allowed !== undefined) return false;
       const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, names]) => typeof given === "string" && names.some((name) => sameName(name, given)))?.[0];
       if (meant !== undefined && String(raw) === meant) continue;

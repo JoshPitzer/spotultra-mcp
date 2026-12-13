@@ -1,12 +1,12 @@
 import { listLabel, matchNames, namesRecord, selectSpec } from "./identity-inputs.js";
 import { checkStated, checkStatedItems, inputLabel, personQuestion, type PersonPrompt } from "./input-forms.js";
-import { elementStep, lookupListRef, ref, sourceKey } from "./references.js";
+import { elementStep, lookupListRef, pooledRef, poolSteps, ref, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type IdentitySource, type JsonObject, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceStatuses, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet, setWhere } from "./request.js";
-import type { Answer, ElementLookup, MemberForms } from "./types.js";
+import type { Answer, ElementLookup, MemberForms, SelectSpec } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
@@ -68,19 +68,32 @@ export class LookupBindings {
     const listKey = lookupListRef(key);
     if (given !== undefined && (selectedSet(given.set) || given.same_as !== undefined)) { await this.chosen(context, member, required, lookup, known, given, false); return; }
     if (given === undefined || !namesRecord(given)) {
-      const found = await this.ports.sources.resolve(context, member, lookup, known, [], undefined, listKey);
+      const found = await this.ports.sources.resolve(context, member, lookup, known, [], undefined, key);
       if (given !== undefined) this.ports.person(context, member, required, exact, this.ports.sources.unchecked(lookup, found));
       else if (!await this.supplied(context, member, required, lookup, found, false)) this.unanswered(context, member, required, exact, known, found, scalarPrompt);
       return;
     }
     this.ports.answers.markUsed(key);
-    const found = await this.ports.sources.resolve(context, member, lookup, known, [], given.match, listKey);
-    if (this.asked(context, member, required, [{ key: listKey, sources: found.sources ?? [] }])) return;
-    const source = this.ports.sources.named(context, key, found);
-    this.ports.sets.registerIdentity(key, source);
-    const spec = selectSpec(key, given, source, (listed) => this.ports.catalog.listOf(listed));
+    const found = await this.ports.sources.resolve(context, member, lookup, known, [], given.match, key);
+    if (given.match === undefined && this.asked(context, member, required, [{ key: listKey, sources: found.sources ?? [] }])) return;
+    const sources = this.ports.sources.fits(context, key, found);
+    const [single, ...others] = sources;
+    if (!others.length) this.ports.sets.registerIdentity(key, single!);
+    const spec = this.pooled(key, given, sources);
     this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...answered }));
-    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
+    this.deferPool(context, member, spec, sources);
+  }
+
+  private pooled(key: string, answer: Answer, sources: readonly IdentitySource[]): SelectSpec {
+    const listFor = (listed: IdentitySource) => this.ports.catalog.listOf(listed);
+    const [first, ...rest] = sources;
+    const spec = selectSpec(key, answer, first!, listFor);
+    return rest.length ? { ...spec, pool: rest.map((source) => selectSpec(pooledRef(key, source), answer, source, listFor)) } : spec;
+  }
+
+  private deferPool(context: StepContext, member: ValueMember, spec: SelectSpec & { readonly at?: readonly number[] }, sources: readonly IdentitySource[]): void {
+    const placed = { serves: ref(context.key, member[KEYS.member]), ...(spec.at === undefined ? {} : { at: spec.at }) };
+    poolSteps(spec).forEach((step, index) => this.ports.graph.defer({ ref: step, ...placed, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: sources[index]!, role: roles.lookup }));
   }
 
   private async elements(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, known: Known, exact: boolean, levels: number): Promise<void> {
@@ -106,7 +119,7 @@ export class LookupBindings {
       this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, unchecked) }));
       return;
     }
-    const found: { readonly lookup: ElementLookup; readonly source: IdentitySource }[] = [];
+    const found: { readonly lookup: ElementLookup; readonly sources: readonly IdentitySource[] }[] = [];
     const lists: ListChoice[] = [];
     for (const entry of answer.matches) {
       const step = elementStep(key, entry.at);
@@ -114,13 +127,13 @@ export class LookupBindings {
       if (!namesRecord(chosen)) formInvalid(step, reasons.element_forms);
       this.ports.answers.markUsed(step);
       const listKey = lookupListRef(step);
-      const resolved = await this.ports.sources.resolve(context, member, lookup, known, entry.at, chosen.match ?? entry.match, listKey);
+      const resolved = await this.ports.sources.resolve(context, member, lookup, known, entry.at, chosen.match ?? entry.match, step);
       const fitting = resolved.sources ?? [];
-      if (fitting.length > 1) { lists.push({ key: listKey, sources: fitting }); continue; }
-      const source = this.ports.sources.named(context, step, resolved);
-      found.push({ lookup: { ...selectSpec(step, chosen, source, (listed) => this.ports.catalog.listOf(listed)), at: entry.at }, source });
+      if (chosen.match === undefined && fitting.length > 1) { lists.push({ key: listKey, sources: fitting }); continue; }
+      const sources = this.ports.sources.fits(context, step, resolved);
+      found.push({ lookup: { ...this.pooled(step, chosen, sources), at: entry.at }, sources });
     }
-    for (const entry of found) this.ports.graph.defer({ ref: entry.lookup.step, serves: key, at: entry.lookup.at, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: entry.source, role: roles.lookup });
+    for (const entry of found) this.deferPool(context, member, entry.lookup, entry.sources);
     if (this.asked(context, member, required, lists)) return;
     const plain = statedLeaves(answer.value, answer.matches).length ? uncheckedInput(member, unchecked) : {};
     this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.elements, value: answer.value, lookups: found.map((entry) => entry.lookup) }, ...answered, ...plain }));
@@ -152,7 +165,7 @@ export class LookupBindings {
     this.ports.answers.markUsed(key);
     const target = given.same_as === undefined ? undefined : this.ports.sets.identitySources.get(given.same_as);
     const settled = target === undefined ? undefined : lookupSources(lookup).find((source) => sourceKey(source) === sourceKey(target));
-    const found: Resolution = settled === undefined ? await this.ports.sources.resolveSet(context, member, lookup, known, where, listKey) : { sources: [settled] };
+    const found: Resolution = settled === undefined ? await this.ports.sources.resolveSet(context, member, lookup, known, where, key) : { sources: [settled] };
     if (this.asked(context, member, required, [{ key: listKey, sources: found.sources ?? [] }])) return;
     const source = this.ports.sources.named(context, key, found);
     this.ports.sets.registerIdentity(key, source);

@@ -1,6 +1,6 @@
 import { inputReference, bindings, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunTokenState, RunItemView } from "./state.js";
-import { planStep } from "./run-facts.js";
+import { stepSourceKey, listedIn, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, memberName, pattern, returnedValue, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -16,6 +16,12 @@ const pathSeparator = shared.paths.separator;
 
 export function chosen(token: RecordToken): Selection {
   return { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
+}
+
+export function chosenIn(token: RecordToken, pool: readonly PlanStep[]): Selection {
+  const listed = pool.length > 1 ? listedIn(pool, token) : undefined;
+  const list = listed === undefined ? undefined : stepSourceKey(listed);
+  return list === undefined ? chosen(token) : { ...chosen(token), list };
 }
 
 type HandedValue = string | number | (string | number)[];
@@ -63,10 +69,19 @@ export class RunTokens {
   }
 
   token(key: string, ref: string, operation?: string, rechecking = false): RecordToken {
+    return this.held(key, ref, operation === undefined ? undefined : (token) => token.operation === operation, rechecking);
+  }
+
+  listed(key: string, ref: string, pool: readonly PlanStep[], rechecking = false): { readonly token: RecordToken; readonly step: PlanStep } {
+    const token = this.held(key, ref, (found) => listedIn(pool, found) !== undefined, rechecking);
+    return { token, step: listedIn(pool, token)! };
+  }
+
+  private held(key: string, ref: string, fits: ((token: RecordToken) => boolean) | undefined, rechecking: boolean): RecordToken {
     const local = this.run.tokens.get(key);
     const token = local && (rechecking || local.kind === tokenKinds.record) ? local : this.deps.store.resolve(key, this.run.owner);
-    if (token === undefined || operation !== undefined && (token.kind !== tokenKinds.record || token.operation !== operation)) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
-    if (operation !== undefined && !this.run.tokens.has(key)) {
+    if (token === undefined || fits !== undefined && (token.kind !== tokenKinds.record || !fits(token))) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
+    if (fits !== undefined && !this.run.tokens.has(key)) {
       this.state.keep(key, token);
       if (this.deps.disk) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
     }

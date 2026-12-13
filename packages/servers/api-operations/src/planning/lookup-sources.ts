@@ -1,8 +1,8 @@
 import { inputLabel, inputReason } from "./input-forms.js";
-import { listLabel, matchNames } from "./identity-inputs.js";
-import { sourceKey } from "./references.js";
+import { listLabel, matchNames, noListFits } from "./identity-inputs.js";
+import { lookupListRef, pooledRef, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
-import { KEYS, interleave, isAnyOfLookup, isObject, isSourceLookup, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isAnyOfLookup, isLoaded, isObject, isSourceLookup, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -26,12 +26,12 @@ export interface Resolution {
   readonly unlisted?: string;
   readonly kinds?: string;
   readonly off?: string;
-  readonly none?: string;
+  readonly none?: readonly IdentitySource[];
 }
 
 interface LookupSourcesContext {
-  readonly corpus: Pick<PlanningCorpus, "lookupEnabled" | "operation">;
-  readonly answers: Pick<PlanAnswers, "lookupKind" | "markUsed" | "peek">;
+  readonly corpus: Pick<PlanningCorpus, "lookupEnabled" | "operation" | "valueSource">;
+  readonly answers: Pick<PlanAnswers, "lookupKind" | "markUsed" | "peek" | "setAside">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
 }
 
@@ -54,26 +54,22 @@ function whereNames(where: Match): readonly string[] {
   });
 }
 
-function listNames(sources: readonly IdentitySource[]): string {
-  return sources.map((source) => interleave(texts.lookup_list_names, [listLabel(source), matchNames(source).join(texts.list_separator)])).join(texts.list_separator);
-}
-
 export class LookupSources {
   constructor(private readonly ports: LookupSourcesContext) {}
 
-  async resolve(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, at: readonly number[], match?: Match, listKey?: string): Promise<Resolution> {
-    return this.resolved(context, member, lookup, known, at, match === undefined ? undefined : Object.keys(match), listKey, matchNames);
+  async resolve(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, at: readonly number[], match?: Match, key?: string): Promise<Resolution> {
+    return this.resolved(context, member, lookup, known, at, match === undefined ? undefined : Object.keys(match), key, matchNames);
   }
 
-  resolveSet(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, where: Match | undefined, listKey: string): Promise<Resolution> {
-    return this.resolved(context, member, lookup, known, [], where === undefined ? undefined : whereNames(where), listKey, (source) => {
+  resolveSet(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, where: Match | undefined, key: string): Promise<Resolution> {
+    return this.resolved(context, member, lookup, known, [], where === undefined ? undefined : whereNames(where), key, (source) => {
       const list = this.ports.catalog.listOf(source);
       return list === undefined ? [] : list[KEYS.conditions].flatMap((condition) => [conditionKey(list, condition), condition[KEYS.member]]);
     });
   }
 
-  private async resolved(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, at: readonly number[], stated: readonly string[] | undefined, listKey: string | undefined, names: SourceNames): Promise<Resolution> {
-    if (isAnyOfLookup(lookup)) return this.anyOf(context, member, lookup[KEYS.any_of], stated, listKey, names);
+  private async resolved(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, at: readonly number[], stated: readonly string[] | undefined, key: string | undefined, names: SourceNames): Promise<Resolution> {
+    if (isAnyOfLookup(lookup)) return this.anyOf(context, member, lookup[KEYS.any_of], stated, key, names);
     if (isSourceLookup(lookup)) return this.enabled(context, member, [lookup[KEYS.source]]);
     const found = await this.ports.answers.lookupKind(context, lookup[KEYS.by], known, at);
     if (found === undefined) return { unknown: lookup[KEYS.by] };
@@ -86,8 +82,16 @@ export class LookupSources {
   named(context: StepContext, key: string, found: Resolution): IdentitySource {
     const [single, ...rest] = found.sources ?? [];
     if (single !== undefined && !rest.length) return single;
+    return this.refused(context, key, found);
+  }
+
+  fits(context: StepContext, key: string, found: Resolution): readonly IdentitySource[] {
+    return found.sources?.length ? found.sources : [this.refused(context, key, found)];
+  }
+
+  private refused(context: StepContext, key: string, found: Resolution): never {
     if (found.off !== undefined) return formInvalid(key, found.off);
-    if (found.none !== undefined) return formInvalid(key, interleave(reasons.lookup_any_of_none, [found.none]));
+    if (found.none !== undefined) return noListFits(key, found.none);
     if (found.unlisted !== undefined) return formInvalid(key, interleave(reasons.lookup_no_list, [found.unlisted, found.kinds ?? ""]));
     return formInvalid(key, reasons.lookup_kind_first + inputLabel(context, found.unknown ?? ""));
   }
@@ -108,7 +112,8 @@ export class LookupSources {
     };
   }
 
-  private async anyOf(context: StepContext, member: ValueMember, sources: readonly IdentitySource[], stated: readonly string[] | undefined, listKey: string | undefined, names: SourceNames): Promise<Resolution> {
+  private async anyOf(context: StepContext, member: ValueMember, sources: readonly IdentitySource[], stated: readonly string[] | undefined, key: string | undefined, names: SourceNames): Promise<Resolution> {
+    const listKey = key === undefined ? undefined : lookupListRef(key);
     const choice = listKey === undefined ? undefined : this.ports.answers.peek(listKey);
     const keys = sources.map(sourceKey);
     const branch = choice?.branch;
@@ -117,9 +122,22 @@ export class LookupSources {
       if (typeof branch !== "string" || !keys.includes(branch)) formInvalid(listKey, reasons.lookup_list_branch + keys.join(texts.list_separator));
     }
     const listed = choice === undefined ? sources : sources.filter((source) => sourceKey(source) === branch);
+    if (key !== undefined) this.setAside(key, listed, sources);
     const fitting = stated === undefined ? listed : listed.filter((source) => { const held = names(source); return stated.every((name) => held.includes(name)); });
-    if (!fitting.length) return { none: listNames(listed) };
+    if (!fitting.length) return { none: listed };
     return this.enabled(context, member, fitting);
+  }
+
+  private setAside(key: string, listed: readonly IdentitySource[], sources: readonly IdentitySource[]): void {
+    const kept = new Set(listed.flatMap((source) => this.members(source)));
+    const left = sources.filter((source) => !listed.includes(source));
+    this.ports.answers.setAside(key, new Set(left.flatMap((source) => this.members(source)).filter((name) => !kept.has(name))));
+    for (const source of left) this.ports.answers.setAside(pooledRef(key, source), new Set(this.members(source)));
+  }
+
+  private members(source: IdentitySource): readonly string[] {
+    const loaded = this.ports.corpus.valueSource(source[KEYS.operation]);
+    return isLoaded(loaded) ? loaded.document[KEYS.members].map((entry) => entry[KEYS.member]) : [];
   }
 
   private async enabled(context: StepContext, member: ValueMember, sources: readonly IdentitySource[]): Promise<Resolution> {

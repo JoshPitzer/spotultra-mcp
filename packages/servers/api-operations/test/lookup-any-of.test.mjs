@@ -13,6 +13,7 @@ import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const errors = JSON.parse(await readFile(new URL("../config/planning/errors.json", import.meta.url), "utf8"));
+const runTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 const tenant = "11111111-2222-4333-8444-555555555555";
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const lake = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -33,7 +34,13 @@ const fabric = (id, operation, method, path, extra) => ({
 });
 const tables = "/v1/workspaces/{workspaceId}/items/{itemId}/tables";
 const files = "/v1/workspaces/{workspaceId}/files";
+const schemasPath = "/v1/workspaces/{workspaceId}/items/{itemId}/schemas";
+const continuation = { by: "continuation", token: "header:x-ms-continuation", token_query_parameter: "continuation" };
 const contracts = {
+  "fabric/60": fabric("60", "Schemas_List", "GET", schemasPath, {
+    query_parameters: { members: [text("continuation", { required: false })] },
+    response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "schemas", type: "array", always_present: false, items: { type: "object", members: returned([text("name")]) } }], headers: { members: [text("x-ms-continuation", { always_present: false })] } }] },
+  }),
   "fabric/61": fabric("61", "Tables_List", "GET", tables, {
     query_parameters: { members: [text("schema_name", { required: true })] },
     response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [text("next_page_token", { always_present: false }), { name: "tables", type: "array", always_present: false, items: { type: "object", members: returned([text("name"), text("schema_name"), text("storage_location")]) } }] }] },
@@ -50,31 +57,42 @@ const contracts = {
   }),
 };
 const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
-const tableSource = (item) => ({
+const schemaSource = {
+  operation: "fabric/60", collection: schemasPath, scope: "caller", records: "response:schemas[]", identity: "response:schemas[].name", name: "response:schemas[].name", match_on: ["response:schemas[].name"], paging: continuation,
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: "path_parameters:itemId" }],
+};
+const tableSource = (item, schemaAbsent) => ({
   operation: "fabric/61", collection: tables, scope: "caller", records: "response:tables[]", identity: "response:tables[].name", name: "response:tables[].name",
   match_on: ["response:tables[].name", "response:tables[].schema_name", "response:tables[].storage_location"], paging: { by: "first-page-only", next: "response:next_page_token" },
-  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: item }, { input: "query_parameters:schema_name", from_match: "response:tables[].schema_name", when_absent: "resolve-independently" }],
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: item }, { input: "query_parameters:schema_name", from_match: "response:tables[].schema_name", when_absent: schemaAbsent }],
   identity_part: { member: "response:tables[].storage_location", url_path_from: 2, url_scheme: "https" },
 });
-const fileSource = (item) => ({
+const fileSource = (item, tail) => ({
   operation: "fabric/72", collection: files, scope: "caller", records: "response:paths[]", identity: "response:paths[].name", name: "response:paths[].name",
-  match_on: ["response:paths[].name", "response:paths[].lastModified"], paging: { by: "continuation", token: "header:x-ms-continuation", token_query_parameter: "continuation" },
+  match_on: ["response:paths[].name", "response:paths[].lastModified"], paging: continuation,
   context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "query_parameters:directory", from: item, suffix: "/Files" }, { input: "query_parameters:recursive", value: true }],
-  identity_part: { member: "response:paths[].name", path_from: 1 },
+  identity_part: { member: "response:paths[].name", path_from: 1, ...(tail ? { match_tail: true } : {}) },
 });
 const listOf = (shown) => [{ records: shown.split("[]")[0] + "[]", scope: "caller", paging: { by: "none" }, show: [shown], conditions: [{ member: shown, compare: "value", applied: "after-reading" }] }];
 const workspaceMember = member("path_parameters:workspaceId", true, "person");
-const valueSources = {
-  "fabric/61": { lists: [{ ...listOf("response:tables[].name")[0], paging: { by: "first-page-only", next: "response:next_page_token" } }], members: [workspaceMember, member("path_parameters:itemId", true, "person"), member("query_parameters:schema_name", true, "person")] },
-  "fabric/72": {
-    lists: [{ ...listOf("response:paths[].name")[0], conditions: [...listOf("response:paths[].name")[0].conditions, { member: "response:paths[].isDirectory", compare: "fixed_values", values: [false, true], applied: "after-reading" }], paging: { by: "continuation", token: "header:x-ms-continuation", token_query_parameter: "continuation" } }],
-    members: [workspaceMember, member("query_parameters:directory", false, "person"), member("query_parameters:recursive", true, "fixed_values", { source: { values: [false, true] } }), member("query_parameters:continuation", false, "runtime", { source: { handled_by: "paging" } })],
-  },
-  "fabric/62": { members: [workspaceMember, member("body:target.itemId", true, "person"), member("body:target.path", true, "person", { lookup: { any_of: [tableSource("body:target.itemId"), fileSource("body:target.itemId")] } })] },
-  "fabric/63": { members: [workspaceMember, member("body:requests[].itemId", true, "person"), member("body:requests[].path", true, "person", { lookup: { any_of: [tableSource("body:requests[].itemId"), fileSource("body:requests[].itemId")] } })] },
+const schemaMember = { search: { kind: "identity", extra: { source: schemaSource } }, invalid: { kind: "person", extra: {} } };
+const valueSourcesFor = ({ search, schema = search ? "search" : undefined, schemaRequired = true, tail = true }) => {
+  const schemaAbsent = search ? "search-each" : "resolve-independently";
+  const schemaKind = schemaMember[schema] ?? { kind: "person", extra: {} };
+  return {
+    "fabric/60": { lists: [{ ...listOf("response:schemas[].name")[0], paging: continuation }], members: [workspaceMember, member("path_parameters:itemId", true, "person"), member("query_parameters:continuation", false, "runtime", { source: { handled_by: "paging" } })] },
+    "fabric/61": { lists: [{ ...listOf("response:tables[].name")[0], paging: { by: "first-page-only", next: "response:next_page_token" } }], members: [workspaceMember, member("path_parameters:itemId", true, "person"), member("query_parameters:schema_name", schemaRequired, schemaKind.kind, schemaKind.extra)] },
+    "fabric/72": {
+      lists: [{ ...listOf("response:paths[].name")[0], conditions: [...listOf("response:paths[].name")[0].conditions, { member: "response:paths[].isDirectory", compare: "fixed_values", values: [false, true], applied: "after-reading" }], paging: continuation }],
+      members: [workspaceMember, member("query_parameters:directory", false, "person"), member("query_parameters:recursive", true, "fixed_values", { source: { values: [false, true] } }), member("query_parameters:continuation", false, "runtime", { source: { handled_by: "paging" } })],
+    },
+    "fabric/62": { members: [workspaceMember, member("body:target.itemId", true, "person"), member("body:target.path", true, "person", { lookup: { any_of: [tableSource("body:target.itemId", schemaAbsent), fileSource("body:target.itemId", tail)] } })] },
+    "fabric/63": { members: [workspaceMember, member("body:requests[].itemId", true, "person"), member("body:requests[].path", true, "person", { lookup: { any_of: [tableSource("body:requests[].itemId", schemaAbsent), fileSource("body:requests[].itemId", tail)] } })] },
+  };
 };
 
-async function setup(t) {
+async function setup(t, variant = {}) {
+  const valueSources = valueSourcesFor(variant);
   const root = await mkdtemp(join(tmpdir(), "any-of-corpus-"));
   const downloads = await mkdtemp(join(tmpdir(), "any-of-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
@@ -91,7 +109,7 @@ async function setup(t) {
   await write(root, "index.json", { ids });
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);
-  const state = { reads: [], sent: [], nextPage: undefined, loop: false, endless: false, failLater: false };
+  const state = { reads: [], sent: [], nextPage: undefined, loop: false, endless: false, failLater: false, paths: undefined, schemas: ["dbo", "sales"], schemasFailLater: false, tables: undefined, tablesFail: undefined };
   const json = (value, headers = {}, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
   const runtime = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),
@@ -99,11 +117,21 @@ async function setup(t) {
     fetch: async (address, init) => {
       const url = new URL(String(address));
       if (init.method === "GET") state.reads.push(url.pathname + url.search);
+      if (init.method === "GET" && url.pathname.endsWith("/schemas")) {
+        const later = url.searchParams.get("continuation") !== null;
+        if (later && state.schemasFailLater) return json({ error: { code: "Busy" } }, {}, 500);
+        return json({ schemas: later ? [] : state.schemas.map((name) => ({ name })) }, !later && state.schemasFailLater ? { "x-ms-continuation": "schemas-2" } : {});
+      }
       if (init.method === "GET" && url.pathname.endsWith("/tables")) {
-        return json({ tables: [{ name: "customer", schema_name: "dbo", storage_location: `https://onelake.dfs.fabric.microsoft.com/${workspace}/${lake}/Tables/dbo/customer` }], ...(state.nextPage === undefined ? {} : { next_page_token: state.nextPage }) });
+        const schemaName = url.searchParams.get("schema_name");
+        if (schemaName === state.tablesFail) return json({ error: { code: "Busy" } }, {}, 500);
+        const names = state.tables === undefined ? ["customer"] : state.tables[schemaName] ?? [];
+        const listed = state.tables === undefined ? "dbo" : schemaName;
+        return json({ tables: names.map((name) => ({ name, schema_name: listed, storage_location: `https://onelake.dfs.fabric.microsoft.com/${workspace}/${lake}/Tables/${listed}/${name}` })), ...(state.nextPage === undefined ? {} : { next_page_token: state.nextPage }) });
       }
       if (init.method === "GET" && url.pathname.endsWith("/files")) {
         const continuation = url.searchParams.get("continuation");
+        if (state.paths !== undefined) return json({ paths: state.paths.map((name) => ({ name: `${lake}/${name}`, lastModified: "x", isDirectory: false })) });
         if (state.endless) return json({ paths: [{ name: `${lake}/Files/p${state.reads.length}.csv`, lastModified: "x", isDirectory: false }] }, { "x-ms-continuation": `page-${state.reads.length}` });
         if (state.failLater && continuation !== null) return json({ error: { code: "Busy" } }, {}, 500);
         const first = state.loop || continuation === null;
@@ -148,16 +176,39 @@ test("a match that states a member only the tables list has reads that list once
   assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`]);
 });
 
-test("a match that fits several lists asks which list at the list ref, answered with branch", async (t) => {
+const directory = encodeURIComponent(`${lake}/Files`);
+const fileReads = [`/v1/workspaces/${workspace}/files?directory=${directory}&recursive=true`, `/v1/workspaces/${workspace}/files?directory=${directory}&recursive=true&continuation=page-2`];
+const schema = { "g1/body:target.path/query_parameters:schema_name": { value: "dbo" } };
+
+test("a match that fits several lists asks no list question: the run reads each list and uses the one record found", async (t) => {
   const { plan, sent, state } = await setup(t);
-  const asked = await plan(link({ match: { name: "Files/landing/sales.csv" } }));
-  const question = asked.questions.find((entry) => entry.ref === "g1/body:target.path/list:");
-  assert.deepEqual([question.kind, question.answer_forms.branch.map((entry) => entry.value)], ["choice", [tablesKey, filesKey]]);
-  const request = link({ match: { name: "Files/landing/sales.csv" } }, { "g1/body:target.path/list:": { branch: filesKey } });
-  assert.equal((await plan(request)).runnable, true);
+  const request = link({ match: { name: "Files/landing/sales.csv" } }, schema);
+  const made = await plan(request);
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  assert.equal(made.questions.some((entry) => entry.ref.endsWith("/list:")), false);
+  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]).sort(), [["g1/body:target.path", "fabric/61"], [`g1/body:target.path/list:${filesKey}`, "fabric/72"]]);
+  assert.deepEqual(made.searched.inputs.map((entry) => [entry.ref, entry.lists.length]), [["g1/body:target.path", 2]]);
   assert.deepEqual(await sent(request), [{ target: { itemId: lake, path: "Files/landing/Sales.csv" } }]);
-  const directory = encodeURIComponent(`${lake}/Files`);
-  assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/files?directory=${directory}&recursive=true`, `/v1/workspaces/${workspace}/files?directory=${directory}&recursive=true&continuation=page-2`]);
+  assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`, ...fileReads]);
+});
+
+test("a match that fits several lists, with a record in only one of them, takes that record and shows its own list", async (t) => {
+  const { run, state } = await setup(t);
+  const pending = await run(link({ match: { name: "customer" } }, schema));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  const target = pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
+  assert.deepEqual([target.id, target.list], ["Tables/dbo/customer", tables]);
+  assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`, ...fileReads]);
+});
+
+test("a branch answer still chooses the list explicitly, and an unknown branch is refused", async (t) => {
+  const { plan, sent, state } = await setup(t);
+  const request = link({ match: { name: "Files/landing/sales.csv" } }, { "g1/body:target.path/list:": { branch: filesKey } });
+  const made = await plan(request);
+  assert.equal(made.runnable, true);
+  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.operation), ["fabric/72"]);
+  assert.deepEqual(await sent(request), [{ target: { itemId: lake, path: "Files/landing/Sales.csv" } }]);
+  assert.deepEqual(state.reads, fileReads);
   const wrong = await refusal(plan(link({ match: { name: "x" } }, { "g1/body:target.path/list:": { branch: "fabric/9" } })));
   assert.ok(wrong?.message.includes(errors.reasons.lookup_list_branch));
 });
@@ -193,7 +244,10 @@ test("elements choose their lists one by one, and an answer for the lookup's own
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:requests": { each: [{ itemId: lake, path: { match: { name: "customer", storage_location: "Tables/dbo/customer" } } }, { itemId: lake, path: { match: { name: "landing" } } }, { itemId: lake, path: { match: { lastModified: "y" } } }] }, ...extra },
   });
   const asked = await plan(request({}));
-  assert.deepEqual(asked.questions.map((entry) => entry.ref).sort(), ["g1/body:requests[].path/each:0/query_parameters:schema_name", "g1/body:requests[].path/each:1/list:"]);
+  assert.deepEqual(asked.questions.map((entry) => entry.ref).sort(), ["g1/body:requests[].path/each:0/query_parameters:schema_name", "g1/body:requests[].path/each:1/query_parameters:schema_name"]);
+  const pooled = await plan(request({ "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } }));
+  assert.equal(pooled.runnable, true, JSON.stringify(pooled.questions));
+  assert.deepEqual(stepEntries(pooled).filter((step) => step.role === "lookup" && step.step.includes("/each:1")).map((step) => [step.step, step.operation]).sort(), [["g1/body:requests[].path/each:1", "fabric/61"], [`g1/body:requests[].path/each:1/list:${filesKey}`, "fabric/72"]]);
   const made = await plan(request({ "g1/body:requests[].path/each:1/list:": { branch: filesKey }, "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]), [["g1/body:requests[].path/each:0", "fabric/61"], ["g1/body:requests[].path/each:1", "fabric/72"], ["g1/body:requests[].path/each:2", "fabric/72"]]);
@@ -230,4 +284,174 @@ test("a later page that fails ends the read as incomplete, keeping the pages rea
   const stopped = await run(link({ match: { name: "Files/landing" } }, { "g1/body:target.path/list:": { branch: filesKey } }));
   assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop));
   assert.deepEqual([stopped.stop.facts.stop_reason, stopped.stop.facts.pages_read], ["page_refused", 1]);
+});
+
+const sameNames = ["Files/raw/sales.csv", "Files/other/sales.csv"];
+
+test("a Files entry is found by a trailing run of whole segments of its path, compared as names", async (t) => {
+  for (const name of ["raw/sales.csv", "Files/raw/sales.csv", " RAW/Sales.CSV "]) {
+    const { run, state } = await setup(t);
+    state.paths = sameNames;
+    const pending = await run(link({ match: { name } }, schema));
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+    const target = pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
+    assert.deepEqual([target.id, target.list], ["Files/raw/sales.csv", files], name);
+  }
+});
+
+test("a trailing name that fits several Files entries gives them as candidates, and a partial segment fits none", async (t) => {
+  const { run, state } = await setup(t);
+  state.paths = sameNames;
+  const several = await run(link({ match: { name: "sales.csv" } }, schema));
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
+  const [question] = several.questions;
+  assert.equal(question.ref, "g1/body:target.path");
+  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id).sort(), ["Files/other/sales.csv", "Files/raw/sales.csv"]);
+  const partial = await run(link({ match: { name: "ales.csv" } }, schema));
+  assert.equal(partial.status, "needs_answer", JSON.stringify(partial.stop ?? null));
+  assert.equal(partial.stop.reason, "no_match");
+  assert.equal(partial.questions[0].facts.candidates, undefined);
+  assert.deepEqual(state.sent, []);
+});
+
+const schemaRef = "g1/body:target.path/query_parameters:schema_name";
+const filesLabel = `${files} (fabric/72)`;
+const tablesLabel = `${tables} (fabric/61)`;
+const tablesOnly = { "g1/body:target.path/list:": { branch: tablesKey } };
+const schemaReads = (state) => state.reads.filter((read) => read.includes("/schemas"));
+const tableReads = (state) => state.reads.filter((read) => read.includes("/tables"));
+
+test("a table named without its schema is searched in every schema the schemas list holds, reading each list once", async (t) => {
+  const { run, state } = await setup(t, { search: true });
+  state.tables = { dbo: [], sales: ["customer"] };
+  const pending = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id, "Tables/sales/customer");
+  assert.equal(schemaReads(state).length, 1);
+  assert.deepEqual(tableReads(state).map((read) => new URL(read, "https://x").searchParams.get("schema_name")), ["dbo", "sales"]);
+});
+
+test("an answer at the searched input is used instead of the search: the tables list is read for that schema alone", async (t) => {
+  const { plan, run, state } = await setup(t, { search: true });
+  state.tables = { dbo: ["customer"], sales: ["customer"] };
+  const request = link({ match: { name: "customer" } }, { ...tablesOnly, [schemaRef]: { match: { name: "sales" } } });
+  const made = await plan(request);
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  assert.equal(stepEntries(made).some((step) => step.role === "search"), false);
+  assert.equal(made.searched, undefined);
+  assert.equal(inputEntries(made).find((entry) => entry.ref === schemaRef)?.state, "stated");
+  const pending = await run(request);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id, "Tables/sales/customer");
+  assert.deepEqual(tableReads(state), [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=sales`]);
+});
+
+test("search-each on an input that is not an identity with a list is blocked when required and left out when optional", async (t) => {
+  const { plan } = await setup(t, { search: true, schema: "invalid" });
+  const blocked = await plan(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(blocked.runnable, false);
+  assert.deepEqual(blocked.blocked.filter((entry) => entry.ref === schemaRef).map((entry) => entry.reason), ["when_absent_search_each_invalid"]);
+  const { plan: optional } = await setup(t, { search: true, schema: "invalid", schemaRequired: false });
+  const made = await optional(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(made.blocked.some((entry) => entry.ref === schemaRef), false, JSON.stringify(made.blocked));
+  assert.equal(inputEntries(made).find((entry) => entry.ref === schemaRef)?.state, "left_out");
+});
+
+test("a search whose schemas list fails on a later page stops as an incomplete read, even beside a first-page-only tables read", async (t) => {
+  const { run, state } = await setup(t, { search: true });
+  state.schemasFailLater = true;
+  state.nextPage = "more";
+  const stopped = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop ?? stopped.questions ?? null));
+  assert.equal(stopped.stop.facts.stop_reason, "page_refused");
+  assert.deepEqual(state.sent, []);
+});
+
+test("a search whose tables reads are only first pages asks about the one fit, saying so, and a failed tables read stops the run", async (t) => {
+  const { run, state } = await setup(t, { search: true });
+  state.tables = { dbo: ["customer"], sales: [] };
+  state.nextPage = "more";
+  const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/dbo/customer"]);
+  assert.equal(asked.questions[0].facts.list_complete, false);
+  const failing = await setup(t, { search: true });
+  failing.state.tables = { dbo: ["customer"], sales: [] };
+  failing.state.tablesFail = "sales";
+  const stopped = await failing.run(link({ match: { name: "customer" } }, tablesOnly));
+  assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts], ["stopped", "failed", { operation: "fabric/61", http_status: 500, error_code: "Busy", resumable: false }], JSON.stringify(stopped));
+  assert.equal(stopped.questions?.length ?? 0, 0, JSON.stringify(stopped.questions));
+  assert.deepEqual(failing.state.sent, []);
+});
+
+test("over several lists, a Files list that fails on a later page stops as an incomplete read beside a first-page-only tables read", async (t) => {
+  const { run, state } = await setup(t);
+  state.failLater = true;
+  state.nextPage = "more";
+  const stopped = await run(link({ match: { name: "Files/landing/Sales.csv" } }, schema));
+  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop ?? stopped.questions ?? null));
+  assert.deepEqual([stopped.stop.facts.list, stopped.stop.facts.stop_reason], [filesLabel, "page_refused"]);
+  assert.deepEqual(state.sent, []);
+});
+
+test("over several lists, a fit in one list beside a first-page-only read of another is asked about, not taken", async (t) => {
+  const { run, state } = await setup(t);
+  state.nextPage = "more";
+  const asked = await run(link({ match: { name: "Files/landing/Sales.csv" } }, schema));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
+  const [question] = asked.questions;
+  assert.deepEqual(question.facts.candidates.map((candidate) => [candidate.id, candidate.list]), [["Files/landing/Sales.csv", filesLabel]]);
+  assert.deepEqual(question.facts.lists.map((list) => [list.list, list.list_complete]), [[tablesLabel, false], [filesLabel, true]]);
+  assert.ok(question.ask.includes(runTexts.first_page_only), question.ask);
+});
+
+test("a pooled candidate's token sent back pins its own list on the replan, and the record of that list is sent", async (t) => {
+  const { run, state } = await setup(t, { search: true });
+  state.paths = ["Files/customer"];
+  state.tables = { dbo: ["customer"], sales: [] };
+  const several = await run(link({ match: { name: "customer" } }));
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
+  const file = several.questions[0].facts.candidates.find((candidate) => candidate.list === filesLabel);
+  const reads = state.reads.length;
+  const confirming = await run({ run_id: several.run_id, answers: { "g1/body:target.path": { token: file.token } } });
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  const target = confirming.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
+  assert.deepEqual([target.id, target.list], ["Files/customer", files]);
+  assert.equal(state.reads.slice(reads).some((read) => read.includes("/tables")), false);
+  await run({ run_id: several.run_id, confirm: confirming.confirmation.digest });
+  assert.deepEqual(state.sent, [{ target: { itemId: lake, path: "Files/customer" } }]);
+});
+
+test("every answer sent again with a Files pick drops the tables list's schema, says it was not used, and sends the Files record, and a tables pin drops an answer at the Files list's own step", async (t) => {
+  const { run, plan, state } = await setup(t);
+  state.paths = ["Files/customer"];
+  const request = link({ match: { name: "customer" } }, schema);
+  const several = await run(request);
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
+  const file = several.questions[0].facts.candidates.find((candidate) => candidate.list === filesLabel);
+  const confirming = await run({ run_id: several.run_id, answers: { ...request.answers, "g1/body:target.path": { token: file.token } } });
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.deepEqual(confirming.unused_answers.inputs, Object.keys(schema));
+  assert.equal(confirming.unused_answers.says, texts.unused_says);
+  const pinned = await plan(link({ match: { name: "customer" } }, { ...schema, "g1/body:target.path/list:": { branch: filesKey } }));
+  assert.equal(pinned.runnable, true, JSON.stringify(pinned.questions));
+  assert.deepEqual(pinned.unused_answers.inputs, Object.keys(schema));
+  const filesInput = `g1/body:target.path/list:${filesKey}/query_parameters:directory`;
+  const tablesPinned = await plan(link({ match: { name: "customer" } }, { ...schema, ...tablesOnly, [filesInput]: { value: "Files/raw" } }));
+  assert.equal(tablesPinned.runnable, true, JSON.stringify(tablesPinned.questions));
+  assert.deepEqual(tablesPinned.unused_answers.inputs, [filesInput]);
+  const unknown = await refusal(plan(link({ match: { name: "customer" } }, { ...schema, "g1/body:target.path/list:": { branch: filesKey }, "g1/body:target.path/query_parameters:nothing": { value: "x" } })));
+  assert.equal(unknown?.code, errors.ref_unknown.code);
+  await run({ run_id: several.run_id, confirm: confirming.confirmation.digest });
+  assert.deepEqual(state.sent, [{ target: { itemId: lake, path: "Files/customer" } }]);
+});
+
+test("a list without match_tail takes only the whole name, not a trailing run of its segments", async (t) => {
+  const { run, state } = await setup(t, { tail: false });
+  state.paths = sameNames;
+  const filesOnly = { "g1/body:target.path/list:": { branch: filesKey } };
+  const tail = await run(link({ match: { name: "raw/sales.csv" } }, filesOnly));
+  assert.equal(tail.stop?.reason, "no_match", JSON.stringify(tail.stop ?? null));
+  const whole = await run(link({ match: { name: "Files/raw/sales.csv" } }, filesOnly));
+  assert.equal(whole.status, "needs_confirmation", JSON.stringify(whole.stop ?? whole.questions ?? null));
 });

@@ -1,19 +1,19 @@
 import { atIndex, inputReference, memberAt, pathParameter, bindings, readerKinds, typedMatch, type PlanStep } from "../planning/execution-contract.js";
-import { KEYS, compareModes, recordMemberPath, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { KEYS, compareModes, recordMemberPath, type IdentitySource } from "@spotultra/server-core";
 import { duplicatesExplanation } from "./selection-explanation.js";
 import { runsConfig } from "./config.js";
 import { executionInput } from "./execution-facts.js";
-import { copiedMembers } from "./run-facts.js";
-import { memberValue, sameRecordKey, type Narrowing } from "./match.js";
+import { copiedMembers, planStep } from "./run-facts.js";
+import { memberValue, sameRecordKey, sentIdentity, type Narrowing } from "./match.js";
 import { RunStop } from "./run-errors.js";
 import type { SelectionLookupCapability, RunItemView } from "./state.js";
 import type { ListRead, OutsideList, ProbeRead } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
-import { Waiting, type RunInputs } from "./execution-inputs.js";
+import { Waiting, type KnownValues, type RunInputs } from "./execution-inputs.js";
 import { RunUnlistedProbe } from "./execution-unlisted-probe.js";
 import type { RunTransport } from "./execution-transport.js";
-import type { RunLists } from "./execution-lists.js";
+import { unitedRead, type RunLists } from "./execution-lists.js";
 import { assemble, type MemberValue } from "./values.js";
 
 const { codes } = runsConfig;
@@ -27,14 +27,34 @@ export class RunSelectionLookup {
   }
 
   async read(step: PlanStep, source: IdentitySource, item?: RunItemView): Promise<ListRead> {
-    let entries: MemberValue[];
-    try { entries = this.inputs.memberValues(step.key, item); }
+    return this.readEntries(step, source, this.entries(step, item), item);
+  }
+
+  async readEntries(step: PlanStep, source: IdentitySource, entries: readonly MemberValue[], item?: RunItemView, known?: KnownValues): Promise<ListRead> {
+    const searched = this.run.plan.inputs.find((input) => input.step === step.key && input.binding?.kind === bindings.searched);
+    const search = searched?.binding?.kind === bindings.searched ? planStep(this.run, searched.binding.step) : undefined;
+    if (searched === undefined || search?.source === undefined) return this.unique(await this.readWith(step, source, entries), source, step);
+    const searchSource = search.source;
+    const resolved = new Map([...known ?? [], ...entries.map((entry) => [inputReference(step.key, entry.member), entry.value] as const)]);
+    const listed = await this.readEntries(search, searchSource, this.entries(search, item, resolved), item, resolved);
+    const each: ListRead[] = [];
+    for (const record of listed.records) {
+      const value = sentIdentity(searchSource, (member) => this.inputs.bound(record, searchSource[KEYS.records], member, search.key));
+      if (value !== undefined && value !== null) each.push(await this.readWith(step, source, [...entries, { member: searched.member, value }]));
+    }
+    return this.unique(unitedRead([{ ...listed, records: [] }, ...each]), source, step);
+  }
+
+  private entries(step: PlanStep, item?: RunItemView, known?: KnownValues): MemberValue[] {
+    try { return this.inputs.memberValues(step.key, item, known); }
     catch (error) {
       if (error instanceof Waiting) throw new RunStop(stops.lookup_after_write, step.key);
       throw error;
     }
-    const values = assemble(entries, await this.catalog.slots(step.operation));
-    return this.unique(await this.lists.readList(step.operation, source[KEYS.records], source[KEYS.paging], values, entries), source, step);
+  }
+
+  private async readWith(step: PlanStep, source: IdentitySource, entries: readonly MemberValue[]): Promise<ListRead> {
+    return this.lists.readList(step.operation, source[KEYS.records], source[KEYS.paging], assemble(entries, await this.catalog.slots(step.operation)), entries);
   }
 
   async narrowing(source: IdentitySource): Promise<Map<string, Narrowing>> {
@@ -64,7 +84,7 @@ export class RunSelectionLookup {
     });
   }
 
-  unique(read: ListRead, source: IdentitySource, step: PlanStep): ListRead {
+  private unique(read: ListRead, source: IdentitySource, step: PlanStep): ListRead {
     const stated = this.catalog.listEntry(source[KEYS.operation], source[KEYS.records])?.[KEYS.key];
     const unkeyed = stated === null;
     const copied = unkeyed ? copiedMembers(this.run, step) : [];
@@ -82,12 +102,12 @@ export class RunSelectionLookup {
     return { ...read, records: kept, duplicates: dropped };
   }
 
-  async recordValues(step: PlanStep, source: IdentitySource, record: unknown, item?: RunItemView, known?: ReadonlyMap<string, JsonValue | undefined>): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
+  async recordValues(step: PlanStep, source: IdentitySource, record: unknown, item?: RunItemView, known?: KnownValues): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
     const entries: MemberValue[] = [];
     for (const input of this.run.plan.inputs) {
       if (input.step !== step.key) continue;
       const binding = input.binding;
-      const value = binding?.kind === bindings.record_member ? this.inputs.bound(record, source[KEYS.records], binding.member, input.ref) : binding?.kind === bindings.context && known?.has(binding.ref) ? known.get(binding.ref) : this.inputs.resolveBinding(input, binding, item);
+      const value = binding?.kind === bindings.record_member ? this.inputs.bound(record, source[KEYS.records], binding.member, input.ref) : this.inputs.resolveBinding(input, binding, item, known);
       if (value !== undefined) entries.push({ member: input.member, value });
     }
     return { entries, values: assemble(entries, await this.catalog.slots(step.operation)) };

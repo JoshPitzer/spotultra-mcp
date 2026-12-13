@@ -1099,17 +1099,19 @@ test("a condition maps the person's word through the names the corpus gives its 
   assert.deepEqual(offered.meanings, { ServicePrincipal: ["App registration", "application"] });
 });
 
-test("a choice's branch carries a member's forms only where that branch requires it or the member is required on its own", async () => {
+test("a choice's branch carries a member's forms only where that branch requires it or the member is required on its own, and refers to forms the reply already shows", async () => {
   const { PlanForms } = await import("../dist/src/planning/build-forms.js");
+  const { sharedForms } = await import("../dist/src/planning/question-shape.js");
   const forms = new PlanForms({}, {}, {});
   const question = { ref: "g1/choice:body:payload", kind: "choice", ask: "Which?", why: "", answer_forms: { branch: [
-    { value: "Restore", members: ["body:payload.itemId", "body:payload.name"], required: [] },
-    { value: "ById", members: ["body:payload.itemId"], required: ["body:payload.itemId"] },
-    { value: "Named", members: ["body:payload.name"], required: [] },
+    { value: "Restore", members: ["body:payload.itemId", "body:payload.name"], optional: ["body:payload.itemId", "body:payload.name"] },
+    { value: "ById", members: ["body:payload.itemId"] },
+    { value: "Named", members: ["body:payload.name"], optional: ["body:payload.name"] },
   ] } };
-  const shown = new Map([["body:payload.itemId", { ask: "Which item?", answer_forms: { id: "id" } }], ["body:payload.name", { ask: "Which name?", answer_forms: { value: true } }]]);
-  const [restore, byId, named] = forms.withMemberForms(question, shown, new Set(["body:payload.name"])).answer_forms.branch;
-  assert.deepEqual(Object.keys(restore.member_forms), ["body:payload.name"]);
-  assert.deepEqual(byId.member_forms, { "body:payload.itemId": { ask: "Which item?", answer_forms: { id: "id" } } });
-  assert.deepEqual(named.member_forms, { "body:payload.name": { ask: "Which name?", answer_forms_as: "body:payload.name" } });
+  const shown = new Map([["body:payload.itemId", { ask: "Which item?", answer_forms: { id: "id", same_as: ["g1/path_parameters:itemId"] } }], ["body:payload.name", { ask: "Which name?", answer_forms: { value: true } }]]);
+  const own = { ref: "g1/path_parameters:itemId", kind: "identity", ask: "Which item?", why: "", answer_forms: { id: "id" } };
+  const [restore, byId, named] = sharedForms([forms.withMemberForms(question, shown, new Set(["body:payload.name"])), own])[0].answer_forms.branch;
+  assert.deepEqual(restore.member_forms, { "body:payload.name": { ask: "Which name?", answer_forms: { value: true } } });
+  assert.deepEqual(byId.member_forms, { "body:payload.itemId": { answer_forms_as: "g1/path_parameters:itemId", answer_forms: { same_as: ["g1/path_parameters:itemId"] } } });
+  assert.deepEqual(named.member_forms, { "body:payload.name": { answer_forms_as: "body:payload.name" } });
 });

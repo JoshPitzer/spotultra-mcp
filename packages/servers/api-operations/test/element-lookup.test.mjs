@@ -42,6 +42,7 @@ const fabric = (id, operation, method, path, extra) => ({
 });
 const items = "/v1/workspaces/{workspaceId}/items";
 const tables = `${items}/{itemId}/tables`;
+const folders = `${items}/{itemId}/folders`;
 const contracts = {
   "microsoft-graph/1": directory("1", "Graph_ListUsers", "/v1.0/users"),
   "microsoft-graph/2": directory("2", "Graph_ListGroups", "/v1.0/groups"),
@@ -60,6 +61,8 @@ const contracts = {
   }),
   "fabric/74": fabric("74", "Items_Create", "POST", items, { body: body([text("displayName", { required: true })]), response: created }),
   "fabric/75": fabric("75", "Shares_CreateForNew", "POST", `${items}/{itemId}/newShares`, { body: body([{ name: "paths", type: "array", required: true, items: { type: "string" } }]), response: created }),
+  "fabric/76": fabric("76", "Shares_CreateAnyForNew", "POST", `${items}/{itemId}/anyShares`, { body: body([{ name: "paths", type: "array", required: true, items: { type: "string" } }]), response: created }),
+  "fabric/77": fabric("77", "Folders_List", "GET", folders, { response: listed([text("name"), text("location")]) }),
   "fabric/69": fabric("69", "Links_CreatePaged", "POST", "/v1/workspaces/{workspaceId}/pagedLinks", {
     body: body([{ name: "requests", type: "array", required: true, items: { type: "object", members: [uuid("itemId", { required: true }), text("path", { required: true })] } }]), response: created,
   }),
@@ -80,6 +83,7 @@ const tableSource = (itemFrom) => ({
   context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: itemFrom }],
   identity_part: { member: "response:value[].location", url_path_from: 2, url_scheme: "https" },
 });
+const folderSource = { ...tableSource("path_parameters:itemId"), operation: "fabric/77", collection: folders };
 const pagedSource = { ...tableSource("body:requests[].itemId"), operation: "fabric/70", collection: `${tables}/page`, paging: { by: "first-page-only", next: "response:next_page_token" } };
 const acrossSource = {
   operation: "fabric/71", collection: "/v1/workspaces/{workspaceId}/allTables", scope: "caller", records: "response:value[]", identity: "response:value[].name", name: "response:value[].name", match_on: ["response:value[].name"], paging: { by: "none" },
@@ -117,6 +121,14 @@ const valueSources = {
       member("body:paths", true, "person", { lookup: { source: tableSource("path_parameters:itemId") } }),
     ],
   },
+  "fabric/76": {
+    members: [
+      workspaceMember,
+      member("path_parameters:itemId", true, "identity", { source: { ...itemSource, handed_over_by: [{ operation: "fabric/74", returns: "response:id" }] } }),
+      member("body:paths", true, "person", { lookup: { any_of: [tableSource("path_parameters:itemId"), folderSource] } }),
+    ],
+  },
+  "fabric/77": { lists: list("response:value[].name"), members: [workspaceMember, itemMember] },
   "fabric/71": { lists: list("response:value[].name"), members: [workspaceMember] },
   "fabric/72": {
     members: [
@@ -153,6 +165,7 @@ const tablesOf = {
   [lake]: [{ name: "customer", location: location(lake, "Tables/dbo/customer") }, { name: "orders", location: location(lake, "Tables/dbo/orders") }, { name: "orders", location: location(lake, "Tables/sales/orders") }],
   [other]: [{ name: "customer", location: location(other, "Tables/customer") }],
 };
+const foldersOf = { [createdItem]: [{ name: "orders", location: location(createdItem, "Files/orders") }] };
 
 async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root) {
   const root = await mkdtemp(join(tmpdir(), "element-lookup-corpus-"));
@@ -184,6 +197,7 @@ async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root
       if (path === "/v1.0/groups") return json({ value: [{ id: finance, displayName: "Finance" }] });
       if (init.method === "GET" && path.endsWith("/allTables")) return json({ value: [lake, other].flatMap((item) => tablesOf[item].map((entry) => ({ ...entry, item }))) });
       if (init.method === "GET" && path.endsWith("/items")) return json({ value: [{ id: lake, displayName: "lake" }, { id: other, displayName: "other" }] });
+      if (init.method === "GET" && path.endsWith("/folders")) return json({ value: foldersOf[path.split("/").at(-2)] ?? [] });
       if (init.method === "GET" && (path.endsWith("/tables") || path.endsWith("/tables/page"))) {
         const item = path.split("/").at(path.endsWith("/page") ? -3 : -2);
         state.tableReads.push(item);
@@ -361,6 +375,33 @@ test("an element question survives a restart and is still answered at its step r
   const token = restored.questions[0].facts.candidates.find((entry) => entry.name === "customer").token;
   const confirming = await second.run({ run_id: pending.run_id, answers: { "g1/body:requests[].path/each:0": { token } } });
   assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+});
+
+test("after a write, a record picked from the second of two lists for one element keeps its list when the run is restored, and the next element is still asked", async (t) => {
+  const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-pooled-"));
+  t.after(() => rm(runs_root, { recursive: true, force: true }));
+  const request = {
+    goal: { operations: ["fabric/74", "fabric/76"] },
+    answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:displayName": { value: "fresh" }, "g2/path_parameters:workspaceId": { value: workspace }, "g2/body:paths": { each: [table("orders"), table("orders")] } },
+  };
+  const first = await setup(t, undefined, runs_root);
+  let view = await first.run(request);
+  for (let round = 0; view.status === "needs_confirmation" && round < 3; round += 1) view = await first.run({ run_id: view.run_id, confirm: view.confirmation.digest });
+  assert.equal(view.questions?.[0]?.ref, "g2/body:paths/each:0", JSON.stringify(view.stop ?? null));
+  const folder = view.questions[0].facts.candidates.find((entry) => entry.id === "Files/orders");
+  const next = await first.run({ run_id: view.run_id, answers: { "g2/body:paths/each:0": { token: folder.token } } });
+  assert.equal(next.questions?.[0]?.ref, "g2/body:paths/each:1", JSON.stringify(next.stop ?? null));
+  await first.runtime.close();
+  const second = await setup(t, undefined, runs_root);
+  const restored = await second.run({ run_id: view.run_id, status: true });
+  const question = restored.questions?.[0];
+  assert.equal(question?.ref, "g2/body:paths/each:1", JSON.stringify(restored.stop ?? restored.questions ?? null));
+  const sales = question.facts.candidates.find((entry) => entry.id === "Tables/sales/orders");
+  const confirming = await second.run({ run_id: view.run_id, answers: { "g2/body:paths/each:1": { token: sales.token } } });
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.deepEqual(confirming.confirmation.targets.filter((entry) => entry.for === "g2/body:paths").map((entry) => [entry.element, entry.list]), [[[0], folders], [[1], tables]]);
+  await second.run({ run_id: view.run_id, confirm: confirming.confirmation.digest });
+  assert.deepEqual(second.state.sent, [{ paths: ["Files/orders", "Tables/sales/orders"] }]);
 });
 
 test("a list-valued member is checked at its full length, so one matched entry meets its minimum", async (t) => {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
 import { inputEntries, optionalEntries, writtenListEntries } from "./support/plan-groups.mjs";
@@ -78,11 +79,13 @@ test("a write planned with nothing for the input that holds its content says so,
   const content = liveOperations.filter((id) => contractOf(id).method !== "GET" && (valueSourceOf(id).content ?? []).length > 0);
   let noted = 0;
   for (const id of content) {
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
+    const request = { goal: { operations: [id] }, answers: {} };
+    const plan = await operationHandlers.operation_plan(api, request);
+    const notChosen = new Set((await buildPlan(api.planning, parsePlanRequest(request))).inputs.filter((input) => input.state === "not_chosen").map((input) => input.ref));
     for (const entry of valueSourceOf(id).content) {
       const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
       const optional = new Set(optionalEntries(plan).map((input) => input.ref));
-      if (!refs.length || inputEntries(plan).some((input) => refs.includes(input.ref)) || !refs.some((ref) => optional.has(ref))) continue;
+      if (!refs.length || inputEntries(plan).some((input) => refs.includes(input.ref)) || refs.some((ref) => notChosen.has(ref)) || !refs.some((ref) => optional.has(ref))) continue;
       const note = (plan.without_content ?? []).find((candidate) => candidate.ref === `g1/${entry.input}`);
       assert.match(note?.says ?? "", /sent without it/u, `${id} ${entry.input}`);
       noted += 1;

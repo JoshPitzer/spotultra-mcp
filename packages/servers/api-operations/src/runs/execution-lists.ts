@@ -26,6 +26,16 @@ function filled(value: unknown): boolean {
   return value !== undefined && value !== null && value !== "";
 }
 
+export function unitedRead(reads: readonly ListRead[]): ListRead {
+  const kin = reads.flatMap((entry) => entry.in_kind ?? []);
+  const incomplete = reads.filter((entry) => !entry.complete);
+  const stop = incomplete.find((entry) => entry.stop !== undefined)?.stop;
+  return {
+    records: reads.flatMap((entry) => entry.records), complete: !incomplete.length, first_page_only: incomplete.length > 0 && incomplete.every((entry) => entry.first_page_only),
+    pages: reads.reduce((count, entry) => count + entry.pages, 0), ...(kin.length ? { in_kind: kin } : {}), ...(stop === undefined ? {} : { stop }),
+  };
+}
+
 function headerContinuation(paging: Paging): { readonly address: string; readonly member: string } | undefined {
   const token = paging[KEYS.token];
   const query = paging[KEYS.token_query_parameter];

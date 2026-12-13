@@ -14,6 +14,8 @@ export type AppliedMode = "filter" | "after-reading";
 
 export type AbsenceRule = "fallback" | "branch-required" | "my-workspace" | "resolve-independently";
 
+export type MatchAbsenceRule = "search-each";
+
 export type ChoiceRule = "exactly_one" | "at_least_one" | "at_most_one";
 
 export type BranchOwnership = "person_owned" | "derived";
@@ -83,17 +85,17 @@ interface HeldRecords {
   readonly reason?: string;
 }
 
-interface ContextBinding {
+interface ContextBindingMembers {
   readonly input: string;
   readonly from?: string;
   readonly from_member?: string;
   readonly value?: JsonValue;
-  readonly when_absent?: AbsenceRule;
   readonly fallback?: string;
   readonly suffix?: string;
-  readonly from_match?: string;
   readonly from_condition?: string;
 }
+
+type ContextBinding = ContextBindingMembers & ({ readonly from_match?: undefined; readonly when_absent?: AbsenceRule } | { readonly from_match: string; readonly when_absent: AbsenceRule | MatchAbsenceRule });
 
 interface SelectBy {
   readonly member: string;
@@ -132,11 +134,13 @@ export interface UrlIdentityPart {
   readonly member: string;
   readonly url_path_from: number;
   readonly url_scheme: string;
+  readonly match_tail?: boolean;
 }
 
 export interface PathIdentityPart {
   readonly member: string;
   readonly path_from: number;
+  readonly match_tail?: boolean;
 }
 
 export type IdentityPart = UrlIdentityPart | PathIdentityPart;

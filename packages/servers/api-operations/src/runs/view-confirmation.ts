@@ -5,7 +5,7 @@ import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, skipSays, withheldView, writeRequest, type Targets } from "./view-common.js";
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { linkedOrigin, runsOnce } from "./run-facts.js";
+import { linkedOrigin, listedIn, poolMembers, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { convertedSays, excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
@@ -93,7 +93,8 @@ function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
     const selection = run.selections.get(step.key);
-    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, ...(step.at === undefined ? {} : { element: [...step.at] }), list: step.source![KEYS.collection], ...targetsOf(run, step, selection).get(record) }));
+    const listed = selection?.list === undefined ? step : listedIn(poolMembers(run, step), selection) ?? step;
+    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, ...(step.at === undefined ? {} : { element: [...step.at] }), list: listed.source![KEYS.collection], ...targetsOf(run, listed, selection).get(record) }));
   });
   for (const ref of refs) {
     const picked = run.picked.get(ref);

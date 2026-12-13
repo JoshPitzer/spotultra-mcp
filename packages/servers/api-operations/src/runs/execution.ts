@@ -1,7 +1,7 @@
 import { RunLifecycle } from "./lifecycle.js";
 import { RunStateOwner } from "./state.js";
-import { choiceItem, planStep } from "./run-facts.js";
-import { selectSpec, bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
+import { choiceItem, stepSourceKey, listedIn, planStep, poolMembers } from "./run-facts.js";
+import { bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
 import { KEYS, catalogConfig, type InvocationContext, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -139,12 +139,10 @@ export class Execution {
   }
 
   async clarify(step: PlanStep, ref: string, answer: Answer): Promise<string | undefined> {
-    const source = step.source!;
-    const spec = selectSpec(ref, answer, source, () => step.list);
     await this.prepare();
     const item = this.selectionState.item(choiceItem(this.run, this.run.questions.find((question) => question.ref === ref)));
     try {
-      await this.selection.resolveStep(step, item, spec);
+      await this.selection.resolveStep(step, item, answer);
     } catch (error) {
       if (!(error instanceof RunStop) || error.question === undefined) throw error;
       this.halted(error);
@@ -153,7 +151,9 @@ export class Execution {
     }
     const selection = this.selectionState.take(step.key, step.repeat === undefined ? undefined : item);
     if (selection?.identities[0] == null) refuse(runsConfig.errors.answers_after_writes);
-    const token = this.tokens.issue({ kind: tokenKinds.record, operation: step.operation, value: selection.identities[0], name: selection.names[0]!, record: selection.records[0] });
+    const listed = listedIn(poolMembers(this.run, step), selection) ?? step;
+    const list = stepSourceKey(listed);
+    const token = this.tokens.issue({ kind: tokenKinds.record, operation: listed.operation, ...(list === undefined ? {} : { list }), value: selection.identities[0], name: selection.names[0]!, record: selection.records[0] });
     await this.tokens.written();
     return token;
   }

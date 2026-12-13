@@ -64,3 +64,17 @@ export function inputEntries(plan) {
     return { ...entry, binding: absoluteBinding(entry.binding, goal) };
   });
 }
+
+export function memberFormsOf(plan, choice, member) {
+  const { member_forms: memberForms, answer_forms_as: formsAs } = planningConfig.refs.replies;
+  const earlier = choice.answer_forms.branch.flatMap((branch) => Object.entries(branch[memberForms] ?? {}));
+  const entryOf = (key) => earlier.find(([name]) => name === key)?.[1];
+  const resolve = (entry) => {
+    const named = entry[formsAs];
+    if (named === undefined) return entry;
+    const question = plan.questions.find((candidate) => candidate.ref === named);
+    const shared = question === undefined ? resolve(entryOf(named)).answer_forms : question.answer_forms;
+    return { answer_forms: { ...shared, ...entry.answer_forms } };
+  };
+  return resolve(entryOf(member));
+}

@@ -8,6 +8,7 @@
   ],
   "binding_elements": "elements",
   "binding_lookups": "lookups",
+  "binding_pool": "pool",
   "all_goals": "all",
   "grouped": {
     "steps": "steps",
@@ -16,6 +17,8 @@
   "replies": {
     "member_forms": "member_forms",
     "answer_forms_as": "answer_forms_as",
+    "match_also": "match_also",
+    "optional": "optional",
     "match_by_list": "match_by_list",
     "named_records": "named_records",
     "unchecked": "unchecked",
@@ -30,7 +33,12 @@
     "identity_from": "identity_from",
     "parts": "parts",
     "separator": "separator",
-    "elements": "elements"
+    "elements": "elements",
+    "searched": "searched",
+    "for_each": "for_each",
+    "record_of": "record_of",
+    "input": "input",
+    "unused": "unused_answers"
   },
   "goal_step": "goal",
   "goal_prefix": "g",

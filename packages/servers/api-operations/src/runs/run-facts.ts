@@ -2,9 +2,9 @@ import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-in
 import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, questionRef, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { bindings, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import type { RunState, GoneParent, OuterRecord, RecordOrigin } from "./types.js";
+import type { RunState, GoneParent, OuterRecord, RecordOrigin, RecordToken } from "./types.js";
 import { hasIdentity } from "./match.js";
 
 export { sourceRef } from "./identity-index.js";
@@ -99,7 +99,23 @@ export function planStep(run: Pick<RunView, "plan">, key: string): PlanStep | un
 }
 
 export function lookupStepFor(run: Pick<RunView, "plan">, ref: string): PlanStep | undefined {
-  return run.plan.steps.find((candidate) => candidate.role === roles.lookup && questionRef(candidate) === ref);
+  return run.plan.steps.find((candidate) => candidate.role === roles.lookup && questionRef(candidate) === ref && !readElsewhere(run, candidate));
+}
+
+export function readElsewhere(run: Pick<RunView, "plan">, step: PlanStep): boolean {
+  return step.role === roles.search || pooledSpec(inputOf(run, step.serves ?? step.key)?.binding, step.key) !== undefined;
+}
+
+export function poolMembers(run: Pick<RunView, "plan">, step: PlanStep): PlanStep[] {
+  return poolFor(inputOf(run, step.serves ?? step.key)?.binding, step.key).flatMap((key) => planStep(run, key) ?? []);
+}
+
+export function stepSourceKey(step: PlanStep): string | undefined {
+  return step.source === undefined ? undefined : sourceKey(step.source);
+}
+
+export function listedIn(pool: readonly PlanStep[], held: Partial<Pick<RecordToken, "operation" | "list">>): PlanStep | undefined {
+  return pool.find((entry) => held.list === undefined ? entry.operation === held.operation : stepSourceKey(entry) === held.list);
 }
 
 export function recordDependent(run: Pick<RunView, "plan">, key: string, seen: ReadonlySet<string> = new Set()): boolean {

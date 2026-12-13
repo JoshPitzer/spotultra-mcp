@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { planRequestMembers, bindings, conditionForms, isChildRow, ownListRef, requestAnswers, roles, setLists, type PlanStep } from "../planning/execution-contract.js";
+import { planRequestMembers, bindings, conditionForms, isChildRow, namedRecords, ownListRef, requestAnswers, roles, setLists, shownQuestions, unusedView, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
@@ -112,7 +112,7 @@ export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly 
   const offered = new Set(run.questions.flatMap(setLists));
   const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => offered.has(key)));
   const children = Object.values(lists).some((list) => Array.isArray(list.conditions) && list.conditions.some((row) => isObject(row) && isChildRow(row)));
-  return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}) };
+  return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}), ...namedRecords(run.questions, offered, false) };
 }
 
 export function goalResults(run: RunView): JsonObject {
@@ -158,12 +158,13 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     run_id: run.id, status: run.status, steps,
     ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? items.length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     stated: statedView(run),
+    ...unusedView(run.plan),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
     ...stageView(run),
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { [sections.items]: file === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
-    ...(questions ? { questions: json(run.questions.map(({ lookup: _lookup, ...question }) => {
+    ...(questions ? { questions: json(shownQuestions(run.plan, run.questions).map(({ lookup: _lookup, ...question }) => {
       const candidates = question.facts?.candidates;
       return Array.isArray(candidates) && candidates.length > limits.candidate_preview_size
         ? { ...question, facts: { ...question.facts, candidates: candidates.slice(0, limits.candidate_preview_size) } } : question;

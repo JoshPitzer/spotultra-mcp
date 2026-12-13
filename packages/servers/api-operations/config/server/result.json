@@ -3,5 +3,9 @@
   "chains_unavailable": "chains_unavailable",
   "compact": {
     "retired": "retired"
+  },
+  "plan_first": {
+    "key": "next",
+    "says": "When the person names records instead of giving IDs, plan each write item with operation_plan {\"goal\":{\"operations\":[\"<id>\"]}} before any lookup. Don't list or search to check a name, a record's exact name, a table's schema or path, or whether it exists: the run looks each up in every list that fits and stops with candidates before any write."
   }
 }

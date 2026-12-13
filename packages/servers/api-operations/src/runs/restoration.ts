@@ -1,5 +1,5 @@
 import { planRequestMembers, requestAnswers, type Answer } from "../planning/execution-contract.js";
-import { lookupStepFor } from "./run-facts.js";
+import { lookupStepFor, poolMembers } from "./run-facts.js";
 import { RunLifecycle } from "./lifecycle.js";
 import type { InvocationContext, Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -9,7 +9,7 @@ import { Execution, type Restored } from "./execution.js";
 import { replay, type Replayed } from "./replay.js";
 import type { createRunFactory } from "./run-creation.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { chosen } from "./tokens.js";
+import { chosenIn } from "./tokens.js";
 import type { RunState } from "./types.js";
 
 const { codes, errors } = runsConfig;
@@ -38,7 +38,7 @@ export function createRunRestoration(deps: RunnerDependencies, now: () => number
       if (!step) continue;
       run.picks.push(kept);
       if (!token) continue;
-      if (!run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosen(token));
+      if (!run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosenIn(token, poolMembers(run, step)));
       run.chosen.push({ ref: kept.ref, name: token.name });
     }
     new RunLifecycle(run).busy(true);

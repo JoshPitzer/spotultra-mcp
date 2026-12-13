@@ -1,16 +1,8 @@
-Answers by ref: each ref maps to exactly one form. Resend all answers on every call; nothing is stored.
-
-```json
-{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}
-```
-
-- Refs: `questions[].ref`, `read_conditions[].ref`, or `g<N>/<member>` for any member under `inputs` or `optional`, or a member of `answer_forms.branch[].members`. Copy them from the reply.
-- `questions` lists only required inputs: also answer the optional ones the person's words cover (a new name, a description, a setting).
-- Inputs in state `supplied_by_step` need no answer.
+Answers by ref, as the tool instructions define refs: each ref maps to exactly one form. Inputs in state `supplied_by_step` need no answer.
 
 ## Forms
 
-`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored. Several fits come back from the run as candidates to pick from.
+`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored.
 ```json
 {"match":{"displayName":"Silver","type":"Lakehouse"}}
 ```
@@ -20,15 +12,12 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"id":"<workspace id>"}
 ```
 
-`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions` (send `"lists": true` to see them), forms named in `condition_forms`, defined under Condition forms in the `operation_plan` tool instructions.
+`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, with their forms, in the `lists` instructions (`"parameter":["lists"]`).
 ```json
 {"set":"all"}
 {"set":{"where":{"displayName":{"starts_with":"Test"},"type":{"any_of":["Report","Dashboard"]}}}}
-{"set":{"where":{"fabric/410":{"none":true}}}}
 ```
-- A bare value means equals, case ignored. Siblings are AND; `$or` for OR.
-- A member that is an operation ID is a child list: `{"where":{...}}` or `{"none":true}`. Use `expand` first to see its conditions.
-- Where `answer_forms` has `set_of_files`: `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`, paths in `files_to_send`, one request per file.
+Where `answer_forms` has `set_of_files`: `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`, paths in `files_to_send`, one request per file.
 
 `each`: only where `answer_forms` has `each` (an input that holds several IDs), or for a list under `written_lists`: one object per element, `{"file":"<path>"}` for a file member.
 ```json
@@ -51,7 +40,7 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"file":"definition.json"}
 ```
 
-`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call. An entry's `member_forms` gives, for each required member looked up in a list, the `ask` and `answer_forms` its own question would show. When a member's `answer_forms` equal those of a member shown earlier in the same question, its entry gives `answer_forms_as` with that member in their place. That member may be the same one, shown for an earlier branch.
+`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Its members are required unless listed under `optional`; answer them in the same call. `member_forms` gives, for each required member looked up in a list, the `ask` and `answer_forms` its own question would show. Where those are shown elsewhere in the reply, the entry gives `answer_forms_as` instead: an earlier member of this question (possibly the same member, in an earlier branch) or another question's ref, with any `answer_forms` beside it added, or replacing the same key.
 ```json
 {"g1/choice:body:principal":{"branch":"User"},"g1/body:principal.id":{"match":{"userPrincipalName":"<sign-in name>"}}}
 ```
@@ -65,15 +54,10 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 
 ## Other keys in `answer_forms`
 
-- `match_by_list`: the lists a `match` can name the record in, each with the members a match may state. A match whose members only one list has is looked up there; one that fits several lists is asked about.
+- `match_by_list`: the lists a `match` can name the record in, each with the members a match may state. A set, id or token that fits several lists is asked about at `<ref>/list:` (`g1/body:target.oneLake.path/list:`), answered with `branch`.
 ```json
 {"match":{"name":"customer","schema_name":"dbo"}}
 ```
-- `existing`: the value names a thing that already exists, of the kind given (`onelake-path`). A `value` is sent as stated and listed under `unchecked`; where `match` or `match_by_list` is offered, name the record instead.
-- `default`: once the input named in `says` is answered with `match` in the list named there, the plan fills this input by default: leave it unanswered then. The run reads `list`, takes the record whose identity is the value of `identity_from`, and joins `parts` with `separator`. Answer with `value` only where the person states the value. Where `default` lists `elements`, only those elements of the list are filled by default: answer with `value` as a list, `null` at each of them and the person's value at every other element.
+- `existing`: the value names a thing that already exists, of the kind given (`onelake-path`). A `value` is used as stated and listed under `unchecked`; where `match` or `match_by_list` is offered, name the record instead.
+- `default`: the plan fills this input once the input named in `says` is answered with `match` in the list named there: leave it unanswered then. The run reads `list`, takes the record whose identity is the value of `identity_from`, joins `parts` with `separator` (a `field` part with `optional` drops out where the record lacks it), and shows the value for confirmation. Answer with `value` only where the person states the value. Where `default` lists `elements`, only those elements are filled: answer with `value` as a list, `null` at each of them.
 - `form`: the shape a `value` must take. `evidence` quotes the source; `named` is a known format, such as `onelake-item-path`: a path under the item's root, beneath `Files`, `Tables` or a user-created folder, for example `Files/raw/sales.csv`.
-
-## Errors
-
-- `answer_ref_unknown`: `details.valid_refs` lists this plan's refs and their forms.
-- `answer_form_invalid`: the message names the forms or members that ref accepts.

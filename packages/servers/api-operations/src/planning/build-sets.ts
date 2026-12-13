@@ -1,5 +1,5 @@
 import { ref } from "./step-context.js";
-import { defaultInputs, inputParts } from "./references.js";
+import { defaultWaits, inputParts, poolFor } from "./references.js";
 import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
@@ -203,9 +203,10 @@ export class PlanSets {
     }
     for (const step of this.graph.steps.values()) {
       if (step.role !== roles.lookup) continue;
-      const own = this.registry.inputs.filter((input) => input.step === step.key).flatMap((input) => this.inputSets(input));
       const filling = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.binding;
-      const used = filling?.kind === bindings.defaulted ? defaultInputs(filling.identity_from, filling.parts).flatMap((key) => this.inputSets(this.registry.byRef.get(key))) : [];
+      const pool = poolFor(filling, step.key);
+      const own = this.registry.inputs.filter((input) => pool.includes(input.step)).flatMap((input) => this.inputSets(input));
+      const used = filling?.kind === bindings.defaulted ? defaultWaits(filling).flatMap((key) => this.inputSets(this.registry.byRef.get(key))) : [];
       const targets = [...own, ...used];
       const served = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.step;
       const chain = served === undefined ? [] : this.groupOf(served);

@@ -40,8 +40,9 @@ function fixture(interrupt) {
     readList: async (operation, records, paging, values) => fetched(values.record),
   }, {
     read: async (step, source, context) => fetched(context.outer.record),
-    recordValues: async (step, source, record) => ({ entries: [], values: { record } }),
-    unique: (read) => read, narrowing: async () => new Map(),
+    readEntries: async (step, source, entries) => fetched(entries[0].value),
+    recordValues: async (step, source, record) => ({ entries: [{ member: "record", value: record }], values: { record } }),
+    narrowing: async () => new Map(),
   }, actions);
   return { run, events, controller, make };
 }

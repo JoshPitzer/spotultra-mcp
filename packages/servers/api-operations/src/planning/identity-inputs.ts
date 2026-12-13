@@ -39,6 +39,10 @@ export function matchNames(source: IdentitySource): string[] {
   return source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry));
 }
 
+export function noListFits(key: string, sources: readonly IdentitySource[]): never {
+  return formInvalid(key, interleave(reasons.lookup_any_of_none, [sources.map((source) => interleave(texts.lookup_list_names, [listLabel(source), matchNames(source).join(texts.list_separator)])).join(texts.list_separator)]));
+}
+
 function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>): Answer {
   const match = matchOf(element);
   if (match !== undefined) return { match };
@@ -137,7 +141,7 @@ function matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObjec
   if (!typed.length) return {};
   const by: Record<string, string[]> = {};
   for (const entry of typed) (by[entry.compare] ??= []).push(shortMember(source[KEYS.records], entry.member));
-  return { match_also: { ...by, says: texts.match_also_says } };
+  return { [refs.replies.match_also]: by };
 }
 
 function recordRules(source: IdentitySource, rules: RecordRules): JsonObject {

@@ -113,3 +113,29 @@ test("a run stopped on a first plan's questions shows the same list catalog as t
   }
   assert.ok(routes > 0);
 });
+
+test("every answer_forms_as in a first plan resolves within the reply: to another question's ref, or to an earlier member of the same question that shows its own forms", corpusSweep, () => {
+  const { member_forms: memberForms, answer_forms_as: formsAs } = refs.replies;
+  let pointers = 0;
+  for (const { id, view, listed } of firstPlans) {
+    for (const shownPlan of [view, listed]) {
+      const questionRefs = new Set(shownPlan.questions.map((question) => question.ref));
+      for (const question of shownPlan.questions) {
+        const shown = new Set();
+        for (const branch of question.answer_forms.branch ?? []) {
+          for (const [member, entry] of Object.entries(branch[memberForms] ?? {})) {
+            const target = entry[formsAs];
+            if (target === undefined) {
+              assert.ok(entry.answer_forms !== undefined, `${id} ${question.ref} ${member}: no forms`);
+              shown.add(member);
+              continue;
+            }
+            pointers += 1;
+            assert.ok(target !== question.ref && questionRefs.has(target) || shown.has(target), `${id} ${question.ref} ${member} -> ${target}`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(pointers > 0);
+});

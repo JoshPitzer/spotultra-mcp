@@ -1,9 +1,12 @@
 import { KEYS, deprecationView, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, effects, roles, states } from "./codes.js";
+import { bindings, effects, questionKinds, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanInput, PlanStep } from "./types.js";
+import type { Plan, PlanInput, PlanStep, Question } from "./types.js";
+import { listLabel } from "./identity-inputs.js";
+import { poolSteps, servedSpecs } from "./references.js";
 import { conditionForms } from "./catalog.js";
-import { choiceMembers, offersMatch, withShownLists } from "./question-shape.js";
+import { choiceMembers, namedRecords } from "./question-shape.js";
+import { goalReason } from "./input-forms.js";
 import { statedLeaves } from "./element-answers.js";
 import { defaultFacts } from "./default-facts.js";
 import { repeatsPerRecord } from "./repeats.js";
@@ -133,18 +136,22 @@ function stepsView(plan: Plan, rows: readonly JsonObject[]): JsonObject {
   return exact && groups.length < order.length ? { steps: groups, steps_grouped: planningConfig.texts.steps_grouped } : { steps: [...rows] };
 }
 
-function optionalView(plan: Plan): JsonObject[] {
+function optionalView(plan: Plan): JsonObject {
   const inputs = new Map(plan.inputs.map((input) => [input.ref, input]));
-  return goalGroups(plan, plan.optional.map(({ ref: key, ...entry }) => {
+  const entries = plan.optional.map(({ ref: key, ...entry }) => {
     const input = inputs.get(key)!;
     return { goal: input.step, entry: { member: input.member, ...entry } as unknown as JsonObject };
-  }), planningConfig.refs.grouped.inputs);
+  });
+  const asked = new Set(plan.questions.map((question) => question.ref));
+  const unopened = plan.unopened.filter((choice) => choice.selected_by === undefined || !asked.has(ref(choice.step, choice.selected_by))).map(({ ref: key, step, branches, members, ...entry }) => ({ goal: step, entry: { member: String(withoutGoal(key, step)), kind: questionKinds.choice, ...entry, branches: [...branches], members: [...members] } }));
+  const shown = [...entries, ...unopened];
+  return shown.length ? { optional: goalGroups(plan, shown, planningConfig.refs.grouped.inputs) } : {};
 }
 
 function relativeBinding(binding: JsonObject, goal: string): JsonObject {
-  const { binding_refs: fields, binding_elements: elements, binding_lookups: lookups, binding_ref_lists: refLists } = planningConfig.refs;
+  const { binding_refs: fields, binding_elements: elements, binding_lookups: lookups, binding_pool: pool, binding_ref_lists: refLists } = planningConfig.refs;
   const own = relativeFields(binding, goal, fields);
-  const relative = (key: string, value: JsonValue): JsonValue => !Array.isArray(value) ? value : key === elements || key === lookups ? value.map((element) => relativeFields(element as JsonObject, goal, fields)) : refLists.includes(key) ? value.map((entry) => withoutGoal(entry, goal)) : value;
+  const relative = (key: string, value: JsonValue): JsonValue => !Array.isArray(value) ? value : key === elements || key === lookups || key === pool ? value.map((element) => relativeBinding(element as JsonObject, goal)) : refLists.includes(key) ? value.map((entry) => withoutGoal(entry, goal)) : value;
   return Object.fromEntries(Object.entries(own).map(([key, value]) => [key, relative(key, value)]));
 }
 
@@ -160,7 +167,7 @@ function askedInChoice(plan: Plan, input: PlanInput): boolean {
 }
 
 function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
-  return goalGroups(plan, plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref) && !askedInChoice(plan, input)).map((input) => {
+  return goalGroups(plan, plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && input.state !== states.not_chosen && !optional.has(input.ref) && !askedInChoice(plan, input)).map((input) => {
     const { goal, member } = splitRef(input.ref);
     return {
       goal,
@@ -210,6 +217,36 @@ function defaultedView(plan: Plan): JsonObject {
   return entries.length ? { [names.defaulted]: { [names.says]: planningConfig.texts.defaulted_says, [grouped.inputs]: entries } } : {};
 }
 
+function searchedView(plan: Plan): JsonObject {
+  const { replies: names, grouped } = planningConfig.refs;
+  const steps = new Map(plan.steps.map((step) => [step.key, step]));
+  const label = (key: string): string => { const source = steps.get(key)?.source; return source === undefined ? key : listLabel(source); };
+  const searches = plan.inputs.filter((input) => input.binding?.kind === bindings.searched);
+  const served = plan.inputs.flatMap((input) => servedSpecs(input.binding).map((spec) => ({ owner: input.ref, at: spec.at ?? [], reads: poolSteps(spec) })));
+  const covered = new Set(served.flatMap((entry) => entry.reads));
+  const own = [...new Set(searches.map((input) => input.step))].filter((key) => !covered.has(key)).map((key) => ({ owner: steps.get(key)?.serves ?? key, at: steps.get(key)?.at ?? [], reads: [key] }));
+  const entries = [...served, ...own].flatMap(({ owner, at, reads }) => {
+    const each = searches.flatMap((other) => reads.includes(other.step) && other.binding?.kind === bindings.searched ? [{ [names.list]: label(other.step), [names.record_of]: label(other.binding.step), [names.input]: other.ref }] : []);
+    return reads.length > 1 || each.length ? [{ [names.ref]: owner, ...(at.length ? { [names.elements]: [[...at]] } : {}), [names.lists]: reads.map(label), ...(each.length ? { [names.for_each]: each } : {}) }] : [];
+  });
+  return entries.length ? { [names.searched]: { [names.says]: planningConfig.texts.searched_says, [grouped.inputs]: entries } } : {};
+}
+
+export function unusedView(plan: Pick<Plan, "unused">): JsonObject {
+  const { replies: names, grouped } = planningConfig.refs;
+  return plan.unused?.length ? { [names.unused]: { [names.says]: planningConfig.texts.unused_says, [grouped.inputs]: [...plan.unused] } } : {};
+}
+
+export function shownQuestions(plan: Pick<Plan, "steps">, questions: readonly Question[]): Omit<Question, "why">[] {
+  const goals = plan.steps.filter((step) => step.role === roles.goal);
+  const own = goals.length === 1 ? goalReason(goals[0]!.operation, goals[0]!.name) : undefined;
+  return questions.map((question) => {
+    if (question.why !== own) return question;
+    const { why: _why, ...shown } = question;
+    return shown;
+  });
+}
+
 export function planView(plan: Plan): JsonObject {
   const setView = (set: NonNullable<Plan["set"]>): JsonObject => {
     const writes = plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write
@@ -230,7 +267,6 @@ export function planView(plan: Plan): JsonObject {
   const optional = new Set(plan.optional.map((entry) => entry.ref));
   const stepFacts = new Map(plan.steps.map((step) => [step.key, operationFacts(step)]));
   const shared = sharedFacts(plan, stepFacts);
-  const shown = new Set(plan.shown_lists);
   return {
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
@@ -240,14 +276,16 @@ export function planView(plan: Plan): JsonObject {
     operations: Object.fromEntries(shared),
     ...stepsView(plan, plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!))),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
-    ...(plan.steps.some((step) => step.role === roles.lookup) || plan.questions.some(offersMatch) ? { [planningConfig.refs.replies.named_records]: { [planningConfig.refs.replies.says]: planningConfig.texts.named_records_says } } : {}),
+    ...namedRecords(plan.questions, new Set(plan.shown_lists), plan.steps.some((step) => step.role === roles.lookup)),
     inputs: inputsView(plan, optional),
     ...uncheckedView(plan.inputs),
+    ...searchedView(plan),
     ...defaultedView(plan),
     ...copied(plan),
-    questions: plan.questions.map((question) => withShownLists(question, shown)) as unknown as JsonValue,
+    questions: shownQuestions(plan, plan.questions) as unknown as JsonValue,
+    ...unusedView(plan),
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
-    ...(plan.optional.length ? { optional: optionalView(plan) } : {}),
+    ...optionalView(plan),
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
     ...(plan.written_lists.length ? { written_lists: { says: interleave(planningConfig.texts.written_lists_says, [planningConfig.answers.answer_forms.written_list]), lists: writtenListsView(plan) } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),

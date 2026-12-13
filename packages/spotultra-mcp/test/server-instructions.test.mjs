@@ -90,9 +90,11 @@ test("the shipped dimensions page tabulates the dimension names in order, with t
   }
 });
 
-test("the shipped operation_plan instructions define every condition form api-operations names in a reply", async () => {
+test("the shipped operation_plan lists instructions define every condition form api-operations names in a reply, and the tool page leaves them out", async () => {
   const formNames = Object.values(JSON.parse(await readFile(new URL("../../servers/api-operations/config/planning/refs.json", import.meta.url), "utf8")).condition_forms);
-  const page = await readFile(join(shipped, "operation_plan", files.tool_file + files.extension), "utf8");
+  const page = await readFile(join(shipped, "operation_plan", "lists" + files.extension), "utf8");
+  const tool = await readFile(join(shipped, "operation_plan", files.tool_file + files.extension), "utf8");
+  assert.equal(tool.includes("### "), false);
   const sections = Object.fromEntries(page.split(/^### /mu).slice(1).map((part) => [part.slice(1, part.indexOf("`", 1)), part]));
   assert.deepEqual(Object.keys(sections).sort(), [...formNames].sort());
   assert.match(sections.expressions, /\$coalesce/u);

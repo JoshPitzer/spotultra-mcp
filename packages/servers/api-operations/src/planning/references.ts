@@ -1,7 +1,7 @@
 import { KEYS, type DefaultPart, type IdentitySource } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { bindings } from "./codes.js";
-import type { Binding, PlanStep, SelectSpec } from "./types.js";
+import type { Binding, DefaultedBinding, ElementLookup, PlanStep, SelectSpec } from "./types.js";
 
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
@@ -17,6 +17,10 @@ export function inputParts(parts: readonly DefaultPart[]): string[] {
 
 export function defaultInputs(identityFrom: string, parts: readonly DefaultPart[]): string[] {
   return [identityFrom, ...inputParts(parts)];
+}
+
+export function defaultWaits(binding: DefaultedBinding): string[] {
+  return [...defaultInputs(binding.identity_from, binding.parts), ...(binding.when === undefined ? [] : [binding.when.ref])];
 }
 
 export function inputReference(owner: string, member: string): string {
@@ -47,7 +51,28 @@ export function questionRef(step: Pick<PlanStep, "key" | "serves" | "at">): stri
   return step.at === undefined ? step.serves ?? step.key : step.key;
 }
 
+export function pooledRef(key: string, source: Pick<IdentitySource, "operation" | "records">): string {
+  return ref(key, planningConfig.refs.lookup_list_marker + sourceKey(source));
+}
+
+export function poolSteps(spec: SelectSpec): string[] {
+  return [spec.step, ...(spec.pool ?? []).map((entry) => entry.step)];
+}
+
+export function servedSpecs(binding: Binding | undefined): readonly (SelectSpec & Partial<Pick<ElementLookup, "at">>)[] {
+  if (binding?.kind === bindings.select) return [binding];
+  return binding?.kind === bindings.elements ? binding.lookups : [];
+}
+
+export function poolFor(binding: Binding | undefined, step: string): string[] {
+  return servedSpecs(binding).map(poolSteps).find((keys) => keys.includes(step)) ?? [step];
+}
+
+export function pooledSpec(binding: Binding | undefined, step: string): SelectSpec | undefined {
+  return servedSpecs(binding).flatMap((spec) => spec.pool ?? []).find((entry) => entry.step === step);
+}
+
 export function stepSpec(binding: Binding | undefined, step: string): SelectSpec | undefined {
-  if (binding?.kind === bindings.select) return binding;
-  return binding?.kind === bindings.elements ? binding.lookups.find((lookup) => lookup.step === step) : undefined;
+  if (binding?.kind === bindings.select) return pooledSpec(binding, step) ?? binding;
+  return binding?.kind === bindings.elements ? binding.lookups.find((lookup) => lookup.step === step) ?? pooledSpec(binding, step) : undefined;
 }

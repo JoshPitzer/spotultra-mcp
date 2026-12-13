@@ -109,6 +109,9 @@
       "my-workspace",
       "resolve-independently"
     ],
+    "match_absent": [
+      "search-each"
+    ],
     "choose": [
       "exactly_one",
       "at_least_one",
@@ -460,12 +463,18 @@
         "member": "pattern:response_address",
         "url_path_from": "positive",
         "url_scheme": "pattern:url_scheme"
+      },
+      "optional": {
+        "match_tail": "boolean"
       }
     },
     "identity_part_path": {
       "required": {
         "member": "pattern:response_address",
         "path_from": "positive"
+      },
+      "optional": {
+        "match_tail": "boolean"
       }
     },
     "composed_identity": {
@@ -614,7 +623,7 @@
       "required": {
         "input": "pattern:request_address",
         "from_match": "pattern:response_address",
-        "when_absent": "vocabulary:when_absent"
+        "when_absent": "one_of:vocabulary:when_absent|vocabulary:match_absent"
       }
     },
     "context_condition": {

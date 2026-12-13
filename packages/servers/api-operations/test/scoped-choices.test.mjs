@@ -6,10 +6,11 @@ import test from "node:test";
 import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { createCorpusExecutor, executionConfig, interleave, sourcesConfig } from "@spotultra/server-core";
+import { createCorpusExecutor, executionConfig, interleave, requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { settledRun } from "./support/runs.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { inputEntries, optionalEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -76,21 +77,25 @@ const occurrenceMembers = ["dayOfMonth", "weekIndex", "weekday"];
 
 const scopeIn = (options, scoped) => Object.hasOwn(options, "scope") ? options.scope : published(scoped);
 
+const sensitive = { sensitivity: { kind: "credential", when: "always" } };
+const typeOptional = { ...connectivity, branches: connectivity.branches.map((branch) => branch.value === "ShareableCloud" ? { ...branch, required: [] } : branch) };
+
 function connections(id, options = {}) {
   const scoped = options.scoped ?? credentialType;
+  const selector = options.connectivity ?? connectivity;
   return {
     contract: contract(id, `Connections_Create${id}`, `/v1/connections${id}`, {
       members: [
         text("connectivityType", true), text("gatewayId"), text(credential("credentialType")),
         { name: credential("values"), type: "array", required: false, items: { type: "object", members: [text("gatewayId", true), text("encryptedCredentials", true)] } },
-        ...secrets.map((name) => text(credential(name))),
+        ...secrets.map((name) => ({ ...text(credential(name)), ...(options.sensitive?.includes(name) ? sensitive : {}) })),
       ],
-      discriminators: [connectivity, scoped],
+      discriminators: [selector, scoped],
     }),
     source: {
-      choices: [choiceOf("", connectivity, "always"), choiceOf(credentials, scoped, "when-present", scopeIn(options, scoped))],
+      choices: [choiceOf("", selector, "always"), choiceOf(credentials, scoped, "when-present", scopeIn(options, scoped))],
       members: [
-        fixed("connectivityType", connectivity.branches.map((branch) => branch.value), true), member("gatewayId"),
+        fixed("connectivityType", selector.branches.map((branch) => branch.value), true), member("gatewayId"),
         fixed(credential("credentialType"), credentialType.branches.map((branch) => branch.value)), member(credential("values")),
         ...secrets.map((name) => member(credential(name))),
       ],
@@ -141,6 +146,7 @@ const malformed = {
 const operations = {
   "fabric/71": connections("71"),
   "fabric/72": schedules("72"),
+  "fabric/78": connections("78", { connectivity: typeOptional, sensitive: ["password", "key"] }),
   ...Object.fromEntries(Object.entries({ ...disagreeing, ...malformed }).map(([key, entry]) => [key, entry.build(key.split("/")[1])])),
 };
 
@@ -175,6 +181,7 @@ async function setup(t) {
   return {
     runtime, sent, downloads,
     plan: (request) => operationHandlers.operation_plan(runtime, request, signal),
+    build: (request) => buildPlan(runtime.planning, parsePlanRequest(request)),
     run: (request) => settledRun(runtime, request, signal),
     form: (id) => operationHandlers.operation_form(runtime, { id }, signal),
     describe: (id) => operationHandlers.operation_describe(runtime, { id }, signal),
@@ -183,7 +190,10 @@ async function setup(t) {
 
 const goal = (operation, values) => ({ goal: { operations: [operation] }, answers: Object.fromEntries(Object.entries(values).map(([name, value]) => [`g1/body:${name}`, { value }])) });
 const asked = (made) => made.questions.map((entry) => entry.ref).sort();
-const states = (made, names) => Object.fromEntries(names.map((name) => [name, inputEntries(made).find((entry) => entry.ref === `g1/body:${name}`)?.state]));
+const states = (built, names) => Object.fromEntries(names.map((name) => [name, built.inputs.find((input) => input.ref === `g1/body:${name}`)?.state]));
+const shownStates = (made, names) => Object.fromEntries(names.map((name) => [name, inputEntries(made).find((entry) => entry.ref === `g1/body:${name}`)?.state]));
+const unopened = (made) => optionalEntries(made).filter((entry) => entry.members !== undefined);
+const notChosen = (names) => Object.fromEntries(names.map((name) => [name, "not_chosen"]));
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 const gateway = { gatewayId: "g-1", [credential("values")]: [{ gatewayId: "g-1", encryptedCredentials: "e-1" }] };
 const start = { "configuration.startDateTime": "2026-12-01T08:00:00Z" };
@@ -192,18 +202,20 @@ const daily = { ...start, "configuration.type": "Daily", "configuration.times": 
 const stated = (scope) => scope === undefined ? planningErrors.scope_disagrees.none : interleave(planningErrors.scope_disagrees.scope, [scope.member, scope.values.join(planningTexts.list_separator)]);
 
 test("under a cloud branch the scoped type is asked as a plain required value, its members are not chosen until it is answered, and then only the selected type's members are asked", async (t) => {
-  const { plan, run, sent } = await setup(t);
+  const { plan, build, run, sent } = await setup(t);
   const open = await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }));
   assert.deepEqual(asked(open), [`g1/body:${credential("credentialType")}`]);
   assert.notEqual(open.questions[0].kind, "choice");
   assert.equal(inputEntries(open).find((entry) => entry.ref === `g1/body:${credential("credentialType")}`).required, true);
-  assert.deepEqual(states(open, secrets.map(credential)), Object.fromEntries(secrets.map((name) => [credential(name), "not_chosen"])));
-  const basic = await plan(goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic" }));
+  assert.deepEqual(states(await build(goal("fabric/71", { connectivityType: "ShareableCloud" })), secrets.map(credential)), notChosen(secrets.map(credential)));
+  const basicRequest = goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic" });
+  const basic = await plan(basicRequest);
   assert.deepEqual(asked(basic), [`g1/body:${credential("username")}`]);
-  assert.deepEqual(states(basic, [credential("key"), credential("tenantId"), credential("servicePrincipalClientId"), credential("values")]), { [credential("key")]: "not_chosen", [credential("tenantId")]: "not_chosen", [credential("servicePrincipalClientId")]: "not_chosen", [credential("values")]: "not_chosen" });
-  const principal = await plan(goal("fabric/71", { connectivityType: "VirtualNetworkGateway", gatewayId: "g-1", [credential("credentialType")]: "ServicePrincipal" }));
-  assert.deepEqual(asked(principal), [`g1/body:${credential("servicePrincipalClientId")}`, `g1/body:${credential("tenantId")}`]);
-  assert.equal(states(principal, [credential("username")])[credential("username")], "not_chosen");
+  const decided = [credential("key"), credential("tenantId"), credential("servicePrincipalClientId"), credential("values")];
+  assert.deepEqual(states(await build(basicRequest), decided), notChosen(decided));
+  const principalRequest = goal("fabric/71", { connectivityType: "VirtualNetworkGateway", gatewayId: "g-1", [credential("credentialType")]: "ServicePrincipal" });
+  assert.deepEqual(asked(await plan(principalRequest)), [`g1/body:${credential("servicePrincipalClientId")}`, `g1/body:${credential("tenantId")}`]);
+  assert.equal(states(await build(principalRequest), [credential("username")])[credential("username")], "not_chosen");
   const anonymous = await plan(goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Anonymous" }));
   assert.deepEqual([anonymous.questions, anonymous.runnable], [[], true]);
   const request = goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", [credential("password")]: "p-1" });
@@ -216,13 +228,13 @@ test("under a cloud branch the scoped type is asked as a plain required value, i
 });
 
 test("under the on-premises branch the scoped choice asks for none of its members, with or without a type, and the branch's own members are asked", async (t) => {
-  const { plan, run, sent } = await setup(t);
-  const missing = await plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", gatewayId: "g-1", [credential("credentialType")]: "Basic" }));
-  assert.deepEqual(asked(missing), [`g1/body:${credential("values")}`]);
-  assert.deepEqual(states(missing, secrets.map(credential)), Object.fromEntries(secrets.map((name) => [credential(name), "not_chosen"])));
-  const untyped = await plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", ...gateway }));
-  assert.deepEqual(asked(untyped), [`g1/body:${credential("credentialType")}`]);
-  assert.deepEqual(states(untyped, secrets.map(credential)), Object.fromEntries(secrets.map((name) => [credential(name), "not_chosen"])));
+  const { plan, build, run, sent } = await setup(t);
+  const missingRequest = goal("fabric/71", { connectivityType: "OnPremisesGateway", gatewayId: "g-1", [credential("credentialType")]: "Basic" });
+  assert.deepEqual(asked(await plan(missingRequest)), [`g1/body:${credential("values")}`]);
+  assert.deepEqual(states(await build(missingRequest), secrets.map(credential)), notChosen(secrets.map(credential)));
+  const untypedRequest = goal("fabric/71", { connectivityType: "OnPremisesGateway", ...gateway });
+  assert.deepEqual(asked(await plan(untypedRequest)), [`g1/body:${credential("credentialType")}`]);
+  assert.deepEqual(states(await build(untypedRequest), secrets.map(credential)), notChosen(secrets.map(credential)));
   const request = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
   const made = await plan(request);
   assert.deepEqual([made.questions, made.runnable], [[], true]);
@@ -236,35 +248,57 @@ test("under the on-premises branch the scoped choice asks for none of its member
 });
 
 test("a scoped choice waits while the enclosing discriminator is not chosen", async (t) => {
-  const { plan } = await setup(t);
-  const waiting = await plan(goal("fabric/71", { [credential("credentialType")]: "Basic" }));
-  assert.deepEqual(asked(waiting), ["g1/choice:body:"]);
-  assert.deepEqual(states(waiting, [credential("username"), credential("password")]), { [credential("username")]: "awaiting_choice", [credential("password")]: "awaiting_choice" });
+  const { plan, build } = await setup(t);
+  const waitingRequest = goal("fabric/71", { [credential("credentialType")]: "Basic" });
+  assert.deepEqual(asked(await plan(waitingRequest)), ["g1/choice:body:"]);
+  assert.deepEqual(states(await build(waitingRequest), [credential("username"), credential("password")]), { [credential("username")]: "awaiting_choice", [credential("password")]: "awaiting_choice" });
   const branch = goal("fabric/71", { [credential("credentialType")]: "Key" });
   branch.answers["g1/choice:body:"] = { branch: "ShareableCloud" };
   assert.deepEqual(asked(await plan(branch)), [`g1/body:${credential("key")}`]);
 });
 
 test("a schedule's occurrence choice applies only under the Monthly type, where its type is asked as a plain required value", async (t) => {
-  const { plan } = await setup(t);
-  const day = await plan(goal("fabric/72", { ...monthly, [occurrence("occurrenceType")]: "DayOfMonth" }));
-  assert.deepEqual(asked(day), [`g1/body:${occurrence("dayOfMonth")}`]);
-  assert.deepEqual(states(day, [occurrence("weekIndex"), occurrence("weekday")]), { [occurrence("weekIndex")]: "not_chosen", [occurrence("weekday")]: "not_chosen" });
+  const { plan, build } = await setup(t);
+  const dayRequest = goal("fabric/72", { ...monthly, [occurrence("occurrenceType")]: "DayOfMonth" });
+  assert.deepEqual(asked(await plan(dayRequest)), [`g1/body:${occurrence("dayOfMonth")}`]);
+  assert.deepEqual(states(await build(dayRequest), [occurrence("weekIndex"), occurrence("weekday")]), notChosen([occurrence("weekIndex"), occurrence("weekday")]));
   const weekday = await plan(goal("fabric/72", { ...monthly, [occurrence("occurrenceType")]: "OrdinalWeekday" }));
   assert.deepEqual(asked(weekday), [`g1/body:${occurrence("weekIndex")}`, `g1/body:${occurrence("weekday")}`]);
   const open = await plan(goal("fabric/72", monthly));
   assert.deepEqual(asked(open), [`g1/body:${occurrence("occurrenceType")}`]);
   assert.notEqual(open.questions[0].kind, "choice");
-  assert.deepEqual(states(open, occurrenceMembers.map(occurrence)), Object.fromEntries(occurrenceMembers.map((name) => [occurrence(name), "not_chosen"])));
+  assert.deepEqual(states(await build(goal("fabric/72", monthly)), occurrenceMembers.map(occurrence)), notChosen(occurrenceMembers.map(occurrence)));
   const outside = await plan(goal("fabric/72", daily));
   assert.deepEqual([outside.questions, outside.runnable], [[], true]);
-  assert.deepEqual(states(outside, [occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]), Object.fromEntries([occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)].map((name) => [name, "not_chosen"])));
+  assert.deepEqual(states(await build(goal("fabric/72", daily)), [occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]), notChosen([occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]));
   assert.equal((await refusal(plan(goal("fabric/72", { ...daily, [occurrence("dayOfMonth")]: 3 })))).code, "answer_branch_conflict");
   assert.equal((await refusal(plan(goal("fabric/72", { ...daily, [occurrence("occurrenceType")]: "DayOfMonth" })))).code, "answer_branch_conflict");
   assert.deepEqual(asked(await plan(goal("fabric/72", { ...start, "configuration.type": "Cron" }))), ["g1/body:configuration.interval"]);
-  const waiting = await plan(goal("fabric/72", start));
-  assert.deepEqual(asked(waiting), ["g1/choice:body:configuration"]);
-  assert.equal(states(waiting, [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
+  assert.deepEqual(asked(await plan(goal("fabric/72", start))), ["g1/choice:body:configuration"]);
+  assert.equal(states(await build(goal("fabric/72", start)), [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
+});
+
+test("inputs leaves out the members of a decided choice's other branches, and optional lists a choice not yet open once, with its branches, every member that opens it and the notice for the secrets it opens", async (t) => {
+  const { plan } = await setup(t);
+  const members = credentialType.branches.flatMap((branch) => branch.members);
+  const open = await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }));
+  assert.deepEqual(shownStates(open, members), Object.fromEntries(members.map((name) => [name, undefined])));
+  assert.deepEqual(asked(open), [`g1/body:${credential("credentialType")}`]);
+  assert.deepEqual(unopened(open), []);
+  const optionalType = await plan(goal("fabric/78", { connectivityType: "ShareableCloud" }));
+  assert.deepEqual([optionalType.questions, optionalType.runnable], [[], true]);
+  const reply = requestsConfig.secrets.reply;
+  const notice = { [reply.members]: ["password", "key"].map((name) => ({ [reply.ref]: `body:${credential(name)}`, [reply.when]: requestsConfig.secrets.inputs.when.always })), [reply.instruction]: requestsConfig.secrets.inputs.instruction.join(requestsConfig.secrets.guidance.address), [reply.address]: requestsConfig.secrets.guidance.address };
+  assert.deepEqual(unopened(optionalType), [{ ref: `g1/choice:body:${credentials}`, kind: "choice", selected_by: `body:${credential("credentialType")}`, [reply.secret_inputs]: notice, branches: credentialType.branches.map((branch) => branch.value), members: members.map((name) => `body:${name}`) }]);
+  const branched = goal("fabric/78", { connectivityType: "ShareableCloud" });
+  branched.answers[`g1/choice:body:${credentials}`] = { branch: "Basic" };
+  assert.deepEqual(asked(await plan(branched)), [`g1/body:${credential("username")}`]);
+  const basic = await plan(goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic", [credential("username")]: "u-1" }));
+  const decided = [credential("key"), credential("tenantId"), credential("servicePrincipalClientId"), credential("values")];
+  assert.deepEqual(shownStates(basic, decided), Object.fromEntries(decided.map((name) => [name, undefined])));
+  assert.ok(optionalEntries(basic).every((entry) => !decided.includes(entry.ref.slice("g1/body:".length))));
+  assert.deepEqual(unopened(basic), []);
+  assert.deepEqual(unopened(await plan(goal("fabric/72", daily))), []);
 });
 
 test("while a choice is open, inputs drops the rows its branches list and keeps the discriminator and the members of a scoped choice still undecided", async (t) => {
@@ -273,7 +307,7 @@ test("while a choice is open, inputs drops the rows its branches list and keeps 
   const listed = waiting.questions[0].answer_forms.branch.flatMap((branch) => branch.members);
   assert.ok(listed.includes("body:configuration.interval") && listed.includes("body:configuration.recurrence"));
   assert.ok(inputEntries(waiting).every((entry) => !listed.includes(entry.ref.slice("g1/".length))));
-  assert.deepEqual(states(waiting, ["configuration.type", occurrence("dayOfMonth")]), { "configuration.type": "awaiting_choice", [occurrence("dayOfMonth")]: "awaiting_choice" });
+  assert.deepEqual(shownStates(waiting, ["configuration.type", occurrence("dayOfMonth")]), { "configuration.type": "awaiting_choice", [occurrence("dayOfMonth")]: "awaiting_choice" });
 });
 
 test("operation_form and operation_describe publish each choice's scope as the value source states it", async (t) => {
