@@ -5,8 +5,8 @@ import { search as required, serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
-const { errors, format } = serverConfig;
-const resultMembers = contractsConfig.replies.result_members;
+const { format } = serverConfig;
+const textType = contractsConfig.replies.text_type as "text";
 
 export interface CallServices {
   prepared(signal: AbortSignal): Promise<void>;
@@ -19,10 +19,6 @@ interface ServerServices {
   readonly compactSearch?: (reply: JsonObject) => JsonObject;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
-}
-
-function contentBlocks(content: unknown): content is ContentBlock[] {
-  return Array.isArray(content) && content.every((block) => isObject(block) && typeof block[resultMembers.type] === "string");
 }
 
 function searchInput(configuration: ApplicationConfiguration, dimensions: JsonObject): JsonObject {
@@ -44,13 +40,12 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
   }, async (request, context) => {
     try {
       const { isError, content } = await gateway.execute(request, context.mcpReq.signal);
-      if (!contentBlocks(content)) throw new GatewayError(errors.unavailable.code, errors.unavailable.message);
       if (isError || context.mcpReq.signal.aborted) await services.call?.ended();
       else await services.call?.prepared(context.mcpReq.signal);
-      return { isError, content };
+      return { isError, content: content as ContentBlock[] };
     } catch (error) {
       await services.call?.ended();
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const search = searchTool(configuration, gateway, compactSearch);
@@ -60,9 +55,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     annotations: settings.tools.instructions.annotations,
   }, async (request, context) => {
     try {
-      return { content: [{ type: format.content_type as "text", text: JSON.stringify(await search(request, context.mcpReq.signal)) }] };
+      return { content: [{ type: textType, text: JSON.stringify(await search(request, context.mcpReq.signal)) }] };
     } catch (error) {
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const report = services.status;
@@ -73,9 +68,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       annotations: settings.tools.status.annotations,
     }, async () => {
       try {
-        return { content: [{ type: format.content_type as "text", text: JSON.stringify(await report(), null, format.indent) }] };
+        return { content: [{ type: textType, text: JSON.stringify(await report(), null, format.indent) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
+        return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
       }
     });
   }

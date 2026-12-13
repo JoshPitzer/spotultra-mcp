@@ -12,5 +12,6 @@
     "is_error": "isError",
     "type": "type",
     "text": "text"
-  }
+  },
+  "text_type": "text"
 }

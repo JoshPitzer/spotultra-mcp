@@ -221,7 +221,8 @@ test("an operation_call refused after its content was spooled sends nothing, lea
   const payload = await big(32, 5);
   const { parts, pieces } = withBig(payload, fixture);
   const refused = await h.called("operation_call", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
-  assert.notEqual(refused.error, undefined);
+  assert.equal(refused.error.code, "compose_refused", JSON.stringify(refused.error));
+  assert.deepEqual(refused.violations.map((entry) => entry.key), ["path:workspaceId"]);
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } } });

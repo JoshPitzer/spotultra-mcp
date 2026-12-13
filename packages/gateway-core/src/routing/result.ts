@@ -1,10 +1,7 @@
 import { contractsConfig } from "../contracts/config.js";
 import { canonicalJson, isObject, parsed } from "../contracts/json.js";
 import type { CallReply, JsonObject, JsonValue } from "../contracts/types.js";
-import { routingConfig } from "./config.js";
-
-const { text_content_type: textType } = routingConfig.gateway;
-const members = contractsConfig.replies.result_members;
+const { result_members: members, text_type: textType } = contractsConfig.replies;
 
 export function textOf(item: JsonValue | undefined): string | undefined {
   if (!isObject(item) || item[members.type] !== textType) return undefined;

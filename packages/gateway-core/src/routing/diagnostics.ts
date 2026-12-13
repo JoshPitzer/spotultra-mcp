@@ -44,14 +44,14 @@ function excerpt(content: readonly JsonValue[], limits: GatewayLimits): JsonValu
   let left = limits.summary_chars;
   return content.flatMap((item) => {
     const text = textOf(item);
-    if (text === undefined || left === 0) return [];
+    if (text === undefined || text.length === 0 || left === 0) return [];
     const kept = text.slice(0, left);
     left -= kept.length;
     return [textBlock(kept)];
   });
 }
 
-export interface DiagnosticOrigin {
+interface DiagnosticOrigin {
   readonly server: string;
   readonly tool: string;
 }
