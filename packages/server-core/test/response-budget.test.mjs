@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
+import { responsePolicy } from "../dist/src/execution/projection.js";
 
 const limits = { ...executorSettings.limits.projection, minMaxBytes: 1 };
 const contract = (members) => loadOperationContractJson(JSON.stringify({
@@ -58,10 +59,10 @@ test("noncollection overflow is refused after one attempt", () => {
   assert.deepEqual(result.diagnostic, { constraint: "max_bytes", limit: 1000, observed: bytes(padded(seen[0])) });
 });
 
-test("work exhaustion keeps the budget refusal without an observed byte count", () => {
-  const result = project(1000, padded, { limits: { ...limits, workUnits: 1 } });
+test("scalar bytes past max_bytes keep the budget refusal without an observed byte count", () => {
+  const result = project(300, padded);
   assert.equal(result.code, "projection_too_large");
-  assert.deepEqual(result.diagnostic, { constraint: "projection_budget", limit: 1000 });
+  assert.deepEqual(result.diagnostic, { constraint: "projection_budget", limit: 300 });
 });
 
 test("shape refusals and credential-only outcomes bypass the byte search", () => {
@@ -74,4 +75,33 @@ test("shape refusals and credential-only outcomes bypass the byte search", () =>
   assert.equal(result.outcome, "credential_material_withheld");
   assert.deepEqual(result.credentialMaterialWithheld, ["response:token"]);
   assert.ok(Object.isFrozen(result));
+});
+
+test("with no max_items or max_bytes a response with several lists is projected whole, past the former work budget", () => {
+  const lists = contract([
+    { name: "first", type: "array", always_present: true, items: { type: "string" } },
+    { name: "second", type: "array", always_present: true, items: { type: "string" } },
+  ]);
+  const body = { first: Array.from({ length: 3000 }, (_, index) => `a${index}`), second: Array.from({ length: 3000 }, (_, index) => `b${index}`) };
+  const result = projectOperationResponse(lists, body, { select: ["response:first[]", "response:second[]"] }, { limits, status: 200 });
+  assert.equal(result.outcome, "projected");
+  assert.deepEqual(result.truncated, []);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.data)), body);
+});
+
+test("explicit max_items and max_bytes above the former maximums are accepted", () => {
+  const policy = responsePolicy({ max_items: 150, max_bytes: 40000 }, executorSettings);
+  assert.deepEqual([policy.maxItems, policy.maxBytes], [150, 40000]);
+  const projected = projectOperationResponse(collection, raw, { select: ["response:value[]"], maxItems: 150, maxBytes: 40000 }, { limits, status: 200 });
+  assert.equal(projected.outcome, "projected");
+  assert.equal(projected.data.value.length, raw.value.length);
+});
+
+test("with max_bytes and no max_items the search is bounded by the longest list", () => {
+  const long = { value: Array.from({ length: 1000 }, (_, index) => `item-${index}`) };
+  const seen = [];
+  const result = projectOperationResponse(collection, long, { select: ["response:value[]"], maxBytes: 3000 }, { limits, status: 200, frame: (candidate) => { seen.push(candidate.data.value.length); return candidate; } });
+  assert.equal(result.outcome, "projected");
+  assert.ok(result.data.value.length > 0 && result.data.value.length < long.value.length);
+  assert.ok(seen.length <= Math.ceil(Math.log2(long.value.length)) + 2, String(seen.length));
 });

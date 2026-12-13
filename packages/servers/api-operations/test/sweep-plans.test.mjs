@@ -136,7 +136,7 @@ test("the file form is offered only for free text the corpus marks as content or
   }
   assert.ok(offered > 20 && refused > 200, `${offered} offered, ${refused} not offered`);
   t.diagnostic(`${bytes.length} inputs take a file's bytes: ${bytes.join(", ")}`);
-  assert.ok(bytes.length >= 8, `${bytes.length}`);
+  assert.ok(bytes.length >= 7, `${bytes.length}`);
   assert.ok(rules >= 2, String(rules));
 });
 

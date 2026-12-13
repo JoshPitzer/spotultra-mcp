@@ -12,6 +12,7 @@ export function searchProjectionBudget(
   attempt: (itemLimit: number) => ProjectionAttempt,
   singleCollection: (candidate: ProjectedCandidate) => boolean,
   refuseTooLarge: (overBytes: number | undefined) => ProjectionResult,
+  itemCeiling: () => number,
 ): ProjectionResult {
   const first = attempt(maxItems);
   if (first !== "over_budget" && !("candidate" in first)) {
@@ -28,7 +29,7 @@ export function searchProjectionBudget(
   }
 
   let low = 0;
-  let high = maxItems - 1;
+  let high = Math.min(maxItems, itemCeiling()) - 1;
   let best: ProjectedCandidate | null = null;
   while (low <= high) {
     const middle = Math.floor((low + high) / projection.item_limit_search_divisor);

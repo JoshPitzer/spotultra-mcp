@@ -11,7 +11,7 @@ const ticket = {
   operation: { entry: { effect: "write", id: "fixture/1" }, contract: { responseVariants: [] } },
   request: { display: { method: "PUT", url: "https://example.invalid/fixture" } },
 };
-const limits = { result_max_bytes: 8192, json_max_depth: 32 };
+const limits = { json_max_depth: 32 };
 const busy = () => new OperationExecutorError("write_journal_busy", { message: "The local write journal remained busy after waiting.", storage_operation: "settle", sqlite_code: 5 });
 
 for (const status of [200, 202, 503, undefined]) {

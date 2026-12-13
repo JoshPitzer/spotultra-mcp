@@ -105,7 +105,6 @@ export interface NormalizedProjectionRequest {
 }
 
 interface ProjectionBudget {
-  workUnits: number;
   scalarBytes: number;
 }
 
@@ -119,12 +118,10 @@ export interface ProjectionContext {
   readonly truncatedSeen: Set<string>;
   readonly budget: ProjectionBudget;
   readonly enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
-  discriminatedScalars: WeakMap<object, ReadonlyMap<string, ScalarType>>;
+  readonly discriminatedScalars: WeakMap<object, ReadonlyMap<string, ScalarType>>;
 }
 
 export interface ProjectionRuntimeOptions {
-
-  readonly storedResult?: boolean;
   readonly limits?: ProjectionLimits;
   readonly status?: number;
   readonly enums?: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
@@ -150,6 +147,5 @@ export interface ProjectionLimits {
   readonly maxSelectPaths: number;
   readonly maxPathBytes: number;
   readonly workUnits: number;
-  readonly storedWorkUnits: number;
   readonly maxCollectionScanContainers: number;
 }

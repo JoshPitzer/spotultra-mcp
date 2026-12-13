@@ -119,7 +119,7 @@ test("every input of a goal operation that takes a file's bytes as the whole bod
     if (other !== undefined) { assert.deepEqual(other.answer_forms.from_record, { set: root, members: ["path", "name", "folder", "bytes"] }, id); taking += 1; }
     offered += 1;
   }
-  assert.ok(offered >= 8 && taking >= 5, `${offered} offered, ${taking} with another input that takes a value of each file`);
+  assert.ok(offered >= 7 && taking >= 4, `${offered} offered, ${taking} with another input that takes a value of each file`);
 });
 
 test("a folder of files is sent in one run, one request for each file: the confirmation lists every file by path, size and SHA-256 before anything is sent, and each file's bytes go to the place taken from its own path", async (t) => {

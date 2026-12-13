@@ -90,6 +90,8 @@ const readContractOf = (read) => contractOf(`${directoryOf(read.plane)}/${read.s
 function acceptedFor(read) {
   const body = {};
   for (const binding of read.bindings.filter((entry) => entry.from.startsWith("response:"))) setDotted(body, binding.from.slice("response:".length), guid(9));
+  if (read.initial?.startsWith("response:")) setDotted(body, read.initial.slice("response:".length), read.completion.pending_values[0]);
+  if (read.match?.from.startsWith("response:")) setDotted(body, read.match.from.slice("response:".length), guid(9));
   return Object.keys(body).length ? body : undefined;
 }
 
@@ -103,6 +105,8 @@ function locationFor(read, input) {
   return `https://${contract.host}${contract.path.replace(/\{([^}]+)\}/gu, (_whole, name) => encodeURIComponent(bound[name] ?? guid(9)))}`;
 }
 
+const identityAt = (read) => read.match?.to.startsWith("response:") ? read.match.to.slice("response:".length) : undefined;
+
 const acceptedAnswer = (state) => state.accepted === undefined ? json(undefined, state.status, { location: state.location, "retry-after": "1", ...state.headers }) : json(state.accepted, state.status, state.headers);
 
 test("a write followed by a read of another operation: sent with wait_for_completion false it is not followed, and resumed with it false it is read exactly once, for every such write the corpus declares", async (t) => {
@@ -115,6 +119,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     if (init.method !== "GET") return acceptedAnswer(state);
     const body = await (await service(url, init)).json();
     if (state.value !== undefined) setDotted(body, state.path, state.value);
+    if (state.identity !== undefined) setDotted(body, state.identity, guid(9));
     return json(body, state.value === undefined ? 202 : 200, { "retry-after": "1" });
   });
   const proven = [];
@@ -125,7 +130,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     const input = {};
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     if (read === undefined) { skipped.push(id); continue; }
-    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
     const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) { skipped.push(id); continue; }
@@ -163,6 +168,7 @@ test("a write followed by a read that ends failed reports the code and message t
     const body = await (await service(url, init)).json();
     for (const member of ["code", "message", "error", "errorCode"]) delete body[member];
     setDotted(body, state.path, state.value);
+    if (state.identity !== undefined) setDotted(body, state.identity, guid(9));
     body.failureReason = reason;
     return json(body, 200, { "retry-after": "1" });
   });
@@ -173,7 +179,7 @@ test("a write followed by a read that ends failed reports the code and message t
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
     const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
     const ended = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
@@ -194,6 +200,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     controller.abort();
     const body = await (await service(url, init)).json();
     setDotted(body, state.path, state.value);
+    if (state.identity !== undefined) setDotted(body, state.identity, guid(9));
     return json(body, 200, { "retry-after": "1" });
   });
   const proven = [];
@@ -206,7 +213,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     const entry = api.catalog.entry(id);
     const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
     if (!("composed" in attempt)) continue;
-    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     controller = new AbortController();
     const reply = await api.executor.invoker.send(attempt.composed, context, controller.signal, {});
     if (!reply.sent) continue;

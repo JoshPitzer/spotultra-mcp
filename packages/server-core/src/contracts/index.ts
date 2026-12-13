@@ -2,7 +2,7 @@ export type { ScalarType, ScalarCoercion, JsonScalar, ExecutionIdentity, Request
 export { OperationContractError } from './validation/errors.js';
 export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { requestDescriptorAt, responseDescriptorAt } from './controls/paths.js';
-export { contextRead, discriminatorApplies, enclosingPaths, membersOutsideScope } from './controls/scopes.js';
+export { contextRead, discriminatorApplies, enclosingPaths, heldMembers, membersOutsideScope } from './controls/scopes.js';
 export type { ScopeLookup, ScopeRead } from './controls/scopes.js';
 export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';

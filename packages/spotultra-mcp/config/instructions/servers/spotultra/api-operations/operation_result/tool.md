@@ -14,7 +14,7 @@ Required: `result`. Filtering and paging work on list responses; for a single ob
 |---|---|---|
 | `result` | Always: the `result` of the `operation_call` reply, in this session. | `"<result>"` |
 | `offset` | The next page: the reply's `next_offset`. | `20` |
-| `max_items` | Items in this reply (default: every item). | `100` |
+| `max_items` | Items in this reply, 1 or more (default: every item). | `100` |
 | `max_bytes` | Reply size, 256 bytes or more (default: no limit). | `16384` |
 | `select` | Only some fields. | `["id","displayName"]` |
 | `where` | Items whose field matches, by full path. | `[{"path":"response:value[].state","equals":"Active"}]` |
@@ -26,6 +26,6 @@ Required: `result`. Filtering and paging work on list responses; for a single ob
 |---|---|
 | `items.total`, `items.matched`, `items.returned` | Items in the saved list, left after `where` and `search`, and in this reply. |
 | `items.next_offset` | More matches: resend with `offset` set to it. |
-| `truncated: true` | `truncated_paths` names what was cut, lists inside items included: raise `max_items` or `max_bytes`, or `select` fewer fields. |
+| `truncated: true` | `truncated_paths` names what was cut, lists inside items included: raise or leave out `max_items` and `max_bytes`, or `select` fewer fields. |
 | `code: result_unknown_or_expired` | The handle is not from this session or has expired: call `operation_call` again. |
 | `code: invalid_projection_request` | A `where` path is not a full path, or the response is not a list. |

@@ -749,6 +749,31 @@
         "https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs",
         "https://learn.microsoft.com/en-us/fabric/onelake/onelake-api-parity"
       ]
+    },
+    "onelake/83": {
+      "source_contract_sha256": "097e195f642391ccf6a21b1dbd1ba0ded7224a30ca230f7ab61e68db52fc459d",
+      "response_xml_root": "EnumerationResults",
+      "response_xml_array_items": {
+        "Containers": "Container"
+      },
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/list-containers2",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-api-parity"
+      ]
+    },
+    "onelake/85": {
+      "source_contract_sha256": "fc8852379aadd6707b722c6075eb128b9b89724cc6cb823efb4af926d7dfba03",
+      "response_xml_root": "EnumerationResults",
+      "response_xml_array_items": {
+        "Blobs.Blob.Tags.TagSet": "Tag"
+      },
+      "response_xml_text": [
+        "Blobs.Blob.Name.content"
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-api-parity"
+      ]
     }
   },
   "policy_notes": {

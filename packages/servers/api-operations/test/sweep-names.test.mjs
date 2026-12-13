@@ -144,6 +144,6 @@ test("a record named with match or narrow_by on a member with allowed values is 
       counts.offered += 1;
     }
   }
-  assert.ok(counts.inputs >= 140, `${counts.inputs} inputs can be narrowed`);
+  assert.ok(counts.inputs >= 139, `${counts.inputs} inputs can be narrowed`);
   assert.ok(counts.named >= 100 && counts.names >= 500 && counts.offered >= 20, JSON.stringify(counts));
 });

@@ -5,9 +5,10 @@
     "invalid_contract": "Operation contract is invalid"
   },
   "checks": {
-    "discriminator_path_repeated": "The same discriminator path is declared more than once.",
+    "discriminator_path_repeated": "A discriminator path is declared again in a request, or in a response where it or an earlier declaration of the path has no scope, or where both scopes name the same path and share a value, or name different paths and declare different branches.",
     "discriminator_branches_too_few": "The discriminator has fewer branches than the minimum.",
-    "discriminator_scope_unresolved": "The discriminator's scope does not name a discriminator declared before it in the same list, at the same array level or an enclosing one, or names a value that discriminator has no branch for.",
+    "discriminator_scope_own_path": "The discriminator's scope names the discriminator's own path.",
+    "discriminator_scope_unresolved": "The discriminator's scope does not name a discriminator declared before it in the same list, at the same array level or an enclosing one, or names a value no earlier declaration of that path has a branch for.",
     "member_name_repeated": "The same response member name is declared more than once.",
     "required_wrapper_unresolved": "A required wrapper path does not resolve to a body member.",
     "member_group_unresolved": "A member group names a path that does not resolve to one body member, or members that do not share one parent object.",

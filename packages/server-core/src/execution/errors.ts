@@ -23,7 +23,7 @@ export function active(signal?: AbortSignal): void {
   if (signal?.aborted) throw new OperationExecutorError(codes.operation_cancelled);
 }
 
-export function finiteJson(value: unknown, maxBytes: number | undefined, maxDepth: number): string {
+export function finiteJson(value: unknown, maxDepth: number): string {
   const seen = new Set<object>();
   function inspect(member: unknown, depth: number): void {
     if (depth > maxDepth) throw new OperationExecutorError(codes.json_too_deep);
@@ -34,7 +34,5 @@ export function finiteJson(value: unknown, maxBytes: number | undefined, maxDept
     seen.delete(member);
   }
   inspect(value, 0);
-  const encoded = JSON.stringify(value);
-  if (maxBytes !== undefined && Buffer.byteLength(encoded) > maxBytes) throw new OperationExecutorError(codes.json_too_large);
-  return encoded;
+  return JSON.stringify(value);
 }

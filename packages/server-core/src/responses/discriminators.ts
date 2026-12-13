@@ -1,9 +1,9 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { DiscriminatorDefinition, JsonScalar, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
-import type { ProjectionContext, ProjectionLimits } from "./types.js";
+import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
-import { contextRead, discriminatorApplies, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
+import { contextRead, discriminatorApplies, heldMembers, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { LEADING_MEMBER_SEPARATOR } from "./address.js";
@@ -73,7 +73,6 @@ function discriminatorContexts(
   path: string,
   descriptor: ResponseMember,
   nullableContainers: ReadonlySet<string>,
-  limits: ProjectionLimits,
 ): readonly DiscriminatorContext[] {
   const arraySegments = path.split(ARRAY_SUFFIX);
   let values: { readonly value: unknown; readonly elements: ReadonlyMap<string, object> }[] = [{ value: rawResponse, elements: new Map() }];
@@ -94,7 +93,7 @@ function discriminatorContexts(
       );
       if (found.kind === "container_mismatch") {throw new ContractViolation();}
       if (found.kind === "absent" || found.kind === "inactive_nullable") {continue;}
-      if (!isPlainJsonArray(found.value, limits.workUnits)) {throw new ContractViolation();}
+      if (!isPlainJsonArray(found.value)) {throw new ContractViolation();}
       for (const entry of found.value) {
         if (!isPlainJsonObject(entry)) {throw new ContractViolation();}
         next.push({ value: entry, elements: new Map(elements).set(context, entry) });
@@ -147,7 +146,6 @@ export function validateResponseDiscriminators(
   definitions: readonly DiscriminatorDefinition[],
   enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>,
   nullableContainers: ReadonlySet<string>,
-  limits: ProjectionLimits,
 ): WeakMap<object, ReadonlyMap<string, ScalarType>> {
   const mutableAssociations = new WeakMap<object, Map<string, ScalarType>>();
   for (const definition of definitions) {
@@ -156,7 +154,7 @@ export function validateResponseDiscriminators(
       throw new ContractViolation();
     }
     const branchMembers = new Set(definition.branches.flatMap((branch) => branch.members));
-    for (const context of discriminatorContexts(rawResponse, definition.path, descriptor, nullableContainers, limits)) {
+    for (const context of discriminatorContexts(rawResponse, definition.path, descriptor, nullableContainers)) {
       if (context.state === "inactive_nullable") {
         continue;
       }
@@ -196,7 +194,7 @@ export function validateResponseDiscriminators(
           throw new ContractViolation();
         }
       }
-      const active = new Set(branch.members);
+      const active = new Set(heldMembers(definitions, definition, branch, scoped));
       for (const candidate of definition.branches) {
         if (candidate === branch) {continue;}
         for (const member of candidate.members) {

@@ -4,7 +4,7 @@ import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
 import { isRawJsonArray } from "./json.js";
-import { addScalarBytes, consumeWorkUnit } from "./budget.js";
+import { addScalarBytes } from "./budget.js";
 import { discriminatedScalarType } from "./discriminators.js";
 import { readOwnDataValue } from "../contracts/index.js";
 import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarOrNull, projectScalarValue } from "./scalars.js";
@@ -31,7 +31,6 @@ function projectArray(
   const elementPrefix = `${arrayPath}${ARRAY_SUFFIX}`;
   const output: unknown[] = [];
   for (let index = 0; index < limit; index += 1) {
-    consumeWorkUnit(ctx);
     const step = readOwnDataValue(rawValue, String(index));
     if (!step.present) {
       throw new ContractViolation(`${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}`, elementPrefix);
@@ -137,7 +136,6 @@ export function projectRoot(root: ResponseDescriptor, rawResponse: unknown, ctx:
     return projectArray(RESPONSE_ROOT, root.items, rawResponse, ctx);
   }
   if (isScalarLeaf(root)) {
-    consumeWorkUnit(ctx);
     return normalizeDescriptorScalar(root, rawResponse, ctx);
   }
   if (root.type === memberTypes.object && root.members) {

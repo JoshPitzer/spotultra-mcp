@@ -49,7 +49,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatchWrite(parts, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final, headerTracked: headerTracking(ticket) }), signal);
   const status = contractStatus(operation, response.status);
-  const inventory = pagedInventory(operation, status, ticket.policy, parts.input.lifecycle, parts.input.limits.projection);
+  const inventory = pagedInventory(operation, status, ticket.policy, parts.input.lifecycle);
   const pager = createPager(parts, ticket, signal, inventory);
   const pageSearch = pagedSearch(operation, status, ticket.policy.match, parts.input.limits.projection, signal);
   const page = async (current: LifecycleResponse, number: number) => {

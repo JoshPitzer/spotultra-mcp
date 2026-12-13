@@ -34,6 +34,21 @@ export function isSingleCollection(data: unknown, maximumContainers: number): bo
   return arrays === 1;
 }
 
+export function largestArrayLength(data: unknown): number {
+  let largest = 0;
+  const pending: unknown[] = [data];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (Array.isArray(current)) {
+      largest = Math.max(largest, current.length);
+      for (const entry of current) pending.push(entry);
+    } else if (isPlainJsonObject(current)) {
+      for (const key of Object.keys(current)) pending.push(readOwnDataValue(current, key).value);
+    }
+  }
+  return largest;
+}
+
 function insertStructuralPath(
   target: Record<string, unknown>,
   name: string,

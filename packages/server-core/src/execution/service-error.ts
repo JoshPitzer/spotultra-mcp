@@ -68,7 +68,7 @@ function bodyText(response: LifecycleResponse): string {
   return "";
 }
 
-function cut(text: string, maxBytes: number | undefined): { readonly error_text: string; readonly error_text_truncated?: true } {
+function cut(text: string, maxBytes?: number): { readonly error_text: string; readonly error_text_truncated?: true } {
   if (maxBytes === undefined) return { error_text: text };
   const encoded = Buffer.from(text, shared.text.encoding as BufferEncoding);
   if (encoded.byteLength <= maxBytes) return { error_text: text };
@@ -82,7 +82,7 @@ function requestIds(response: LifecycleResponse): Readonly<Record<string, string
   }));
 }
 
-function serviceError(response: LifecycleResponse, maxDepth: number, maxTextBytes: number | undefined): Readonly<Record<string, unknown>> {
+function serviceError(response: LifecycleResponse, maxDepth: number, maxTextBytes?: number): Readonly<Record<string, unknown>> {
   const fields = errorFields(response, maxDepth);
   const text = bodyText(response);
   const retryAfter = header(response, http.headers.retry_after);
@@ -95,7 +95,7 @@ export function attachedServiceError(response: LifecycleResponse, limits: Operat
 }
 
 export function refusedServiceError(response: LifecycleResponse, limits: OperationExecutorLimits): Readonly<Record<string, unknown>> {
-  return serviceError(response, limits.json_max_depth, undefined);
+  return serviceError(response, limits.json_max_depth);
 }
 
 export function unmatchedResponse(response: LifecycleResponse, limits: OperationExecutorLimits): OperationExecutorError {

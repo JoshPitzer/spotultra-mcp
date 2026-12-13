@@ -845,6 +845,18 @@ test("a read with no max_items or max_bytes returns every item untrimmed", async
   assert.equal(whole.next_step, undefined);
 });
 
+test("a read with no max_items or max_bytes returns a list past the former work budget and whole-reply size whole, its download files listed", async (t) => {
+  const many = Array.from({ length: 5000 }, (_, index) => ({ id: String(index).padStart(80, "0") }));
+  const whole = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }));
+  assert.equal(whole.outcome, "completed");
+  assert.equal(whole.truncated, false);
+  assert.deepEqual(whole.items, { total: many.length, returned: many.length });
+  assert.deepEqual(whole.response.data.value, many);
+  assert.ok(Buffer.byteLength(JSON.stringify(whole)) > 262144);
+  assert.deepEqual(whole.download.files, ["page-1.json"]);
+  assert.equal(whole.download.file_count, undefined);
+});
+
 test("a read saves the complete list even when its displayed preview is trimmed", async (t) => {
   const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
   const finished = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }), undefined, { max_items: 20 });

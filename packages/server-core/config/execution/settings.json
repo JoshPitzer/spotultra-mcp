@@ -85,7 +85,6 @@
       "maxSelectPaths": 64,
       "maxPathBytes": 512,
       "workUnits": 4096,
-      "storedWorkUnits": 1048576,
       "maxCollectionScanContainers": 256
     }
   },
@@ -111,7 +110,6 @@
       "maxScalarSetItems": 32,
       "maxReconciliationReads": 8,
       "maxDiscriminators": 32,
-      "maxDiscriminatorBranches": 32,
       "maxBranchMembers": 64,
       "maxRequiredWrappers": 64,
       "maxMemberGroups": 16,

@@ -5,12 +5,12 @@ import { BudgetExhausted } from "./errors.js";
 import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
 import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
-import { validProjectionLimits } from "./budget.js";
+import { UNLIMITED, validProjectionLimits } from "./budget.js";
 import { NORMALIZED_MATCHES } from "./match-normalization.js";
 import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
 import { searchProjectionBudget } from "./budget-search.js";
-import { isSingleCollection } from "./structure.js";
+import { isSingleCollection, largestArrayLength } from "./structure.js";
 import { normalizeProjectionRequest } from "./request.js";
 import { scanResponseMatch } from "./match-scan.js";
 import { validateResponseDiscriminators } from "./discriminators.js";
@@ -112,6 +112,15 @@ export function projectOperationResponse(
   }
 
   const selected = new Set<string>([...(trustedDefault ? activePaths : callerSelected), ...withheldPaths]);
+  const enums = runtime.enums ?? new Map();
+  let discriminatedScalars: ProjectionContext["discriminatedScalars"] = new WeakMap();
+  if (variant.discriminators !== undefined) {
+    try {
+      discriminatedScalars = validateResponseDiscriminators(rawResponse, root, variant.discriminators, enums, nullableContainers);
+    } catch (error) {
+      return refused(refusals.response_contract_violation, shapeDiagnostic(error, rawResponse));
+    }
+  }
 
   const attempt = (itemLimit: number): ProjectionAttempt => {
     const ctx: ProjectionContext = {
@@ -122,22 +131,12 @@ export function projectOperationResponse(
       maxItems: itemLimit,
       maxBytes,
       truncatedSeen: new Set<string>(),
-      budget: { workUnits: runtime.storedResult ? limits.storedWorkUnits : limits.workUnits, scalarBytes: 0 },
-      enums: runtime.enums ?? new Map(),
-      discriminatedScalars: new WeakMap(),
+      budget: { scalarBytes: 0 },
+      enums,
+      discriminatedScalars,
     };
     let data: unknown;
     try {
-      if (variant?.discriminators !== undefined) {
-        ctx.discriminatedScalars = validateResponseDiscriminators(
-          rawResponse,
-          root,
-          variant.discriminators,
-          ctx.enums,
-          nullableContainers,
-          limits,
-        );
-      }
       data = projectRoot(root, rawResponse, ctx);
     } catch (error) {
       if (error instanceof BudgetExhausted) {
@@ -162,7 +161,8 @@ export function projectOperationResponse(
       ...(withheldPaths.length === 0 ? {} : { credentialMaterialWithheld: withheldPaths }),
       ...(matchMetadataResult === undefined ? {} : { match: matchMetadataResult }),
     };
-    return { candidate, byteLength: utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate))) };
+    const byteLength = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
+    return { candidate, byteLength };
   };
 
   const tooLarge = (overBytes: number | undefined): ProjectionResult => refused(refusals.projection_too_large, {
@@ -177,5 +177,6 @@ export function projectOperationResponse(
     attempt,
     (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
     tooLarge,
+    () => largestArrayLength(rawResponse),
   );
 }

@@ -4,7 +4,7 @@ import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
-import { accountScalar, addScalarBytes, consumeWorkUnit } from "./budget.js";
+import { accountScalar, addScalarBytes } from "./budget.js";
 import { isPlainJsonObject } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
@@ -132,7 +132,6 @@ export function projectDynamicScalarRecord(rawValue: unknown, ctx: ProjectionCon
   const keys = dynamicRecordKeys(rawValue);
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const key of keys) {
-    consumeWorkUnit(ctx);
     let descriptor: PropertyDescriptor | undefined;
     try {
       descriptor = Object.getOwnPropertyDescriptor(rawValue, key);

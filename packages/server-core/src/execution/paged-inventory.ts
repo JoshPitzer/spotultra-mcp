@@ -1,6 +1,5 @@
 import type { CollectionVisitor } from "./saved-json.js";
 import type { LifecycleLimits } from "../lifecycle/index.js";
-import type { ProjectionLimits } from "../responses/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { validateResponseDiscriminators } from "../responses/discriminators.js";
 import { shapeDiagnostic } from "../responses/diagnostics.js";
@@ -17,7 +16,7 @@ export interface PagedInventory {
   preview(read: (visit: CollectionVisitor) => Promise<unknown>): Promise<unknown>;
 }
 
-export function pagedInventory(operation: ResolvedOperation, status: number, policy: ResponsePolicy, lifecycle: LifecycleLimits, limits: ProjectionLimits): PagedInventory | undefined {
+export function pagedInventory(operation: ResolvedOperation, status: number, policy: ResponsePolicy, lifecycle: LifecycleLimits): PagedInventory | undefined {
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant?.pagination || policy.match !== undefined || lifecycle.max_response_bytes !== undefined || lifecycle.max_items != null) return undefined;
   const collection = responseCollection(variant);
@@ -32,10 +31,7 @@ export function pagedInventory(operation: ResolvedOperation, status: number, pol
       const body = await read((metadata, records) => {
         if (variant.root && variant.discriminators?.length) {
           try {
-            for (let start = 0; start < records.length; start += limits.workUnits) {
-              const chunk = withItems(metadata, collection, records.slice(start, start + limits.workUnits));
-              validateResponseDiscriminators(chunk, variant.root, variant.discriminators, operation.enums, nullable, limits);
-            }
+            validateResponseDiscriminators(withItems(metadata, collection, records), variant.root, variant.discriminators, operation.enums, nullable);
           } catch (error) {
             throw new OperationExecutorError(responsesConfig.codes.refusals.response_contract_violation, { diagnostic: shapeDiagnostic(error, metadata) });
           }

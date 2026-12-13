@@ -97,14 +97,6 @@ const xmlAnswers = {
     body: `<?xml version="1.0" encoding="utf-8"?><BlockList><CommittedBlocks><Block><Name>QUFBQQ==</Name><Size>4194304</Size></Block><Block><Name>QUFBQg==</Name><Size>1024</Size></Block></CommittedBlocks><UncommittedBlocks><Block><Name>QUFBQw==</Name><Size>512</Size></Block></UncommittedBlocks></BlockList>`,
     data: { CommittedBlocks: [{ Name: "QUFBQQ==", Size: 4194304 }, { Name: "QUFBQg==", Size: 1024 }], UncommittedBlocks: [{ Name: "QUFBQw==", Size: 512 }] },
   },
-  "onelake/4": {
-    body: `<?xml version="1.0" encoding="utf-8"?><PageList><PageRange><Start>0</Start><End>511</End></PageRange><ClearRange><Start>512</Start><End>1023</End></ClearRange><NextMarker /></PageList>`,
-    data: { PageRange: [{ Start: 0, End: 511 }], ClearRange: [{ Start: 512, End: 1023 }], NextMarker: "" },
-  },
-  "onelake/5": {
-    body: `<?xml version="1.0" encoding="utf-8"?><Tags><TagSet><Tag><Key>project</Key><Value>alpha</Value></Tag><Tag><Key>stage</Key><Value>draft</Value></Tag></TagSet></Tags>`,
-    data: { TagSet: [{ Key: "project", Value: "alpha" }, { Key: "stage", Value: "draft" }] },
-  },
   "onelake/12": {
     body: `<?xml version="1.0" encoding="utf-8"?><UserDelegationKey><SignedOid>${guid(1)}</SignedOid><SignedTid>${guid(2)}</SignedTid><SignedStart>2026-01-15T10:00:00Z</SignedStart><SignedExpiry>2026-01-16T10:00:00Z</SignedExpiry><SignedService>b</SignedService><SignedVersion>2026-06-06</SignedVersion><Value>c3dlZXA=</Value></UserDelegationKey>`,
   },
@@ -162,6 +154,90 @@ const xmlAnswers = {
       NextMarker: "",
     },
   },
+  "onelake/83": {
+    body: `<?xml version="1.0" encoding="utf-8"?>
+<EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/">
+  <Prefix>work</Prefix>
+  <MaxResults>2</MaxResults>
+  <Containers>
+    <Container>
+      <Name>workspace one</Name>
+      <Properties>
+        <Last-Modified>Thu, 15 Jan 2026 10:05:00 GMT</Last-Modified>
+        <Etag>0x8DF440C28F2508C</Etag>
+        <LeaseStatus>unlocked</LeaseStatus>
+        <LeaseState>available</LeaseState>
+        <HasImmutabilityPolicy>false</HasImmutabilityPolicy>
+        <HasLegalHold>false</HasLegalHold>
+      </Properties>
+    </Container>
+    <Container>
+      <Name>workspace two</Name>
+      <Properties><Last-Modified>Fri, 16 Jan 2026 08:00:00 GMT</Last-Modified></Properties>
+    </Container>
+  </Containers>
+  <NextMarker>workspace three</NextMarker>
+</EnumerationResults>`,
+    data: {
+      ServiceEndpoint: "https://onelake.blob.fabric.microsoft.com/",
+      Prefix: "work",
+      MaxResults: 2,
+      Containers: [
+        { Name: "workspace one", Properties: { "Last-Modified": "Thu, 15 Jan 2026 10:05:00 GMT", Etag: "0x8DF440C28F2508C", LeaseStatus: "unlocked", LeaseState: "available", HasImmutabilityPolicy: false, HasLegalHold: false } },
+        { Name: "workspace two", Properties: { "Last-Modified": "Fri, 16 Jan 2026 08:00:00 GMT" } },
+      ],
+      NextMarker: "workspace three",
+    },
+  },
+  "onelake/85": {
+    input: { "path:workspaceGUID": guid(1) },
+    body: `<?xml version="1.0" encoding="utf-8"?>
+<EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/" ContainerName="workspace one">
+  <Prefix>item/Files/</Prefix>
+  <Blobs>
+    <Blob>
+      <Name Encoded="false">item/Files/a &amp; b.csv</Name>
+      <Properties>
+        <Creation-Time>Thu, 15 Jan 2026 10:00:00 GMT</Creation-Time>
+        <Last-Modified>Thu, 15 Jan 2026 10:05:00 GMT</Last-Modified>
+        <Etag>0x8DF440C28F2508C</Etag>
+        <Content-Length>1024</Content-Length>
+        <Content-Type>text/csv</Content-Type>
+        <BlobType>BlockBlob</BlobType>
+        <ServerEncrypted>true</ServerEncrypted>
+      </Properties>
+    </Blob>
+    <Blob>
+      <Name>item/Files/sub/c.json</Name>
+      <Properties>
+        <Last-Modified>Fri, 16 Jan 2026 08:00:00 GMT</Last-Modified>
+        <Etag>0x8DF440C28F2508D</Etag>
+      </Properties>
+      <Tags><TagSet><Tag><Key>project</Key><Value>alpha</Value></Tag></TagSet></Tags>
+    </Blob>
+  </Blobs>
+  <NextMarker />
+</EnumerationResults>`,
+    data: {
+      ServiceEndpoint: "https://onelake.blob.fabric.microsoft.com/",
+      ContainerName: "workspace one",
+      Prefix: "item/Files/",
+      Blobs: {
+        Blob: [
+          {
+            Name: { Encoded: false, content: "item/Files/a & b.csv" },
+            Properties: { "Creation-Time": "Thu, 15 Jan 2026 10:00:00 GMT", "Last-Modified": "Thu, 15 Jan 2026 10:05:00 GMT", Etag: "0x8DF440C28F2508C", "Content-Length": 1024, "Content-Type": "text/csv", BlobType: "BlockBlob", ServerEncrypted: true },
+          },
+          {
+            Name: { content: "item/Files/sub/c.json" },
+            Properties: { "Last-Modified": "Fri, 16 Jan 2026 08:00:00 GMT", Etag: "0x8DF440C28F2508D" },
+            Tags: { TagSet: [{ Key: "project", Value: "alpha" }] },
+          },
+        ],
+      },
+      NextMarker: "",
+    },
+  },
 };
 
 test("every read whose answer is XML returns its records from a document in the service's layout: nested elements, attributes, element text and repeated or wrapped lists", async (t) => {
@@ -185,4 +261,11 @@ test("a blob listing that holds only folders, or nothing, is returned with an em
     assert.equal(result.code, undefined, JSON.stringify(result.diagnostic));
     assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Blobs.Blob)), []);
   }
+});
+
+test("a container listing with no containers is returned with an empty list of containers", async (t) => {
+  const api = await corpusRuntime(t, async () => new Response(`<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/"><Containers /><NextMarker /></EnumerationResults>`, { status: 200, headers: { "content-type": "application/xml" } }));
+  const result = await call(api, "onelake/83");
+  assert.equal(result.code, undefined, JSON.stringify(result.diagnostic));
+  assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Containers)), []);
 });

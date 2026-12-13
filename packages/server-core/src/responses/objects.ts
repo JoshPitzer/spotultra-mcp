@@ -1,7 +1,6 @@
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import { isPlainJsonObject } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
-import { consumeWorkUnit } from "./budget.js";
 import { discriminatedScalarType } from "./discriminators.js";
 import { readMemberWithAliases } from "./members.js";
 import { ContractViolation, projectAtPath } from "./errors.js";
@@ -36,7 +35,6 @@ export function projectDeclaredObject(
     if (!branchNeeded(memberPrefix, context.selected)) {
       continue;
     }
-    consumeWorkUnit(context);
     const raw = readMemberWithAliases(rawValue, member, memberPrefix, context.nullableContainers);
     if (raw.kind === "container_mismatch") {
       throw new ContractViolation();

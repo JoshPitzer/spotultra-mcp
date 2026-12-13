@@ -5,13 +5,6 @@ import { responsesConfig } from "./config.js";
 
 const { projection } = responsesConfig;
 
-export function consumeWorkUnit(ctx: ProjectionContext): void {
-  if (ctx.budget.workUnits <= 0) {
-    throw new BudgetExhausted();
-  }
-  ctx.budget.workUnits -= 1;
-}
-
 export function addScalarBytes(ctx: ProjectionContext, bytes: number): void {
   const next = ctx.budget.scalarBytes + bytes;
   if (!Number.isSafeInteger(next) || next > ctx.maxBytes) {
@@ -41,12 +34,11 @@ const FALSE_JSON_BYTES = projection.literal_bytes.false;
 
 export const NULL_JSON_BYTES = projection.literal_bytes.null;
 
-// A projection with no max_items or max_bytes given is not limited by either.
 export const UNLIMITED = Number.MAX_SAFE_INTEGER;
 
 export function validProjectionLimits(value: ProjectionLimits | undefined): value is ProjectionLimits {
   return value !== undefined && [
     value.minMaxItems, value.minMaxBytes, value.maxSelectPaths, value.maxPathBytes,
-    value.workUnits, value.storedWorkUnits, value.maxCollectionScanContainers,
+    value.workUnits, value.maxCollectionScanContainers,
   ].every((bound) => Number.isSafeInteger(bound) && bound > 0);
 }

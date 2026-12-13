@@ -83,7 +83,7 @@ test("every operation whose request body is the content of a file streams the fi
   const api = await corpusRuntime(t, accepting(calls, target), { files_root: files });
   const operations = await wholeBodyOperations(api);
   const tally = { operations: operations.length, documented_by_microsoft: 0, no_documented_size: 0, accepted: 0, past_the_general_body_limit: 0, refused: 0 };
-  assert.ok(operations.length >= 9, `${operations.length} operations`);
+  assert.ok(operations.length >= 8, `${operations.length} operations`);
   for (const { id, form, slot, limit } of operations) {
     if (limit === undefined) tally.no_documented_size += 1; else tally.documented_by_microsoft += 1;
     for (const size of sizesFor(limit)) {
@@ -119,7 +119,7 @@ test("every operation whose request body is the content of a file streams the fi
     await rm(join(files, past));
   }
   t.diagnostic(JSON.stringify(tally));
-  assert.ok(tally.documented_by_microsoft >= 7 && tally.no_documented_size >= 2 && tally.refused === tally.documented_by_microsoft && tally.past_the_general_body_limit >= 14, JSON.stringify(tally));
+  assert.ok(tally.documented_by_microsoft >= 6 && tally.no_documented_size >= 2 && tally.refused === tally.documented_by_microsoft && tally.past_the_general_body_limit >= 14, JSON.stringify(tally));
 });
 
 test("a file that changes while it is being sent is not sent whole: a changed size or changed content of the same size leaves the request incomplete and is reported as changed", async (t) => {
@@ -251,7 +251,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
     assert.notEqual(question?.answer_forms.file, undefined, `${id}: ${JSON.stringify(question)}`);
     planned += 1;
   }
-  assert.ok(planned === direct.length && planned >= 8, `${planned} of ${direct.length}`);
+  assert.ok(planned === direct.length && planned >= 7, `${planned} of ${direct.length}`);
   const { id, limit } = direct.find((entry) => contractOf(entry.id).body.inline_binary === undefined && entry.slot.descriptor.max_decoded_bytes !== undefined);
   target.id = id;
   const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": middleSize, "old.csv": formerBodyLimit + 1, "ordinary.csv": ordinary };

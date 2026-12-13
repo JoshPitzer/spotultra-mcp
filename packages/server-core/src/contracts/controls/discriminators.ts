@@ -14,6 +14,23 @@ const MINIMUM_BRANCHES = controlsConfig.bounds.minimum_branches;
 
 const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN, member_group_choose: GROUP_CHOOSE } = controlsConfig.grammar;
 
+function scopesOverlap(left: DiscriminatorScope, right: DiscriminatorScope): boolean {
+  return left.path === right.path && left.values.some((value) => right.values.includes(value));
+}
+
+function sameMembers(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((member) => right.includes(member));
+}
+
+function sameBranches(left: readonly DiscriminatorBranch[], right: readonly DiscriminatorBranch[]): boolean {
+  return left.length === right.length && left.every((branch) => right.some((other) => other.value === branch.value && sameMembers(other.members, branch.members) && sameMembers(other.required, branch.required)));
+}
+
+function repeatAllowed(earlier: DiscriminatorDefinition, scope: DiscriminatorScope, branches: readonly DiscriminatorBranch[]): boolean {
+  if (earlier.scope === undefined || scopesOverlap(earlier.scope, scope)) return false;
+  return earlier.scope.path === scope.path || sameBranches(earlier.branches, branches);
+}
+
 function contextEncloses(outer: string, inner: string): boolean {
   return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
 }
@@ -25,15 +42,18 @@ function loadScope(context: ContractValidationContext, value: unknown, path: str
   requireClosedKeys(value, CLOSED_KEYS.discriminator_scope);
   const enclosingPath = requireSafeControlPath(context, requireString(value, KEYS.path));
   const valuesRaw = readOwnDataValue(value, KEYS.values);
-  if (!valuesRaw.present || !isPlainJsonArray(valuesRaw.value, context.limits.maxDiscriminatorBranches) || valuesRaw.value.length === 0 || !valuesRaw.value.every(isJsonScalar)) {
+  if (!valuesRaw.present || !isPlainJsonArray(valuesRaw.value) || valuesRaw.value.length === 0 || !valuesRaw.value.every(isJsonScalar)) {
     fail();
   }
   const values = valuesRaw.value as JsonScalar[];
   if (new Set(values.map((entry) => JSON.stringify(entry))).size !== values.length) {
     fail();
   }
-  const enclosing = earlier.find((definition) => definition.path === enclosingPath);
-  if (enclosing === undefined || !contextEncloses(arrayContext(enclosingPath), arrayContext(path)) || values.some((entry) => !enclosing.branches.some((branch) => branch.value === entry))) {
+  if (enclosingPath === path) {
+    fail(CHECKS.discriminator_scope_own_path, path);
+  }
+  const enclosingDeclarations = earlier.filter((definition) => definition.path === enclosingPath);
+  if (enclosingDeclarations.length === 0 || !contextEncloses(arrayContext(enclosingPath), arrayContext(path)) || values.some((entry) => !enclosingDeclarations.some((definition) => definition.branches.some((branch) => branch.value === entry)))) {
     fail(CHECKS.discriminator_scope_unresolved, path);
   }
   return Object.freeze({ path: enclosingPath, values: Object.freeze([...values]) });
@@ -49,7 +69,6 @@ export function loadDiscriminators(
     fail();
   }
   const result: DiscriminatorDefinition[] = [];
-  const seenPaths = new Set<string>();
   for (const raw of value) {
     if (!isPlainJsonObject(raw)) {
       fail();
@@ -68,7 +87,7 @@ export function loadDiscriminators(
     const scope = scopeRaw.present ? loadScope(context, scopeRaw.value, path, result) : undefined;
     const branchesRaw = readOwnDataValue(raw, KEYS.branches);
     const minimumBranches = ownership === OWNERSHIP.derived && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
-    if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, context.limits.maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
+    if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value) || branchesRaw.value.length < minimumBranches) {
       fail(CHECKS.discriminator_branches_too_few, path);
     }
     const branches: DiscriminatorBranch[] = [];
@@ -135,10 +154,10 @@ export function loadDiscriminators(
     if (derivedRaw.present && !branchValues.has(JSON.stringify(derivedRaw.value))) {
       fail();
     }
-    if (seenPaths.has(path)) {
+    const earlierDeclarations = result.filter((earlier) => earlier.path === path);
+    if (earlierDeclarations.length && (!response || scope === undefined || !earlierDeclarations.every((earlier) => repeatAllowed(earlier, scope, branches)))) {
       fail(CHECKS.discriminator_path_repeated, path);
     }
-    seenPaths.add(path);
     result.push(Object.freeze({
       path,
       ownership: ownership as "person_owned" | "derived",
