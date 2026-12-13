@@ -79,7 +79,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
     const application = await createApplication(configuration);
     const stdin = new PassThrough();
     const stdout = new PassThrough();
-    const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(application.spool) }), {
+    const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch, status: application.status, ...callServices(application.spool) }), {
       transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, gatewayMessageProcessor(application.spool, settings.tool.name)),
       maxSubscriptions: settings.stdio.max_subscriptions,
     });

@@ -4,8 +4,11 @@ import { mkdir, mkdtemp, readFile, realpath, readdir, rm } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
+import { createGatewayServer } from "../dist/server/create-server.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
@@ -116,4 +119,28 @@ test("a server turned off in the profile is left out, and the other authored ser
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
   assert.equal(api.kind, "tool_result");
+});
+
+async function searchToolOf(t, configuration, application) {
+  const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch });
+  const client = new Client({ name: "authored-search-schema", version: "0.0.0" });
+  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  const search = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
+  return { search };
+}
+
+test("composition gives spotultra_search the dimensions schema and the compaction of the hosted server's declared search tool, and the corpus is not needed for them", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication(unconfigured);
+  t.after(() => application.close());
+  const declared = apiOperationsServer.search_tool;
+  const owned = apiOperationsServer.searchSchema().properties[declared.dimensions_argument];
+  assert.deepEqual(application.dimensions_schema, owned);
+  assert.equal(application.compactSearch, apiOperationsServer.compactSearch);
+  const { search } = await searchToolOf(t, unconfigured, application);
+  const configuredSchema = settings.tools.instructions.input_schema;
+  assert.deepEqual(search.inputSchema, { ...configuredSchema, properties: { ...configuredSchema.properties, dimensions: owned } });
 });

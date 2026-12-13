@@ -1,0 +1,114 @@
+import { isObject, type JsonObject } from "@spotultra/server-core";
+import { serverConfig } from "./config.js";
+
+const compactNames = serverConfig.result.compact;
+
+interface Linked {
+  readonly operation: unknown;
+  readonly method: unknown;
+  readonly path: unknown;
+}
+
+interface Shared {
+  readonly names: Map<string, Linked>;
+  readonly rows: Set<string>;
+  readonly lists: Map<string, number>;
+  readonly followers: Map<string, unknown>;
+  readonly selectors: Map<string, unknown>;
+  readonly retired: Map<string, unknown>;
+}
+
+type Fields = (entry: Record<string, unknown>) => Record<string, unknown>;
+
+function linkOf(entry: unknown, shared: Shared): unknown {
+  if (!isObject(entry) || typeof entry.id !== "string" || entry.operation === undefined) return entry;
+  const { operation, method, path, ...link } = entry;
+  const known = shared.names.get(entry.id);
+  if (known === undefined || known.method === undefined) shared.names.set(entry.id, { operation, method, path });
+  return link;
+}
+
+function pairOf(entry: unknown, shared: Shared): unknown {
+  const link = linkOf(entry, shared);
+  if (!isObject(link)) return link;
+  const { id, input, for: target, ...rest } = link;
+  if (Object.keys(rest).length > 0) return link;
+  return target === undefined ? [id, input] : [id, input, target];
+}
+
+function replacementOf(entry: unknown, shared: Shared): unknown {
+  if (!isObject(entry)) return entry;
+  const { description: _description, ...replacement } = entry;
+  const link = linkOf(replacement, shared);
+  return isObject(link) && Object.keys(link).length === 1 && link.id !== undefined ? link.id : link;
+}
+
+function linksOf(links: unknown, shared: Shared, each: (entry: unknown, shared: Shared) => unknown = pairOf): unknown {
+  return Array.isArray(links) ? links.map((entry) => each(entry, shared)) : links;
+}
+
+function defined(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
+function table(entries: unknown[], fields: Fields): unknown {
+  if (entries.length === 0 || !entries.every(isObject)) return entries.map((entry) => isObject(entry) ? defined(fields(entry)) : entry);
+  return { columns: Object.keys(fields({})), rows: entries.map((entry) => Object.values(fields(entry)).map((value) => value ?? null)) };
+}
+
+function sharedList(list: unknown, shared: Shared): unknown {
+  if (!Array.isArray(list)) return list;
+  const key = JSON.stringify(list);
+  const ref = shared.lists.get(key) ?? shared.lists.size + 1;
+  shared.lists.set(key, ref);
+  return ref;
+}
+
+function retiredOf(retired: unknown, shared: Shared): unknown {
+  return isObject(retired) && retired.replaced_by !== undefined ? { ...retired, replaced_by: linksOf(retired.replaced_by, shared, replacementOf) } : retired;
+}
+
+function itemFields(shared: Shared): Fields {
+  return (item) => {
+    const { id, operation, method, path } = item;
+    if (id !== undefined) shared.rows.add(String(id));
+    const followers = linksOf(item.produced_for, shared);
+    if (followers !== undefined) shared.followers.set(String(id), followers);
+    if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
+    if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired, shared));
+    return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
+  };
+}
+
+function deprecatedFields(shared: Shared): Fields {
+  return (entry) => {
+    const { id, method, path, deprecated } = entry;
+    return { id, method, path, replaced_by: isObject(deprecated) ? linksOf(deprecated.replaced_by, shared, replacementOf) : undefined };
+  };
+}
+
+function deprecatedMatches(matches: unknown, shared: Shared): unknown {
+  if (!isObject(matches) || !Array.isArray(matches.operations)) return matches;
+  return { ...matches, operations: table(matches.operations, deprecatedFields(shared)) };
+}
+
+function lookup<T>(entries: Map<string, T>, view: (entries: Map<string, T>) => Record<string, unknown>): Record<string, unknown> | undefined {
+  return entries.size === 0 ? undefined : view(entries);
+}
+
+function linkedOperation(id: string, linked: Linked, rows: Set<string>): unknown {
+  return rows.has(id) || linked.method === undefined || linked.path === undefined ? linked.operation : [linked.operation, linked.method, linked.path];
+}
+
+export function compactItems(reply: JsonObject): JsonObject {
+  if (!Array.isArray(reply.items)) return reply;
+  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), retired: new Map() };
+  const items = table(reply.items, itemFields(shared));
+  const deprecated_matches = reply.deprecated_matches === undefined ? undefined : deprecatedMatches(reply.deprecated_matches, shared);
+  const source_lists = lookup(shared.lists, (lists) => Object.fromEntries([...lists].map(([key, ref]) => [ref, JSON.parse(key)])));
+  const produced_for = lookup(shared.followers, Object.fromEntries);
+  const selectors = lookup(shared.selectors, Object.fromEntries);
+  const retired = lookup(shared.retired, Object.fromEntries);
+  const linked_operations = lookup(shared.names, (names) => Object.fromEntries([...names].map(([id, linked]) => [id, linkedOperation(id, linked, shared.rows)])));
+  return { ...reply, ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, linked_operations }) } as JsonObject;
+}

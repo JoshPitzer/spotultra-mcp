@@ -1,4 +1,6 @@
 {
   "limit_reference": "$limit",
+  "count_reference": "$count",
+  "positions_reference": "$positions",
   "owner_separator": "."
 }

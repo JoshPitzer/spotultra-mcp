@@ -77,8 +77,22 @@
       "access"
     ],
     "index_file": "index-dimensions.json",
-    "missing_file_code": "ENOENT",
-    "admission_slack": 1,
-    "key_separator": ", "
+    "index_keys": {
+      "dimensions": "dimensions",
+      "values": "values",
+      "null": "null"
+    },
+    "weights": {
+      "action": 0.25,
+      "resource": 0.3,
+      "part": 0.05,
+      "parent": 0.1,
+      "scope": 0.2,
+      "selection": 0.05,
+      "access": 0.05
+    },
+    "admission_share": 0.8,
+    "dice_scale": 2,
+    "list_separator": ", "
   }
 }

@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { catalogConfig } from "@spotultra/server-core";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
 
-const searchSettings = JSON.parse(readFileSync(new URL("../../../server-core/config/catalog/search.json", import.meta.url), "utf8"));
-const settings = searchSettings.dimensions;
-const notUsed = searchSettings.texts.not_used;
+const settings = catalogConfig.search.dimensions;
+const notUsed = catalogConfig.search.texts.not_used;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const signal = new AbortController().signal;
 const user = { part: "whole", parent: null, selection: null, access: "user" };
@@ -28,6 +27,8 @@ const operations = {
   "7": { name: "Reports_ListRetired", path: "/v1/workspaces/{workspaceId}/retiredReports", capability: "reports/retired-report/list", labels: [listReports], retired: { removed_on: "2026-10-01", evidence: "Removed.", replaced_by: [{ operation: "fabric/3" }] } },
   "8": { name: "Reports_ListUnlabelled", path: "/v1/workspaces/{workspaceId}/unlabelledReports", capability: "reports/report/list", labels: [] },
   "9": { name: "Capacities_List", path: "/v1/capacities", capability: "capacities/capacity/list", labels: [{ ...user, action: "list", resource: "capacity", scope: "tenant" }] },
+  "11": { name: "Users_AddInGroup", method: "POST", path: "/v1/workspaces/{workspaceId}/semanticModels/{semanticModelId}/users", capability: "semantic-models/user/add", labels: [{ ...user, action: "add", resource: "user", parent: "semantic model", scope: "workspace" }] },
+  "12": { name: "Users_AddInMyWorkspace", method: "POST", path: "/v1/semanticModels/{semanticModelId}/users", capability: "semantic-models/user/add-own", labels: [{ ...user, action: "add", resource: "user", parent: "semantic model", scope: "my workspace" }, { ...user, action: "add", resource: "user", parent: "semantic model", scope: "tenant" }] },
   "10": { name: "Refreshes_List", path: "/v1/workspaces/{workspaceId}/semanticModels/{semanticModelId}/refreshes", capability: "semantic-models/refresh/list", labels: [{ ...user, action: "list", resource: "refresh", parent: "semantic model", scope: "workspace" }] },
 };
 
@@ -81,7 +82,7 @@ test("all seven values rank the operation holding every value first, and changin
   assert.deepEqual(ids(admin), ["fabric/2", "fabric/1"]);
   assert.deepEqual(admin.dimensions, { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "tenant admin" });
   assert.equal(Object.hasOwn(admin, "values_in_no_operation"), false);
-  assert.deepEqual(ids(await search({ dimensions: workspaces("user") })), ["fabric/1", "fabric/2", "fabric/9"]);
+  assert.deepEqual(ids(await search({ dimensions: workspaces("user") })), ["fabric/1", "fabric/2"]);
 });
 
 test("the reply echoes each position under its dimension name, in order", async (t) => {
@@ -125,7 +126,7 @@ test("values are trimmed, compared without case or plural, and echoed trimmed", 
   assert.deepEqual(found.dimensions, { action: "List", resource: "Workspaces", part: "Whole", parent: null, scope: "Tenant", selection: null, access: "Tenant Admins" });
 });
 
-test("each dimension scores the share of the agent's words found in the operation's combined entry, and the seven shares add up", async (t) => {
+test("each dimension scores its best Dice match against the operation's phrases, so a partial or plural value still ranks its operation first", async (t) => {
   const search = await searcher(t);
   assert.deepEqual(ids(await search({ dimensions: reports({ action: "get", part: "definition" }) })).slice(0, 1), ["fabric/4"]);
   assert.deepEqual(ids(await search({ dimensions: reports({ action: "export", part: "definition" }) })).slice(0, 1), ["fabric/4"]);
@@ -136,7 +137,7 @@ test("each dimension scores the share of the agent's words found in the operatio
   assert.deepEqual(ids(plural), ids(await search({ dimensions: reports({ action: "get", part: "definition" }) })));
 });
 
-test("words in an operation's entry that the agent didn't use don't lower its score", async (t) => {
+test("an operation with several phrases for a dimension matches fully on any one of them", async (t) => {
   const search = await searcher(t);
   const both = await search({ dimensions: reports({ action: "export" }) });
   const one = await search({ dimensions: reports({ action: "get" }) });
@@ -144,12 +145,23 @@ test("words in an operation's entry that the agent didn't use don't lower its sc
   assert.ok(ids(one).includes("fabric/4") && ids(one).includes("fabric/5"));
 });
 
-test("operations holding fewer values than the best by more than the admission slack are left out", async (t) => {
+test("phrases stay whole, so a value matches its exact phrase better than a longer phrase containing it", async (t) => {
   const search = await searcher(t);
-  assert.equal(settings.admission_slack, 1);
+  const added = (scope) => ["add", "user", "whole", "semantic model", scope, null, "user"];
+  assert.deepEqual(ids(await search({ dimensions: added("workspace") })).slice(0, 2), ["fabric/11", "fabric/12"]);
+  assert.deepEqual(ids(await search({ dimensions: added("my workspace") })).slice(0, 2), ["fabric/12", "fabric/11"]);
+  assert.deepEqual(ids(await search({ dimensions: added("tenant") })).slice(0, 1), ["fabric/12"]);
+});
+
+test("each dimension counts by its weight, and operations scoring below the admission share of the best score are left out", async (t) => {
+  const search = await searcher(t);
+  assert.deepEqual(Object.keys(settings.weights), settings.names);
+  assert.deepEqual(Object.values(settings.weights), [0.25, 0.3, 0.05, 0.1, 0.2, 0.05, 0.05]);
+  assert.equal(settings.admission_share, 0.8);
   const found = await search({ dimensions: reports() });
-  assert.deepEqual(ids(found), ["fabric/3", "fabric/5", "fabric/7"]);
-  assert.equal(found.total, 3);
+  assert.deepEqual(ids(found), ["fabric/3", "fabric/7"]);
+  assert.equal(found.total, 2);
+  assert.deepEqual(ids(await search({ dimensions: reports({ action: "export" }) })).slice(0, 2), ["fabric/5", "fabric/4"]);
 });
 
 test("null matches only operations whose entry holds null, and the text null is an ordinary word", async (t) => {
@@ -157,7 +169,7 @@ test("null matches only operations whose entry holds null, and the text null is 
   const parent = (value) => ["list", "refresh", "whole", value, "workspace", null, "user"];
   assert.deepEqual(ids(await search({ dimensions: parent("semantic model") })), ["fabric/10"]);
   const empty = await search({ dimensions: parent(null) });
-  assert.deepEqual(ids(empty).slice(0, 2), ["fabric/3", "fabric/10"]);
+  assert.deepEqual(ids(empty), ["fabric/10"]);
   assert.equal(Object.hasOwn(empty, "values_in_no_operation"), false);
   const text = await search({ dimensions: parent("null") });
   assert.deepEqual(text.values_in_no_operation, [{ dimension: "parent", value: "null" }]);
@@ -223,16 +235,15 @@ test("without dimensions, every eligible operation is listed in catalog order, s
   assert.equal(Object.hasOwn(byPath, "dimensions"), false);
   assert.equal(Object.hasOwn(byPath, "values_in_no_operation"), false);
   const all = await search({});
-  assert.deepEqual(ids(all), ["fabric/1", "fabric/2", "fabric/3", "fabric/4", "fabric/5", "fabric/8", "fabric/9", "fabric/10", "fabric/7"]);
+  assert.deepEqual(ids(all), ["fabric/1", "fabric/2", "fabric/3", "fabric/4", "fabric/5", "fabric/8", "fabric/9", "fabric/10", "fabric/11", "fabric/12", "fabric/7"]);
 });
 
-test("a deprecated match is listed apart and does not raise the best count; a retired match comes after the live ones", async (t) => {
+test("a deprecated match is listed apart and does not raise the best score; a retired match comes after the live ones", async (t) => {
   const search = await searcher(t);
   const found = await search({ dimensions: reports({ selection: "old" }) });
   assert.equal(ids(found).includes("fabric/6"), false);
   assert.deepEqual(found.deprecated_matches.operations.map((item) => item.id), ["fabric/6"]);
-  assert.ok(ids(found).includes("fabric/5"));
-  assert.equal(ids(found).at(-1), "fabric/7");
+  assert.deepEqual(ids(found), ["fabric/3", "fabric/7"]);
   assert.equal(found.items.at(-1).retired.removed_on, "2026-10-01");
 });
 
@@ -240,12 +251,12 @@ test("offset and limit page the ordered result", async (t) => {
   const search = await searcher(t);
   const dimensions = reports({ resource: "thing" });
   const whole = await search({ dimensions });
-  const page = await search({ dimensions, offset: 1, limit: 2 });
-  assert.ok(whole.total > 3);
-  assert.deepEqual(ids(page), ids(whole).slice(1, 3));
+  const page = await search({ dimensions, offset: 1, limit: 1 });
+  assert.ok(whole.total > 2);
+  assert.deepEqual(ids(page), ids(whole).slice(1, 2));
   assert.equal(page.total, whole.total);
-  assert.equal(page.next_offset, 3);
-  assert.equal(page.limit, 2);
+  assert.equal(page.next_offset, 2);
+  assert.equal(page.limit, 1);
   await assert.rejects(search({ dimensions, offset: -1 }), { code: "api_input_invalid" });
 });
 

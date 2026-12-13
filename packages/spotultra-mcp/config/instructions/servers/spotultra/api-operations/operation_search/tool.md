@@ -34,5 +34,5 @@ A filter value that matches nothing returns `total: 0` with no hint, so copy `do
 | `values_in_no_operation` | No operation holds that value: change it. |
 | `total: 0` | Change the least certain dimension, or remove a filter. |
 | `deprecated_matches` | Those operations are left out of `items`: use the replacement each names. |
-| An item with `retired` | Use its replacement. |
+| An item with `retired`, or its `id` under `retired` in a dimensions search | Use its replacement. |
 | Several items at one `path` with `selector` | `selector` names the query values that pick each; match them to the URL. |

@@ -4,11 +4,11 @@ import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { plannedConditions } from "../runs/condition-sentences.js";
-import { operationChain } from "./chain.js";
+import { operationChain } from "../planning/chain.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
-const { errors } = serverConfig;
+const { errors, result } = serverConfig;
 const names = planningConfig.arguments;
 const executorNames = executionConfig.arguments;
 const { statuses } = sourcesConfig;
@@ -75,7 +75,8 @@ async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply
 }
 
 function withChains(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
-  if (runtime.sources.status === statuses.unavailable || !Array.isArray(found.items)) return found;
+  if (runtime.sources.status === statuses.unavailable) return { ...found, [result.chains_unavailable]: runtime.sources.reason ?? null };
+  if (!Array.isArray(found.items)) return found;
   const entries = runtime.catalog.list();
   return { ...found, items: found.items.map((item) => isObject(item) && typeof item.id === "string" ? { ...item, ...operationChain(runtime.sources, entries, item.id) } : item) };
 }

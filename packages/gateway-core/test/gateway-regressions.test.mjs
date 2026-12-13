@@ -664,7 +664,7 @@ test("search returns the server directory without contacting any upstream, refus
   await rejectsCode(fixture().gateway.search({}), "directory_unavailable");
 });
 
-test("the transport forwards a dimensions list without coercion and refuses anything but a list", async () => {
+test("operations forwards a dimensions list without coercion and refuses anything but a list", async () => {
   const listTool = { ...searchTool, inputSchema: { type: "object", properties: { dimensions: { type: "array" } }, additionalProperties: false } };
   const { gateway, requests } = catalogFixture({ tools: [cases.tool, listTool] });
   const intent = [" list ", "report", "whole", null, "workspace", null, "user"];

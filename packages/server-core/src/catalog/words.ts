@@ -34,3 +34,7 @@ function spoken(value: string): string[] {
 export function words(value: string): string[] {
   return spoken(value).map(stem);
 }
+
+export function valueWords(value: string): ReadonlySet<string> {
+  return new Set(words(value));
+}

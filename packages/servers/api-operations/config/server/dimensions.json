@@ -1,0 +1,46 @@
+{
+  "item": {
+    "type": ["string", "null"]
+  },
+  "description_parts": ["", " ", ": ", " ", " ", ""],
+  "default_parts": ["Default: ", "."],
+  "no_default": "No default: always give one.",
+  "null_default": "null",
+  "definitions": {
+    "action": {
+      "question": "What is done to it?",
+      "definition": "The verb practitioners use for the effect, including what it is assigned or bound to. Not the HTTP method, and not a step's resource: checking an export's status is get on the export.",
+      "required": true
+    },
+    "resource": {
+      "question": "What thing does it act on?",
+      "definition": "The most specific thing the operation addresses that has its own identity, meaning its own ID, named as practitioners name it. If what it acts on has no ID of its own, it is not the resource: the resource is the thing with an ID that it belongs to, and what it acts on goes in part. Not a property, setting or representation of that thing, and not its owner. Name it by itself: the name of what it belongs to goes in parent, not here.",
+      "required": true
+    },
+    "part": {
+      "question": "Which part of it?",
+      "definition": "The property, setting, content, state or representation of the resource that the operation reads, changes or produces, when that part has no ID of its own. Not a child thing with its own ID: that is the resource.",
+      "default": "whole"
+    },
+    "parent": {
+      "question": "What does it belong to?",
+      "definition": "The thing with its own ID directly above the resource, below the scope. Not the scope (workspace, app, tenant), and not something it's assigned or bound to.",
+      "default": null
+    },
+    "scope": {
+      "question": "Where is it addressed?",
+      "definition": "The outermost container the operation is addressed within. Not the caller's access: an admin call can still address one workspace.",
+      "required": true
+    },
+    "selection": {
+      "question": "Which of them?",
+      "definition": "A restriction or reach that the operation itself applies to the instances it covers, beyond plain one or all. Not an optional filter, and not paging.",
+      "default": null
+    },
+    "access": {
+      "question": "As whom?",
+      "definition": "Whether the operation belongs to the administrator APIs, and which administrator, or to the regular APIs any authorized user calls. Not the scope, not the sign-in method, and not which product's API.",
+      "default": "user"
+    }
+  }
+}

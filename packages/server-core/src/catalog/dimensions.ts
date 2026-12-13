@@ -6,22 +6,22 @@ import { catalogConfig } from "./config.js";
 import { words } from "./words.js";
 
 const { errors, search } = catalogConfig;
-const { names, key_separator: keySeparator } = search.dimensions;
-const accepted = names.join(keySeparator);
+const { names, list_separator: listSeparator } = search.dimensions;
+const accepted = names.join(listSeparator);
 
 export type DimensionValue = string | null;
 
 export type Dimensions = Readonly<Record<string, DimensionValue>>;
 
-export interface UnusedValue {
+export interface DimensionNote<Value> {
   readonly dimension: string;
-  readonly value: JsonValue;
+  readonly value: Value;
 }
 
-export interface AskedDimensions {
+interface AskedDimensions {
   readonly given: Readonly<Record<string, JsonValue>>;
   readonly usable: Dimensions;
-  readonly unused: readonly UnusedValue[];
+  readonly unused: readonly DimensionNote<JsonValue>[];
 }
 
 function usableValue(member: JsonValue): DimensionValue | undefined {
@@ -38,7 +38,7 @@ export function parsedDimensions(value: JsonValue | undefined): AskedDimensions 
   }
   const given: [string, JsonValue][] = [];
   const usable: [string, DimensionValue][] = [];
-  const unused: UnusedValue[] = [];
+  const unused: DimensionNote<JsonValue>[] = [];
   value.forEach((member, index) => {
     const dimension = names[index]!;
     const kept = usableValue(member);

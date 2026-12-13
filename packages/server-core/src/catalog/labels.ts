@@ -3,13 +3,14 @@ import { isObject } from "../shared/json.js";
 import { mapBounded } from "./concurrency.js";
 import { catalogConfig } from "./config.js";
 import { corpusFile, createCorpusReader, type CorpusReader } from "./reader.js";
-import { words } from "./words.js";
+import { valueWords } from "./words.js";
 import type { CatalogEntry } from "./types.js";
 
 const { dimensions } = catalogConfig.search;
+const keys = dimensions.index_keys;
 
-export interface DimensionEntry {
-  readonly words: ReadonlySet<string>;
+interface DimensionEntry {
+  readonly values: readonly ReadonlySet<string>[];
   readonly null: boolean;
 }
 
@@ -17,30 +18,28 @@ export type DimensionLabels = ReadonlyMap<string, DimensionEntry>;
 
 export type CatalogLabels = ReadonlyMap<string, DimensionLabels>;
 
-export function valueWords(value: string): ReadonlySet<string> {
-  return new Set(words(value));
-}
-
-const emptyEntry: DimensionEntry = { words: new Set(), null: false };
+const emptyEntry: DimensionEntry = { values: [], null: false };
 
 function entryOf(given: unknown): DimensionEntry {
   if (!isObject(given)) return emptyEntry;
-  return { words: typeof given.words === "string" ? valueWords(given.words) : new Set(), null: given.null === true };
+  const listed = given[keys.values];
+  const phrases = Array.isArray(listed) ? listed : [];
+  const values = phrases.filter((value): value is string => typeof value === "string").map(valueWords).filter((value) => value.size > 0);
+  return { values, null: given[keys.null] === true };
 }
 
 function indexed(index: unknown): DimensionLabels {
-  const given = isObject(index) && isObject(index.dimensions) ? index.dimensions : {};
-  return new Map(dimensions.names.map((name) => {
-    return [name, entryOf(given[name])];
-  }));
+  const stored = isObject(index) ? index[keys.dimensions] : undefined;
+  const given = isObject(stored) ? stored : {};
+  return new Map(dimensions.names.map((name) => [name, entryOf(given[name])]));
 }
 
 async function labelsOf(read: CorpusReader, entry: CatalogEntry): Promise<DimensionLabels> {
   let text: string;
   try {
-    text = await read(corpusFile(entry.id, dimensions.index_file), shared.limits.contract_max_bytes);
+    text = await read(corpusFile(entry.id, dimensions.index_file), catalogConfig.limits.index_max_bytes);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === dimensions.missing_file_code) return indexed(undefined);
+    if (error instanceof Error && "code" in error && error.code === shared.files.missing_file_code) return indexed(undefined);
     throw error;
   }
   return indexed(JSON.parse(text));

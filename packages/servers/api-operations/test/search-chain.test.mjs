@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationChain } from "../dist/src/server/chain.js";
+import { operationChain } from "../dist/src/planning/chain.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { apiOperationsServer } from "../dist/src/index.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 
 const signal = new AbortController().signal;
 
-const entry = (id, operation, marks = {}) => ({ id, operation, ...marks });
+const entry = (id, operation, marks = {}) => ({ id, operation, method: "GET", path: `/v1/${id}`, ...marks });
 const identity = (member, operation, required = true) => ({ member, required, kind: "identity", source: { operation, collection: "c", scope: "tenant", records: "response:value", identity: "response:value[].id", name: null, match_on: [], paging: { by: "none" } }, basis: "b" });
 const handle = (member, producer, required = true) => ({ member, required, kind: "runtime", source: { handled_by: "h", produced_by: producer, returns: "response:id" }, basis: "b" });
 
@@ -32,12 +33,12 @@ const sources = layer({
 
 test("a chain follows required identity inputs to the operations that supply them, through a cycle, and names whose input each supplies", () => {
   assert.deepEqual(operationChain(sources, entries, "fabric/1").sources, [
-    { id: "fabric/2", operation: "Parents_List", input: "path_parameters:parentId" },
-    { id: "fabric/3", operation: "Roots_List", input: "path_parameters:rootId", for: "fabric/2" },
+    { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/fabric/2", input: "path_parameters:parentId" },
+    { id: "fabric/3", operation: "Roots_List", method: "GET", path: "/v1/fabric/3", input: "path_parameters:rootId", for: "fabric/2" },
   ]);
   assert.deepEqual(operationChain(sources, entries, "fabric/3").sources, [
-    { id: "fabric/1", operation: "Things_Act", input: "path_parameters:thingId" },
-    { id: "fabric/2", operation: "Parents_List", input: "path_parameters:parentId" },
+    { id: "fabric/1", operation: "Things_Act", method: "GET", path: "/v1/fabric/1", input: "path_parameters:thingId" },
+    { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/fabric/2", input: "path_parameters:parentId" },
   ]);
 });
 
@@ -47,7 +48,7 @@ test("a chain leaves out optional inputs, retired and deprecated sources, and th
 });
 
 test("the operations that require a handle an operation produces follow it, without deprecated or optional takers", () => {
-  assert.deepEqual(operationChain(sources, entries, "fabric/1").produced_for, [{ id: "fabric/7", operation: "Things_GetState", input: "path_parameters:jobId" }]);
+  assert.deepEqual(operationChain(sources, entries, "fabric/1").produced_for, [{ id: "fabric/7", operation: "Things_GetState", method: "GET", path: "/v1/fabric/7", input: "path_parameters:jobId" }]);
   assert.equal(operationChain(sources, entries, "fabric/7").produced_for, undefined);
 });
 
@@ -81,3 +82,21 @@ test("a chain link carries the linked operation's method and path when the catal
   const routed = entries.map((item) => item.id === "fabric/2" ? { ...item, method: "GET", path: "/v1/parents" } : item);
   assert.deepEqual(operationChain(sources, routed, "fabric/1").sources[0], { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/parents", input: "path_parameters:parentId" });
 });
+
+test("a search whose value sources are unavailable says so with the layer's reason, carries no chains, and the compact reply keeps the notice", async () => {
+  const items = [{ id: "fabric/1", operation: "Things_Act", method: "GET", path: "/v1/fabric/1" }];
+  const catalog = { list: () => entries, search: async () => ({ dimensions: null, filters: {}, total: 1, offset: 0, items: structuredClone(items), next_offset: null }) };
+  const gaps = { status: "absent" };
+  const reason = "The configured corpus has no value-source-rules.json file, so value sources are unavailable.";
+  const unavailable = { status: "unavailable", reason, failures: [], operation: () => undefined };
+  const found = await operationHandlers.operation_search({ catalog, sources: unavailable, gaps }, { method: "GET" }, signal);
+  assert.equal(found.chains_unavailable, reason);
+  assert.deepEqual(found.items, items);
+  assert.equal(apiOperationsServer.compactSearch(found).chains_unavailable, reason);
+  const unexplained = await operationHandlers.operation_search({ catalog, sources: { ...unavailable, reason: undefined }, gaps }, { method: "GET" }, signal);
+  assert.equal(unexplained.chains_unavailable, null);
+  const chained = await operationHandlers.operation_search({ catalog, sources, gaps }, { method: "GET" }, signal);
+  assert.equal(Object.hasOwn(chained, "chains_unavailable"), false);
+  assert.deepEqual(chained.items[0].sources.map((link) => link.id), ["fabric/2", "fabric/3"]);
+});
+

@@ -50,9 +50,7 @@ function pageValid(offset: number, limit: number | undefined): boolean {
   return Number.isSafeInteger(offset) && offset >= 0 && (limit === undefined || Number.isSafeInteger(limit) && limit >= 1);
 }
 
-const noLabels: CatalogLabels = new Map();
-
-export function createCatalogSearch(entries: readonly CatalogEntry[], labels: CatalogLabels = noLabels): (dimensions?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
+export function createCatalogSearch(entries: readonly CatalogEntry[], labels: CatalogLabels): (dimensions?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
   return async (dimensions, offset = 0, limit, filters = {}) => {
     if (!pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
     const asked = parsedDimensions(dimensions);

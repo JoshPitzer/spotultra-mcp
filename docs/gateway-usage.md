@@ -25,10 +25,10 @@ With only `server_id`, the reply is the server's instructions; with `tool`, that
 ## Find a REST operation
 
 ```json
-{ "mode": "operations", "query": "list reports" }
+{ "mode": "operations", "dimensions": ["list", "report", "whole", null, "workspace", null, "user"], "limit": 10 }
 ```
 
-Searches the operations corpus by `query`, `path`, `domain` or `method` (at least one); `offset` and `limit` page the results. Each result's `plane/id`, for example `fabric/567`, is the `id` for `operation_call`.
+Searches the operations corpus by `dimensions`, seven values in the order `action`, `resource`, `part`, `parent`, `scope`, `selection`, `access`, or by `path`, `domain` or `method`; `offset` and `limit` page the results. The reply lists operations as a table with their source operations in `source_lists` and follow-ups in `produced_for`. Each result's `plane/id`, for example `fabric/567`, is the `id` for `operation_call`.
 
 ## Call a tool
 

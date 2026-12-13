@@ -38,6 +38,8 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
   const handle = serveStdio(() => {
     const server = createGatewayServer(configuration, application.gateway, {
       instructions: application.instructions,
+      dimensions_schema: application.dimensions_schema,
+      compactSearch: application.compactSearch,
       status: application.status,
       ...callServices(spool),
     });

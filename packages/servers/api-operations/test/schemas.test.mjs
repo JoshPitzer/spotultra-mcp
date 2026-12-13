@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { apiOperationsServer } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { advertisedSchema } from "../dist/src/server/schemas.js";
 import { connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
@@ -16,13 +17,14 @@ const owners = {
   projection: executionConfig.settings.limits.projection,
   planning: await read("../config/planning/limits.json"),
 };
+const lists = { dimensions: catalogConfig.search.dimensions };
 
-function references(node, path = [], found = []) {
-  if (Array.isArray(node)) node.forEach((member, index) => references(member, [...path, index], found));
+function references(node, marker, path = [], found = []) {
+  if (Array.isArray(node)) node.forEach((member, index) => references(member, marker, [...path, index], found));
   else if (node !== null && typeof node === "object") {
     const keys = Object.keys(node);
-    if (keys.length === 1 && keys[0] === reference.limit_reference) found.push({ path, address: node[reference.limit_reference] });
-    else for (const key of keys) references(node[key], [...path, key], found);
+    if (keys.length === 1 && keys[0] === marker) found.push({ path, address: node[marker] });
+    else for (const key of keys) references(node[key], marker, [...path, key], found);
   }
   return found;
 }
@@ -55,7 +57,7 @@ test("every limit a tool schema names is advertised as the number its owner hold
   for (const tool of configured) {
     const advertised = tools.find((candidate) => candidate.name === tool.name).inputSchema;
     assert.ok(!JSON.stringify(advertised).includes(reference.limit_reference), tool.name);
-    for (const { path, address } of references(tool.input_schema)) {
+    for (const { path, address } of references(tool.input_schema, reference.limit_reference)) {
       const [owner, name] = address.split(reference.owner_separator);
       assert.equal(typeof owners[owner]?.[name], "number", `${tool.name} ${address}`);
       assert.equal(at(advertised, path), owners[owner][name], `${tool.name} ${path.join(".")}`);
@@ -63,6 +65,73 @@ test("every limit a tool schema names is advertised as the number its owner hold
     }
   }
   assert.ok(stated >= 13, `${stated} limits are stated by name`);
+});
+
+test("every count a tool schema names is advertised as the length of the list its owner holds, and no listed schema keeps a name in place of a number", async (t) => {
+  const tools = await listed(t, await corpusRuntime(t, fakeService()));
+  const counted = [];
+  for (const tool of configured) {
+    const advertised = tools.find((candidate) => candidate.name === tool.name).inputSchema;
+    assert.ok(!JSON.stringify(advertised).includes(reference.count_reference), tool.name);
+    for (const { path, address } of references(tool.input_schema, reference.count_reference)) {
+      const [owner, name] = address.split(reference.owner_separator);
+      assert.ok(Array.isArray(lists[owner]?.[name]), `${tool.name} ${address}`);
+      assert.equal(at(advertised, path), lists[owner][name].length, `${tool.name} ${path.join(".")}`);
+      counted.push(`${tool.name}.${path.join(".")}`);
+    }
+  }
+  assert.deepEqual(counted, ["operation_search.properties.dimensions.minItems", "operation_search.properties.dimensions.maxItems"]);
+  const dimensions = tools.find((tool) => tool.name === "operation_search").inputSchema.properties.dimensions;
+  assert.deepEqual([dimensions.minItems, dimensions.maxItems, dimensions.prefixItems.length, dimensions.items], [7, 7, 7, false]);
+});
+
+test("every position list a tool schema names is advertised as one item per name of the list its owner holds, numbered and described from the dimension definitions", async (t) => {
+  const tools = await listed(t, await corpusRuntime(t, fakeService()));
+  const definitions = (await read("../config/server/dimensions.json")).definitions;
+  const positioned = [];
+  for (const tool of configured) {
+    const advertised = tools.find((candidate) => candidate.name === tool.name).inputSchema;
+    assert.ok(!JSON.stringify(advertised).includes(reference.positions_reference), tool.name);
+    for (const { path, address } of references(tool.input_schema, reference.positions_reference)) {
+      const [owner, name] = address.split(reference.owner_separator);
+      const names = lists[owner][name];
+      const items = at(advertised, path);
+      assert.equal(items.length, names.length, `${tool.name} ${path.join(".")}`);
+      names.forEach((dimension, index) => {
+        assert.deepEqual(items[index].type, ["string", "null"], dimension);
+        assert.ok(items[index].description.startsWith(`${index + 1} ${dimension}: ${definitions[dimension].question} ${definitions[dimension].definition} `), dimension);
+      });
+      positioned.push(`${tool.name}.${path.join(".")}`);
+    }
+  }
+  assert.deepEqual(positioned, ["operation_search.properties.dimensions.prefixItems"]);
+  assert.deepEqual(Object.keys(definitions), catalogConfig.search.dimensions.names);
+});
+
+test("a limit, count or position list that no configuration owns stops the schema from being stated, with the configured error", () => {
+  const limitUnknown = { code: "api_tools_invalid", message: "A configured API tool schema names a limit that no configuration owns." };
+  const countUnknown = { code: "api_tools_invalid", message: "A configured API tool schema counts a list that no configuration owns." };
+  const stated = (value) => advertisedSchema({ type: "array", maxItems: value });
+  assert.deepEqual(stated({ $count: "dimensions.names" }), { type: "array", maxItems: 7 });
+  assert.deepEqual(stated({ $limit: "planning.max_expand" }), { type: "array", maxItems: owners.planning.max_expand });
+  for (const address of ["dimensions.unknown", "dimensions", "dimensions.names.extra", "unknown.names", "planning.max_expand", 7]) {
+    assert.throws(() => stated({ $count: address }), (error) => error.code === countUnknown.code && error.message === countUnknown.message, String(address));
+  }
+  for (const address of ["planning.unknown", "dimensions.names", "planning", "planning.max_expand.extra", 7]) {
+    assert.throws(() => stated({ $limit: address }), (error) => error.code === limitUnknown.code && error.message === limitUnknown.message, String(address));
+  }
+  const positionsUnknown = { code: "api_tools_invalid", message: "A configured API tool schema lists positions of a list that no configuration owns, or a position no definition describes." };
+  for (const address of ["dimensions.unknown", "dimensions", "dimensions.names.extra", "unknown.names", "planning.max_expand", 7]) {
+    assert.throws(() => advertisedSchema({ prefixItems: { $positions: address } }), (error) => error.code === positionsUnknown.code && error.message === positionsUnknown.message, String(address));
+  }
+});
+
+test("the package's search schema is the input schema its declared search tool advertises", async (t) => {
+  const declared = apiOperationsServer.search_tool;
+  const tools = await listed(t, await corpusRuntime(t, fakeService()));
+  const advertised = tools.find((tool) => tool.name === declared.name).inputSchema;
+  assert.deepEqual(apiOperationsServer.searchSchema(), advertised);
+  assert.equal(advertised.properties[declared.dimensions_argument].prefixItems.length, catalogConfig.search.dimensions.names.length);
 });
 
 test("every range a tool advertises is the range its handler enforces: the edges are taken and one step beyond is refused", async (t) => {

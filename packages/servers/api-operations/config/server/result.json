@@ -1,3 +1,7 @@
 {
-  "content_type": "text"
+  "content_type": "text",
+  "chains_unavailable": "chains_unavailable",
+  "compact": {
+    "retired": "retired"
+  }
 }

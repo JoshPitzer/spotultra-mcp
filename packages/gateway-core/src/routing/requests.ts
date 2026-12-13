@@ -5,6 +5,7 @@ import { routingConfig } from "./config.js";
 
 const { requests } = routingConfig;
 const names = requests.arguments;
+export const requestArguments = names;
 const texts = requests.messages;
 const separator = requests.list_separator;
 const named = (fields: readonly string[]): readonly string[] => fields.map((field) => names[field as keyof typeof names]);

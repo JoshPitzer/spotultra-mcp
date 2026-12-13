@@ -1,5 +1,5 @@
 import { KEYS, isIdentitySource, isLoaded, type CatalogEntry, type JsonObject, type RuntimeSource, type ValueMember, type ValueSourceLayer } from "@spotultra/server-core";
-import { valueKinds } from "../planning/codes.js";
+import { valueKinds } from "./codes.js";
 
 interface Link {
   readonly id: string;
@@ -71,9 +71,7 @@ function sources(layer: ValueSourceLayer, index: ChainIndex, id: string): readon
 function view(index: ChainIndex, link: Link): JsonObject {
   const { operation, method, path } = index.entries.get(link.id)!;
   return {
-    id: link.id, operation,
-    ...(method === undefined ? {} : { method }),
-    ...(path === undefined ? {} : { path }),
+    id: link.id, operation, method, path,
     input: link.input,
     ...(link.for === undefined ? {} : { for: link.for }),
   };

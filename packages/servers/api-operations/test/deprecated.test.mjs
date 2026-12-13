@@ -29,8 +29,7 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
       response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
     });
     await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
-    await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: ${path(id)}\n---\n\n## What it does\n\nLists things (${name}).${id === "71" ? " Uses the legacy archive vault." : ""}\n`);
-    await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list things\n2. ${name}\n`);
+    await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: ${path(id)}\n---\n\n## What it does\n\nLists things (${name}).\n`);
     await writeDimensionLabels(root, `fabric/${id}`, [{ action: "list", resource: "thing", part: "whole", scope: "workspace", access: "user", ...(id === "71" ? { selection: "legacy archive", access: "tenant admin" } : {}) }]);
   }
   await write(root, "routing-index.json", { entries: [] });

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
 import { launcherFor } from "../dist/shared/launcher.js";
@@ -41,7 +42,7 @@ async function clientFor(t) {
   const result = await client.listTools();
   assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.instructions.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
-  return { client, tool: result.tools[0], home };
+  return { client, tool: result.tools[0], search: result.tools[1], home };
 }
 
 test("CLI help works outside checkout without creating state", async (t) => {
@@ -231,6 +232,13 @@ test("stdio rejects a call without context before touching an upstream", async (
   assert.equal(missing.isError, true);
   assert.equal(JSON.parse(missing.content[0].text).error.code, "context_required");
   assert.deepEqual(await readdir(home), []);
+});
+
+test("the served spotultra_search states dimensions with the schema api-operations publishes for its operations search", async (t) => {
+  const { search } = await clientFor(t);
+  const configured = settings.tools.instructions.input_schema;
+  const owned = apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument];
+  assert.deepEqual(search.inputSchema, { ...configured, properties: { ...configured.properties, dimensions: owned } });
 });
 
 async function shippedTexts(folder) {

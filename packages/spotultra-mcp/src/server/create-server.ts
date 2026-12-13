@@ -1,7 +1,7 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
-import { contractsConfig, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { serverConfig } from "./config.js";
+import { search as required, serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
@@ -15,11 +15,22 @@ export interface CallServices {
 
 interface ServerServices {
   readonly instructions?: string;
+  readonly dimensions_schema?: JsonObject;
+  readonly compactSearch?: (reply: JsonObject) => JsonObject;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
 }
 
+function searchInput(configuration: ApplicationConfiguration, dimensions: JsonObject): JsonObject {
+  const schema = configuration.settings.tools.instructions.input_schema;
+  const properties = isObject(schema.properties) ? schema.properties : {};
+  return { ...schema, properties: { ...properties, [requestArguments.dimensions]: dimensions } };
+}
+
 export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, services: ServerServices = {}): McpServer {
+  const { dimensions_schema: dimensions, compactSearch } = services;
+  if (dimensions === undefined) throw new GatewayError(required.search_schema_missing.code, required.search_schema_missing.message);
+  if (compactSearch === undefined) throw new GatewayError(required.search_compaction_missing.code, required.search_compaction_missing.message);
   const settings = configuration.settings;
   const server = new McpServer(configuration.identity, { instructions: services.instructions ?? configuration.instructions });
   server.registerTool(settings.tool.name, {
@@ -39,10 +50,10 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });
-  const search = searchTool(configuration, gateway);
+  const search = searchTool(configuration, gateway, compactSearch);
   server.registerTool(settings.tools.instructions.name, {
     description: settings.tools.instructions.description,
-    inputSchema: fromJsonSchema<JsonObject>(settings.tools.instructions.input_schema),
+    inputSchema: fromJsonSchema<JsonObject>(searchInput(configuration, dimensions)),
     annotations: settings.tools.instructions.annotations,
   }, async (request, context) => {
     try {

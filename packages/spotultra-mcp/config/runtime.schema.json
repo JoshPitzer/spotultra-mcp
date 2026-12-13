@@ -459,8 +459,7 @@
             "mode",
             "server_id",
             "tool",
-            "parameter",
-            "dimensions"
+            "parameter"
           ],
           "properties": {
             "mode": {
@@ -476,10 +475,6 @@
               "minLength": 1
             },
             "parameter": {
-              "type": "string",
-              "minLength": 1
-            },
-            "dimensions": {
               "type": "string",
               "minLength": 1
             }

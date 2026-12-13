@@ -5,6 +5,7 @@ import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
 import { advertisedSchema } from "./schemas.js";
+import { compactItems } from "./compact.js";
 
 const { errors, identity, result, tools } = serverConfig;
 
@@ -68,7 +69,11 @@ const catalogTool = tools.find((tool) => tool.catalog_search !== undefined);
 export const apiOperationsServer = Object.freeze({
   key: identity.key,
   takes: identity.takes,
-  ...(catalogTool?.catalog_search === undefined ? {} : { search_tool: { name: catalogTool.name, ...catalogTool.catalog_search } }),
+  ...(catalogTool?.catalog_search === undefined ? {} : {
+    search_tool: { name: catalogTool.name, ...catalogTool.catalog_search },
+    searchSchema: (): JsonObject => advertisedSchema(catalogTool.input_schema as JsonObject),
+    compactSearch: compactItems,
+  }),
   spooled: Object.freeze(Object.fromEntries(tools.flatMap((tool) => tool.spooled_member === undefined ? [] : [[tool.name, tool.spooled_member]]))),
   async start(input: AuthoredServerStart): Promise<StartedAuthoredServer> {
     const { downloads_root: downloads, ...rest } = input;

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
+import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { createDiagnosticStore } from "../dist/presentation/diagnostics.js";
@@ -20,9 +21,12 @@ async function configuration(t, profile) {
   return loadConfiguration(cli.href, { home, profile: path, auth_mode: "own-app" });
 }
 
-async function pair(t, execute, operations = async () => ({}), search = async () => ({})) {
+const dimensionsSchema = apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument];
+const searchParts = { dimensions_schema: dimensionsSchema, compactSearch: apiOperationsServer.compactSearch };
+
+async function pair(t, execute, operations = async () => ({}), search = async () => ({}), compactSearch = apiOperationsServer.compactSearch) {
   const config = await configuration(t);
-  const server = createGatewayServer(config, { execute, operations, search });
+  const server = createGatewayServer(config, { execute, operations, search }, { dimensions_schema: dimensionsSchema, compactSearch });
   const client = new Client({ name: "gateway-regression", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -84,7 +88,7 @@ async function upstreamGateway(t, response, limits = {}) {
   const upstream = provider();
   const definition = { ...fixture.target.definition, id: "microsoft/powerbi-fixture" };
   const gateway = createGateway({ definitions: [definition], limits: { ...config.settings.gateway_limits, ...limits }, upstream, diagnostics: createDiagnosticStore(config) });
-  const server = createGatewayServer(config, gateway);
+  const server = createGatewayServer(config, gateway, searchParts);
   const client = new Client({ name: "gateway-diagnostics", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close(), upstream.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -240,6 +244,21 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   assert.deepEqual(probed, ["tool", "server_id"]);
 });
 
+test("spotultra_search advertises the dimensions schema it is given in place of the configured marker, and the gateway server is not created without the schema or the compaction", async (t) => {
+  const config = await configuration(t);
+  const configured = config.settings.tools.instructions.input_schema;
+  assert.equal(configured.properties.dimensions, null);
+  const { search } = await pair(t, async () => ({}));
+  assert.deepEqual(search.inputSchema, { ...configured, properties: { ...configured.properties, dimensions: dimensionsSchema } });
+  assert.deepEqual([dimensionsSchema.minItems, dimensionsSchema.maxItems, dimensionsSchema.prefixItems.length, dimensionsSchema.items], [7, 7, 7, false]);
+  const gateway = { execute: async () => ({}), operations: async () => ({}), search: async () => ({}) };
+  const schemaMissing = { code: "configuration_invalid", message: "No hosted server publishes the input schema for the dimensions argument of its operations search." };
+  const compactionMissing = { code: "configuration_invalid", message: "No hosted server publishes the compaction of its operations search replies." };
+  assert.throws(() => createGatewayServer(config, gateway), schemaMissing);
+  assert.throws(() => createGatewayServer(config, gateway, { compactSearch: apiOperationsServer.compactSearch }), schemaMissing);
+  assert.throws(() => createGatewayServer(config, gateway, { dimensions_schema: dimensionsSchema }), compactionMissing);
+});
+
 test("spotultra_search sends operations mode to the gateway's operations search without its mode, and refuses other modes", async (t) => {
   const asked = [];
   const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return { kind: "operation_search" }; });
@@ -275,8 +294,6 @@ test("spotultra_search servers mode alone lists every server through the gateway
 
 const groupSource = { sources: [{ id: "power-bi/132", operation: "Groups_GetGroups", method: "GET", path: "/v1.0/myorg/groups", input: "path_parameters:groupId" }, { id: "power-bi/7", operation: "Tenants_GetTenant", method: "GET", path: "/v1.0/myorg/tenant", input: "path_parameters:tenantId", for: "power-bi/132" }] };
 const exportFollows = { produced_for: [{ id: "power-bi/200", operation: "Reports_GetExportToFileStatusInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}", input: "path_parameters:exportId" }] };
-const groupPairs = [["power-bi/132", "path_parameters:groupId"], ["power-bi/7", "path_parameters:tenantId", "power-bi/132"]];
-const exportPairs = [["power-bi/200", "path_parameters:exportId"]];
 const fullDeprecated = {
   says: "Withheld deprecated operations.",
   operations: [
@@ -290,24 +307,7 @@ const fullDeprecated = {
     },
   ],
 };
-const slimDeprecated = {
-  deprecated_matches: {
-    says: "Withheld deprecated operations.",
-    operations: {
-      columns: ["id", "method", "path", "replaced_by"],
-      rows: [
-        ["power-bi/168", "GET", "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/Default.GetBoundGatewayDatasources", [{ id: "power-bi/174", when: "for any dataset" }, "power-bi/175"]],
-        ["fabric/72", "GET", "/v1/things/72", null],
-      ],
-    },
-  },
-};
 const betaSelector = { flag: "beta", value: "true" };
-const itemColumns = ["id", "operation", "method", "path", "sources"];
-const sharedGroupList = { source_lists: { 1: groupPairs } };
-const replacementNames = { "power-bi/174": ["Datasets_GetDatasourcesInGroup", "GET", "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources"], "power-bi/175": "Datasets_GetDatasources" };
-const groupNames = (groupsOnPage) => ({ "power-bi/132": groupsOnPage ? "Groups_GetGroups" : ["Groups_GetGroups", "GET", "/v1.0/myorg/groups"], "power-bi/7": ["Tenants_GetTenant", "GET", "/v1.0/myorg/tenant"] });
-const exportNames = { "power-bi/200": ["Reports_GetExportToFileStatusInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}"] };
 
 const chained = (id, action, area, method, path, operation, chain) => ({
   id, action, area, method, path, operation,
@@ -350,98 +350,35 @@ async function operationsPair(t, reply) {
   return { asked, call, search };
 }
 
-test("spotultra_search operations with dimensions returns items as columns id, operation, method, path and sources with one row each, deprecated matches as a table too, links as id and input pairs, each distinct sources list, follower list, selector and linked operation once (with method and path when it isn't a row), and keeps everything else", async (t) => {
-  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  const found = await call({ mode: "operations", dimensions: workspaces });
-  assert.equal(found.isError, undefined);
-  const expected = fullReply({
-    columns: itemColumns,
-    rows: [
-      ["power-bi/198", "Reports_GetReportsInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
-      ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
-      ["power-bi/132", "Groups_GetGroups", "GET", "/v1.0/myorg/groups", null],
-    ],
-  }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames } });
-  assert.deepEqual(JSON.parse(found.content[0].text), expected);
-  assert.deepEqual(asked, [{ dimensions: workspaces }]);
-});
-
-test("spotultra_search operations with dimensions, filters and paging applies the same item fields and keeps the page", async (t) => {
-  const page = { dimensions: echoed, filters: { method: "GET", path: "/v1.0/myorg" }, total: 9, offset: 3, limit: 2, next_offset: 5 };
-  const { asked, call } = await operationsPair(t, fullReply(fullItems().slice(0, 2), page));
-  const input = { dimensions: workspaces, method: "GET", path: "/v1.0/myorg", offset: 3, limit: 2 };
-  const found = await call({ mode: "operations", ...input });
-  assert.equal(found.isError, undefined);
-  const expected = fullReply({
-    columns: itemColumns,
-    rows: [
-      ["power-bi/198", "Reports_GetReportsInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports", 1],
-      ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
-    ],
-  }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(false), ...exportNames, ...replacementNames } });
-  assert.deepEqual(JSON.parse(found.content[0].text), expected);
-  assert.deepEqual(asked, [input]);
-});
-
-test("spotultra_search operations with dimensions and no matches returns the reply unchanged", async (t) => {
-  const empty = fullReply([], { total: 0, next_offset: null });
-  delete empty.result.deprecated_matches;
-  const { call } = await operationsPair(t, empty);
-  const found = await call({ mode: "operations", dimensions: seven("list", "nothing matches this") });
-  assert.equal(found.isError, undefined);
-  assert.deepEqual(JSON.parse(found.content[0].text), empty);
-});
-
-test("spotultra_search operations without dimensions returns the full reply, chain metadata included", async (t) => {
-  const { asked, call } = await operationsPair(t, fullReply(fullItems()));
-  const filtered = await call({ mode: "operations", method: "GET", path: "/v1.0/myorg/groups/{}/reports" });
-  assert.equal(filtered.isError, undefined);
-  assert.deepEqual(JSON.parse(filtered.content[0].text), fullReply(fullItems()));
-  const paged = await call({ mode: "operations", limit: 3 });
-  assert.equal(paged.isError, undefined);
-  assert.deepEqual(JSON.parse(paged.content[0].text), fullReply(fullItems()));
-  assert.deepEqual(asked, [{ method: "GET", path: "/v1.0/myorg/groups/{}/reports" }, { limit: 3 }]);
-});
-
-test("spotultra_search operations with dimensions passes gateway errors, upstream failures and replies without items through unchanged", async (t) => {
+test("spotultra_search applies the compaction it was given to the operations reply's result only when the request has dimensions and the result has items, and passes gateway errors, upstream failures and other results through", async (t) => {
+  const given = [];
+  const compactSearch = (result) => { given.push(result); return { compacted: result.total }; };
+  const reply = fullReply(fullItems());
   const upstreamFailure = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", error: { code: "catalog_search_failed", message: "The search failed.", automatic_retry: false, details: { items: [{ id: "x", description: "kept" }] } } };
   const noItems = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: { dimensions: echoed, text: "plain answer", total: 0 } };
   const textResult = { kind: "operation_search", server_id: "spotultra/api-operations", tool: "operation_search", result: "plain text answer" };
-  const { call } = await operationsPair(t, (input) => {
-    if (input.dimensions[0] === "refused") throw new GatewayError("invalid_request", "Invalid request: dimensions must be a list of seven values, each text or null, in this order: action, resource, part, parent, scope, selection, access.", { field: "dimensions" });
-    const replies = { fails: upstreamFailure, text: textResult, list: noItems };
-    return structuredClone(replies[input.dimensions[0]]);
-  });
+  const others = { fails: upstreamFailure, plain: noItems, text: textResult };
+  const { client, search } = await pair(t, async () => ({}), async (input) => {
+    if (input.dimensions?.[0] === "refused") throw new GatewayError("invalid_request", "Invalid request: dimensions must be a list.", { field: "dimensions" });
+    return structuredClone(others[input.dimensions?.[0]] ?? reply);
+  }, undefined, compactSearch);
+  const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
+  const found = await call({ mode: "operations", dimensions: workspaces });
+  assert.equal(found.isError, undefined);
+  assert.deepEqual(JSON.parse(found.content[0].text), { ...reply, result: { compacted: reply.result.total } });
+  assert.deepEqual(given, [reply.result]);
+  const filtered = await call({ mode: "operations", method: "GET", path: "/v1.0/myorg/groups/{}/reports" });
+  assert.equal(filtered.isError, undefined);
+  assert.deepEqual(JSON.parse(filtered.content[0].text), reply);
+  for (const [first, expected] of Object.entries(others)) {
+    const passed = await call({ mode: "operations", dimensions: seven(first) });
+    assert.equal(passed.isError, undefined, first);
+    assert.deepEqual(JSON.parse(passed.content[0].text), expected, first);
+  }
   const invalid = await call({ mode: "operations", dimensions: seven("refused") });
   assert.equal(invalid.isError, true);
-  assert.equal(invalid.content[0].text, '{"error":{"code":"invalid_request","message":"Invalid request: dimensions must be a list of seven values, each text or null, in this order: action, resource, part, parent, scope, selection, access.","details":{"field":"dimensions"}}}');
-  const failed = await call({ mode: "operations", dimensions: seven("fails") });
-  assert.equal(failed.isError, undefined);
-  assert.deepEqual(JSON.parse(failed.content[0].text), upstreamFailure);
-  const plain = await call({ mode: "operations", dimensions: seven("list") });
-  assert.deepEqual(JSON.parse(plain.content[0].text), noItems);
-  const text = await call({ mode: "operations", dimensions: seven("text") });
-  assert.deepEqual(JSON.parse(text.content[0].text), textResult);
-  const servers = await call({ mode: "servers", server_id: "spotultra/api-operations" });
-  assert.equal(JSON.parse(servers.content[0].text).server_id, "spotultra/api-operations");
-});
-
-test("spotultra_search operations with dimensions gives a missing item field null in its row", async (t) => {
-  const { call } = await operationsPair(t, fullReply([{ id: "fabric/2", description: "dropped" }]));
-  const found = await call({ mode: "operations", dimensions: workspaces });
-  const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
-  assert.deepEqual(JSON.parse(found.content[0].text), expected);
-});
-
-test("spotultra_search operations with dimensions keeps a list of items when some are not objects, and links that carry no name, omitting keys an item lacks", async (t) => {
-  const items = ["power-bi/1", null, { id: "fabric/2", action: "list", description: "dropped", sources: [{ id: "fabric/3", input: "path_parameters:unnamedId" }, "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }] }, chained("power-bi/198", "list", "reports", "GET", "/v1.0/myorg/groups/{groupId}/reports", "Reports_GetReportsInGroup", groupSource)];
-  const { call } = await operationsPair(t, fullReply(items));
-  const found = await call({ mode: "operations", dimensions: workspaces });
-  const expected = fullReply(
-    ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
-    { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { ...groupNames(false), ...replacementNames } },
-  );
-  assert.deepEqual(JSON.parse(found.content[0].text), expected);
+  assert.equal(invalid.content[0].text, '{"error":{"code":"invalid_request","message":"Invalid request: dimensions must be a list.","details":{"field":"dimensions"}}}');
+  assert.equal(given.length, 1);
 });
 
 const wrongShapes = [[...workspaces, "extra"], workspaces.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "user"]];

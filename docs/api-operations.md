@@ -110,7 +110,7 @@ The authored server registers eight tools. Find their instructions with `spotult
 
 | Tool | Purpose |
 | --- | --- |
-| `operation_search` | Search the corpus by text, provider, domain, area, method, path template or effect. Offline. |
+| `operation_search` | Search the corpus by seven dimensions (action, resource, part, parent, scope, selection, access), provider, domain, area, method, path template or effect. Offline. |
 | `operation_hierarchy` | Browse provider, domain and area categories with counts. Offline. |
 | `operation_describe` | Summary, contract, documents, identity requirements, response shape and allowed input values. Offline. |
 | `operation_form` | Input slots, fixed and application-owned fields, enums, wire policies, response choices and file-download statuses, and the inputs whose secret is never accepted (`secret_inputs`). Offline. |

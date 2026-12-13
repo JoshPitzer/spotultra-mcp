@@ -14,9 +14,10 @@ import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { createOperationalStatus } from "../onboarding/operational.js";
-import { clientWaitLimit, type AuthoredServerPackage } from "./authored.js";
+import { clientWaitLimit, searchParts, type AuthoredServerPackage, type SearchParts } from "./authored.js";
 import { createAuthoredCredentialAdapter } from "../credentials/authored.js";
 import { compositionConfig } from "./config.js";
+import { search as searchRequired } from "../server/config.js";
 import { dataConfig } from "../data/config.js";
 import { configurationConfig } from "../configuration/config.js";
 import { endpointFolder } from "../data/endpoints.js";
@@ -37,6 +38,8 @@ export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
+  readonly dimensions_schema: JsonObject;
+  compactSearch(reply: JsonObject): JsonObject;
   readonly spool?: Spool;
   status(): Promise<JsonObject>;
   identify(client: string | undefined): void;
@@ -96,11 +99,16 @@ export async function createApplication(configuration: ApplicationConfiguration,
     corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector },
   });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
+  let search: SearchParts | undefined;
   for (const { package: selected, metadata } of hosted.values()) {
     if ("gateway" in metadata) continue;
+    const parts = searchParts(selected, { schema: searchRequired.search_schema_missing, compaction: searchRequired.search_compaction_missing });
+    search ??= parts;
     const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
     definitions.push({ ...metadata, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
   }
+  if (search === undefined) throw new GatewayError(searchRequired.search_schema_missing.code, searchRequired.search_schema_missing.message);
+  const { dimensions_schema: dimensionsSchema, compactSearch } = search;
   let stopped = false;
   let closing: Promise<void> | undefined;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
@@ -200,7 +208,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       return closing;
     };
     const identify = (client: string | undefined): void => { clientName = client; };
-    return { gateway, authentication, instructions, ...(spool === undefined ? {} : { spool }), status, identify, close };
+    return { gateway, authentication, instructions, dimensions_schema: dimensionsSchema, compactSearch, ...(spool === undefined ? {} : { spool }), status, identify, close };
   } catch (error) {
     await upstream.close();
     throw error;

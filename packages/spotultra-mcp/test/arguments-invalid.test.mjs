@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createGateway } from "@spotultra/gateway-core";
-import { createApiOperationsServer } from "@spotultra/server-api-operations";
+import { apiOperationsServer, createApiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 
@@ -39,7 +39,7 @@ async function publicGateway(t, listed, name = toolName) {
       async close() {},
     },
   });
-  const server = createGatewayServer(config, gateway);
+  const server = createGatewayServer(config, gateway, { dimensions_schema: apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument], compactSearch: apiOperationsServer.compactSearch });
   const client = new Client({ name: "arguments-invalid-public", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

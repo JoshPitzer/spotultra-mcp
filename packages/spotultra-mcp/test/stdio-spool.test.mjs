@@ -15,6 +15,7 @@ import { directoryIdentity } from "../dist/data/spool-directory.js";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { callServices } from "../dist/transports/stdio/serve.js";
+import { apiOperationsServer } from "@spotultra/server-api-operations";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const gatewayTool = settings.tool.name;
@@ -285,7 +286,7 @@ async function gatedGateway(t) {
       rest = rest.slice(at + 1);
     }
   });
-  const server = createGatewayServer(configuration, gateway, callServices(spool));
+  const server = createGatewayServer(configuration, gateway, { ...callServices(spool), dimensions_schema: apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument], compactSearch: apiOperationsServer.compactSearch });
   await server.connect(new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool)));
   t.after(() => server.close());
   const until = (condition) => new Promise((resolve) => { const check = () => condition() ? resolve() : setImmediate(check); check(); });

@@ -11,6 +11,8 @@ const runtime = JSON.parse(await readFile(join(packageRoot, "config", "runtime.j
 const files = runtime.instructions_files;
 const shipped = join(packageRoot, files.package.spotultra, "api-operations");
 const apiTools = JSON.parse(await readFile(new URL("../../servers/api-operations/config/tools.json", import.meta.url), "utf8")).tools;
+const dimensionNames = JSON.parse(await readFile(new URL("../../server-core/config/catalog/search.json", import.meta.url), "utf8")).dimensions.names;
+const dimensionDefinitions = JSON.parse(await readFile(new URL("../../servers/api-operations/config/server/dimensions.json", import.meta.url), "utf8")).definitions;
 const own = "spotultra/api-operations";
 
 async function folders(t) {
@@ -72,5 +74,18 @@ test("the shipped api-operations index lists every tool with exactly its top-lev
   await readFile(join(shipped, files.server_file + files.extension), "utf8");
   for (const [tool, parameters] of Object.entries(index)) {
     for (const name of [files.tool_file, ...parameters]) await readFile(join(shipped, tool, name + files.extension), "utf8");
+  }
+});
+
+test("the shipped dimensions page tabulates the dimension names in order, with the questions, definitions and defaults api-operations states", async () => {
+  const page = await readFile(join(shipped, "operation_search", "dimensions" + files.extension), "utf8");
+  const rows = page.split("\n").filter((line) => /^\| \d+ \|/u.test(line)).map((line) => line.slice(2, -2).split(" | "));
+  assert.deepEqual(rows.map(([position]) => position), dimensionNames.map((_name, index) => String(index + 1)));
+  assert.deepEqual(rows.map(([, name]) => name), dimensionNames.map((name) => `\`${name}\``));
+  for (const [, name, question, definition, fallback] of rows) {
+    const stated = dimensionDefinitions[name.slice(1, -1)];
+    assert.equal(question, stated.question, name);
+    assert.equal(definition, stated.definition, name);
+    assert.equal(fallback, stated.required === true ? "None: always give one." : `\`${stated.default === null ? "null" : stated.default}\``, name);
   }
 });

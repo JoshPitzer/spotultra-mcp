@@ -1,0 +1,4 @@
+{
+  "search_schema_missing": { "code": "configuration_invalid", "message": "No hosted server publishes the input schema for the dimensions argument of its operations search." },
+  "search_compaction_missing": { "code": "configuration_invalid", "message": "No hosted server publishes the compaction of its operations search replies." }
+}

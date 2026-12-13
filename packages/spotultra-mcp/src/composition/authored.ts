@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { GatewayError, redacted, type JsonObject, type SearchToolDeclaration } from "@spotultra/gateway-core";
+import { GatewayError, isObject, redacted, type JsonObject, type SearchToolDeclaration } from "@spotultra/gateway-core";
 import type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 import type { ServerDataPaths } from "../data/setup.js";
 
@@ -45,6 +45,8 @@ export interface AuthoredServerPackage {
   failure(code: string, message: string): Error;
   reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
   readonly search_tool?: SearchToolDeclaration;
+  searchSchema?(): JsonObject;
+  compactSearch?(reply: JsonObject): JsonObject;
   readonly spooled?: Readonly<Record<string, string>>;
 }
 
@@ -84,4 +86,20 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     Object.assign(given, { [name]: credentials[name] });
   }
   return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject, wait_limit: waitLimit };
+}
+
+export interface SearchParts {
+  readonly dimensions_schema: JsonObject;
+  compactSearch(reply: JsonObject): JsonObject;
+}
+
+export function searchParts(selected: AuthoredServerPackage, missing: { readonly schema: CompositionError; readonly compaction: CompositionError }): SearchParts | undefined {
+  const declared = selected.search_tool;
+  if (declared === undefined) return undefined;
+  const properties = selected.searchSchema?.().properties;
+  const schema = isObject(properties) ? properties[declared.dimensions_argument] : undefined;
+  if (!isObject(schema)) throw new GatewayError(missing.schema.code, missing.schema.message);
+  const compact = selected.compactSearch;
+  if (compact === undefined) throw new GatewayError(missing.compaction.code, missing.compaction.message);
+  return { dimensions_schema: schema, compactSearch: compact };
 }
