@@ -7,7 +7,7 @@ test("deferred qualifiers run after set resolution and append questions in membe
   const registry = new PlanInputRegistry();
   const feedback = new PlanFeedback();
   const answers = {
-    given: {}, answer: () => undefined, choiceStatus: () => new Map(),
+    given: {}, answer: () => undefined, peek: () => undefined, choiceStatus: () => new Map(),
     credentials: { secretInputs() {}, sqlTokenSets() {}, sqlTokenSiblings() {} },
   };
   const planner = new PlanInputPlanner({}, registry, {}, {}, {}, {}, answers, feedback, {});

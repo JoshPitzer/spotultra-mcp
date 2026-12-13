@@ -27,7 +27,8 @@
   "operation_plan": [
     "goal",
     "answers",
-    "expand"
+    "expand",
+    "lists"
   ],
   "operation_run": [
     "goal",

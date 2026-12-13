@@ -30,7 +30,7 @@ class Planner {
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {
     this.catalog = new PlanCatalog(corpus);
-    this.forms = new PlanForms(corpus, this.catalog);
+    this.forms = new PlanForms(corpus, this.catalog, request);
     this.answers = new PlanAnswers(request, this.forms, this.feedback, this.catalog);
     this.graph = new PlanGraph(corpus, request, this.catalog, this.registry, this.answers, this.feedback);
     this.sets = new PlanSets(this.graph, this.registry, this.answers, this.forms, this.feedback);

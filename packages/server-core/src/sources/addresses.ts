@@ -113,6 +113,7 @@ export function queryMember(name: string): string {
 
 export function addressParts(address: string): { readonly section: string; readonly path: string } {
   const at = address.indexOf(addresses.separator);
+  if (at < 0) return { section: "", path: address };
   return { section: address.slice(0, at), path: address.slice(at + addresses.separator.length) };
 }
 

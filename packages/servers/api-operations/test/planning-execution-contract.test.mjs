@@ -59,7 +59,7 @@ test("selection validation and condition truth use the planner's single implemen
 });
 
 test("the shared request protocol exposes only the unchanged execution member names", () => {
-  assert.deepEqual(contract.planRequestMembers, { goal: "goal", answers: "answers", expand: "expand" });
+  assert.deepEqual(contract.planRequestMembers, { goal: "goal", answers: "answers", expand: "expand", lists: "lists" });
   assert.deepEqual(runRequestMembers, {
     run_id: "run_id", plan_sha256: "plan_sha256", start_token: "start_token",
     modes: { confirm: "confirm", continue: "continue", discard: "discard", read: "read", status: "status", wait: "wait", cancel: "cancel" },

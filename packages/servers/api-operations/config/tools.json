@@ -204,12 +204,12 @@
               "properties": {
                 "match": {
                   "type": "object",
-                  "description": "One record named by the person, keyed by a member listed in answer_forms.match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart): {\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run stops and lists them. For two or more named records use set (any_of) or each."
+                  "description": "One record named by the person, keyed by a member listed in answer_forms.match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart): {\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run returns them as candidates to pick from. For two or more named records use set (any_of) or each."
                 },
                 "id": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "One record whose ID you have (from the person or an earlier result), where answer_forms has id: {\"id\":\"<uuid>\"}."
+                  "description": "One record by an ID the person gave. A record the person named takes match, even when you hold its ID. Where answer_forms has id: {\"id\":\"<uuid>\"}."
                 },
                 "token": {
                   "type": "string",
@@ -230,7 +230,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions, keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply names the forms the lists take; the operation_plan instructions define each."
+                          "description": "Records meeting conditions from lists[<answer_forms.set.conditions_in>].conditions (a reply shows every list with lists: true; without it, only the lists of read_conditions, of expand, and of a set answer whose list another question still offers), keyed by member. A bare value means equals (case ignored); other forms use that condition's operators: {\"displayName\":{\"starts_with\":\"Test\"},\"type\":{\"any_of\":[\"Report\"]}}. Siblings are AND; use $or for OR. A child_list condition (keyed by an operation ID, about another list read per record) takes {\"where\":{...}} with that list's conditions, or {\"none\":true} for records with no child records: {\"<operation id>\":{\"where\":{\"<member>\":\"<value>\"}}}. condition_forms in the reply names the forms the lists take; the operation_plan instructions define each."
                         }
                       }
                     },
@@ -342,7 +342,11 @@
                 }
               }
             },
-            "description": "Shows a child_list condition's own conditions, which the reply gives only as a count: [{\"list\":\"fabric/106\",\"child\":\"fabric/115\"}], up to 64, with the same goal and answers. A child list offers only some of its records' fields, so expand before writing its where unless a reply already showed its conditions. The plan is unchanged."
+            "description": "Shows a child_list condition's own conditions, which the reply's lists give only as a count (send lists: true to see the counts): [{\"list\":\"fabric/106\",\"child\":\"fabric/115\"}], up to 64, with the same goal and answers. A child list offers only some of its records' fields, so expand before writing its where unless a reply already showed its conditions. The plan is unchanged."
+          },
+          "lists": {
+            "type": "boolean",
+            "description": "true adds lists to the reply: the conditions a set where may use, for every answer_forms.set.conditions_in, with condition_forms. Send it with the same goal and answers when the person means records by conditions; a record the person named needs match, not lists. Without it, a reply shows only the lists of read_conditions, of expand, and of a set answer whose list another question still offers. The plan is unchanged."
           }
         }
       },

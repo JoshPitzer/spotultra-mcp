@@ -12,7 +12,7 @@
     "gaps": "gaps"
   },
   "type_separator": ":",
-  "several_minimum": 2,
+  "minimum_items": 2,
   "union_separator": "|",
   "type_names": {
     "text": "text",
@@ -30,7 +30,8 @@
     "one_of": "one_of",
     "object": "object",
     "positive": "positive",
-    "several": "several"
+    "several": "several",
+    "plural": "plural"
   },
   "patterns": {
     "request_address": {
@@ -270,7 +271,43 @@
         "form": "object:form",
         "encoded": "object:encoded",
         "qualifies": "list:pattern:request_address",
-        "lookup": "object:person_lookup"
+        "lookup": "object:person_lookup",
+        "default": "object:person_default"
+      }
+    },
+    "person_default": {
+      "required": {
+        "record": "object:default_record",
+        "parts": "plural:one_of:pattern:request_address|object:part_literal|object:part_field",
+        "separator": "pattern:non_empty"
+      },
+      "optional": {
+        "when": "object:default_when"
+      }
+    },
+    "default_when": {
+      "required": {
+        "member": "pattern:request_address",
+        "resolved_by": "pattern:operation_ref"
+      }
+    },
+    "default_record": {
+      "required": {
+        "source": "object:identity_source",
+        "identity_from": "pattern:request_address"
+      }
+    },
+    "part_literal": {
+      "required": {
+        "literal": "pattern:non_empty"
+      }
+    },
+    "part_field": {
+      "required": {
+        "field": "pattern:response_address"
+      },
+      "optional": {
+        "optional": "boolean"
       }
     },
     "member_same_record": {

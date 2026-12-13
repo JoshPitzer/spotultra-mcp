@@ -1,31 +1,32 @@
 import { inputLabel, inputReason, takesEachElement } from "./input-forms.js";
 import { type StepContext, ref } from "./step-context.js";
-import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
+import { type Choice, type FixedSource, KEYS, canonicalJson, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
 import { listedValues } from "./input-facts.js";
-import { branchMembers } from "./question-shape.js";
+import { branchMembers, branchRequired, setLists } from "./question-shape.js";
 import { conditionName, conditionKey, inChildList, fragmentOperators, perRecord, comparisonsCompatible } from "./condition-facts.js";
 import { selectionRecordMembers, selectionShortMember } from "./build-facts.js";
 import { listLabel, matchNames } from "./identity-inputs.js";
 import { answerableStates, questionKinds, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { InputState, PlanInput, PlanningCorpus, ReadConditions, ProposedBinding, Question } from "./types.js";
+import type { InputState, ListChild, MemberForms, PlanInput, PlanningCorpus, PlanRequest, ReadConditions, ProposedBinding, Question } from "./types.js";
 import { operatorsFor, takesOperators, valueOperatorsFor } from "./where.js";
 import { likelyValues, namesOf, type ValueNames } from "./words.js";
 import { childLabel, childRowsByMember, indexRows, isChildRow } from "./catalog.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlannedSet, OfferedValues } from "./build-types.js";
 
-const { limits, refs, texts } = planningConfig;
+const { answers: names, limits, refs, texts } = planningConfig;
 const forms_ = planningConfig.refs.condition_forms;
 const contentKind: ValueMember["kind"] = valueKinds.person;
 
 export class PlanForms {
   private readonly _lists = new Map<string, JsonObject>();
   private readonly _childRows = new Map<string, ReadonlyMap<string, JsonObject>>();
+  private readonly _answered = new Set<string>();
 
   get childRows(): ReadonlyMap<string, ReadonlyMap<string, JsonObject>> { return this._childRows; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "offerable">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "offerable">, private readonly request: Pick<PlanRequest, "lists">) {}
 
   clarify(label: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: "fits_several" | "fits_none", shown: OfferedValues = listedValues(allowed)): JsonObject {
     const likely = likelyValues(given, shown.current, meanings);
@@ -70,6 +71,16 @@ export class PlanForms {
     return key;
   }
 
+  async answeredConditions(source: IdentitySource, list: ListEntry): Promise<string> {
+    const key = await this.listConditions(source, list);
+    this._answered.add(key);
+    return key;
+  }
+
+  setConditions(key: string): JsonObject {
+    return { conditions_in: key, ...(this.request.lists === true ? {} : { [refs.replies.says]: interleave(texts.set_lists_says, [JSON.stringify({ [names.request.lists]: true })]) }) };
+  }
+
   private childListName(child: ChildList): string {
     return this.corpus.operation(child[KEYS.operation])?.name ?? child[KEYS.operation];
   }
@@ -80,8 +91,13 @@ export class PlanForms {
   }
 
   referencedLists(questions: readonly Question[], readConditions: readonly ReadConditions[]): Record<string, JsonObject> {
-    const used = new Set([...questions.map((question) => (question.answer_forms.set as JsonObject | undefined)?.conditions_in).filter((key): key is string => typeof key === "string"), ...readConditions.map((entry) => entry.conditions_in)]);
+    const used = new Set([...questions.flatMap(setLists), ...readConditions.map((entry) => entry.conditions_in)]);
     return Object.fromEntries([...this._lists].filter(([key]) => used.has(key)));
+  }
+
+  shownLists(lists: Readonly<Record<string, JsonObject>>, readConditions: readonly ReadConditions[], expand: readonly ListChild[] | undefined): string[] {
+    const shown = new Set([...this._answered, ...readConditions.map((entry) => entry.conditions_in), ...(expand ?? []).map((entry) => entry.list)]);
+    return Object.keys(lists).filter((key) => this.request.lists === true || shown.has(key));
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
@@ -153,12 +169,21 @@ export class PlanForms {
     };
   }
 
-  withMemberForms(question: Question, forms: ReadonlyMap<string, JsonObject>): Question {
+  withMemberForms(question: Question, forms: ReadonlyMap<string, MemberForms>, required: ReadonlySet<string>): Question {
     const branches = question.answer_forms.branch;
     if (!Array.isArray(branches)) return question;
+    const emitted = new Map<string, string>();
+    const entry = (member: string): JsonObject => {
+      const { ask, answer_forms } = forms.get(member)!;
+      const shown = canonicalJson(answer_forms);
+      const earlier = emitted.get(shown);
+      if (earlier !== undefined) return { ask, [refs.replies.answer_forms_as]: earlier };
+      emitted.set(shown, member);
+      return { ask, answer_forms };
+    };
     const withForms = (branch: JsonValue): JsonValue => {
-      const members = branchMembers(branch).filter((member) => forms.has(member));
-      return members.length ? { ...branch as JsonObject, [refs.replies.member_forms]: Object.fromEntries(members.map((member) => [member, forms.get(member)!])) } : branch;
+      const members = branchMembers(branch).filter((member) => forms.has(member) && (required.has(member) || branchRequired(branch).includes(member)));
+      return members.length ? { ...branch as JsonObject, [refs.replies.member_forms]: Object.fromEntries(members.map((member) => [member, entry(member)])) } : branch;
     };
     return { ...question, answer_forms: { ...question.answer_forms, branch: branches.map(withForms) } };
   }

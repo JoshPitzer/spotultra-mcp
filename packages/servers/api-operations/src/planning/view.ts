@@ -3,8 +3,9 @@ import { bindings, effects, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanInput, PlanStep } from "./types.js";
 import { conditionForms } from "./catalog.js";
-import { choiceMembers } from "./question-shape.js";
+import { choiceMembers, offersMatch, withShownLists } from "./question-shape.js";
 import { statedLeaves } from "./element-answers.js";
+import { defaultFacts } from "./default-facts.js";
 import { repeatsPerRecord } from "./repeats.js";
 import { ref } from "./step-context.js";
 
@@ -182,7 +183,7 @@ function writtenListsView(plan: Plan): JsonObject[] {
 function statedValue(input: PlanInput): JsonValue | undefined {
   const binding = input.binding;
   if (binding?.kind === bindings.value) return binding.value;
-  return binding?.kind === bindings.elements ? statedLeaves(binding.value, binding.lookups) : undefined;
+  return binding?.kind === bindings.elements || binding?.kind === bindings.defaulted ? statedLeaves(binding.value, binding.lookups) : undefined;
 }
 
 export function uncheckedView(inputs: readonly PlanInput[]): JsonObject {
@@ -195,6 +196,18 @@ export function uncheckedView(inputs: readonly PlanInput[]): JsonObject {
     }];
   });
   return entries.length ? { [names.unchecked]: { [names.says]: planningConfig.texts.unchecked_says, [grouped.inputs]: entries } } : {};
+}
+
+function defaultedView(plan: Plan): JsonObject {
+  const { replies: names, grouped } = planningConfig.refs;
+  const entries = plan.inputs.flatMap((input) => {
+    const binding = input.binding;
+    if (binding?.kind !== bindings.defaulted) return [];
+    const source = plan.steps.find((step) => binding.lookups.some((lookup) => lookup.step === step.key))?.source;
+    const elements = binding.lookups.filter((lookup) => lookup.at.length > 0).map((lookup) => [...lookup.at]);
+    return source === undefined ? [] : [{ [names.ref]: input.ref, ...(elements.length ? { [names.elements]: elements } : {}), ...defaultFacts(source, binding.identity_from, binding.parts, binding.separator) }];
+  });
+  return entries.length ? { [names.defaulted]: { [names.says]: planningConfig.texts.defaulted_says, [grouped.inputs]: entries } } : {};
 }
 
 export function planView(plan: Plan): JsonObject {
@@ -217,6 +230,7 @@ export function planView(plan: Plan): JsonObject {
   const optional = new Set(plan.optional.map((entry) => entry.ref));
   const stepFacts = new Map(plan.steps.map((step) => [step.key, operationFacts(step)]));
   const shared = sharedFacts(plan, stepFacts);
+  const shown = new Set(plan.shown_lists);
   return {
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
@@ -226,16 +240,18 @@ export function planView(plan: Plan): JsonObject {
     operations: Object.fromEntries(shared),
     ...stepsView(plan, plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!))),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
+    ...(plan.steps.some((step) => step.role === roles.lookup) || plan.questions.some(offersMatch) ? { [planningConfig.refs.replies.named_records]: { [planningConfig.refs.replies.says]: planningConfig.texts.named_records_says } } : {}),
     inputs: inputsView(plan, optional),
     ...uncheckedView(plan.inputs),
+    ...defaultedView(plan),
     ...copied(plan),
-    questions: plan.questions as unknown as JsonValue,
+    questions: plan.questions.map((question) => withShownLists(question, shown)) as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: optionalView(plan) } : {}),
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
     ...(plan.written_lists.length ? { written_lists: { says: interleave(planningConfig.texts.written_lists_says, [planningConfig.answers.answer_forms.written_list]), lists: writtenListsView(plan) } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
-    ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }) }),
+    ...conditionForms(Object.fromEntries(plan.shown_lists.map((key) => [key, plan.lists[key]!])), { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }) }),
     blocked: plan.blocked as unknown as JsonValue,
   };
 }

@@ -20,7 +20,8 @@
   "request": {
     "goal": "goal",
     "answers": "answers",
-    "expand": "expand"
+    "expand": "expand",
+    "lists": "lists"
   },
   "goal": {
     "operations": "operations"

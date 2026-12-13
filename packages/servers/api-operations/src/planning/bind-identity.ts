@@ -2,7 +2,7 @@ import { identityAnswer, identityQuestion } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, compareModes, isGapResource, isIdentitySource, isLoaded, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
-import type { PlanningCorpus } from "./types.js";
+import type { MemberForms, PlanningCorpus, Question } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -12,6 +12,7 @@ import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
+import { memberForms } from "./question-shape.js";
 
 const answered = { answered: true } as const;
 
@@ -19,13 +20,18 @@ interface IdentityBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "enumChoices" | "valueSource">;
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly graph: Pick<PlanGraph, "defer" | "unfilter">;
-  readonly sets: Pick<PlanSets, "registerIdentity" | "registerListInput" | "sameAsCandidates">;
+  readonly sets: Pick<PlanSets, "compatible" | "registerIdentity" | "registerListInput" | "sameAsCandidates">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
-  readonly forms: Pick<PlanForms, "listConditions">;
+  readonly forms: Pick<PlanForms, "answeredConditions" | "listConditions" | "setConditions">;
   readonly answers: Pick<PlanAnswers, "answer" | "given">;
   readonly feedback: Pick<PlanFeedback, "ask">;
   readonly relations: Pick<PlanInputRelations, "deferSameAs">;
-  readonly supply: Pick<SourceSupply, "selectSet" | "supplied">;
+  readonly supply: Pick<SourceSupply, "selectSet" | "suppliable" | "supplied">;
+}
+
+export interface AwaitedIdentity {
+  readonly ref: string;
+  readonly source: IdentitySource;
 }
 
 export class IdentityBindings {
@@ -47,11 +53,7 @@ export class IdentityBindings {
       }
       if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
       this.ports.registry.record(baseInput(context, member, required, states.unresolved));
-      const list = this.ports.catalog.listOf(source);
-      const enumChoices = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.ports.corpus.enumChoices(entry[KEYS.enum_ref])));
-      const listed = list !== undefined ? await this.ports.forms.listConditions(source, list) : undefined;
-      const candidates = this.ports.sets.sameAsCandidates(key, source);
-      this.ports.feedback.ask(identityQuestion(context, member, source, { list, enumChoices, listed, candidates }));
+      this.ports.feedback.ask(await this.question(context, member, source));
       return;
     }
     const binding = identityAnswer(context, member, source, answer, (source) => this.ports.catalog.listOf(source));
@@ -61,11 +63,29 @@ export class IdentityBindings {
       return;
     }
     if (binding.kind === bindings.set) {
+      const list = this.ports.catalog.listOf(source);
+      if (list !== undefined) await this.ports.forms.answeredConditions(source, list);
       await this.ports.supply.selectSet(context, member, required, source, binding.where, member[KEYS.many] !== undefined);
       return;
     }
     this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding, ...answered }));
     if (binding.kind === bindings.each || binding.token === undefined) this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
+  }
+
+  async answerForms(context: StepContext, member: ValueMember, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
+    const source = member[KEYS.source] as IdentitySource;
+    if (this.ports.supply.suppliable(context, member, true, source, takesList(member)) || await this.carriedParent(context, member, source) !== undefined) return undefined;
+    return memberForms(await this.question(context, member, source, earlier));
+  }
+
+  private async question(context: StepContext, member: ValueMember, source: IdentitySource, earlier: readonly AwaitedIdentity[] = []): Promise<Question> {
+    const list = this.ports.catalog.listOf(source);
+    const enumChoices = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.ports.corpus.enumChoices(entry[KEYS.enum_ref])));
+    const listed = list !== undefined ? this.ports.forms.setConditions(await this.ports.forms.listConditions(source, list)) : undefined;
+    const order = new Map(context.loaded.document[KEYS.members].map((entry, index) => [ref(context.key, entry[KEYS.member]), index]));
+    const awaited = earlier.filter((other) => this.ports.sets.compatible(source, other.source)).map((other) => other.ref);
+    const candidates = [...this.ports.sets.sameAsCandidates(ref(context.key, member[KEYS.member]), source), ...awaited].sort((left, right) => (order.get(left) ?? -1) - (order.get(right) ?? -1));
+    return identityQuestion(context, member, source, { list, enumChoices, listed, candidates });
   }
 
   private async carriedParent(context: StepContext, member: ValueMember, source: IdentitySource): Promise<{ readonly anchor: string; readonly input: string; readonly record_member: string } | undefined> {

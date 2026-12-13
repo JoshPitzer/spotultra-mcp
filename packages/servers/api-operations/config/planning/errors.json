@@ -227,6 +227,7 @@
     "expand_lists": "expand may name only these lists, the ones with child lists: ",
     "expand_none": "expand names a child list, and no list in this plan has one: plan without expand.",
     "expand_children": "expand may name only these child lists of that list: ",
+    "lists_form": "lists is true, to show the conditions of every list a set may use, or false",
     "match_no_lookup": "this input is not looked up in a list, so a match cannot name its value: answer it with value",
     "element_forms": "each element of this input is answered with value, exactly as the person states it, or with match, naming the record its value is looked up in; an element that is itself a list takes each",
     "source_name_with_match": [
@@ -241,6 +242,19 @@
     "condition_lookup_unavailable": [
       "a record can be named here only when this set also states ",
       ", each with one value; otherwise state the value as text"
+    ],
+    "default_pending": [
+      "a null element is left to the default only once ",
+      " is named with match in ",
+      ": answer that input first, or state every element"
+    ],
+    "default_elements": [
+      "a null element is left to the default only where the default applies, at these elements: ",
+      "; state a value for every other element"
+    ],
+    "default_off": [
+      "the default is off here, because the list it is read from (",
+      ") is not available, so no null element is left to it; state a value for every element"
     ]
   },
   "fields": {

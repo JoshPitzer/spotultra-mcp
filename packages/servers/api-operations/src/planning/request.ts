@@ -111,7 +111,9 @@ export function parsePlanRequest(value: unknown): PlanRequest {
   const answers: Record<string, Answer> = {};
   for (const [key, entry] of Object.entries(raw)) answers[key] = parseAnswer(entry, key);
   const expand = parseExpand(value[requestNames.expand]);
-  return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }) });
+  const lists = value[requestNames.lists];
+  if (lists !== undefined && typeof lists !== "boolean") requestInvalid(requestNames.lists, errors.reasons.lists_form);
+  return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }), ...(lists === true ? { lists } : {}) });
 }
 
 function answerRequest(answer: Answer): JsonObject {

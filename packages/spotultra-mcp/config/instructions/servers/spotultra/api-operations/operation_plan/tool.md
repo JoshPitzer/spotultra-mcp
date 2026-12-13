@@ -2,6 +2,8 @@ Plans REST operations for `operation_run`. Nothing is sent and no records are re
 
 Use it when the person names records instead of giving IDs, means many records, or the job needs several operations. For one operation whose input values you have, use `operation_call`.
 
+Do not check names by hand first. `operation_run` resolves each name against its list and stops with the chosen records for confirmation before any write; several fits come back as candidates to pick from, not as a failure. Answer a record the person named with `match` even when you hold its ID: the run reads the same lists either way.
+
 ## Steps
 
 1. Send the goal alone: `{"goal":{"operations":["fabric/567"]}}`, operation IDs from `operation_search` in run order. The reply shows every ref.
@@ -22,6 +24,7 @@ Required: `goal`.
 | `goal` | Always, identical on every call and on `operation_run`. | `{"operations":["fabric/567"]}` |
 | `answers` | Answering refs from a reply: ref → exactly one answer form (`match`, `id`, `set`, `each`, `same_as`, `value`, `file`, `branch`, `from_record`, `token`). | `{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}` |
 | `expand` | Seeing a child list's own conditions before writing a `where` on it. | `[{"list":"fabric/106","child":"fabric/410"}]` |
+| `lists` | The person means records by conditions: shows the conditions each `set` may use. | `true` |
 
 Refs are `g<N>/<member>`: N is the goal position, the member as `inputs` shows it (`path_parameters:workspaceId`, `body:displayName`), never an `operation_call` slot key (`path:workspaceId`). Copy refs from the reply.
 
@@ -29,12 +32,14 @@ Refs are `g<N>/<member>`: N is the goal position, the member as `inputs` shows i
 
 | Reply shows | Do |
 |---|---|
-| `questions[]` | Required inputs still open: answer each `ref` in a form its `answer_forms` lists. |
+| `questions[]` | Required inputs still open: answer each `ref` in a form its `answer_forms` lists. Each form and key is defined in this tool's `answers` instructions (`"parameter":["answers"]`). |
+| `named_records` | How the run resolves names, as above. |
 | `optional` | Answer the inputs the person's words cover: a new name, a description, a setting. |
 | `read_conditions` | Optional: `{"set":{"where":{...}}}` on `g<N>/list` keeps only matching records. |
-| `lists`, `condition_forms` | The conditions a `set.where` may use, and the names of the forms they take (see Condition forms). |
+| `lists`, `condition_forms` | The conditions a `set.where` may use, and the names of the forms they take (see Condition forms). Shown with `"lists": true`; without it, only for `read_conditions`, for `expand`, and for a `set` answer whose list another question still offers. |
 | `proposed` | Filled from another step: no answer needed. |
 | `unchecked` | Values stated for inputs that name existing things, used as given. Where the person named the record, answer again with `match` as `remedy` says; otherwise confirm the value with the person. |
+| `defaulted` | Inputs the plan fills by default from a record of `list`, joined from `parts`; the run shows each filled value for confirmation. No answer needed; answer with `value` only where the person states another value. |
 | `written_lists` | Body lists the person writes: answer with `each`. |
 | `without_content`, `conditions_read_as` | Tell the person before running. |
 | `blocked` | Inputs the plan cannot fill. |

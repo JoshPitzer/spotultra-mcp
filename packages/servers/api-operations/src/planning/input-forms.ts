@@ -39,6 +39,7 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
     ref: ref(context.key, member[KEYS.member]), kind: member[KEYS.kind],
     ask: credential !== undefined ? interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]) : personAsk(context, member, prompt) + (personForm === undefined ? "" : interleave(texts.person_ask_form, [personForm[KEYS.evidence]])), why: why ?? inputReason(context),
     answer_forms: {
+      ...prompt?.forms,
       value: true,
       ...(credential === undefined ? {} : { credential }),
       ...(instruction === undefined ? {} : { credential_instruction: instruction }),
@@ -49,7 +50,6 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
       ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
       ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
       ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),
-      ...prompt?.forms,
     },
   };
 }

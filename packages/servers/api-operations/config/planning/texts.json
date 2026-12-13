@@ -17,7 +17,7 @@
   "identity_ask": [
     "Which record of ",
     " is meant for ",
-    "? Give it as the person named it."
+    "? If the person named it, name it with match, even if you hold its ID; id is for an ID the person gave."
   ],
   "identity_set_ask": [
     "Which records of ",
@@ -60,8 +60,8 @@
   ],
   "source_lookup_ask": [
     "What should ",
-    " be? Give it exactly as the person states it, with value, or name the record in ",
-    " with match."
+    " be? Name its record in ",
+    " with match as the person did, or give it with value exactly as the person states it."
   ],
   "source_lookup_off": [
     "",
@@ -72,9 +72,9 @@
     "Which ",
     " is meant for ",
     "? Name it as the person did, with match on a member of ",
-    ", or give its Microsoft Entra object ID exactly as the person states it, with value. Several principals with the same name stop the run and are shown; none is ever picked."
+    ", or give its Microsoft Entra object ID exactly as the person states it, with value. Several principals with the same name come back as candidates to pick from; none is picked for you."
   ],
-  "lookup_condition_says": "The value is a Microsoft Entra object ID. Give it as text exactly as the person states it, or name the principal as {\"match\": {\"<member>\": \"<the person's words>\"}} with a member listed under match for its kind, and state the condition named by `by` in the same where with that kind. Several principals with the same name stop the run and are shown.",
+  "lookup_condition_says": "The value is a Microsoft Entra object ID. Give it as text exactly as the person states it, or name the principal as {\"match\": {\"<member>\": \"<the person's words>\"}} with a member listed under match for its kind, and state the condition named by `by` in the same where with that kind. Several principals with the same name come back as candidates to pick from.",
   "blocked_unfiltered": [
     "",
     " is a directory. It is read only for one principal named with match, and never to its end."
@@ -167,7 +167,7 @@
     " Its content can be copied from a read the corpus pairs with it, planned as the goal before it: ",
     ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."
   ],
-  "match_also_says": "match may also name these members of the record, to name one record by a date, a number or an allowed value: a date as YYYY-MM-DD (any time on that day in UTC) or a date-time, a number as a JSON number, an allowed value as the person's word for it. More than one record that fits stops the run with the candidates, as for a name; nothing is picked.",
+  "match_also_says": "match may also name these members of the record: a date as YYYY-MM-DD (any time that day in UTC) or a date-time, a number as a JSON number, an allowed value as the person's word for it.",
   "steps_grouped": "Steps are grouped by the goals that share them. Goals run in the order of goal.operations, each after the goal before it. A goal's steps are listed in its group in the planner's order, and after gives what each step waits for. In a group, the step named goal is the goal itself (g7); every other step name, after entry and repeat of the goal's own is written without the goal (path_parameters:workspaceId for g7/path_parameters:workspaceId); one that names another goal keeps it, as does every ref inside where, and a goal step's after leaves out the goal before it.",
   "written_lists_says": [
     "Lists are grouped by the goals that share them: each group has goals (\"all\" for every goal of the plan) and inputs, each list its member, so its ref is <goal>/<member>. A list of the request body whose elements the person writes is answered as a whole on its own ref: {\"each\":[{...},{...}]}, one object for each element, holding the members listed. A member under files takes {\"file\":\"<path>\"} in place of a text, naming a file in the folder for files to send. Answering the members one by one is still taken, each as a list with one value for each element; a single value, when no member of the list is given as a list, is the list's only element. A question about such a member names its list under answer_forms.",
@@ -242,6 +242,11 @@
   "copied_from_record": "These inputs take no answer: each is copied from the record selected for the input named under record_of, member for member, so the request sends back what the record holds.",
   "unchecked_remedy": "Nothing in this plan checks this value: confirm it with the person.",
   "unchecked_says": "These answers name existing things by a stated value. The plan uses each as given and checks only its form, not that it exists. remedy says what to do instead; lists are the lists that would check it.",
+  "set_lists_says": [
+    "Its conditions show under lists on a call with ",
+    "."
+  ],
+  "named_records_says": "The plan reads nothing. operation_run looks each name up in its list and stops with the records it chose for confirmation before any write; several fits come back as candidates to pick from, not as a failure. So answer a record the person named with match even when you hold its ID: the run reads the same lists either way.",
   "condition_forms_says": "Each form is defined under Condition forms in the operation_plan instructions: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_plan\"}.",
   "child_member_label": [
     "",
@@ -252,8 +257,8 @@
   "written_list_lookup_says": " In the list's answer, an element may name its record for this member with {\"match\": {...}} in place of the value.",
   "any_of_lookup_ask": [
     "What should ",
-    " be? Give it exactly as the person states it, with value, or name its record with match in one of these lists: ",
-    ". match_by_list shows each list's members: a match that states a member only one list has is looked up there, and one that fits several lists is asked about."
+    " be? Name its record with match as the person did, in one of these lists: ",
+    ". match_by_list shows each list's members: a match that states a member only one list has is looked up there, and one that fits several lists is asked about. Give it with value only as the person states it exactly."
   ],
   "lookup_list_ask": [
     "Which list holds the record named for ",
@@ -263,5 +268,12 @@
     "",
     " holds: ",
     ""
-  ]
+  ],
+  "default_pending_says": [
+    "Leave it unanswered where ",
+    " is named with match in ",
+    ": the plan then fills it by default. The run reads list, takes the record whose identity is the value of identity_from, and joins parts with separator (a field part with optional drops out where the record lacks it), and shows the filled value for confirmation before anything is sent. Answer with value only where the person states the value."
+  ],
+  "defaulted_says": "These inputs are filled by default, not stated by the person: the run reads list, takes the record whose identity is the value of identity_from, and joins parts with separator (a field part with optional drops out where the record lacks it). The run shows each filled value for confirmation before anything is sent, and asks for the value where no single record or a required field is missing. Answer the input with value to state another.",
+  "default_elements_says": "The plan fills only the elements listed under elements by default. Answer with value as a list: null at each of those elements leaves it to the default, and every other element takes the value the person states. The run reads list, takes the record whose identity is the value of identity_from, and joins parts with separator."
 }

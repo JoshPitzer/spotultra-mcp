@@ -56,6 +56,10 @@ function scalar(value: unknown): boolean {
   return typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
 }
 
+function fewer(value: unknown, path: string, out: Violations): void {
+  if (Array.isArray(value) && value.length < shape.minimum_items) out.add(text.too_few, [String(shape.minimum_items), path]);
+}
+
 function checkType(value: unknown, type: string, path: string, out: Violations): void {
   if (out.full) return;
   const [head, rest] = split(type);
@@ -73,8 +77,12 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) out.add(text.wrong_type, [type, path]);
       return;
     case types.several:
-      if (Array.isArray(value) && value.length < shape.several_minimum) out.add(text.too_few, [String(shape.several_minimum), path]);
+      fewer(value, path, out);
       checkType(value, types.distinct + shape.type_separator + rest, path, out);
+      return;
+    case types.plural:
+      fewer(value, path, out);
+      checkType(value, types.list + shape.type_separator + rest, path, out);
       return;
     case types.json:
       return;

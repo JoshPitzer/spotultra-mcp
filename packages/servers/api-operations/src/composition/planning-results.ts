@@ -1,4 +1,4 @@
-import { KEYS, executorSettings, isLoaded, requestMember, shared, sourcesConfig, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, addressParts, executionConfig, executorSettings, interleave, isLoaded, requestMember, shared, sourcesConfig, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
 import { compositionConfig } from "./config.js";
 
 type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
@@ -7,11 +7,11 @@ export function createResultIndex(catalog: OperationCatalog, layer: ValueSourceL
   const declared = new Map<string, Result[]>();
   function declareResults(id: string, contract: LoadedOperationContract): void {
     const toSource = (address: string): string => {
-      const at = address.indexOf(sourcesConfig.addresses.separator);
-      const location = address.slice(0, at);
-      const rest = address.slice(at);
-      if (location === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
-      if (location === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
+      const { section, path } = addressParts(address);
+      if (section === "") throw new ApiOperationsError(executionConfig.codes.contract_invalid, interleave(compositionConfig.results.unseparated, [address]));
+      const rest = sourcesConfig.addresses.separator + path;
+      if (section === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
+      if (section === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
       return requestMember(address);
     };
     const reference = (plane: string, spotultraId: string): string => [Object.entries(executorSettings.providers).find(([, provider]) => provider.plane === plane)?.[0] ?? plane, spotultraId].join(shared.paths.separator);

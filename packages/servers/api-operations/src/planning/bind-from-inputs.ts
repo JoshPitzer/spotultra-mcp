@@ -1,4 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
+import { partRefs } from "./references.js";
 import { KEYS, isUnder, type FromInputsSource, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
@@ -24,6 +25,6 @@ export class FromInputsBindings {
     const row = rowOf(member[KEYS.member]);
     const filled = row === undefined || this.ports.registry.inputs.some((input) => input.step === context.key && input.member !== member[KEYS.member] && isUnder(input.member, row) && input.binding !== undefined && input.state !== states.left_out);
     if (!filled) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
-    this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.joined, parts: source[KEYS.parts].map((part) => ref(context.key, part)), separator: source[KEYS.separator] } }));
+    this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.joined, parts: partRefs(context.key, source[KEYS.parts]), separator: source[KEYS.separator] } }));
   }
 }

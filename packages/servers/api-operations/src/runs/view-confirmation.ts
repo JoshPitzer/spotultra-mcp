@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, roles, uncheckedView, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, listLabel, roles, uncheckedView, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, skipSays, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -73,8 +73,23 @@ function callerScope(run: RunView, set = run.plan.set): JsonObject {
   return scoped.length ? { scope: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
 }
 
+function defaultedInputs(run: RunView, steps: ReadonlySet<string>): JsonObject {
+  const filled = run.plan.inputs.flatMap((input) => {
+    const binding = input.binding;
+    if (binding?.kind !== bindings.defaulted || !steps.has(input.step)) return [];
+    return [...new Set(binding.lookups.map((lookup) => lookup.step))].flatMap((key) => {
+      const step = run.plan.steps.find((candidate) => candidate.key === key);
+      const source = step?.source;
+      const elements = binding.lookups.filter((lookup) => lookup.step === key && lookup.at.length > 0).map((lookup) => [...lookup.at]);
+      const held = step?.repeat === undefined ? [{ selection: run.selections.get(key) }] : (run.items ?? []).map((item) => ({ item: item.name, selection: item.selections?.get(key) }));
+      return source === undefined ? [] : held.flatMap(({ selection, ...item }) => selection === undefined ? [] : [{ ref: input.ref, ...(elements.length ? { elements } : {}), ...item, value: selection.identities[0] ?? null, list: listLabel(source), record: selection.names[0] ?? "" }]);
+    });
+  });
+  return filled.length ? { [sections.defaulted]: { says: texts.defaulted_says, inputs: capped(filled) } } : {};
+}
+
 function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
-  const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step)).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
+  const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step) && input.binding?.kind !== bindings.defaulted).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
     const selection = run.selections.get(step.key);
@@ -122,6 +137,7 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
     },
     ...filledBy(run, new Set(shown.map((write) => String(write.step)))),
     ...uncheckedView(run.plan.inputs),
+    ...defaultedInputs(run, new Set(shown.map((write) => String(write.step)))),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays(startsWork) }),
     ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
   };
@@ -180,6 +196,7 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     ...(run.conversions.length === 0 ? {} : { converted: capped(run.conversions).map((entry) => ({ says: convertedSays(entry), ref: entry.ref, read: entry.read, sent: entry.sent })) }),
     ...lookedUp(run, new Set(byStep.keys())),
     ...uncheckedView(run.plan.inputs),
+    ...defaultedInputs(run, new Set(byStep.keys())),
     ...(run.plan.sets ? { sets: run.plan.sets.map((group) => {
       const selected = run.selections.get(group.ref);
       return { ref: group.ref, step: group.step, count: selected?.records.length ?? 0, records_read: selected?.read.records.length ?? 0,

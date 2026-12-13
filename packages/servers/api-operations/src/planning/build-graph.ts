@@ -10,7 +10,7 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { resourceSteps } from "./condition-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
 import { resolveSupplierBindings } from "./supplier-bindings.js";
-import { stepSpec } from "./references.js";
+import { defaultInputs, inputParts, stepSpec } from "./references.js";
 
 const { texts } = planningConfig;
 
@@ -60,6 +60,11 @@ export class PlanGraph {
       });
       return shared ? [{ step, entry, heldContext }] : [];
     });
+  }
+
+  deferredSource(key: string): IdentitySource | undefined {
+    const source = this._steps.get(key)?.source ?? this._deferred.find((task) => task.ref === key)?.source;
+    return source === undefined || isChildList(source) ? undefined : source;
   }
 
   holds(context: StepContext, source: IdentitySource): boolean {
@@ -180,6 +185,7 @@ export class PlanGraph {
       case bindings.each: return [key];
       case bindings.elements: return binding.lookups.map((lookup) => lookup.step);
       case bindings.joined: return binding.parts.flatMap((part) => this.producers(part, seen));
+      case bindings.defaulted: return [...binding.lookups.map((lookup) => lookup.step), ...inputParts(binding.parts).flatMap((part) => this.producers(part, seen))];
       case bindings.same_as: case bindings.context: return this.producers(binding.ref, seen);
       case bindings.same_record: return this.producers(binding.anchor, seen);
       default: return [];
@@ -198,10 +204,13 @@ export class PlanGraph {
       }
     }
     for (const step of this._steps.values()) {
+      const served = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves);
       for (const match of step.source?.[KEYS.match] ?? []) {
-        const consumer = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.step;
-        for (const producer of consumer === undefined ? [] : this.producers(ref(consumer, match[KEYS.equals]))) if (producer !== step.key) step.after.add(producer);
+        for (const producer of served === undefined ? [] : this.producers(ref(served.step, match[KEYS.equals]))) if (producer !== step.key) step.after.add(producer);
       }
+      const binding = served?.binding;
+      const used = binding?.kind === bindings.defaulted ? defaultInputs(binding.identity_from, binding.parts) : [];
+      for (const producer of used.flatMap((key) => this.producers(key))) if (producer !== step.key) step.after.add(producer);
     }
     const result: PlanStep[] = [];
     const placed = new Set<string>();

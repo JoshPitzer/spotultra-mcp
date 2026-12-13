@@ -37,8 +37,8 @@ Start: `goal`, `answers`, `start_token`, and optionally `select`, `max_items`, `
 | `status` | Do |
 |---|---|
 | `running` | `{"run_id":"<run_id>","wait":true}` |
-| `needs_answer` | `stop.reason` says why (e.g. `no_match`). Answer the ref with a candidate's `token`; all candidates: `read {"choices":true}`. |
-| `needs_confirmation` | Show the person `confirmation.writes`, then `confirm` with `confirmation.digest`, or `discard`. Use `confirmation.skip_failures.digest` only if the person said to carry on past records that fail. |
+| `needs_answer` | `stop.reason` says why (e.g. `no_match`). Answer the ref with a candidate's `token`; all candidates: `read {"choices":true}`. For `default_unavailable`, no default could be filled: answer the ref with `value` as the person states it; where `answer_forms.default.elements` lists elements that keep their default, give `null` at those. |
+| `needs_confirmation` | Show the person `confirmation.writes`, and tell them which values in `confirmation.defaulted` were filled by default, then `confirm` with `confirmation.digest`, or `discard`. Use `confirmation.skip_failures.digest` only if the person said to carry on past records that fail. |
 | `paused` | Fix what `stop.detail` names, then `continue`. |
 | `completed`, `stopped`, `failed` | Final. `read` still works. To run again, start with a new `start_token`. |
 

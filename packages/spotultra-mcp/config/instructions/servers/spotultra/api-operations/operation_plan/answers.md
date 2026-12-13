@@ -10,17 +10,17 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 
 ## Forms
 
-`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored. Several fits stop the run with candidates.
+`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored. Several fits come back from the run as candidates to pick from.
 ```json
 {"match":{"displayName":"Silver","type":"Lakehouse"}}
 ```
 
-`id`: one record the plan would look up, when you have its ID. An ID for an input with `kind: gap` is a `value`.
+`id`: one record by an ID the person gave. A record the person named takes `match`, even when you hold its ID. An ID for an input with `kind: gap` is a `value`.
 ```json
 {"id":"<workspace id>"}
 ```
 
-`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, forms named in `condition_forms`, defined under Condition forms in the `operation_plan` tool instructions.
+`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions` (send `"lists": true` to see them), forms named in `condition_forms`, defined under Condition forms in the `operation_plan` tool instructions.
 ```json
 {"set":"all"}
 {"set":{"where":{"displayName":{"starts_with":"Test"},"type":{"any_of":["Report","Dashboard"]}}}}
@@ -51,7 +51,7 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 {"file":"definition.json"}
 ```
 
-`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call. An entry's `member_forms` gives the answer forms of each member looked up in a list, as its own question would.
+`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Answer that entry's members in the same call. An entry's `member_forms` gives, for each required member looked up in a list, the `ask` and `answer_forms` its own question would show. When a member's `answer_forms` equal those of a member shown earlier in the same question, its entry gives `answer_forms_as` with that member in their place. That member may be the same one, shown for an earlier branch.
 ```json
 {"g1/choice:body:principal":{"branch":"User"},"g1/body:principal.id":{"match":{"userPrincipalName":"<sign-in name>"}}}
 ```
@@ -62,6 +62,16 @@ Answers by ref: each ref maps to exactly one form. Resend all answers on every c
 ```
 
 `token`: a candidate an `operation_run` reply listed; send it on that run.
+
+## Other keys in `answer_forms`
+
+- `match_by_list`: the lists a `match` can name the record in, each with the members a match may state. A match whose members only one list has is looked up there; one that fits several lists is asked about.
+```json
+{"match":{"name":"customer","schema_name":"dbo"}}
+```
+- `existing`: the value names a thing that already exists, of the kind given (`onelake-path`). A `value` is sent as stated and listed under `unchecked`; where `match` or `match_by_list` is offered, name the record instead.
+- `default`: once the input named in `says` is answered with `match` in the list named there, the plan fills this input by default: leave it unanswered then. The run reads `list`, takes the record whose identity is the value of `identity_from`, and joins `parts` with `separator`. Answer with `value` only where the person states the value. Where `default` lists `elements`, only those elements of the list are filled by default: answer with `value` as a list, `null` at each of them and the person's value at every other element.
+- `form`: the shape a `value` must take. `evidence` quotes the source; `named` is a known format, such as `onelake-item-path`: a path under the item's root, beneath `Files`, `Tables` or a user-created folder, for example `Files/raw/sales.csv`.
 
 ## Errors
 

@@ -24,7 +24,7 @@ type AcceptsFrom = "person" | "gap";
 
 export type ChoiceApplies = "always" | "when-present";
 
-export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "several" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
+export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "several" | "plural" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
 
 export interface Paging {
   readonly by: PagingMode;
@@ -143,6 +143,24 @@ export type IdentityPart = UrlIdentityPart | PathIdentityPart;
 
 export interface FromInputsSource {
   readonly parts: readonly string[];
+  readonly separator: string;
+}
+
+export interface LiteralPart {
+  readonly literal: string;
+}
+
+export interface FieldPart {
+  readonly field: string;
+  readonly optional?: boolean;
+}
+
+export type DefaultPart = string | LiteralPart | FieldPart;
+
+export interface PersonDefault {
+  readonly when?: { readonly member: string; readonly resolved_by: string };
+  readonly record: { readonly source: IdentitySource; readonly identity_from: string };
+  readonly parts: readonly DefaultPart[];
   readonly separator: string;
 }
 
@@ -265,6 +283,7 @@ export interface ValueMember {
   readonly qualifies?: readonly string[];
   readonly gap?: string;
   readonly lookup?: Lookup | SourceLookup | AnyOfLookup;
+  readonly default?: PersonDefault;
   readonly sign_in_name?: SignInName;
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
@@ -422,6 +441,14 @@ export function isSourceLookup(lookup: Lookup | SourceLookup | AnyOfLookup): loo
 
 export function isAnyOfLookup(lookup: Lookup | SourceLookup | AnyOfLookup): lookup is AnyOfLookup {
   return KEYS.any_of in lookup;
+}
+
+export function isLiteralPart(part: DefaultPart): part is LiteralPart {
+  return typeof part !== "string" && KEYS.literal in part;
+}
+
+export function isFieldPart(part: DefaultPart): part is FieldPart {
+  return typeof part !== "string" && KEYS.field in part;
 }
 
 export function isPathIdentityPart(part: IdentityPart): part is PathIdentityPart {

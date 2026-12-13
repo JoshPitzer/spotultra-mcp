@@ -3,7 +3,8 @@
   "binding_refs": [
     "step",
     "ref",
-    "set"
+    "set",
+    "identity_from"
   ],
   "binding_elements": "elements",
   "binding_lookups": "lookups",
@@ -14,12 +15,22 @@
   },
   "replies": {
     "member_forms": "member_forms",
+    "answer_forms_as": "answer_forms_as",
+    "match_by_list": "match_by_list",
+    "named_records": "named_records",
     "unchecked": "unchecked",
     "says": "says",
     "ref": "ref",
     "value": "value",
     "remedy": "remedy",
-    "lists": "lists"
+    "lists": "lists",
+    "default": "default",
+    "defaulted": "defaulted",
+    "list": "list",
+    "identity_from": "identity_from",
+    "parts": "parts",
+    "separator": "separator",
+    "elements": "elements"
   },
   "goal_step": "goal",
   "goal_prefix": "g",

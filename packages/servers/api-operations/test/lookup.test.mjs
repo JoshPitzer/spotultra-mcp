@@ -371,7 +371,7 @@ test("a name in a condition without the type condition, or with the lookup decli
 test("the conditions offered for a set show the lookup only for the kinds that are enabled", async (t) => {
   const offered = async (granted) => {
     const { plan } = await setup(t, granted);
-    const made = await plan({ goal: { operations: ["fabric/24"] }, answers: { "g1/path_parameters:connectionId": { value: connection } } });
+    const made = await plan({ goal: { operations: ["fabric/24"] }, answers: { "g1/path_parameters:connectionId": { value: connection } }, lists: true });
     return made.lists[question(made, "g1/path_parameters:connectionRoleAssignmentId").answer_forms.set.conditions_in].conditions.find((entry) => entry.member === "principal.id");
   };
   assert.deepEqual((await offered(["User.ReadBasic.All"])).lookup, { by: "principal.type", match: { User: ["displayName", "userPrincipalName", "mail"] }, says: texts.lookup_condition_says });

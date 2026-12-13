@@ -1,6 +1,7 @@
 {
   "states": {
     "stated": "stated",
+    "defaulted": "defaulted",
     "set": "set",
     "each": "each",
     "same_as": "same_as",
@@ -32,7 +33,8 @@
     "files": "files",
     "record_member": "record_member",
     "runtime": "runtime",
-    "joined": "joined"
+    "joined": "joined",
+    "defaulted": "defaulted"
   },
   "roles": {
     "goal": "goal",
@@ -47,6 +49,7 @@
   },
   "answerable_states": [
     "stated",
+    "defaulted",
     "set",
     "each",
     "same_as",

@@ -9,6 +9,7 @@ import { memberValue, recordName } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
+import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
@@ -22,13 +23,9 @@ const outcomes = codes.outcomes;
 const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const unfitted: readonly string[] = [bindings.value, bindings.elements, bindings.joined, bindings.file, bindings.files];
+const unfitted: readonly string[] = [bindings.value, bindings.elements, bindings.defaulted, bindings.joined, bindings.file, bindings.files];
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
 const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
-
-function scalarPart(value: unknown): boolean {
-  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-}
 
 function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
   const [head, ...rest] = path;
@@ -94,13 +91,10 @@ export class RunInputs {
       case bindings.files: return binding.paths.map((path) => new FileReference(path));
       case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input, binding.step)).value;
       case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : this.selections.selectedAt(input.ref, item)?.identities;
-      case bindings.elements: return this.elements(input, binding.value, binding.lookups, item);
+      case bindings.elements: case bindings.defaulted: return this.elements(input, binding.value, binding.lookups, item);
       case bindings.joined: {
-        const parts = binding.parts.map((part) => { const target = executionInput(this.run, part); return target === undefined ? undefined : this.evaluateBinding(target, target.binding, item, evaluation); });
-        if (!parts.every((part) => part !== undefined && part !== null)) return undefined;
-        const unjoinable = binding.parts.find((_, index) => !scalarPart(parts[index]));
-        if (unjoinable !== undefined) throw new RunStop(stops.joined_part_not_scalar, interleave(texts.joined_part_not_scalar, [input.ref, unjoinable]));
-        return parts.map(String).join(binding.separator);
+        const joined = joinParts(input.ref, binding.parts, binding.separator, { input: (part) => { const target = executionInput(this.run, part); return target === undefined ? undefined : this.evaluateBinding(target, target.binding, item, evaluation); } });
+        return joined.kind === joinedKinds.text ? joined.text : undefined;
       }
       case bindings.set: {
         if (item === undefined) return undefined;

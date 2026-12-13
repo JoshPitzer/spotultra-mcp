@@ -16,7 +16,7 @@ type ListForIdentity = (source: IdentitySource) => ListEntry | undefined;
 interface QuestionFacts {
   readonly list: ListEntry | undefined;
   readonly candidates: string[];
-  readonly listed: string | undefined;
+  readonly listed: JsonObject | undefined;
   readonly enumChoices: readonly EnumChoices[];
 }
 
@@ -166,7 +166,7 @@ export function identityQuestion(context: StepContext, member: ValueMember, sour
       ...(narrow.length ? { narrow_by: narrow } : {}),
       ...matchAs(source, list),
       id: shortMember(source[KEYS.records], source[KEYS.identity]),
-      set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
+      set: { ...(listed === undefined ? { conditions: [] } : listed), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
       ...(many !== undefined ? { each: true } : {}),
       ...(candidates.length ? { same_as: candidates } : {}),
       ...(rules === undefined ? {} : { records_not_taken: recordRules(source, rules) }),

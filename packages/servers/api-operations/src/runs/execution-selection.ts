@@ -19,6 +19,7 @@ import type { RunTransport } from "./execution-transport.js";
 import { observedConditions } from "./selection-evidence.js";
 import { emptySelectionExplanation, membersNotReturnedExplanation, outsideListExplanation, unlistedNameExplanation } from "./selection-explanation.js";
 import { RunSelectionLookup } from "./selection-lookup.js";
+import { RunDefaultSelection } from "./selection-default.js";
 import { executionInput, executionHeld, executionGoals, executionSelections } from "./execution-facts.js";
 import { RunSelectionQuestions, unreturnedSelectionMembers, type SelectionQuestionFacts } from "./selection-questions.js";
 import type { ServedLookup } from "./match-question.js";
@@ -36,12 +37,14 @@ export class RunSelection {
   private readonly traversals: RunSelectionTraversal;
   private readonly questions: RunSelectionQuestions;
   private readonly lookups: RunSelectionLookup;
+  private readonly defaults: RunDefaultSelection;
   private readonly waits = new Map<string, readonly string[]>();
   private readonly relatedEdges = new Set<string>();
 
   constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: SelectionCapability, private readonly state: RunSelectionState, signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
     this.questions = new RunSelectionQuestions(tokens);
     this.lookups = new RunSelectionLookup(deps, run, catalog, inputs, lists, transport, signal);
+    this.defaults = new RunDefaultSelection(run, inputs);
     this.traversals = new RunSelectionTraversal(deps, run, state, signal, inputs, lists, this.lookups, {
       waited: (step) => this.waited(step),
       selection: (step, source, read, found, callerScoped) => this.selection(step, source, read, found, callerScoped),
@@ -124,6 +127,7 @@ export class RunSelection {
     if (step.role === roles.condition && perRecord) return;
     const read = correction === undefined ? await this.lookup(step, source, item) : (step.repeat !== undefined && item !== undefined ? item.lookups : this.run.lookups)?.get(step.key) ?? await this.lookup(step, source, item);
     (step.repeat !== undefined && item !== undefined ? this.state.item(item)!.lookups ??= new Map() : this.run.lookups).set(step.key, read);
+    if (served !== undefined && binding?.kind === bindings.defaulted) { executionSelections(this.run, step, this.state.item(item)).set(step.key, this.defaults.select(step, source, read, served, binding, await this.recordMatcher(step, source, item), item)); return; }
     if (step.role === roles.selection) { executionSelections(this.run, step, this.state.item(item)).set(step.key, await this.select(step, source, read)); return; }
     const specs: readonly { token?: string; id?: string; match?: Readonly<Record<string, JsonValue>> }[] = correction !== undefined ? [correction] : tokenKey !== undefined ? [{ token: tokenKey }] : binding?.kind === bindings.each ? binding.elements : step.role === roles.condition ? (step.condition_match === undefined ? [] : [step.condition_match]) : own !== undefined ? [own] : [];
     const consumerMember = served === undefined ? undefined : this.catalog.memberDocument(served);

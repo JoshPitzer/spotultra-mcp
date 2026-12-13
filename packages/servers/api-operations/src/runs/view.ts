@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { planRequestMembers, bindings, conditionForms, isChildRow, ownListRef, requestAnswers, roles, type PlanStep } from "../planning/execution-contract.js";
+import { planRequestMembers, bindings, conditionForms, isChildRow, ownListRef, requestAnswers, roles, setLists, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
@@ -109,7 +109,8 @@ function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
 }
 
 export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly questions: RunView["questions"]; readonly request: RunState["request"] }): JsonObject {
-  const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)));
+  const offered = new Set(run.questions.flatMap(setLists));
+  const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => offered.has(key)));
   const children = Object.values(lists).some((list) => Array.isArray(list.conditions) && list.conditions.some((row) => isObject(row) && isChildRow(row)));
   return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}) };
 }

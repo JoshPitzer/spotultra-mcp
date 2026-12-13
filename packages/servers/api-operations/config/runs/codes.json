@@ -46,7 +46,8 @@
     "values_unreadable": "values_unreadable",
     "member_not_returned": "member_not_returned",
     "identity_unsendable": "identity_unsendable",
-    "joined_part_not_scalar": "joined_part_not_scalar"
+    "joined_part_not_scalar": "joined_part_not_scalar",
+    "default_unavailable": "default_unavailable"
   },
   "phases": {
     "inventory": "inventory",
@@ -56,6 +57,11 @@
   "token_kinds": {
     "record": "record",
     "handle": "handle"
+  },
+  "joined_parts": {
+    "text": "text",
+    "waiting": "waiting",
+    "lacks": "lacks"
   },
   "on_failure": {
     "skip": "skip"

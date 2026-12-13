@@ -10,7 +10,7 @@ const requestNames = planRequestMembers;
 
 export function createRunFactory(deps: RunnerDependencies) {
   async function plan(request: JsonObject): Promise<{ readonly plan: Plan; readonly request: ReturnType<typeof parsePlanRequest> }> {
-    const parsed = parsePlanRequest({ [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }) });
+    const parsed = parsePlanRequest({ [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }), [requestNames.lists]: true });
     return { plan: await buildPlan(deps.corpus, parsed), request: parsed };
   }
 

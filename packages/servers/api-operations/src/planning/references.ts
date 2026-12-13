@@ -1,10 +1,22 @@
-import { KEYS, type IdentitySource } from "@spotultra/server-core";
+import { KEYS, type DefaultPart, type IdentitySource } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { bindings } from "./codes.js";
 import type { Binding, PlanStep, SelectSpec } from "./types.js";
 
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
+}
+
+export function partRefs<T extends DefaultPart>(owner: string, parts: readonly T[]): T[] {
+  return parts.map((part) => typeof part === "string" ? ref(owner, part) as T : part);
+}
+
+export function inputParts(parts: readonly DefaultPart[]): string[] {
+  return parts.filter((part): part is string => typeof part === "string");
+}
+
+export function defaultInputs(identityFrom: string, parts: readonly DefaultPart[]): string[] {
+  return [identityFrom, ...inputParts(parts)];
 }
 
 export function inputReference(owner: string, member: string): string {

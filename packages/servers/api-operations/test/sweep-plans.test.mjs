@@ -11,16 +11,19 @@ const credentialsConfig = requestsConfig.credentials;
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
 const conditionFormsSays = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8")).condition_forms_says;
+const setsIn = (question) => [question.answer_forms, ...(question.answer_forms.branch ?? []).flatMap((branch) => Object.values(branch.member_forms ?? {}).map((entry) => entry.answer_forms))].map((forms) => forms?.set?.conditions_in).filter((key) => key !== undefined);
 const fits = (compare, operator) => where.operators[operator]?.compare.includes(compare) === true || compare === "child_list" && [where.syntax.count, where.syntax.latest].includes(operator);
 
 test("every live operation plans with no answers: the plan builds, each set question finds its list, and each condition offers only operators its comparison takes", async () => {
   const seen = { operations: 0, questions: 0, lists: new Set(), conditions: 0, refused: [] };
   for (const id of liveOperations) {
     let plan;
-    try { plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} }); }
+    let bare;
+    try { [bare, plan] = await Promise.all([operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} }), operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {}, lists: true })]); }
     catch (error) { seen.refused.push(`${id}: ${error.code} ${error.message}`); continue; }
     seen.operations += 1;
     assert.equal(plan.runnable, plan.questions.length === 0 && plan.blocked.length === 0, id);
+    assert.ok(Object.keys(bare.lists ?? {}).every((key) => (bare.read_conditions ?? []).some((entry) => entry.conditions_in === key)), `${id}: without lists, only read_conditions lists are shown`);
     for (const question of plan.questions) {
       seen.questions += 1;
       assert.ok(typeof question.ask === "string" && question.ask.length > 0 && !question.ask.includes("undefined"), `${id} ${question.ref}: ${question.ask}`);
@@ -36,7 +39,7 @@ test("every live operation plans with no answers: the plan builds, each set ques
         if (condition.compare === "fixed_values") assert.ok(Array.isArray(condition.values) && condition.values.length > 0, `${id} ${condition.member} has no values`);
       }
     }
-    for (const key of Object.keys(plan.lists ?? {})) assert.ok(plan.questions.some((question) => question.answer_forms.set?.conditions_in === key) || (plan.read_conditions ?? []).some((entry) => entry.conditions_in === key), `${id}: lists holds ${key}, which no question refers to`);
+    for (const key of Object.keys(plan.lists ?? {})) assert.ok(plan.questions.some((question) => setsIn(question).includes(key)) || (plan.read_conditions ?? []).some((entry) => entry.conditions_in === key), `${id}: lists holds ${key}, which no question refers to`);
   }
   assert.deepEqual(seen.refused, []);
   assert.equal(seen.operations, liveOperations.length);

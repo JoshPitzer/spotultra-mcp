@@ -1,4 +1,5 @@
 import { ref } from "./step-context.js";
+import { defaultInputs, inputParts } from "./references.js";
 import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
@@ -67,9 +68,10 @@ export class PlanSets {
       case bindings.select: case bindings.each:
         return this.registry.inputs.filter((entry) => entry.step === input.ref).flatMap((entry) => this.inputSets(entry, seen));
       case bindings.joined: return binding.parts.flatMap((part) => this.inputSets(this.registry.byRef.get(part), seen));
-      case bindings.elements: {
+      case bindings.elements: case bindings.defaulted: {
         const steps = new Set(binding.lookups.map((lookup) => lookup.step));
-        return this.registry.inputs.filter((entry) => steps.has(entry.step)).flatMap((entry) => this.inputSets(entry, seen));
+        const parts = binding.kind === bindings.defaulted ? inputParts(binding.parts).flatMap((part) => this.inputSets(this.registry.byRef.get(part), seen)) : [];
+        return [...this.registry.inputs.filter((entry) => steps.has(entry.step)).flatMap((entry) => this.inputSets(entry, seen)), ...parts];
       }
       default: return [];
     }
@@ -201,7 +203,10 @@ export class PlanSets {
     }
     for (const step of this.graph.steps.values()) {
       if (step.role !== roles.lookup) continue;
-      const targets = this.registry.inputs.filter((input) => input.step === step.key).flatMap((input) => this.inputSets(input));
+      const own = this.registry.inputs.filter((input) => input.step === step.key).flatMap((input) => this.inputSets(input));
+      const filling = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.binding;
+      const used = filling?.kind === bindings.defaulted ? defaultInputs(filling.identity_from, filling.parts).flatMap((key) => this.inputSets(this.registry.byRef.get(key))) : [];
+      const targets = [...own, ...used];
       const served = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.step;
       const chain = served === undefined ? [] : this.groupOf(served);
       const scope = chain.findLast((candidate) => targets.some((target) => target.ref === candidate.ref || target.ref === candidate.source_ref));
@@ -248,7 +253,7 @@ export class PlanSets {
     if (selection) return selection.fills ? 1 : 0;
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.value: case bindings.elements: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
+      case bindings.value: case bindings.elements: case bindings.defaulted: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.registry.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
         const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;

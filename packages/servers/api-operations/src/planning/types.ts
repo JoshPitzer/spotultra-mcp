@@ -1,6 +1,6 @@
-import { ApiOperationsError, type CompareMode, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
-export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
+export type InputState = "stated" | "defaulted" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
 export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_list";
 
@@ -40,6 +40,7 @@ export interface PlanRequest {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
   readonly expand?: readonly ListChild[];
+  readonly lists?: true;
 }
 
 export interface SelectSpec {
@@ -106,6 +107,15 @@ export interface ContextBinding {
   readonly suffix?: string;
 }
 
+export interface DefaultedBinding {
+  readonly kind: "defaulted";
+  readonly value: JsonValue;
+  readonly lookups: readonly ElementLookup[];
+  readonly identity_from: string;
+  readonly parts: readonly DefaultPart[];
+  readonly separator: string;
+}
+
 export type Binding =
   | { readonly kind: "value"; readonly value: JsonValue }
   | ({ readonly kind: "select" } & SelectSpec)
@@ -113,6 +123,7 @@ export type Binding =
   | { readonly kind: "each"; readonly elements: readonly SelectSpec[] }
   | { readonly kind: "elements"; readonly value: JsonValue; readonly lookups: readonly ElementLookup[] }
   | { readonly kind: "joined"; readonly parts: readonly string[]; readonly separator: string }
+  | DefaultedBinding
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
   | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
@@ -135,6 +146,8 @@ export interface Question {
   readonly facts?: JsonObject;
 }
 
+export type MemberForms = Pick<Question, "ask" | "answer_forms">;
+
 export interface Blocked {
   readonly ref: string;
   readonly reason: string;
@@ -153,6 +166,7 @@ export interface PlanInput {
   readonly mapped_from?: JsonValue;
   readonly deprecated?: MemberDeprecation;
   readonly unchecked?: UncheckedValue;
+  readonly fallback?: Question;
 }
 
 export interface UncheckedValue {
@@ -293,6 +307,7 @@ export interface Plan {
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly lists: Readonly<Record<string, JsonObject>>;
+  readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
   readonly read_conditions: readonly ReadConditions[];
   readonly written_lists: readonly WrittenList[];

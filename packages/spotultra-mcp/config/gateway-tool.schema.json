@@ -9,7 +9,7 @@
     "tool": {
       "type": "string",
       "minLength": 1,
-      "description": "The exact tool name, for example \"tool\":\"list_workspaces\" or \"tool\":\"operation_call\"."
+      "description": "The exact tool name, for example \"tool\":\"search_catalog\" or \"tool\":\"operation_call\"."
     },
     "server_id": {
       "type": "string",
@@ -18,7 +18,7 @@
     },
     "arguments": {
       "type": "object",
-      "description": "The tool's arguments, matching its schema. Without arguments: {\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\"}. With arguments: {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}."
+      "description": "The tool's arguments, matching its schema: {\"server_id\":\"microsoft/fabric-core\",\"tool\":\"search_catalog\",\"arguments\":{\"search\":\"Sales\",\"filter\":\"Type eq 'Lakehouse'\"}} or {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}. Leave it out for a tool that takes none."
     },
     "context": {
       "type": "object",

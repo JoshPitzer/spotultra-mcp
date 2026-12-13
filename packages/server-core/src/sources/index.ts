@@ -6,5 +6,5 @@ export { conditionalEncodings } from "./encodings.js";
 export { refusedValues, serviceRefusalValues } from "./refusals.js";
 export { gapLayerView, loadGaps, type GapLayer } from "./gaps.js";
 export { kinLayerView, loadKin, type KinLayer, type KinRead } from "./kin.js";
-export { isAnyOfLookup, isChildList, isGapResource, isIdentitySource, isLoaded, isPathIdentityPart, isSourceLookup, takesList } from "./types.js";
+export { isAnyOfLookup, isChildList, isFieldPart, isGapResource, isIdentitySource, isLiteralPart, isLoaded, isPathIdentityPart, isSourceLookup, takesList } from "./types.js";
 export type * from "./types.js";

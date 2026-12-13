@@ -1047,7 +1047,8 @@ test("the conditions of a list are carried once in the plan, and every question 
   assert.ok(result.lists["fabric/2"].conditions.length > 5);
   assert.ok(onItems.every((question) => question.answer_forms.set.conditions === undefined));
   const { planView } = await import("../dist/src/planning/index.js");
-  assert.deepEqual(Object.keys(planView(result).lists), ["fabric/1", "fabric/2"]);
+  assert.equal(planView(result).lists, undefined);
+  assert.deepEqual(Object.keys(planView(await plan(goal(["fabric/3", "fabric/52"]), {}, { lists: true })).lists), ["fabric/1", "fabric/2"]);
 });
 
 test("an optional input with allowed values is listed with those values", async () => {
@@ -1096,4 +1097,19 @@ test("a condition maps the person's word through the names the corpus gives its 
   const asked = await plan(goal(["fabric/77"]));
   const offered = setOf(asked, "g1/path_parameters:workspaceRoleAssignmentId").conditions.find((condition) => condition.member === "principal.type");
   assert.deepEqual(offered.meanings, { ServicePrincipal: ["App registration", "application"] });
+});
+
+test("a choice's branch carries a member's forms only where that branch requires it or the member is required on its own", async () => {
+  const { PlanForms } = await import("../dist/src/planning/build-forms.js");
+  const forms = new PlanForms({}, {}, {});
+  const question = { ref: "g1/choice:body:payload", kind: "choice", ask: "Which?", why: "", answer_forms: { branch: [
+    { value: "Restore", members: ["body:payload.itemId", "body:payload.name"], required: [] },
+    { value: "ById", members: ["body:payload.itemId"], required: ["body:payload.itemId"] },
+    { value: "Named", members: ["body:payload.name"], required: [] },
+  ] } };
+  const shown = new Map([["body:payload.itemId", { ask: "Which item?", answer_forms: { id: "id" } }], ["body:payload.name", { ask: "Which name?", answer_forms: { value: true } }]]);
+  const [restore, byId, named] = forms.withMemberForms(question, shown, new Set(["body:payload.name"])).answer_forms.branch;
+  assert.deepEqual(Object.keys(restore.member_forms), ["body:payload.name"]);
+  assert.deepEqual(byId.member_forms, { "body:payload.itemId": { ask: "Which item?", answer_forms: { id: "id" } } });
+  assert.deepEqual(named.member_forms, { "body:payload.name": { ask: "Which name?", answer_forms_as: "body:payload.name" } });
 });

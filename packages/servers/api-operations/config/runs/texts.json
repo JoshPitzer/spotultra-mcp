@@ -913,5 +913,32 @@
     " gives no value that can be sent here: its ",
     " is ",
     ". State the exact value with value, or name another record with match."
-  ]
+  ],
+  "default_records": [
+    "No default is filled for ",
+    ": ",
+    " holds no single record whose identity is ",
+    " (",
+    " found). "
+  ],
+  "default_incomplete": [
+    "No default is filled for ",
+    ": ",
+    " could not be read to its end, so no record whose identity is ",
+    " can be taken (",
+    " found). "
+  ],
+  "default_field": [
+    "No default is filled for ",
+    ": the record ",
+    " of ",
+    " has no ",
+    ". "
+  ],
+  "defaulted_says": "These inputs were filled by default from the record named under record (in a run over a set, once for each record named under item), not stated by the person. Before confirming, answer an input with value to send another.",
+  "default_elements": [
+    " at elements ",
+    ""
+  ],
+  "default_kept_says": "The elements listed under elements still take their default. Answer with value as a list: null at each of those elements keeps its default, and the elements named above take the value the person states."
 }

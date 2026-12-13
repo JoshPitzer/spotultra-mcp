@@ -4,7 +4,7 @@ import { createPlanningEligibility } from "../dist/src/planning/index.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 
 const entry = { id: "fabric/1", provider: "Fabric", reference_id: "1" };
-const resultContract = { responseVariants: [{ lifecycle: { read: { plane: "Fabric", spotultraId: "2", bindings: [{ to: "path.id", from: "body.id" }], result: { plane: "Fabric", spotultraId: "3", bindings: [{ from: "path.id", to: "path.resultId" }] } } } }] };
+const resultContract = { responseVariants: [{ lifecycle: { read: { plane: "Fabric", spotultraId: "2", bindings: [{ to: "path:id", from: "response:id" }], result: { plane: "Fabric", spotultraId: "3", bindings: [{ from: "path:id", to: "path:resultId" }] } } } }] };
 
 function deferred() {
   let resolve;
@@ -32,7 +32,7 @@ test("planning caches the same pending and rejected form promises and registers 
   assert.equal(results, planning.results(entry.id));
   assert.equal(results[0].state_operation, "fabric/2");
   assert.equal(results[0].result_operation, "fabric/3");
-  assert.deepEqual(results[0].result_context, [{ input: "path.resultId", from_producer: "body.id" }]);
+  assert.deepEqual(results[0].result_context, [{ input: "path_parameters:resultId", from_producer: "response:id" }]);
   assert.equal(scans, 1);
 });
 
@@ -138,4 +138,11 @@ test("planning eligibility reads evidence after pending grants and refreshes gra
   catalog.readText = async () => { throw new Error("evidence missing"); };
   grant = Promise.resolve([]);
   assert.equal(await enabled(entry.id), true);
+});
+
+test("a lifecycle binding address without a location is refused as an invalid contract, not rewritten", async () => {
+  const unseparated = { responseVariants: [{ lifecycle: { read: { plane: "Fabric", spotultraId: "2", bindings: [{ to: "path:id", from: "response:id" }], result: { plane: "Fabric", spotultraId: "3", bindings: [{ from: "path:id", to: "path.resultId" }] } } } }] };
+  const planning = createPlanningCorpus({ entry: () => entry, list: () => [] }, { resolvedForm: async () => ({ resolved: { document: {}, contract: unseparated } }) }, {});
+  await assert.rejects(planning.form(entry.id), (error) => error.code === "operation_contract_invalid" && error.message.includes("path.resultId"));
+  assert.deepEqual(planning.results(entry.id), []);
 });

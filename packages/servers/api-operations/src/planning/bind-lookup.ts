@@ -6,7 +6,7 @@ import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type Identi
 import { bindings, choiceStatuses, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet, setWhere } from "./request.js";
-import type { Answer, ElementLookup } from "./types.js";
+import type { Answer, ElementLookup, MemberForms } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
@@ -19,8 +19,9 @@ import type { Known } from "./build-types.js";
 import { uncheckedInput, type PersonBinding } from "./bind-person.js";
 import { elementLevels, elementLookupAnswer, firstAt, statedLeaves, withAt, type ElementAnswer } from "./element-answers.js";
 import { lookupSources, unionNames, type LookupSources, type MemberLookup, type Resolution } from "./lookup-sources.js";
+import { memberForms } from "./question-shape.js";
 
-const { answers: names, errors, texts } = planningConfig;
+const { answers: names, errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
@@ -192,7 +193,7 @@ export class LookupBindings {
     return this.ports.answers.writtenListOf(key) === undefined ? { says: texts.elements_lookup_says, forms: { [names.modes.each]: true } } : { says: texts.written_list_lookup_says, forms: {} };
   }
 
-  async answerForms(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<JsonObject | undefined> {
+  async answerForms(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<MemberForms | undefined> {
     const lookup = member[KEYS.lookup];
     if (lookup === undefined) return undefined;
     const key = ref(context.key, member[KEYS.member]);
@@ -200,7 +201,7 @@ export class LookupBindings {
     const found = await this.ports.sources.resolve(context, member, lookup, known, levels === 0 ? [] : firstAt(levels));
     if (this.suppliable(context, member, required, lookup, found)) return undefined;
     const prompt = this.offered(context, member, found, levels === 0 ? scalarPrompt : this.elementPrompt(key));
-    return prompt === undefined ? undefined : personQuestion(context, member, undefined, prompt).answer_forms;
+    return prompt === undefined ? undefined : memberForms(personQuestion(context, member, undefined, prompt));
   }
 
   private offered(context: StepContext, member: ValueMember, found: Resolution, { says, forms }: ElementPrompt): PersonPrompt | undefined {
@@ -210,7 +211,7 @@ export class LookupBindings {
     const several = rest.length > 0;
     const sources = [single, ...rest];
     const ask = several ? interleave(texts.any_of_lookup_ask, [label, sources.map(listLabel).join(texts.list_separator)]) : found.kind === undefined ? interleave(texts.source_lookup_ask, [label, listLabel(single)]) : interleave(texts.lookup_ask, [found.kind, label, listLabel(single)]);
-    const offered = several ? { match_by_list: Object.fromEntries(sources.map((source) => [sourceKey(source), matchNames(source)])) } : { match: unionNames(sources) };
+    const offered = several ? { [refs.replies.match_by_list]: Object.fromEntries(sources.map((source) => [sourceKey(source), matchNames(source)])) } : { match: unionNames(sources) };
     return { ask: ask + says, forms: { ...offered, ...forms } };
   }
 

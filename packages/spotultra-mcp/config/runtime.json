@@ -3,7 +3,7 @@
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_call",
-    "description": "Call Microsoft's MCP tools and REST Operations: /fabric-core, /powerbi, /onelake, /learn, /powerbi-authoring, /api-operations.\nPlan REST jobs, such as creates, changes and shortcuts, with the spotultra/api-operations planner when records are named instead of IDs, many records are meant, or several dependent calls are needed. For a job that ends in a microsoft/* tool, find the IDs with microsoft/fabric-core search_catalog or that server's lookups, then call the tool.\n{\"server_id\":\"microsoft/fabric-core\",\"tool\":\"list_workspaces\"}\n{\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
+    "description": "Call Microsoft's MCP tools and REST Operations: /fabric-core, /powerbi, /onelake, /learn, /powerbi-authoring, /api-operations.\nPlan REST jobs, such as creates, changes and shortcuts, with the spotultra/api-operations planner when records are named instead of IDs, many records are meant, or several dependent calls are needed. For a job that ends in a microsoft/* tool, find the IDs with microsoft/fabric-core search_catalog or that server's lookups, then call the tool.\n{\"server_id\":\"microsoft/fabric-core\",\"tool\":\"search_catalog\",\"arguments\":{\"search\":\"Sales\",\"filter\":\"Type eq 'Lakehouse'\"}}\n{\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,

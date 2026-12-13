@@ -33,8 +33,8 @@ function itemsRequest(word) {
 }
 
 test("expand changes only the view: the inputs, questions, runnable, blocked and steps stay the same", async () => {
-  const plain = await view({ goal: refreshGoal, answers: inGroup });
-  const expanded = await view({ goal: refreshGoal, answers: inGroup, expand: [historyChild] });
+  const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
+  const expanded = await view({ goal: refreshGoal, answers: inGroup, lists: true, expand: [historyChild] });
   for (const field of ["inputs", "questions", "runnable", "blocked", "steps"]) assert.deepEqual(expanded[field], plain[field], field);
   const row = (result) => result.lists["power-bi/160"].conditions.find((condition) => condition.member === historyChild.child);
   assert.deepEqual(row(plain), { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
@@ -56,7 +56,7 @@ test("expand is refused for a list the plan does not show and for a member that 
 });
 
 test("the expanded child is the one the unknown-member refusal and the index row offer: exactly the same members, with list names, and none whose list cannot be read", async () => {
-  const plain = await view({ goal: refreshGoal, answers: inGroup });
+  const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
   const rows = plain.lists["power-bi/160"].conditions.filter((condition) => condition.compare === "child_list");
   const labels = rows.map((row) => `${row.member} (${row.list})`);
   await assert.rejects(view({ goal: refreshGoal, answers: inGroup, expand: [{ list: "power-bi/160", child: "unknown" }] }), (error) => error.message.endsWith(labels.join(", ")));
@@ -80,7 +80,7 @@ test("a child condition stated without expand plans the same as before, and the 
 });
 
 test("condition_forms names the forms the lists use and points to the operation_plan instructions instead of repeating their texts", async () => {
-  const plain = await view({ goal: refreshGoal, answers: inGroup });
+  const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
   const forms = plain.condition_forms;
   assert.deepEqual(Object.keys(forms), ["names", "says"]);
   assert.equal(forms.says, texts.condition_forms_says);

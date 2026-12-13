@@ -10,9 +10,10 @@ export { fragmentAlso, fragmentSays, testReadings, type TestReading } from "./co
 export { absentOnly, boundedAfter, conditionLeaves, conditionMembers, countRange, orderedReading, readable, sameReading, testsMet, typedMatch } from "./condition-evaluation.js";
 export { conditionForms, isChildRow } from "./catalog.js";
 export { uncheckedView } from "./view.js";
+export { setLists } from "./question-shape.js";
 export { pathParameter, parentPathParameter } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
 export { atIndex, memberAt, withAt } from "./element-answers.js";
 export { inputReference, itemReference, lookupListRef, ownListRef, questionRef, sourceKey, stepSpec } from "./references.js";
-export { answerModes, planRequestMembers, recordForms } from "./protocol.js";
-export type { Answer, Binding, ContextBinding, ElementLookup, OwnSource, Plan, PlanInput, PlanningCorpus, PlanningForm, PlanningOperation, PlanRequest, PlanSet, PlanStep, Question, ReaderKind, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";
+export { answerModes, planRequestMembers, recordForms, replyMembers } from "./protocol.js";
+export type { Answer, Binding, ContextBinding, DefaultedBinding, ElementLookup, OwnSource, Plan, PlanInput, PlanningCorpus, PlanningForm, PlanningOperation, PlanRequest, PlanSet, PlanStep, Question, ReaderKind, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";
