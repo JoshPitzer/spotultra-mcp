@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import * as core from "@spotultra/server-core";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
@@ -71,7 +71,7 @@ test("public runtime close waits for an eviction release already absent from the
   assert.equal(state.executorClosed, false);
   assert.ok(await stat(state.path));
   const other = createRunDisk(root);
-  const runId = state.path.split("/").at(-2);
+  const runId = basename(dirname(state.path));
   assert.equal(await other.hold(runId), false);
   state.release.resolve();
   await closing;

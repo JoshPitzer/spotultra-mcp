@@ -1,7 +1,7 @@
 import { interleave } from "./diagnostic-text.mjs";
 import { readFile } from "node:fs/promises";
 import { walkFiles } from "./walk-files.mjs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
 import policy from "../tooling/literals.json" with { type: "json" };
@@ -84,7 +84,7 @@ for (const path of sources) {
 }
 
 for (const { path, program } of parsed) {
-  const file = relative(root, path);
+  const file = relative(root, path).split(sep).join("/");
   const report = (node, label, text) => findings.push(interleave(policy.formats.finding, [file, node.loc.start.line, label, text]));
   inspect(path, (node, parent, field, typed) => {
     if (typed || parent === null) return;

@@ -1,7 +1,7 @@
 import { interleave } from "./diagnostic-text.mjs";
 import { readFile } from "node:fs/promises";
 import { walkFiles } from "./walk-files.mjs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
 import boundaries from "../tooling/boundaries.json" with { type: "json" };
@@ -17,7 +17,7 @@ for (const directory of policy.roots) {
   })) {
     const source = await readFile(path, policy.encoding);
     const parsed = parse(source, { sourceType: policy.parserSourceType, plugins: policy.parserPlugins, attachComment: true });
-    if (parsed.comments?.length) failures.push(interleave(policy.messages.comments, [relative(root, path)]));
+    if (parsed.comments?.length) failures.push(interleave(policy.messages.comments, [relative(root, path).split(sep).join("/")]));
   }
 }
 if (failures.length) {
