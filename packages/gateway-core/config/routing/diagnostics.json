@@ -1,7 +1,4 @@
 {
-  "error_result": {
-    "isError": true
-  },
   "members": {
     "truncated": "diagnostic_truncated",
     "file": "diagnostic_file",

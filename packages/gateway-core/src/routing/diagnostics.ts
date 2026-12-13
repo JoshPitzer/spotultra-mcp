@@ -1,12 +1,12 @@
 import { GatewayError } from "../contracts/errors.js";
-import { jsonObject } from "../contracts/json.js";
-import type { DiagnosticStore, GatewayLimits, JsonObject, JsonValue } from "../contracts/types.js";
+import { isObject, jsonObject } from "../contracts/json.js";
+import type { CallReply, DiagnosticStore, GatewayLimits, JsonObject, JsonValue } from "../contracts/types.js";
 import { redacted } from "../privacy/redaction.js";
 import { routingConfig } from "./config.js";
+import { textBlock } from "./result.js";
 
-const settings = routingConfig.diagnostics;
-const { members, messages } = settings;
-const kind = routingConfig.gateway.json_kind;
+const { members, messages } = routingConfig.diagnostics;
+const { json_kind: kind, text_content_type: textType } = routingConfig.gateway;
 
 function fits(value: JsonObject, limits: GatewayLimits): boolean {
   try {
@@ -38,8 +38,12 @@ export async function diagnosticError(error: GatewayError, limits: GatewayLimits
   return new GatewayError(error.code, error.message, { ...shortened(details, limits), ...await saved(full, store) });
 }
 
-export async function diagnosticReply(reply: JsonObject, limits: GatewayLimits, store: DiagnosticStore): Promise<JsonObject> {
-  const full = redacted(reply) as JsonObject;
+function excerpt(content: readonly JsonValue[], limits: GatewayLimits): JsonValue[] {
+  return content.flatMap((item) => isObject(item) && item.type === textType && typeof item.text === "string" ? [textBlock(item.text.slice(0, limits.summary_chars))] : []);
+}
+
+export async function diagnosticReply(reply: CallReply, limits: GatewayLimits, store: DiagnosticStore): Promise<CallReply> {
+  const full: CallReply = { isError: reply.isError, content: redacted(reply.content) as JsonValue[] };
   if (fits(full, limits)) return full;
-  return { ...full, result: settings.error_result, ...await saved(full, store) };
+  return { isError: full.isError, content: [...excerpt(full.content, limits), textBlock(JSON.stringify(await saved(full, store)))] };
 }

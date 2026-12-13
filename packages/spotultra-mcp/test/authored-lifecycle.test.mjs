@@ -79,8 +79,8 @@ test("an offered authored server is hosted and called by its own id, and a hidde
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
-  assert.equal(api.kind, "tool_result");
-  assert.equal(api.server_id, apiId);
+  assert.equal(api.isError, false, JSON.stringify(api).slice(0, 400));
+  assert.ok(Array.isArray(JSON.parse(api.content[0].text).items.rows));
 });
 
 test("operations returns api-operations' operation search first page, and the CLI server is not offered", async (t) => {
@@ -105,8 +105,7 @@ test("the gateway holds operation_search to its published seven-position list: a
     await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && error.details.violations.every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
   }
   const called = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: valid, limit: 1 } });
-  assert.equal(called.kind, "tool_result");
-  assert.notEqual(called.result.isError, true, JSON.stringify(called).slice(0, 400));
+  assert.equal(called.isError, false, JSON.stringify(called).slice(0, 400));
   const found = await application.gateway.operations({ dimensions: valid, limit: 1 });
   assert.equal(found.error, undefined, JSON.stringify(found).slice(0, 400));
   assert.deepEqual(found.result.dimensions, { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "tenant admin" });
@@ -118,7 +117,7 @@ test("a server turned off in the profile is left out, and the other authored ser
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
-  assert.equal(api.kind, "tool_result");
+  assert.equal(api.isError, false, JSON.stringify(api).slice(0, 400));
 });
 
 async function searchToolOf(t, configuration, application) {

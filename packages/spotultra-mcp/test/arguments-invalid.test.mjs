@@ -113,7 +113,7 @@ test("a valid call still dispatches exactly once", async (t) => {
   const { send, calls } = await publicGateway(t);
   const reply = await send({ resume_token: token, wait_for_completion: false });
   assert.equal(reply.result.isError, false);
-  assert.equal(reply.body.kind, "tool_result");
+  assert.deepEqual(reply.result.content, [{ type: "text", text: "{}" }]);
   assert.deepEqual(calls, [{ name: toolName, input: { resume_token: token, wait_for_completion: false } }]);
 });
 

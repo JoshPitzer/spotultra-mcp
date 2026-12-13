@@ -1,5 +1,6 @@
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
+export type CallReply = { readonly isError: boolean; readonly content: JsonValue[] };
 
 export interface UpstreamDefinition {
   readonly id: string;
@@ -86,7 +87,7 @@ export interface GatewayRequest {
 }
 
 export interface Gateway {
-  execute(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
+  execute(request: unknown, signal?: AbortSignal): Promise<CallReply>;
   operations(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
   search(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
 }

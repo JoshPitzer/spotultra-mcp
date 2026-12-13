@@ -1,12 +1,11 @@
-import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
-import { contractsConfig, GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { fromJsonSchema, McpServer, type ContentBlock } from "@modelcontextprotocol/server";
+import { GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { search as required, serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
 const { format } = serverConfig;
-const replyKinds = contractsConfig.replies.kinds;
 
 export interface CallServices {
   prepared(signal: AbortSignal): Promise<void>;
@@ -40,11 +39,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
   }, async (request, context) => {
     try {
       const reply = await gateway.execute(request, context.mcpReq.signal);
-      const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
-      const text = JSON.stringify(reply);
-      if (upstreamError || context.mcpReq.signal.aborted) await services.call?.ended();
+      if (reply.isError || context.mcpReq.signal.aborted) await services.call?.ended();
       else await services.call?.prepared(context.mcpReq.signal);
-      return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
+      return { isError: reply.isError, content: reply.content as ContentBlock[] };
     } catch (error) {
       await services.call?.ended();
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };

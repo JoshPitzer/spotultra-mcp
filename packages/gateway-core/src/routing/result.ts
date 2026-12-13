@@ -1,17 +1,25 @@
 import { canonicalJson, isObject, parsed } from "../contracts/json.js";
-import type { JsonObject } from "../contracts/types.js";
+import type { CallReply, JsonObject, JsonValue } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 
 const { text_content_type: textType } = routingConfig.gateway;
 
-export function withoutDuplicateText(result: JsonObject): JsonObject {
-  const { content, ...rest } = result;
-  const structured = result.structuredContent;
-  if (!isObject(structured) || result.isError === true || !Array.isArray(content) || content.length !== 1) return result;
-  const item = content[0];
-  if (!isObject(item)) return result;
+function restates(content: readonly JsonValue[], structured: JsonObject): boolean {
+  const item = content.length === 1 ? content[0] : undefined;
+  if (!isObject(item)) return false;
   const { type, text, ...others } = item;
-  if (Object.keys(others).length !== 0 || type !== textType || typeof text !== "string") return result;
+  if (Object.keys(others).length !== 0 || type !== textType || typeof text !== "string") return false;
   const value = parsed(text);
-  return value !== undefined && canonicalJson(value) === canonicalJson(structured as JsonObject) ? rest : result;
+  return value !== undefined && canonicalJson(value) === canonicalJson(structured);
+}
+
+export function textBlock(text: string): JsonObject {
+  return { type: textType, text };
+}
+
+export function callReply(result: JsonObject): CallReply {
+  const content = Array.isArray(result.content) ? result.content : [];
+  const structured = result.structuredContent;
+  const rendered = isObject(structured) && !restates(content, structured as JsonObject) ? [textBlock(JSON.stringify(structured))] : [];
+  return { isError: result.isError === true, content: [...content, ...rendered] };
 }

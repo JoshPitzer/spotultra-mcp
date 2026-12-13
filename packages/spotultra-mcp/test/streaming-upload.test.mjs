@@ -63,7 +63,7 @@ function inlineArguments(h, parts) {
 
 async function callOnce(h, args, pieces) {
   const before = h.records.length;
-  const sent = await h.upstream("operation_call", args, pieces);
+  const sent = await h.called("operation_call", args, pieces);
   assert.equal(h.records.length, before + 1);
   return { sent, record: h.records.at(-1), handed: h.handed.at(-1) };
 }
@@ -88,7 +88,7 @@ const fixturePayloads = () => new Map(fixture.parts.map((part) => [sha256(part.p
 test("the gateway calls the authored file upload planner", async (t) => {
   const h = await harness(t);
   const tool = "operation_plan";
-  const plan = await h.upstream(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
+  const plan = await h.called(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
   assert.equal(plan.runnable, false);
   const refAt = plan.questions.columns.indexOf("ref");
   assert.ok(plan.questions.rows.some((row) => row[refAt] === "g1/body:$root"), JSON.stringify(plan.questions));
@@ -176,7 +176,7 @@ test("a Microsoft refusal of a large streamed upload is returned with its status
   };
   const payload = await big(96, 7);
   const { parts, pieces } = withBig(payload, fixture);
-  const sent = await h.upstream("operation_call", inlineArguments(h, parts), pieces);
+  const sent = await h.called("operation_call", inlineArguments(h, parts), pieces);
   const text = JSON.stringify(sent);
   assert.ok(text.includes("413"), text);
   assert.ok(text.includes("RequestBodyTooLarge"), text);
@@ -209,7 +209,7 @@ test("cancelling an operation_call while the receiver holds the stream back ends
   assert.ok(h.records[0].bytes < payload.bytes);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   h.receiver.respond = undefined;
-  const sent = await h.upstream("operation_call", inlineArguments(h, fixture.parts));
+  const sent = await h.called("operation_call", inlineArguments(h, fixture.parts));
   assert.equal(sent.http_status, 200);
   assert.equal(h.records.length, 2);
   assert.equal((await h.records[1].held).length, spooledParts, "the large parts waited on disk until they were sent");
@@ -220,7 +220,7 @@ test("an operation_call refused after its content was spooled sends nothing, lea
   const h = await harness(t);
   const payload = await big(32, 5);
   const { parts, pieces } = withBig(payload, fixture);
-  const refused = await h.upstream("operation_call", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
+  const refused = await h.called("operation_call", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
   assert.notEqual(refused.error, undefined);
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
@@ -270,12 +270,10 @@ const reproduced = [
 ];
 
 async function calledWith(h, spec, value, pieces) {
-  await h.upstream("operation_form", { id: spec.id });
+  await h.called("operation_form", { id: spec.id });
   const args = { id: spec.id, input: { ...spec.base, [spec.slot]: value }, wait_for_completion: false };
   const before = h.records.length;
-  const reply = await h.called("operation_call", args, pieces);
-  assert.equal(reply.error, undefined, JSON.stringify(reply.error));
-  const body = JSON.parse(reply.result.content[0].text);
+  const body = await h.called("operation_call", args, pieces);
   return { sent: h.records.length - before, status: body.http_status, code: body.http_status === undefined ? body.error?.code : undefined, message: body.error?.message, violations: (body.violations ?? []).map((entry) => [entry.key, entry.code, entry.bound]) };
 }
 
@@ -377,8 +375,8 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
   const pieceBound = settings.stdio.spool.chunk_bytes;
   for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
   assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
-  await h.upstream("operation_form", { id: "fabric/411" });
-  const proven = await h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
+  await h.called("operation_form", { id: "fabric/411" });
+  const proven = await h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
   assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
   assert.equal(h.records.length, 1, "only the value that fits the ceiling was sent");
   assert.deepEqual(await filesUnder(h.spoolAt), []);
@@ -387,8 +385,7 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
 test("at the gateway a spooled argument is held to the tool schema by its content: a long valid id passes its pattern, an invalid one is refused before dispatch, and one past the ceiling is refused as check unavailable", async (t) => {
   const h = await harness(t, { ceiling: 2 * threshold });
   const fits = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold + 1)}` });
-  assert.equal(fits.error, undefined, JSON.stringify(fits.error));
-  assert.equal(JSON.parse(fits.result.content[0].text).error.code, "operation_not_found");
+  assert.equal(fits.error.code, "operation_not_found", JSON.stringify(fits.error));
   const invalid = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold)}!` });
   assert.equal(invalid.error.code, "arguments_invalid");
   assert.deepEqual(invalid.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
@@ -399,7 +396,7 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
   const long = await h.called("operation_search", { dimensions: ["list", "lakehouse ".repeat(threshold / 8), "whole", null, "workspace", null, "user"] });
   assert.equal(long.error, undefined, JSON.stringify(long.error));
-  assert.equal(typeof long.result, "object");
+  assert.equal(typeof long.total, "number");
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
@@ -419,8 +416,8 @@ function keepBodies(h) {
 test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
   const h = await harness(t, { threshold: 64 });
   keepBodies(h);
-  await h.upstream("operation_form", { id: "fabric/411" });
-  const call = (input) => h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
+  await h.called("operation_form", { id: "fabric/411" });
+  const call = (input) => h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
   const within = await call({ "body:description": "d".repeat(200) });
   assert.equal(within.http_status, 201, JSON.stringify(within.error ?? within.violations));
   assert.equal(JSON.parse(h.records.at(-1).body.toString("utf8")).description, "d".repeat(200));
@@ -437,10 +434,10 @@ test("a spooled body text is held to its contract's max_length, and one for a me
 
 test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
   const h = await harness(t, { threshold: 64 });
-  await h.upstream("operation_form", { id: "fabric/411" });
+  await h.called("operation_form", { id: "fabric/411" });
   const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
   keepBodies(h);
-  const sent = await h.upstream("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
+  const sent = await h.called("operation_call", { id: "fabric/411", input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
   assert.equal(h.records.length, 1);
   assert.ok(sent.http_status === 201 || sent.http_status === 200, JSON.stringify(sent));
   assert.equal(JSON.parse(h.records[0].body.toString("utf8")).description, description);
@@ -455,14 +452,14 @@ test("a byte-order mark in a spooled text reaches the receiver byte for byte, an
 
 test("a spooled text for a member with format byte is checked as base64 as a text given in the call is, and taken when it is canonical", async (t) => {
   const h = await harness(t, { threshold: 64 });
-  const form = await h.upstream("operation_form", { id: "onelake/23" });
+  const form = await h.called("operation_form", { id: "onelake/23" });
   const input = {};
   for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = slot.name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
   const block = Buffer.alloc(60, 7).toString("base64");
-  const taken = await h.upstream("operation_call", { id: "onelake/23", input: { ...input, "body:Latest": [block] } });
+  const taken = await h.called("operation_call", { id: "onelake/23", input: { ...input, "body:Latest": [block] } });
   assert.equal(taken.http_status, 200, JSON.stringify(taken.error ?? taken.violations));
   assert.equal(h.records.length, 1);
-  const refused = await h.upstream("operation_call", { id: "onelake/23", input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
+  const refused = await h.called("operation_call", { id: "onelake/23", input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
   assert.equal(refused.error.code, "compose_refused");
   assert.deepEqual(refused.violations.map((entry) => [entry.code, entry.bound]), [["constraint_violated", "format"]]);
   assert.equal(h.records.length, 1, "the refused request was not sent");
@@ -482,7 +479,7 @@ test("an operation_call whose JSON-RPC id another call reuses while it runs send
   assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
   gate.open();
   const [, answered] = await h.answersTo(composing.id, 2);
-  const sent = JSON.parse(JSON.parse(answered.result.content[0].text).result.content[0].text);
+  const sent = JSON.parse(answered.result.content[0].text);
   assert.equal(h.records.length, 1);
   const expected = await digestOf(checkWire({ sent, record: h.records.at(-1) }, definitionBody(shownPayload(payload, parts)), payloads));
   assert.equal(h.records.at(-1).sha256, expected.sha256);
@@ -547,10 +544,10 @@ test("the Azure SQL token gets the same verdict and the same bytes on the wire w
       request.on("data", (chunk) => chunks.push(chunk));
       request.once("end", () => { bodies.push(Buffer.concat(chunks).toString("utf8")); response.writeHead(202, { "content-type": "application/json" }); response.end(JSON.stringify({ id: "job", status: "NotStarted" })); });
     };
-    await h.upstream("operation_form", { id: "power-bi/207" });
-    const sent = await h.upstream("operation_call", { id: "power-bi/207", input: input("c".repeat(40)), wait_for_completion: false });
+    await h.called("operation_form", { id: "power-bi/207" });
+    const sent = await h.called("operation_call", { id: "power-bi/207", input: input("c".repeat(40)), wait_for_completion: false });
     assert.equal(sent.code, undefined, JSON.stringify(sent));
-    const smuggled = await h.upstream("operation_call", { id: "power-bi/207", input: input(`${marker.placeholder}${"z".repeat(20)}`) });
+    const smuggled = await h.called("operation_call", { id: "power-bi/207", input: input(`${marker.placeholder}${"z".repeat(20)}`) });
     assert.equal(bodies.length, 1, "the refused request was not sent");
     outcomes.push({ status: sent.http_status, body: bodies[0], smuggled: smuggled.code });
     assert.deepEqual(await filesUnder(h.spoolAt), []);
@@ -566,8 +563,8 @@ test("an XML text with a control character and a binary body that is not canonic
   for (const threshold of [undefined, 24]) {
     const h = await harness(t, threshold === undefined ? {} : { threshold });
     const call = async (id, input) => {
-      await h.upstream("operation_form", { id });
-      return (await h.upstream("operation_call", { id, input })).code;
+      await h.called("operation_form", { id });
+      return (await h.called("operation_call", { id, input })).code;
     };
     codes.push([
       await call("onelake/11", { "path:workspaceGUID": workspaceId, "path:itemGUID": reportId, "path:itemRelativePath": "Files/data.csv", "body:QueryType": "SQL", "body:Expression": `SELECT \u0001 ${"s".repeat(40)}` }),
@@ -593,7 +590,7 @@ test("an opaque credential literal and a named binding send the same wire bytes 
   for (const threshold of [undefined, 16]) {
     const h = await harness(t, { threshold, binding });
     const id = "power-bi/127";
-    await h.upstream("operation_form", { id });
+    await h.called("operation_form", { id });
     for (const credential of [literal, binding]) {
       const input = { "path:gatewayId": workspaceId, "path:datasourceId": reportId,
         "body:credentialDetails.credentials": credential, "body:credentialDetails.credentialType": "OAuth2",
@@ -606,7 +603,7 @@ test("an opaque credential literal and a named binding send the same wire bytes 
         request.on("data", (chunk) => chunks.push(chunk));
         request.once("end", () => { body = JSON.parse(Buffer.concat(chunks)); response.writeHead(200); response.end(); });
       };
-      const sent = await h.upstream("operation_call", { id, input, wait_for_completion: false });
+      const sent = await h.called("operation_call", { id, input, wait_for_completion: false });
       assert.equal(sent.code, undefined, JSON.stringify(sent));
       assert.equal(body.credentialDetails.credentials, credential === literal ? literal : synthetic);
     }
@@ -656,13 +653,13 @@ test("the gateway pages the review and confirms one upload run for 265 files", h
     "g1/path_parameters:workspaceGUID": identity,
     "g1/path_parameters:itemGUID": identity,
   };
-  const plan = await h.upstream("operation_plan", { goal, answers });
+  const plan = await h.called("operation_plan", { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   async function run(args) {
-    let reply = await h.upstream("operation_run", args);
+    let reply = await h.called("operation_run", args);
     while (reply.status === "running") {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      reply = await h.upstream("operation_run", { run_id: reply.run_id, status: true });
+      reply = await h.called("operation_run", { run_id: reply.run_id, status: true });
     }
     return reply;
   }
@@ -672,7 +669,7 @@ test("the gateway pages the review and confirms one upload run for 265 files", h
   const reviewed = [];
   while (reviewed.length < expected.length) {
     const offset = reviewed.length;
-    const page = await h.upstream("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
+    const page = await h.called("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
     assert.equal(page.offset, offset);
     assert.equal(page.total, expected.length);
     assert.ok(page.writes.length > 0 && page.writes.length <= 100);

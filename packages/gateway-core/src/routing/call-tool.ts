@@ -1,12 +1,12 @@
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
-import type { DiagnosticStore, GatewayLimits, JsonObject, ResolvedUpstream, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
+import type { CallReply, DiagnosticStore, GatewayLimits, JsonObject, ResolvedUpstream, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { diagnosticReply } from "./diagnostics.js";
-import { withoutDuplicateText } from "./result.js";
+import { callReply } from "./result.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds, execution_outcomes: outcomes } = contractsConfig.replies;
+const outcomes = contractsConfig.replies.execution_outcomes;
 const { messages } = routingConfig.gateway;
 
 interface CallToolInput {
@@ -14,13 +14,12 @@ interface CallToolInput {
   readonly target: ResolvedUpstream;
   readonly tool: UpstreamTool;
   readonly arguments: JsonObject;
-  readonly origin: JsonObject;
   readonly limits: GatewayLimits;
   readonly signal: AbortSignal | undefined;
-  readonly finish: (reply: JsonObject) => JsonObject;
+  readonly finish: <T extends JsonObject>(reply: T) => T;
 }
 
-export async function callTool(input: CallToolInput): Promise<JsonObject> {
+export async function callTool(input: CallToolInput): Promise<CallReply> {
   assertActive(input.signal);
   let result: JsonObject;
   try {
@@ -28,7 +27,6 @@ export async function callTool(input: CallToolInput): Promise<JsonObject> {
   } catch (error) {
     const details: JsonObject = {
       ...(error instanceof GatewayError ? error.details : undefined),
-      automatic_retry: false,
       execution_outcome: outcomes.not_established,
     };
     if (error instanceof GatewayError) {
@@ -40,8 +38,8 @@ export async function callTool(input: CallToolInput): Promise<JsonObject> {
     throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
   }
   try {
-    const reply: JsonObject = { kind: kinds.tool_result, ...input.origin, tool: input.tool.name, result: withoutDuplicateText(result) };
-    return input.finish(result.isError === true ? await diagnosticReply(reply, input.limits, input.services.diagnostics) : reply);
+    const reply = callReply(result);
+    return input.finish(reply.isError ? await diagnosticReply(reply, input.limits, input.services.diagnostics) : reply);
   } catch (error) {
     if (error instanceof GatewayError) {
       throw new GatewayError(error.code, error.message, { ...error.details, upstream_call_completed: true });

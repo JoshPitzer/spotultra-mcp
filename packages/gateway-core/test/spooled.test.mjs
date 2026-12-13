@@ -11,6 +11,7 @@ const settings = JSON.parse(await readFile(new URL("../config/routing/spooled.js
 const definition = definitions.find((entry) => entry.context.length === 0);
 
 const ceiling = 1024;
+const acceptedContent = [{ type: "text", text: JSON.stringify({ accepted: true }) }];
 let counter = 0;
 
 function fixture(properties, contents, required = []) {
@@ -18,7 +19,7 @@ function fixture(properties, contents, required = []) {
   const calls = [];
   const upstream = {
     async listTools() { return [structuredClone(tool)]; },
-    async callTool(target, name, input) { calls.push(input); return { accepted: true }; },
+    async callTool(target, name, input) { calls.push(input); return { content: structuredClone(acceptedContent) }; },
     async close() {},
   };
   const digest = (text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -58,12 +59,12 @@ function placed(schema, value) {
 test("a spooled text is held to maxLength and minLength by the length counted while it was spooled, and a length checked inside not is decided", async () => {
   const text = { type: "string", minLength: 700, maxLength: 900 };
   const contents = new Map();
-  assert.equal((await fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(800)) })).result.accepted, true);
+  assert.deepEqual((await fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(800)) })).content, acceptedContent);
   const over = await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(901)) }));
   assert.equal(over.code, "arguments_invalid");
   assert.deepEqual(over.details.violations.map((entry) => [entry.path, entry.rule, entry.constraint]), [["/text", "maxLength", 900]]);
   assert.deepEqual((await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(699)) }))).details.violations.map((entry) => entry.rule), ["minLength"]);
-  assert.equal((await fixture({ text: { not: { maxLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) })).result.accepted, true);
+  assert.deepEqual((await fixture({ text: { not: { maxLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) })).content, acceptedContent);
   assert.equal((await refused(fixture({ text: { not: { minLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) }))).code, "arguments_invalid");
 });
 
@@ -144,7 +145,7 @@ test("texts that were not spooled are checked as before when a spooled text is b
   const properties = { text: { type: "string" }, named: { type: "string", pattern: "^[a-z]+$" }, link: { type: "string", format: "uri-reference" }, kind: { enum: ["one", "two"] } };
   const { call, calls } = fixture(properties, contents);
   const spooledPath = spooledAs(contents, "a".repeat(900));
-  assert.equal((await call({ text: spooledPath, named: "lower", link: "./relative", kind: "two" })).result.accepted, true);
+  assert.deepEqual((await call({ text: spooledPath, named: "lower", link: "./relative", kind: "two" })).content, acceptedContent);
   const plain = await refused(call({ text: spooledPath, named: "Not-Lower" }));
   assert.equal(plain.code, "arguments_invalid");
   assert.equal((await refused(call({ text: spooledPath, kind: "three" }))).code, "arguments_invalid");
@@ -197,7 +198,7 @@ test("uniqueItems, enum and const on a call that holds a spooled value cost time
     const list = Array.from({ length: count }, (_, index) => `item-${index}`);
     const records = Array.from({ length: count }, (_, index) => ({ id: index, name: `record-${index}` }));
     const started = performance.now();
-    assert.equal((await call({ list, records, kind: "two", text: spooledAs(contents, "a".repeat(900)) })).result.accepted, true);
+    assert.deepEqual((await call({ list, records, kind: "two", text: spooledAs(contents, "a".repeat(900)) })).content, acceptedContent);
     return performance.now() - started;
   };
   await timed(1000);
@@ -215,7 +216,7 @@ test("without a spooled value in the call, uniqueItems over untyped strings and 
   const list = Array.from({ length: 128000 }, (_, index) => `s${index}`);
   const records = Array.from({ length: 64000 }, (_, index) => ({ id: index, tags: [index % 7], name: `r${index}` }));
   const started = performance.now();
-  assert.equal((await call({ list, records })).result.accepted, true);
+  assert.deepEqual((await call({ list, records })).content, acceptedContent);
   const repeated = await refused(call({ list: [...list, list[0]], records: [...records, { name: records[1].name, tags: records[1].tags, id: records[1].id }] }));
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 20000, `128,000 strings and 64,000 objects took ${Math.round(elapsed)} ms; compared in pairs they take minutes`);
@@ -283,7 +284,7 @@ test("ordinary enum values retain object equality and the same diagnostic as a s
   const contents = new Map();
   const { call } = fixture(properties, contents);
   const accepted = await call({ region: { active: true, name: "north" }, note: "ok" });
-  assert.equal(accepted.result.accepted, true);
+  assert.deepEqual(accepted.content, acceptedContent);
   const ordinary = await refused(call({ region: {}, note: "ok" }));
   const streamed = await refused(call({ region: {}, note: spooledAs(contents, "ok") }));
   assert.deepEqual(ordinary.details.violations, streamed.details.violations);

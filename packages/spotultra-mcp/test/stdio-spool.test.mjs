@@ -272,7 +272,7 @@ async function gatedGateway(t) {
       calls.push(call);
       await opened;
       call.content = await expandSpooled(request.arguments, spool).catch((error) => ({ refused: error.code }));
-      return { kind: "tool_result", result: { content: call.content } };
+      return { isError: false, content: [{ type: "text", text: JSON.stringify(call.content) }] };
     },
   };
   const stdin = new PassThrough();
@@ -312,7 +312,7 @@ test("a call whose JSON-RPC id another call reuses while it runs keeps its spool
   assert.equal(await readFile(path, "utf8"), long);
   calls[0].open();
   await until(() => replies.length === 3);
-  assert.deepEqual(JSON.parse(replies[2].result.content[0].text).result.content, { value: long });
+  assert.deepEqual(JSON.parse(replies[2].result.content[0].text), { value: long });
   await assert.rejects(stat(path));
   assert.deepEqual(await readdir(spool.folder), []);
 });
