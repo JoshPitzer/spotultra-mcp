@@ -11,6 +11,7 @@ export { discriminatorApplies, enclosingPaths, loadOperationContractJson, member
 export { executionConfig } from "./execution/config.js";
 export { lifecycleConfig } from "./lifecycle/config.js";
 export { repeatedContinuation } from "./lifecycle/pagination.js";
+export { sameJson } from "./lifecycle/support.js";
 export { retainOperationDispatcher } from "./execution/dispatcher.js";
 export { documentedScopes, executorSettings, holdsAny } from "./execution/index.js";
 export { scopeAdvice } from "./execution/scopes.js";

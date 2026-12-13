@@ -757,8 +757,10 @@ test("a deprecated enum value stays accepted in requests and responses, and the 
   assert.deepEqual(kind.deprecated_values, [retired]);
   const [{ id }] = runtime.catalog.list();
   const described = await operationHandlers.operation_describe(runtime, { id });
-  assert.equal(Object.hasOwn(slotsOf(described.form).find((slot) => slot.key === "query:kind").descriptor, "deprecated_values"), false);
-  assert.deepEqual(described.contract.query_parameters.members, [{ name: "kind", enum_ref: 1 }]);
+  const describedKind = slotsOf(described.form).find((slot) => slot.key === "query:kind").descriptor;
+  assert.equal(Object.hasOwn(describedKind, "deprecated_values"), false);
+  assert.equal(describedKind.enum_ref, 1);
+  assert.equal(Object.hasOwn(described.contract, "query_parameters"), false);
   assert.deepEqual(described.deprecated_values, { 1: [retired] });
   const asked = JSON.parse((await runtime.executor.send({ ...request, values: { "query:kind": "Workspace" } }, context)).text);
   assert.equal(asked.violations, undefined, JSON.stringify(asked));

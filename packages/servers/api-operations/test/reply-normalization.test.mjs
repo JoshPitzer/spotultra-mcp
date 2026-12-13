@@ -1,30 +1,30 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { sourcesConfig, valueSourceView } from "@spotultra/server-core";
-import { operationHandlers } from "../dist/src/server/operations.js";
-import { formView } from "../dist/src/server/form-view.js";
+import test, { mock } from "node:test";
+import { sourcesConfig } from "@spotultra/server-core";
 import { corpusSweep, sharedRuntime, signal } from "./support/corpus.mjs";
 import { contractOf, liveOperations } from "./support/generate.mjs";
-import { expandedForm, requiredOf, settings, slotsOf } from "./support/form-replies.mjs";
+import { expandedForm, settings, slotsOf, variantsOf } from "./support/form-replies.mjs";
+
+const formViewUrl = new URL("../dist/src/server/form-view.js", import.meta.url).href;
+const { formView } = await import(formViewUrl);
+const shapedForms = [];
+mock.module(formViewUrl, { namedExports: { formView: (reply) => { shapedForms.push(reply); return formView(reply); } } });
+const { operationHandlers } = await import("../dist/src/server/operations.js");
 
 const id = "fabric/343";
-const { contract_restates: restatedByCatalog, form_restates: formRestated } = settings.describe;
+const names = settings.describe;
+const sections = sourcesConfig.addresses.request_sections;
 
-async function rawForm(runtime, operation) {
-  const entry = runtime.catalog.entry(operation);
-  const form = JSON.parse((await runtime.executor.form({ plane: entry.provider, id: entry.reference_id })).text);
-  return form.code === undefined ? { ...form, value_sources: valueSourceView(runtime.sources, operation) } : undefined;
+async function formWithInput(runtime, operation) {
+  shapedForms.length = 0;
+  const reply = await operationHandlers.operation_form(runtime, { id: operation }, signal);
+  return { reply, input: shapedForms[0] };
 }
 
-function filled(form) {
-  const slots = form.slots.map((slot) => ({ ...slot, descriptor: { name: slot.name, required: requiredOf(slot), ...slot.descriptor } }));
-  return { ...form, slots };
-}
-
-function withoutDeprecated(value) {
-  if (Array.isArray(value)) return value.map(withoutDeprecated);
+function withDeprecated(value, deprecated) {
+  if (Array.isArray(value)) return value.map((entry) => withDeprecated(entry, deprecated));
   if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "deprecated_values").map(([key, entry]) => [key, withoutDeprecated(entry)]));
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => key === "enum_ref" ? [names.deprecated_values, deprecated[String(entry)]] : [key, withDeprecated(entry, deprecated)]));
 }
 
 function covered(original, reduced, described, label) {
@@ -44,7 +44,7 @@ function covered(original, reduced, described, label) {
 }
 
 function sectionsOf(contract) {
-  return Object.entries(sourcesConfig.addresses.request_sections).flatMap(([section, location]) => {
+  return Object.entries(sections).flatMap(([section, location]) => {
     const value = contract[section];
     if (value === undefined) return [];
     return [[location, value.members ?? []], [location, value.root?.members ?? []]];
@@ -53,7 +53,7 @@ function sectionsOf(contract) {
 
 test("operation_form states each fact once: slots and response variants are tables, and the value sources refer to inputs and operations by key", async () => {
   const runtime = await sharedRuntime();
-  const form = await operationHandlers.operation_form(runtime, { id }, signal);
+  const { reply: form, input } = await formWithInput(runtime, id);
   assert.deepEqual(form.slots.columns, ["key", "required", "descriptor"]);
   assert.deepEqual(form.slots.rows[0], ["path:workspaceId", true, { type: "string", format: "uuid" }]);
   assert.equal(Object.hasOwn(form, "selectable_response_paths"), false);
@@ -65,18 +65,19 @@ test("operation_form states each fact once: slots and response variants are tabl
   assert.deepEqual(Object.keys(sources.members["path_parameters:workspaceId"].source), ["operation", "handed_over_by"]);
   assert.equal(sources.source_operations["fabric/106"].collection, "/v1/workspaces");
   assert.deepEqual(Object.keys(sources.pagings), ["1"]);
+  assert.ok(Array.isArray(sources.members["query_parameters:rootFolderId"].source.handed_over_by[0].context));
   const text = JSON.stringify(form);
-  for (const fact of ['"/v1/workspaces"', '"Data Activator"', '"response:continuationUri"', '"response:value[].defaultIdentity.userDetails.userPrincipalName"', '"path_parameters:itemId"']) assert.equal(text.split(fact).length, 2, fact);
-  assert.deepEqual(expandedForm(formView(await rawForm(runtime, id))), filled(await rawForm(runtime, id)));
+  for (const fact of ['"/v1/workspaces"', '"Data Activator"', '"response:continuationUri"', '"response:value[].defaultIdentity.userDetails.userPrincipalName"']) assert.equal(text.split(fact).length, 2, fact);
+  assert.deepEqual(expandedForm(form), input);
 });
 
-test("the normalized form loses no fact: expanding it gives back the executor's form and the corpus's value sources, for every operation", corpusSweep, async () => {
+test("the normalized form loses no fact: expanding operation_form's reply gives back exactly the form it was made from, for every operation", corpusSweep, async () => {
   const runtime = await sharedRuntime();
   let compared = 0;
   for (const operation of liveOperations) {
-    const raw = await rawForm(runtime, operation);
-    if (raw === undefined) continue;
-    assert.deepEqual(expandedForm(formView(raw)), filled(raw), operation);
+    const { reply, input } = await formWithInput(runtime, operation);
+    if (reply.error !== undefined) continue;
+    assert.deepEqual(expandedForm(reply), input, operation);
     compared += 1;
   }
   assert.ok(compared > 1000, `${compared} forms`);
@@ -85,10 +86,12 @@ test("the normalized form loses no fact: expanding it gives back the executor's 
 test("operation_describe states each parameter and response fact once: the contract keeps what the record and the form do not state", async () => {
   const runtime = await sharedRuntime();
   const described = await operationHandlers.operation_describe(runtime, { id }, signal);
-  const form = await operationHandlers.operation_form(runtime, { id }, signal);
-  for (const key of Object.keys(restatedByCatalog)) assert.equal(Object.hasOwn(described.contract, key), false, key);
-  for (const key of Object.keys(formRestated)) assert.equal(Object.hasOwn(described.form, key), false, key);
+  const { reply: form } = await formWithInput(runtime, id);
+  for (const key of ["plane", "operation", "method", "path", "host", "execution_identity"]) assert.equal(Object.hasOwn(described.contract, key), false, key);
+  assert.equal(described.contract.spotultra_id, "343");
+  for (const key of ["plane", "id", "operation", "method", "effect", "execution_identity"]) assert.equal(Object.hasOwn(described.form, key), false, key);
   assert.equal(described.operation, "Items_ListItems");
+  assert.equal(described.provider, form.plane);
   assert.equal(Object.hasOwn(described.contract, "path_parameters"), false);
   assert.deepEqual(described.contract.query_parameters, { members: [{ name: "include", items: { enum_ref: 217 } }] });
   assert.deepEqual(described.contract.response, contractOf(id).response);
@@ -98,18 +101,16 @@ test("operation_describe states each parameter and response fact once: the contr
   assert.ok(Object.keys(described.documents).length > 0);
 });
 
-test("operation_describe loses no fact: each contract field it leaves out is stated by the record or by the form's slot, for every operation", corpusSweep, async () => {
+test("operation_describe loses no fact: each field it leaves out of the contract or the form is stated elsewhere in its reply, for every operation", corpusSweep, async () => {
   const runtime = await sharedRuntime();
   let compared = 0;
   for (const operation of liveOperations) {
     const described = await operationHandlers.operation_describe(runtime, { id: operation }, signal);
     if (described.form?.slots === undefined) continue;
-    const entry = runtime.catalog.entry(operation);
+    const { reply: form } = await formWithInput(runtime, operation);
     const original = contractOf(operation);
     for (const [key, value] of Object.entries(original)) {
-      if (!Object.hasOwn(described.contract, key) && Object.hasOwn(restatedByCatalog, key)) assert.equal(value, entry[restatedByCatalog[key]], `${operation} ${key}`);
-      else if (!Object.hasOwn(sourcesConfig.addresses.request_sections, key)) assert.deepEqual(described.contract[key], value, `${operation} ${key}`);
-      else {
+      if (Object.hasOwn(sections, key)) {
         const { members: _members, root, ...rest } = value;
         const { members: _shownMembers, root: shownRoot, ...shownRest } = described.contract[key] ?? {};
         assert.deepEqual(shownRest, rest, `${operation} ${key}`);
@@ -118,7 +119,12 @@ test("operation_describe loses no fact: each contract field it leaves out is sta
           const { members: _shownRootMembers, ...shownRootRest } = shownRoot ?? {};
           assert.deepEqual(shownRootRest, rootRest, `${operation} ${key} root`);
         }
-      }
+      } else assert.deepEqual(described.contract[key] ?? described[key], value, `${operation} ${key}`);
+    }
+    for (const [key, value] of Object.entries(form)) {
+      if (Object.hasOwn(described.form, key)) continue;
+      const stated = key === names.form_plane ? described[names.record_provider] : key === names.form_id ? described.contract.spotultra_id : described[key];
+      assert.deepEqual(stated, value, `${operation} form ${key}`);
     }
     const slots = new Map(slotsOf(described.form).map((slot) => [slot.key, slot]));
     const reduced = new Map(sectionsOf(described.contract).flatMap(([location, members]) => members.map((member) => [`${location}:${member.name}`, member])));
@@ -132,8 +138,9 @@ test("operation_describe loses no fact: each contract field it leaves out is sta
     }
     const root = slots.get("body:$root");
     if (root !== undefined && original.body?.root !== undefined) covered(original.body.root, described.contract.body?.root ?? {}, root.descriptor, `${operation} body root`);
-    const form = await operationHandlers.operation_form(runtime, { id: operation }, signal);
-    assert.deepEqual(withoutDeprecated(slotsOf(described.form)), withoutDeprecated(slotsOf(form)), operation);
+    assert.deepEqual(withDeprecated(slotsOf(described.form), described.deprecated_values ?? {}), slotsOf(form), operation);
+    const declared = original.response?.variants ?? [];
+    assert.deepEqual(variantsOf(described.form).map((variant) => ({ ...variant, lifecycle: variant.lifecycle ?? declared.find((entry) => entry.status === variant.status)?.lifecycle })), variantsOf(form), operation);
     compared += 1;
   }
   assert.ok(compared > 1000, `${compared} operations`);

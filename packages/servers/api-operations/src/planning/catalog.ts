@@ -16,7 +16,7 @@ export function childLabel(member: string, list: string): string {
   return interleave(texts.child_member_label, [member, list]);
 }
 
-function rowsOf(value: JsonValue | undefined): JsonObject[] {
+export function rowsOf(value: JsonValue | undefined): JsonObject[] {
   return Array.isArray(value) ? value.filter(isObject) : [];
 }
 

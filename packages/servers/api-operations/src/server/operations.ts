@@ -109,7 +109,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
     const { [requestsConfig.secrets.reply.secret_inputs]: secrets, ...shown } = await withValueSources(runtime, selected.id, executorReply(form));
     const deprecated = await deprecatedEnumValues(runtime, description.contract);
-    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...describeView(selected, description, shown, deprecated) };
+    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...describeView(description, shown, deprecated) };
   },
   async operation_plan(runtime, request) {
     const parsed = parsePlanRequest(request);

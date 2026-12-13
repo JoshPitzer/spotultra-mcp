@@ -1,4 +1,4 @@
-Returns everything about one operation: its catalog record, request and response contract (without what the record or `form` states), deprecated fields and values, and the same `form` `operation_form` returns.
+Returns everything about one operation: its catalog record, request and response contract (without what the record or `form` states), deprecated fields and values, and the `form` `operation_form` returns, without what the record and `contract` state, where a slot's `enum_ref` is the key of its `deprecated_values`.
 
 Use it when you need more than the inputs: the response shape, deprecations, or a retired operation's replacement. For the inputs alone use `operation_form`: describe replies can exceed 80 KB.
 

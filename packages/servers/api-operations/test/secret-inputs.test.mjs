@@ -63,7 +63,7 @@ test("operation_describe states the same notice first, once, and the form it emb
     assert.equal(Object.keys(described)[0], reply.secret_inputs, id);
     assert.deepEqual(described[reply.secret_inputs], notice(members), id);
     assert.equal(described.form[reply.secret_inputs], undefined, id);
-    assert.ok(Array.isArray(expandedForm(described.form).slots), id);
+    assert.ok(described.form.slots.rows.length > 0, id);
   }
 });
 

@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { requestAddress, sourcesConfig } from "@spotultra/server-core";
+import { KEYS, requestAddress, shared, sourcesConfig } from "@spotultra/server-core";
 
 export const settings = JSON.parse(readFileSync(new URL("../../config/server/form.json", import.meta.url), "utf8"));
 const names = settings.form;
 const sources = settings.value_sources;
+const keyed = { [KEYS.paging]: sources.pagings, [KEYS.context]: sources.contexts, [KEYS.meanings]: sources.meaning_lists };
+const tables = new Set([sources.source_operations, ...Object.values(keyed)]);
 
 export function rowsOf(table, key) {
   if (table === undefined || Array.isArray(table)) return table ?? [];
@@ -24,7 +26,7 @@ export function slotsOf(form) {
     const at = slot.key.indexOf(":");
     const location = slot.location ?? slot.key.slice(0, at);
     const name = slot.name ?? slot.key.slice(at + 1);
-    return { ...slot, location, name, descriptor: { name, required: requiredOf(slot), ...descriptor } };
+    return { ...slot, location, name, descriptor: name === shared.addresses.root ? descriptor : { name, required: requiredOf(slot), ...descriptor } };
   });
 }
 
@@ -40,22 +42,18 @@ export function valueSourcesOf(form) {
   const view = form[names.value_sources];
   if (view?.status !== sourcesConfig.statuses.available || Array.isArray(view.members)) return view;
   const slots = new Map(slotsOf(form).map((slot) => [slot.key, slot]));
-  const tables = new Set([...Object.values(sources.references), ...Object.values(sources.keyed)]);
   const resolved = (value) => {
     if (Array.isArray(value)) return value.map(resolved);
     if (value === null || typeof value !== "object") return value;
-    const merged = Object.entries(sources.references).reduce((entry, [field, name]) => {
-      const id = entry[field];
-      const shared = (typeof id === "string" || typeof id === "number") ? view[name]?.[String(id)] : undefined;
-      return shared === undefined ? entry : { ...shared, ...entry };
-    }, value);
-    return Object.fromEntries(Object.entries(merged).map(([key, inner]) => [key, resolved(typeof inner === "number" && Object.hasOwn(sources.keyed, key) ? view[sources.keyed[key]][String(inner)] : inner)]));
+    const lifted = typeof value[KEYS.operation] === "string" ? view[sources.source_operations]?.[value[KEYS.operation]] : undefined;
+    const merged = lifted === undefined ? value : { ...lifted, ...value };
+    return Object.fromEntries(Object.entries(merged).map(([key, inner]) => [key, resolved(typeof inner === "number" && Object.hasOwn(keyed, key) ? view[keyed[key]][String(inner)] : inner)]));
   };
-  const members = Object.entries(view.members).map(([member, entry]) => {
+  const members = Object.entries(view.members).flatMap(([member, entries]) => [entries].flat().map((entry) => {
     const at = requestAddress(member);
     const slot = at === undefined ? undefined : slots.get(`${at.location}:${at.path}`);
     return { member, ...(entry.required === undefined && slot !== undefined ? { required: requiredOf(slot) } : {}), ...entry };
-  });
+  }));
   return resolved({ ...Object.fromEntries(Object.entries(view).filter(([key]) => !tables.has(key))), members });
 }
 

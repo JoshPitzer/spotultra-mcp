@@ -1,14 +1,12 @@
-import { contractsConfig, isObject, shared, sourcesConfig, type CatalogEntry, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { contractsConfig, isObject, sameJson, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { rowsOf } from "../planning/catalog.js";
 import { serverConfig } from "./config.js";
 import { formView } from "./form-view.js";
-import { objects, same } from "./json-shape.js";
 
 const names = serverConfig.form.describe;
 const formNames = serverConfig.form.form;
 const keys = contractsConfig.keys;
 const sections: Readonly<Record<string, string>> = sourcesConfig.addresses.request_sections;
-const contractRestates: Readonly<Record<string, string>> = names.contract_restates;
-const formRestates: Readonly<Record<string, string>> = names.form_restates;
 const { location_separator: locationSeparator, root: addressRoot } = shared.addresses;
 
 interface Reduced {
@@ -16,15 +14,14 @@ interface Reduced {
   readonly described: JsonObject;
 }
 
-function unrestated(object: JsonObject, entry: CatalogEntry, restates: Readonly<Record<string, string>>): JsonObject {
-  const values: Readonly<Record<string, unknown>> = { ...entry };
-  return Object.fromEntries(Object.entries(object).filter(([key, value]) => !(Object.hasOwn(restates, key) && same(value, values[restates[key]!]))));
+function unrestated(object: JsonObject, shown: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(object).filter(([key, value]) => !(Object.hasOwn(shown, key) && sameJson(value, shown[key]))));
 }
 
-function reducedMembers(nodes: readonly JsonValue[], described: readonly JsonValue[], deprecated: JsonObject): { readonly nodes: JsonValue[]; readonly described: JsonValue[] } {
+function reducedMembers(nodes: JsonValue[], described: JsonValue[], deprecated: JsonObject): { readonly nodes: JsonValue[]; readonly described: JsonValue[] } {
   const matched = new Map<JsonValue, Reduced>();
   for (const node of nodes) {
-    const twin = isObject(node) ? objects(described).find((entry) => entry[keys.name] === node[keys.name]) : undefined;
+    const twin = isObject(node) ? rowsOf(described).find((entry) => entry[keys.name] === node[keys.name]) : undefined;
     if (isObject(node) && twin !== undefined) matched.set(node, reduced(node, twin, deprecated));
   }
   const twins = new Map([...matched.values()].map((entry) => [entry.described[keys.name], entry.described]));
@@ -49,17 +46,15 @@ function reduced(node: JsonObject, described: JsonObject, deprecated: JsonObject
     nested.set(keys.members, { ...(inner.nodes.length === 0 ? {} : { node: inner.nodes }), described: inner.described });
   }
   const ref = node[keys.enum_ref];
-  const listed = ref !== undefined && Object.hasOwn(described, names.deprecated_values) && same(described[names.deprecated_values], deprecated[String(ref)]);
+  const listed = ref !== undefined && Object.hasOwn(described, names.deprecated_values) && sameJson(described[names.deprecated_values], deprecated[String(ref)]);
+  const shown = Object.fromEntries(Object.entries(described).map(([key, value]) => listed && key === names.deprecated_values ? [keys.enum_ref, ref] : [key, nested.get(key)?.described ?? value]));
   return {
     node: Object.fromEntries(Object.entries(node).flatMap(([key, value]) => {
       const inner = nested.get(key);
       if (inner !== undefined) return inner.node === undefined ? [] : [[key, inner.node]];
-      return key !== keys.name && Object.hasOwn(described, key) && same(value, described[key]) ? [] : [[key, value]];
+      return key !== keys.name && Object.hasOwn(shown, key) && sameJson(value, shown[key]) ? [] : [[key, value]];
     })),
-    described: Object.fromEntries(Object.entries(described).flatMap(([key, value]) => {
-      if (listed && key === names.deprecated_values) return [];
-      return [[key, nested.get(key)?.described ?? value]];
-    })),
+    described: shown,
   };
 }
 
@@ -103,25 +98,26 @@ function requestParameters(contract: JsonObject, slots: Map<string, JsonObject>,
 
 function responseVariants(contract: JsonObject, variants: JsonValue): JsonValue {
   const response = contract[keys.response];
-  const declared = isObject(response) ? objects(response[keys.variants]) : [];
+  const declared = isObject(response) ? rowsOf(response[keys.variants]) : [];
   if (!Array.isArray(variants)) return variants;
   return variants.map((variant) => {
     const twin = isObject(variant) ? declared.find((entry) => entry[keys.status] === variant[formNames.status]) : undefined;
-    return isObject(variant) && twin !== undefined ? Object.fromEntries(Object.entries(variant).filter(([key, value]) => key === formNames.status || !(Object.hasOwn(twin, key) && same(value, twin[key])))) : variant;
+    return isObject(variant) && twin !== undefined ? Object.fromEntries(Object.entries(variant).filter(([key, value]) => key === formNames.status || !(Object.hasOwn(twin, key) && sameJson(value, twin[key])))) : variant;
   });
 }
 
-export function describeView(entry: CatalogEntry, description: JsonObject, form: JsonObject, deprecated: JsonObject): JsonObject {
+export function describeView(description: JsonObject, form: JsonObject, deprecated: JsonObject): JsonObject {
   const declared = description[names.contract];
-  const contract = isObject(declared) ? unrestated(declared, entry, contractRestates) : undefined;
+  const contract = isObject(declared) ? unrestated(declared, description) : undefined;
   const reply = (shownContract: JsonValue | undefined, shownForm: JsonObject): JsonObject => ({
     ...Object.fromEntries(Object.entries(description).flatMap(([key, value]) => key === names.contract ? shownContract === undefined ? [] : [[key, shownContract]] : [[key, value]])),
-    [names.form]: shownForm,
+    [names.form]: formView(shownForm),
     ...(Object.keys(deprecated).length === 0 ? {} : { [names.deprecated_values]: deprecated }),
   });
   if (contract === undefined || isObject(form.error)) return reply(contract, form);
-  const slots = new Map(objects(form[formNames.slots]).map((slot) => [String(slot[formNames.key]), slot]));
+  const slots = new Map(rowsOf(form[formNames.slots]).map((slot) => [String(slot[formNames.key]), slot]));
   const parameters = requestParameters(contract, slots, deprecated);
-  const trimmed = Object.fromEntries(Object.entries(unrestated(form, entry, formRestates)).map(([key, value]) => [key, key === formNames.slots ? [...slots.values()] : key === formNames.response_variants ? responseVariants(contract, value) : value]));
-  return reply(parameters, formView(trimmed));
+  const shown = { ...description, [names.form_plane]: description[names.record_provider] ?? null, [names.form_id]: contract[keys.spotultra_id] ?? null };
+  const trimmed = Object.fromEntries(Object.entries(unrestated(form, shown)).map(([key, value]) => [key, key === formNames.slots ? [...slots.values()] : key === formNames.response_variants ? responseVariants(contract, value) : value]));
+  return reply(parameters, trimmed);
 }

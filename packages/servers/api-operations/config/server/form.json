@@ -16,10 +16,6 @@
       "instruction"
     ],
     "required_wrappers": "required_wrappers",
-    "wrapper_columns": [
-      "path",
-      "when"
-    ],
     "member_groups": "member_groups",
     "group_columns": [
       "members",
@@ -46,35 +42,17 @@
   },
   "value_sources": {
     "status": "status",
-    "references": {
-      "operation": "source_operations"
-    },
-    "keyed": {
-      "paging": "pagings",
-      "context": "contexts",
-      "meanings": "meaning_lists"
-    }
+    "source_operations": "source_operations",
+    "pagings": "pagings",
+    "contexts": "contexts",
+    "meaning_lists": "meaning_lists"
   },
   "describe": {
     "contract": "contract",
     "form": "form",
     "deprecated_values": "deprecated_values",
-    "contract_restates": {
-      "plane": "plane",
-      "spotultra_id": "reference_id",
-      "operation": "operation",
-      "method": "method",
-      "path": "path",
-      "host": "host",
-      "execution_identity": "execution_identity"
-    },
-    "form_restates": {
-      "plane": "provider",
-      "id": "reference_id",
-      "operation": "operation",
-      "method": "method",
-      "effect": "effect",
-      "execution_identity": "execution_identity"
-    }
+    "form_id": "id",
+    "form_plane": "plane",
+    "record_provider": "provider"
   }
 }
