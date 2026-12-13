@@ -4,6 +4,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-13
+
 ### Breaking
 
 - The client-facing tools are now `spotultra_call`, `spotultra_search` and `spotultra_status`. `spotultra_gateway` is renamed `spotultra_call` and only calls tools; it takes no `mode`. `spotultra_instructions` is replaced by `spotultra_search`, which returns the server directory or a server's, tool's or parameter's instructions (`"mode":"servers"`) and searches REST operations (`"mode":"operations"`).
