@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 import { assertJson } from "../dist/contracts/json.js";
+import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 import limitsFixture from "./fixtures/limits.json" with { type: "json" };
 import definitions from "./fixtures/catalog.json" with { type: "json" };
@@ -175,10 +176,12 @@ test("a failed catalog search keeps the tool list and reports its error without 
   const invalid = catalogFixture();
   const tooLong = await invalid.gateway.operations(catalogRequest({ dimensions: entries.map((value, index) => index === 1 ? "entries ".repeat(8) : value) }));
   assertCatalogError(tooLong, "arguments_invalid");
-  const [limit, ...others] = part(tooLong).error.details.violations;
+  const [limit, ...others] = violationsOf(part(tooLong).error.details);
   assert.deepEqual(others, []);
-  assert.equal(part(tooLong).error.details.tool, searchTool.name);
-  assert.deepEqual([limit.path, limit.rule, limit.constraint, limit.accepts], ["/dimensions/1", "maxLength", 32, searchTool.inputSchema.properties.dimensions.prefixItems[1]]);
+  assert.equal(part(tooLong).tool, searchTool.name);
+  assert.equal(Object.hasOwn(part(tooLong).error.details, "tool"), false);
+  assert.deepEqual([limit.path, limit.rule, limit.constraint, limit.accepts], ["/dimensions/1", "maxLength", undefined, searchTool.inputSchema.properties.dimensions.prefixItems[1]]);
+  assert.equal(limit.accepts.maxLength, 32);
   assert.equal(JSON.stringify(part(tooLong)).includes("entries"), false);
   assert.equal(invalid.requests.calls.length, 0);
 });
@@ -557,10 +560,11 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   assert.ok(refused instanceof GatewayError);
   assert.equal(refused.code, "arguments_invalid");
   const details = refused.details;
-  assert.equal(details.violations.length, toolsConfig.max_violations);
+  const violations = violationsOf(details);
+  assert.equal(violations.length, toolsConfig.max_violations);
   assert.equal(details.violations_omitted, count - toolsConfig.max_violations);
-  assert.equal(details.violations_note, toolsConfig.notes.cut);
-  assert.deepEqual(details.violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
+  assert.deepEqual(Object.values(details.notes), [toolsConfig.notes.cut]);
+  assert.deepEqual(violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
   assert.ok(elapsed < 10000, `${count} invalid items took ${Math.round(elapsed)} ms`);
   assert.equal(requests.calls.length, 0);
 });
@@ -572,13 +576,25 @@ test("a missing required member names the declared key a supplied key matches ex
   const { gateway, requests } = fixture({ tools: [keyedTool] });
   const refused = await gateway.execute(callRequest(target(), { workspaceId: "w", target: { workspaceId: "w" } })).then(() => undefined, (error) => error);
   assert.equal(refused.code, "arguments_invalid");
-  const byPath = Object.fromEntries(refused.details.violations.map((entry) => [entry.path, entry]));
-  for (const path of ["/WorkspaceId", "/target/WorkspaceId"]) {
-    assert.equal(byPath[path].note, toolsConfig.notes.case_variant, path);
-    assert.equal(byPath[path][toolsConfig.case_variant_field], "WorkspaceId", path);
-  }
-  assert.equal(Object.hasOwn(byPath["/ItemId"], toolsConfig.case_variant_field), false);
+  const byPath = Object.fromEntries(violationsOf(refused.details).map((entry) => [entry.path, entry]));
+  for (const path of ["/WorkspaceId", "/target/WorkspaceId"]) assert.equal(byPath[path].note, toolsConfig.notes.case_variant, path);
+  assert.equal(Object.hasOwn(byPath["/ItemId"], "note"), false);
+  assert.deepEqual(Object.values(refused.details.notes), [toolsConfig.notes.case_variant]);
   assert.equal(JSON.stringify(refused.details).includes("workspaceId"), false);
+  assert.equal(requests.calls.length, 0);
+});
+
+test("arguments_invalid states each fact once: one table of violations, the required list and the enum values once, and no echo of the tool", async () => {
+  const keys = { type: "object", properties: { WorkspaceId: { type: "string", description: "The workspace." }, ItemId: { type: "string" }, Type: { type: "string", enum: ["Lakehouse", "Notebook"] } }, required: ["WorkspaceId", "ItemId"] };
+  const { gateway, requests } = fixture({ tools: [{ ...cases.tool, inputSchema: keys }] });
+  const refused = await gateway.execute(callRequest(target(), { Type: "Report" })).then(() => undefined, (error) => error);
+  assert.equal(refused.code, "arguments_invalid");
+  const { violations, schema_parts: parts, ...rest } = refused.details;
+  assert.deepEqual(rest, {});
+  assert.deepEqual(violations, { columns: ["path", "rule", "constraint", "accepts"], rows: [["/WorkspaceId", "required", 1, 2], ["/ItemId", "required", 1, 3], ["/Type", "enum", 4, null]] });
+  assert.deepEqual(parts, { 1: keys.required, 2: keys.properties.WorkspaceId, 3: keys.properties.ItemId, 4: keys.properties.Type.enum });
+  const serialized = JSON.stringify(refused.details);
+  for (const fact of ['"Notebook"', '"ItemId"', '"The workspace."']) assert.equal(serialized.split(fact).length, 2, fact);
   assert.equal(requests.calls.length, 0);
 });
 

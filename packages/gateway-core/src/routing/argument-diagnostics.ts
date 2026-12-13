@@ -1,12 +1,13 @@
 import type { ErrorObject } from "ajv";
-import { isObject } from "../contracts/json.js";
+import { canonicalJson, isObject } from "../contracts/json.js";
 import type { JsonObject, JsonValue } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { escapePointerSegment } from "./json-pointer.js";
 
 const settings = routingConfig.tools.argument_diagnostics;
-const { pointer, notes } = settings;
+const { pointer, notes, fields, columns } = settings;
 const alternatives = new Set<string>(settings.alternative_keywords);
+const memberParameters = new Set<string>(settings.member_parameters);
 const suppliedParameters: Readonly<Record<string, string>> = settings.supplied_parameters;
 const noteTexts: Readonly<Record<string, string>> = notes;
 
@@ -161,57 +162,117 @@ function memberOf(error: ErrorObject): string | undefined {
   return settings.member_parameters.map((name) => error.params[name]).find((value) => typeof value === "string") as string | undefined;
 }
 
-function caseVariant(root: JsonObject, located: Located, member: string | undefined): JsonObject {
-  if (member === undefined || located.undeclared || !isObject(located.data)) return {};
-  const declared = declaredNames(root, located.schema);
-  const folded = member.toLowerCase();
-  const matched = Object.keys(located.data).some((key) => key !== member && !declared.has(key) && key.toLowerCase() === folded);
-  return matched ? { note: notes.case_variant, [settings.case_variant_field]: member } : {};
+interface Lookup {
+  readonly part: (value: JsonValue) => number;
+  readonly note: (text: string) => number;
+  readonly toJson: () => JsonObject;
 }
 
-function violation(node: ErrorNode, located: Located, root: JsonObject, input: JsonObject): JsonObject {
+function keyed(): { readonly key: (value: JsonValue) => number; readonly entries: () => JsonObject | undefined } {
+  const keys = new Map<string, number>();
+  const values: JsonValue[] = [];
+  return {
+    key(value) {
+      const identity = canonicalJson(value);
+      const known = keys.get(identity);
+      if (known !== undefined) return known;
+      values.push(value);
+      keys.set(identity, values.length);
+      return values.length;
+    },
+    entries: () => values.length === 0 ? undefined : Object.fromEntries(values.map((value, index) => [String(index + 1), value])),
+  };
+}
+
+function createLookup(): Lookup {
+  const parts = keyed();
+  const texts = keyed();
+  return {
+    part: parts.key,
+    note: texts.key,
+    toJson: () => Object.fromEntries([[fields.schema_parts, parts.entries()], [fields.notes, texts.entries()]].filter(([, entries]) => entries !== undefined)),
+  };
+}
+
+function table(entries: readonly JsonObject[], names: readonly string[]): JsonObject | undefined {
+  if (entries.length === 0) return undefined;
+  const shown = names.filter((name) => entries.some((entry) => entry[name] !== undefined));
+  return { [fields.columns]: shown, [fields.rows]: entries.map((entry) => shown.map((name) => entry[name] ?? null)) };
+}
+
+function same(left: unknown, right: unknown): boolean {
+  return left !== undefined && right !== undefined && canonicalJson(left as JsonValue) === canonicalJson(right as JsonValue);
+}
+
+function caseVariant(root: JsonObject, located: Located, member: string | undefined): boolean {
+  if (member === undefined || located.undeclared || !isObject(located.data)) return false;
+  const declared = declaredNames(root, located.schema);
+  const folded = member.toLowerCase();
+  return Object.keys(located.data).some((key) => key !== member && !declared.has(key) && key.toLowerCase() === folded);
+}
+
+function shownParams(error: ErrorObject, alternative: boolean): JsonObject | undefined {
+  const restated = (name: string, value: unknown): boolean => Object.hasOwn(suppliedParameters, name) || memberParameters.has(name) || same(value, error.schema)
+    || alternative && name === settings.passing_parameter && !Array.isArray(value);
+  const kept = Object.entries(error.params).filter(([name, value]) => !restated(name, value));
+  return kept.length === 0 ? undefined : Object.fromEntries(kept) as JsonObject;
+}
+
+interface Violation {
+  readonly alternative: boolean;
+  readonly entry: JsonObject;
+}
+
+function violation(node: ErrorNode, located: Located, root: JsonObject, input: JsonObject, lookup: Lookup): Violation {
   const { error } = node;
   const member = memberOf(error);
   const path = member === undefined ? located.path : located.path + pointer.separator + escapePointerSegment(member);
-  const params = Object.fromEntries(Object.entries(error.params).filter(([name]) => !Object.hasOwn(suppliedParameters, name))) as JsonObject;
-  const withheld = Object.keys(error.params).filter((name) => Object.hasOwn(suppliedParameters, name)).map((name) => noteTexts[suppliedParameters[name]!]!);
-  const base: JsonObject = {
-    path,
-    rule: error.keyword,
-    ...(error.message === undefined ? {} : { message: error.message }),
-    params,
-    ...(located.undeclared ? { path_note: notes.undeclared_path } : {}),
-  };
-  if (alternatives.has(error.keyword) && Array.isArray(error.schema)) {
+  if (located.undeclared) lookup.note(notes.undeclared_path);
+  const alternative = alternatives.has(error.keyword) && Array.isArray(error.schema);
+  const params = shownParams(error, alternative);
+  const base: JsonObject = { [fields.path]: path, [fields.rule]: error.keyword, ...(params === undefined ? {} : { [fields.params]: params }) };
+  if (alternative) {
     const branches = error.schema as JsonValue[];
     const declared = new Set([located.schema, ...branches].flatMap((branch) => [...declaredNames(root, branch)]));
     const keys = isObject(located.data) ? Object.keys(located.data) : [];
     const undeclared = keys.filter((key) => !declared.has(key)).length;
     const branchOf = (entry: ErrorNode): string => entry.error.schemaPath.slice(error.schemaPath.length + pointer.separator.length).split(pointer.separator)[0]!;
+    const forms = table(branches.map((branch, index) => ({
+      [fields.schema]: lookup.part(branch),
+      ...level(node.children.filter((entry) => branchOf(entry) === String(index)), root, input, lookup),
+    })), columns.branches);
     return {
-      ...base,
-      note: Array.isArray(error.params[settings.passing_parameter]) ? notes.several : notes.none,
-      ...(isObject(located.data) ? { supplied: keys.filter((key) => declared.has(key)) } : {}),
-      ...(undeclared > 0 ? { supplied_undeclared: undeclared } : {}),
-      alternatives: branches.map((branch, index) => ({
-        schema: branch,
-        ...violations(node.children.filter((entry) => branchOf(entry) === String(index)), root, input),
-      })),
+      alternative,
+      entry: {
+        ...base,
+        [fields.note]: lookup.note(Array.isArray(error.params[settings.passing_parameter]) ? notes.several : notes.none),
+        ...(isObject(located.data) ? { [fields.supplied]: keys.filter((key) => declared.has(key)) } : {}),
+        ...(undeclared > 0 ? { [fields.supplied_undeclared]: undeclared } : {}),
+        ...(forms === undefined ? {} : { [fields.branches]: forms }),
+      },
     };
   }
   const parent = resolved(root, error.parentSchema);
   const accepts = member === undefined
     ? located.path === "" ? undefined : parent
     : resolved(root, own(parent?.properties, member)) ?? child(root, located.schema, located.data, member).schema;
+  const shown = accepts === undefined || accepts === root ? undefined : accepts;
+  const stated = shown !== undefined && Object.hasOwn(shown, error.keyword) && same(shown[error.keyword], error.schema);
+  const withheld = Object.keys(error.params).filter((name) => Object.hasOwn(suppliedParameters, name)).map((name) => noteTexts[suppliedParameters[name]!]!);
+  const flagged = withheld.length ? withheld[0]! : caseVariant(root, located, member) ? notes.case_variant : undefined;
   return {
-    ...base,
-    constraint: error.schema as JsonValue,
-    ...(accepts === undefined || accepts === root ? {} : { accepts }),
-    ...(withheld.length ? { note: withheld[0]!, members: [...declaredNames(root, located.schema)] } : caseVariant(root, located, member)),
+    alternative,
+    entry: {
+      ...base,
+      ...(stated || error.schema === undefined ? {} : { [fields.constraint]: lookup.part(error.schema as JsonValue) }),
+      ...(shown === undefined ? {} : { [fields.accepts]: lookup.part(shown) }),
+      ...(flagged === undefined ? {} : { [fields.note]: lookup.note(flagged) }),
+      ...(withheld.length ? { [fields.members]: lookup.part([...declaredNames(root, located.schema)]) } : {}),
+    },
   };
 }
 
-function violations(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject): JsonObject {
+function level(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject, lookup: Lookup): JsonObject {
   const listed = new Map<unknown, { readonly node: ErrorNode; readonly located: Located; count: number }>();
   let omitted = 0;
   for (const node of nodes) {
@@ -223,12 +284,20 @@ function violations(nodes: readonly ErrorNode[], root: JsonObject, input: JsonOb
     else omitted += 1;
   }
   const shown = [...listed.values()].map(({ node, located, count }) => {
-    const entry = violation(node, located, root, input);
-    return count > 1 ? { ...entry, occurrences: count } : entry;
+    const found = violation(node, located, root, input, lookup);
+    return count > 1 ? { ...found, entry: { ...found.entry, [fields.occurrences]: count } } : found;
   });
-  return { violations: shown, ...(omitted > 0 ? { violations_omitted: omitted, violations_note: notes.cut } : {}) };
+  if (omitted > 0) lookup.note(notes.cut);
+  const plain = table(shown.filter((found) => !found.alternative).map((found) => found.entry), columns.violations);
+  const choices = table(shown.filter((found) => found.alternative).map((found) => found.entry), columns.alternatives);
+  return {
+    ...(plain === undefined ? {} : { [fields.violations]: plain }),
+    ...(choices === undefined ? {} : { [fields.alternatives]: choices }),
+    ...(omitted > 0 ? { [fields.violations_omitted]: omitted } : {}),
+  };
 }
 
-export function argumentDiagnostics(tool: string, root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {
-  return { tool, ...violations(grouped(errors), root, input) };
+export function argumentDiagnostics(root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {
+  const lookup = createLookup();
+  return { ...level(grouped(errors), root, input, lookup), ...lookup.toJson() };
 }

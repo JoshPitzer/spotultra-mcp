@@ -69,15 +69,62 @@
     },
     "pattern_flags": "u",
     "undeclared_segment": "*",
-    "case_variant_field": "declared_name",
     "max_violations": 20,
+    "fields": {
+      "path": "path",
+      "rule": "rule",
+      "constraint": "constraint",
+      "params": "params",
+      "accepts": "accepts",
+      "note": "note",
+      "members": "members",
+      "occurrences": "occurrences",
+      "supplied": "supplied",
+      "supplied_undeclared": "supplied_undeclared",
+      "branches": "branches",
+      "schema": "schema",
+      "violations": "violations",
+      "alternatives": "alternatives",
+      "violations_omitted": "violations_omitted",
+      "schema_parts": "schema_parts",
+      "notes": "notes",
+      "columns": "columns",
+      "rows": "rows"
+    },
+    "columns": {
+      "violations": [
+        "path",
+        "rule",
+        "constraint",
+        "params",
+        "accepts",
+        "note",
+        "members",
+        "occurrences"
+      ],
+      "alternatives": [
+        "path",
+        "rule",
+        "params",
+        "note",
+        "supplied",
+        "supplied_undeclared",
+        "branches"
+      ],
+      "branches": [
+        "schema",
+        "violations",
+        "alternatives",
+        "violations_omitted"
+      ]
+    },
     "notes": {
       "none": "The supplied members select none of the accepted forms. Supply the members one form requires and none it excludes.",
       "several": "The supplied members match more than one accepted form. Keep the members of one form only.",
       "undeclared": "A member the schema does not declare here was supplied; its name is not repeated. members lists the names the schema declares here.",
       "undeclared_path": "A * in path stands for a member name the schema does not declare; supplied names are never repeated.",
-      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here.",
-      "case_variant": "A supplied member matches the missing member except for letter case; its name is not repeated. Member names are case-sensitive: supply the value under declared_name.",
+      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. accepts gives the rule and members the names the schema declares here.",
+      "case_variant": "A supplied member matches the missing member except for letter case; its name is not repeated. Member names are case-sensitive: supply the value under the name that ends path.",
       "cut": "The list is cut; violations_omitted counts the failures not listed. Correct those listed and call again to see the rest."
     }
   }

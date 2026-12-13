@@ -9,6 +9,7 @@ import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
+import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
@@ -102,7 +103,7 @@ test("the gateway holds operation_search to its published seven-position list: a
   t.after(() => application.close());
   const valid = ["list", "workspace", "whole", null, "tenant", null, "tenant admin"];
   for (const dimensions of [[...valid, "extra"], valid.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "tenant admin"]]) {
-    await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && error.details.violations.every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
+    await assert.rejects(application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions } }), (error) => error.code === "arguments_invalid" && violationsOf(error.details).every((violation) => violation.path.startsWith("/dimensions")), JSON.stringify(dimensions));
   }
   const called = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: valid, limit: 1 } });
   assert.equal(called.isError, false, JSON.stringify(called).slice(0, 400));

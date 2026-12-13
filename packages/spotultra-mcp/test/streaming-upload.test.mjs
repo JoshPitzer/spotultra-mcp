@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 import { createStreamingUploadHarness } from "./support/streaming-upload-harness.mjs";
 import { big, digestOf, escapedAll, expectedSegments, manyParts, spelled, streamedPeriod, withBig, writeBigFile, writeFixtureFiles } from "./support/streaming-upload-payloads.mjs";
 import { filesUnder, sampleMemory, watchedSpool } from "./support/streaming-upload-measurements.mjs";
+import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const tenant = "00000000-0000-4000-8000-0000000000aa";
 const sqlToken = "eyJTUUxGQUtFIn0.c3FsLXRva2VuLWZha2UtcGF5bG9hZA.U0lHTkFUVVJFLVNRTA";
@@ -389,11 +390,11 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.equal(fits.error.code, "operation_not_found", JSON.stringify(fits.error));
   const invalid = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold)}!` });
   assert.equal(invalid.error.code, "arguments_invalid");
-  assert.deepEqual(invalid.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
+  assert.deepEqual(violationsOf(invalid.error.details).map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   const unavailable = await h.called("operation_describe", { id: `fabric/${"4".repeat(2 * threshold + 1)}` });
   assert.equal(unavailable.error.code, gatewaySpooled.codes.unavailable);
   assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable);
-  assert.deepEqual(unavailable.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
+  assert.deepEqual(violationsOf(unavailable.error.details).map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
   const long = await h.called("operation_search", { dimensions: ["list", "lakehouse ".repeat(threshold / 8), "whole", null, "workspace", null, "user"] });
   assert.equal(long.error, undefined, JSON.stringify(long.error));

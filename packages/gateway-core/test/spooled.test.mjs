@@ -6,6 +6,7 @@ import { createGateway, GatewayError } from "@spotultra/gateway-core";
 
 import limitsFixture from "./fixtures/limits.json" with { type: "json" };
 import definitions from "./fixtures/catalog.json" with { type: "json" };
+import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/routing/spooled.json", import.meta.url), "utf8"));
 const definition = definitions.find((entry) => entry.context.length === 0);
@@ -62,8 +63,8 @@ test("a spooled text is held to maxLength and minLength by the length counted wh
   assert.deepEqual((await fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(800)) })).content, acceptedContent);
   const over = await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(901)) }));
   assert.equal(over.code, "arguments_invalid");
-  assert.deepEqual(over.details.violations.map((entry) => [entry.path, entry.rule, entry.constraint]), [["/text", "maxLength", 900]]);
-  assert.deepEqual((await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(699)) }))).details.violations.map((entry) => entry.rule), ["minLength"]);
+  assert.deepEqual(violationsOf(over.details).map((entry) => [entry.path, entry.rule, entry.constraint, entry.accepts.maxLength]), [["/text", "maxLength", undefined, 900]]);
+  assert.deepEqual(violationsOf((await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(699)) }))).details).map((entry) => entry.rule), ["minLength"]);
   assert.deepEqual((await fixture({ text: { not: { maxLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) })).content, acceptedContent);
   assert.equal((await refused(fixture({ text: { not: { minLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) }))).code, "arguments_invalid");
 });
@@ -126,14 +127,14 @@ test("a content check on a spooled text larger than the ceiling is unavailable, 
     const error = await refused(call({ text: placed(schema, spooledAs(contents, over)) }));
     assert.equal(error.code, settings.codes.unavailable, JSON.stringify(schema));
     assert.equal(error.message, settings.messages.unavailable, JSON.stringify(schema));
-    assert.ok(error.details.violations.length > 0, JSON.stringify(schema));
-    for (const entry of error.details.violations) assert.match(entry.rule, /^(pattern|format)$/u, JSON.stringify(schema));
+    assert.ok(violationsOf(error.details).length > 0, JSON.stringify(schema));
+    for (const entry of violationsOf(error.details)) assert.match(entry.rule, /^(pattern|format)$/u, JSON.stringify(schema));
     assert.equal(calls.length, 0);
   }
   const contents = new Map();
   const bounded = await refused(fixture({ text: { type: "string", maxLength: 10, pattern: "^x" } }, contents).call({ text: spooledAs(contents, over) }));
   assert.equal(bounded.code, "arguments_invalid");
-  assert.deepEqual(bounded.details.violations.map((entry) => [entry.path, entry.rule]), [["/text", "maxLength"]]);
+  assert.deepEqual(violationsOf(bounded.details).map((entry) => [entry.path, entry.rule]), [["/text", "maxLength"]]);
   assert.equal(await verdict(fixture({ text: { anyOf: [{ type: "string" }, { pattern: "^x" }] } }, contents).call({ text: spooledAs(contents, over) })), "accepted", "a branch that passes before the check is consulted decides the call");
   assert.equal(await verdict(fixture({ text: { anyOf: [{ pattern: "^x" }, { type: "string" }] } }, contents).call({ text: spooledAs(contents, over) })), settings.codes.unavailable, "a check consulted past the ceiling fails closed, even where a later branch would pass");
   assert.equal(await verdict(fixture({ text: { enum: ["a"] } }, contents).call({ text: spooledAs(contents, over) })), "arguments_invalid");
@@ -159,11 +160,11 @@ test("a refusal of a spooled value names what the schema declares and never a me
   const schema = { type: "object", additionalProperties: { type: "string", pattern: "^x" } };
   const invalid = await refused(fixture({ text: schema }, contents).call({ text: { [chosen]: spooledAs(contents, "y".repeat(900)) } }));
   assert.equal(invalid.code, "arguments_invalid");
-  assert.deepEqual(invalid.details.violations.map((entry) => [entry.path, entry.rule]), [["/text/*", "pattern"]]);
+  assert.deepEqual(violationsOf(invalid.details).map((entry) => [entry.path, entry.rule]), [["/text/*", "pattern"]]);
   assert.equal(JSON.stringify(invalid.details).includes(chosen), false);
   const unchecked = await refused(fixture({ text: schema }, contents).call({ text: { [chosen]: spooledAs(contents, "x".repeat(ceiling + 1)) } }));
   assert.equal(unchecked.code, settings.codes.unavailable);
-  assert.deepEqual(unchecked.details.violations.map((entry) => [entry.path, entry.rule, entry.constraint]), [["/text/*", "pattern", "^x"]]);
+  assert.deepEqual(violationsOf(unchecked.details).map((entry) => [entry.path, entry.rule, entry.constraint, entry.accepts.pattern]), [["/text/*", "pattern", undefined, "^x"]]);
   assert.equal(JSON.stringify(unchecked.details).includes(chosen), false);
   assert.equal(JSON.stringify(unchecked.details).includes("/data/spool"), false, "no spool path is named");
 });
@@ -182,10 +183,10 @@ test("in-memory and spooled refusals preserve JSON Pointer escapes and empty pro
     ]) {
       const error = await refused(call(args(value)));
       assert.equal(error.code, code);
-      assert.deepEqual(error.details.violations.map((entry) => [entry.path, entry.rule, entry.constraint]), [[expectedPath, "pattern", "^x"]]);
+      assert.deepEqual(violationsOf(error.details).map((entry) => [entry.path, entry.rule, entry.constraint, entry.accepts.pattern]), [[expectedPath, "pattern", undefined, "^x"]]);
     }
     const missing = await refused(call({ [name]: [{}] }));
-    assert.deepEqual(missing.details.violations.map((entry) => [entry.path, entry.rule]), [[expectedPath, "required"]]);
+    assert.deepEqual(violationsOf(missing.details).map((entry) => [entry.path, entry.rule]), [[expectedPath, "required"]]);
     assert.equal(calls.length, 0);
   }
 });
@@ -207,7 +208,7 @@ test("uniqueItems, enum and const on a call that holds a spooled value cost time
   assert.ok(large < 2000, `64,000 items took ${Math.round(large)} ms`);
   assert.ok(large < 40 * Math.max(small, 1), `16 times the items took ${Math.round(large / Math.max(small, 1))} times as long`);
   const repeated = await refused(call({ list: ["a", "b", "a"], text: spooledAs(contents, "a".repeat(900)) }));
-  assert.deepEqual(repeated.details.violations.map((entry) => entry.rule), ["uniqueItems"]);
+  assert.deepEqual(violationsOf(repeated.details).map((entry) => entry.rule), ["uniqueItems"]);
 });
 
 test("without a spooled value in the call, uniqueItems over untyped strings and over objects is decided in time linear in the input, and a duplicate is named as Ajv names it", async () => {
@@ -220,9 +221,9 @@ test("without a spooled value in the call, uniqueItems over untyped strings and 
   const repeated = await refused(call({ list: [...list, list[0]], records: [...records, { name: records[1].name, tags: records[1].tags, id: records[1].id }] }));
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 20000, `128,000 strings and 64,000 objects took ${Math.round(elapsed)} ms; compared in pairs they take minutes`);
-  assert.deepEqual(repeated.details.violations.map((entry) => [entry.path, entry.rule]), [["/list", "uniqueItems"], ["/records", "uniqueItems"]]);
+  assert.deepEqual(violationsOf(repeated.details).map((entry) => [entry.path, entry.rule]), [["/list", "uniqueItems"], ["/records", "uniqueItems"]]);
   const typed = await refused(call({ typed: ["a", "b", "a"] }));
-  assert.deepEqual(typed.details.violations.map((entry) => [entry.rule, entry.message, entry.params]), [["uniqueItems", "must NOT have duplicate items (items ## 2 and 0 are identical)", { i: 0, j: 2 }]]);
+  assert.deepEqual(violationsOf(typed.details).map((entry) => [entry.rule, entry.message, entry.params]), [["uniqueItems", undefined, { i: 0, j: 2 }]]);
 });
 
 test("every keyword the gateway's validators know is classified, and each one that reads a text's content gives a spooled text the verdict of the same text in memory, or check unavailable past the ceiling", async () => {
@@ -241,7 +242,7 @@ test("every keyword the gateway's validators know is classified, and each one th
   }
   assert.deepEqual([...known].sort(), Object.values(classes).flat().sort());
   const outcome = async (call, args) => {
-    try { await call(args); return ["accepted"]; } catch (error) { return [error.code, ...(error.details?.violations ?? []).map((entry) => entry.rule).sort()]; }
+    try { await call(args); return ["accepted"]; } catch (error) { return [error.code, ...violationsOf(error.details ?? {}).map((entry) => entry.rule).sort()]; }
   };
   const samples = (size) => ["2026-11-27", "08:00:00Z", "2026-11-27T08:00:00Z", "P1D", "https://example.com/a", "user@example.com", "example.com", "127.0.0.1", "::1", "00000000-0000-4000-8000-000000000001", "/a/b", "0/a", "^a+$", "AAAA", "12", "1.5", `https://example.com/${"a".repeat(size)}`, "a".repeat(size), `${"0".repeat(size)}1`].filter((text) => Buffer.byteLength(text) >= 2);
   const schemas = [
@@ -287,6 +288,6 @@ test("ordinary enum values retain object equality and the same diagnostic as a s
   assert.deepEqual(accepted.content, acceptedContent);
   const ordinary = await refused(call({ region: {}, note: "ok" }));
   const streamed = await refused(call({ region: {}, note: spooledAs(contents, "ok") }));
-  assert.deepEqual(ordinary.details.violations, streamed.details.violations);
-  assert.equal(ordinary.details.violations[0].rule, "enum");
+  assert.deepEqual(ordinary.details, streamed.details);
+  assert.equal(violationsOf(ordinary.details)[0].rule, "enum");
 });

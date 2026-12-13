@@ -8,6 +8,7 @@ import { createGateway } from "@spotultra/gateway-core";
 import { apiOperationsServer, createApiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
+import { flatViolations, violationsOf } from "../../../test/support/argument-violations.mjs";
 
 const cli = new URL("../dist/cli.mjs", import.meta.url);
 const toolName = "operation_call";
@@ -55,11 +56,11 @@ async function publicGateway(t, listed, name = toolName) {
   return { send, calls };
 }
 
-function rejected(reply, name = toolName) {
+function rejected(reply) {
   assert.equal(reply.result.isError, true);
   assert.equal(reply.body.error.code, "arguments_invalid");
-  assert.equal(reply.body.error.details.tool, name);
-  return reply.body.error.details.violations;
+  assert.equal(Object.hasOwn(reply.body.error.details, "tool"), false);
+  return violationsOf(reply.body.error.details);
 }
 
 function free(reply, ...values) {
@@ -73,12 +74,12 @@ test("wait_for_completion alone selects no call form and the reply names each ac
   assert.deepEqual(rest, []);
   assert.equal(violation.rule, "oneOf");
   assert.equal(violation.path, "");
-  assert.deepEqual(violation.params, { passingSchemas: null });
+  assert.equal(Object.hasOwn(violation, "params"), false);
   assert.deepEqual(violation.supplied, ["wait_for_completion"]);
   assert.match(violation.note, /none of the accepted forms/u);
-  const forms = violation.alternatives.map((form) => form.violations.map((entry) => [entry.rule, entry.path]));
+  const forms = violation.branches.map((form) => form.violations.map((entry) => [entry.rule, entry.path]));
   assert.deepEqual(forms, [[["required", "/resume_token"]], [["required", "/id"]]]);
-  const [resumed, byId] = violation.alternatives;
+  const [resumed, byId] = violation.branches;
   assert.match(resumed.schema.description, /resume_token/u);
   assert.deepEqual(byId.schema.required, ["id"]);
   assert.ok(byId.schema.not.anyOf.some((entry) => entry.required.includes("resume_token")));
@@ -92,7 +93,7 @@ test("a wrong type in an identifiable form names the member and its expected typ
   assert.equal(violations.length, 1);
   assert.equal(violations[0].path, "/wait_for_completion");
   assert.equal(violations[0].rule, "type");
-  assert.equal(violations[0].constraint, "boolean");
+  assert.equal(Object.hasOwn(violations[0], "constraint"), false);
   assert.equal(violations[0].accepts.type, "boolean");
   free(reply, token, "\"no\"");
   assert.equal(calls.length, 0);
@@ -104,7 +105,7 @@ test("a mix of two forms reports constraints without echoing tokens", async (t) 
   const [choice] = rejected(mixed);
   assert.equal(choice.rule, "oneOf");
   assert.deepEqual(choice.supplied, ["resume_token", "id"]);
-  assert.deepEqual(choice.alternatives.map((form) => form.violations.map((entry) => entry.rule)), [["not"], ["not"]]);
+  assert.deepEqual(choice.branches.map((form) => form.violations.map((entry) => entry.rule)), [["not"], ["not"]]);
   free(mixed, token, "fabric/573");
   assert.equal(calls.length, 0);
 });
@@ -136,22 +137,22 @@ const mapTool = {
 test("member names the caller chose are never repeated: undeclared members, map keys, pattern and name rules", async (t) => {
   const { send, calls } = await publicGateway(t, [mapTool], mapTool.name);
   const undeclared = await send({ [secretName]: 1 });
-  const [extra] = rejected(undeclared, mapTool.name);
-  assert.deepEqual([extra.path, extra.rule, extra.params], ["", "additionalProperties", {}]);
+  const [extra] = rejected(undeclared);
+  assert.deepEqual([extra.path, extra.rule, extra.params, extra.constraint], ["", "additionalProperties", undefined, false]);
   assert.match(extra.note, /not repeated/u);
   assert.deepEqual(extra.members, ["input", "labels", "names", "item"]);
   const keyed = await send({ input: { [secretName]: "x" } });
-  const [mapped] = rejected(keyed, mapTool.name);
+  const [mapped] = rejected(keyed);
   assert.deepEqual([mapped.path, mapped.rule, mapped.accepts], ["/input/*", "type", { type: "integer" }]);
-  assert.match(mapped.path_note, /never repeated/u);
+  assert.ok(Object.values(keyed.body.error.details.notes).some((note) => /never repeated/u.test(note)));
   const patterned = await send({ labels: { [`x-${secretName}`]: 5, [secretName]: "y" } });
-  assert.deepEqual(rejected(patterned, mapTool.name).map((entry) => [entry.path, entry.rule, entry.accepts]), [["/labels", "additionalProperties", mapTool.inputSchema.properties.labels], ["/labels/*", "type", { type: "string" }]]);
+  assert.deepEqual(rejected(patterned).map((entry) => [entry.path, entry.rule, entry.accepts]), [["/labels", "additionalProperties", mapTool.inputSchema.properties.labels], ["/labels/*", "type", { type: "string" }]]);
   const named = await send({ names: { [secretName]: 1 } });
-  const rules = rejected(named, mapTool.name);
-  assert.ok(rules.every((entry) => entry.path === "/names" && !Object.hasOwn(entry.params, "propertyName")));
+  const rules = rejected(named);
+  assert.ok(rules.every((entry) => entry.path === "/names" && !Object.hasOwn(entry.params ?? {}, "propertyName")));
   assert.ok(rules.some((entry) => entry.rule === "propertyNames"));
   const referenced = await send({ item: { size: "big" } });
-  const [sized] = rejected(referenced, mapTool.name);
+  const [sized] = rejected(referenced);
   assert.deepEqual([sized.path, sized.rule, sized.accepts], ["/item/size", "type", { type: "integer", description: "Item size." }]);
   for (const reply of [undeclared, keyed, patterned, named, referenced]) free(reply, secretName, "sk_live");
   assert.equal(calls.length, 0);
@@ -192,28 +193,29 @@ const formsTool = {
   },
 };
 
-function flat(violations) {
-  return violations.flatMap((entry) => [entry, ...(entry.alternatives ?? []).flatMap((form) => flat(form.violations))]);
+function flat(reply) {
+  rejected(reply);
+  return flatViolations(reply.body.error.details);
 }
 
 test("names the schema declares inside oneOf, anyOf, allOf, if/then/else, $ref targets and array items are named, and undeclared names beside them are not", async (t) => {
   const { send, calls } = await publicGateway(t, [formsTool], formsTool.name);
   const cases = [
-    [{ one: { a: 5, [hidden]: "s" } }, "/one/a", "/one/*"],
-    [{ any: { c: 5, [hidden]: "s" } }, "/any/c", "/any/*"],
-    [{ all: { d: "x", [hidden]: "s" } }, "/all/d", "/all/*"],
-    [{ cond: { mode: "x", e: "no", [hidden]: "s" } }, "/cond/e", "/cond/*"],
-    [{ cond: { mode: "y", f: "no", [hidden]: "s" } }, "/cond/f", "/cond/*"],
-    [{ ref: { h: "no", [hidden]: "s" } }, "/ref/h", "/ref/*"],
-    [{ list: [{ g: "no", [hidden]: "s" }] }, "/list/0/g", "/list/0/*"],
+    [{ one: { a: 5, [hidden]: "s" } }, "/one/a", "/one/*", "string"],
+    [{ any: { c: 5, [hidden]: "s" } }, "/any/c", "/any/*", "string"],
+    [{ all: { d: "x", [hidden]: "s" } }, "/all/d", "/all/*", "integer"],
+    [{ cond: { mode: "x", e: "no", [hidden]: "s" } }, "/cond/e", "/cond/*", "integer"],
+    [{ cond: { mode: "y", f: "no", [hidden]: "s" } }, "/cond/f", "/cond/*", "integer"],
+    [{ ref: { h: "no", [hidden]: "s" } }, "/ref/h", "/ref/*", "integer"],
+    [{ list: [{ g: "no", [hidden]: "s" }] }, "/list/0/g", "/list/0/*", "integer"],
   ];
-  for (const [args, declared, undeclared] of cases) {
+  for (const [args, declared, undeclared, type] of cases) {
     const reply = await send(args);
-    const all = flat(rejected(reply, formsTool.name));
+    const all = flat(reply);
     const named = all.find((entry) => entry.path === declared && entry.rule === "type");
     assert.ok(named, JSON.stringify([declared, all.map((entry) => entry.path)]));
-    assert.equal(Object.hasOwn(named, "path_note"), false);
-    assert.equal(named.accepts.type, named.constraint);
+    assert.equal(Object.hasOwn(named, "constraint"), false);
+    assert.equal(named.accepts.type, type);
     const masked = all.find((entry) => entry.path === undeclared);
     assert.ok(masked, JSON.stringify([undeclared, all.map((entry) => entry.path)]));
     assert.deepEqual(masked.accepts, { type: "integer" });
@@ -224,14 +226,14 @@ test("names the schema declares inside oneOf, anyOf, allOf, if/then/else, $ref t
 
 test("a $ref to an anchor is followed, so its members are named with the anchored schema", async (t) => {
   const { send } = await publicGateway(t, [formsTool], formsTool.name);
-  const [entry] = rejected(await send({ anchor: { size: "x" } }), formsTool.name);
+  const [entry] = rejected(await send({ anchor: { size: "x" } }));
   assert.deepEqual([entry.path, entry.rule, entry.accepts], ["/anchor/size", "type", { type: "integer" }]);
 });
 
 test("identical violations for many undeclared members are merged into one with a count", async (t) => {
   const { send } = await publicGateway(t, [mapTool], mapTool.name);
   const reply = await send(Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`${secretName}${index}`, 1])));
-  const violations = rejected(reply, mapTool.name);
+  const violations = rejected(reply);
   assert.equal(violations.length, 1);
   assert.equal(violations[0].occurrences, 30);
   assert.equal(Object.hasOwn(reply.body.error.details, "violations_omitted"), false);
@@ -241,7 +243,7 @@ test("identical violations for many undeclared members are merged into one with 
 test("operation_plan names a set's declared member inside its oneOf forms and masks the answer key the caller chose", async (t) => {
   const { send, calls } = await publicGateway(t, undefined, "operation_plan");
   const reply = await send({ goal: { operations: ["fabric/679"] }, answers: { [hidden]: { set: { folder: 5 } } } });
-  const all = flat(rejected(reply, "operation_plan"));
+  const all = flat(reply);
   const folder = all.find((entry) => entry.path === "/answers/*/set/folder");
   assert.ok(folder, JSON.stringify(all.map((entry) => [entry.path, entry.rule])));
   assert.equal(folder.rule, "type");
@@ -254,8 +256,8 @@ test("a name the schema declares only through propertyNames is named, and anothe
   const plain = { name: "synthetic_named", inputSchema: { type: "object", properties: { names: { type: "object", propertyNames: { enum: ["alpha"] }, additionalProperties: { type: "integer" } } } } };
   const { send } = await publicGateway(t, [plain], plain.name);
   const reply = await send({ names: { alpha: "x" } });
-  assert.deepEqual(rejected(reply, plain.name).map((entry) => [entry.path, entry.rule]), [["/names/alpha", "type"]]);
+  assert.deepEqual(rejected(reply).map((entry) => [entry.path, entry.rule]), [["/names/alpha", "type"]]);
   const other = await send({ names: { [hidden]: "x" } });
-  assert.ok(rejected(other, plain.name).every((entry) => entry.path.startsWith("/names") && !entry.path.includes("zk_")));
+  assert.ok(rejected(other).every((entry) => entry.path.startsWith("/names") && !entry.path.includes("zk_")));
   free(other, hidden, "zk_live");
 });

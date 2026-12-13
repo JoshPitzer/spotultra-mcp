@@ -134,7 +134,7 @@ function unavailable(tool: UpstreamTool, input: JsonObject, missed: readonly Mis
   const errors: ErrorObject[] = missed.flatMap((entry) => (places.get(entry.value) ?? []).map((instancePath) => ({
     keyword: entry.keyword, instancePath, schemaPath: "", params: {}, schema: entry.schema, ...(isObject(entry.parentSchema) ? { parentSchema: entry.parentSchema } : {}),
   })));
-  return new GatewayError(settings.codes.unavailable, settings.messages.unavailable, argumentDiagnostics(tool.name, tool.inputSchema, input, errors));
+  return new GatewayError(settings.codes.unavailable, settings.messages.unavailable, argumentDiagnostics(tool.inputSchema, input, errors));
 }
 
 export function validatedSpooled(tool: UpstreamTool, input: JsonObject, spooled: SpooledStrings | undefined): boolean {

@@ -28,7 +28,7 @@ export function argumentValidator(schema: JsonObject): Ajv {
 }
 
 export function argumentsRejected(tool: UpstreamTool, input: JsonObject, errors: readonly ErrorObject[]): GatewayError {
-  return new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.name, tool.inputSchema, input, errors));
+  return new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.inputSchema, input, errors));
 }
 
 export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
