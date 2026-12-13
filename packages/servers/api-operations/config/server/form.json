@@ -51,7 +51,8 @@
     "source_operations": "source_operations",
     "pagings": "pagings",
     "contexts": "contexts",
-    "meaning_lists": "meaning_lists"
+    "meaning_lists": "meaning_lists",
+    "keyed_min_uses": 2
   },
   "describe": {
     "contract": "contract",

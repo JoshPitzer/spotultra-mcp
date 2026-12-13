@@ -91,7 +91,7 @@ function withKeyedFields(view: JsonObject): JsonObject {
     if (!isObject(value)) return value;
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => {
       const identity = Object.hasOwn(keyedFields, key) && (Array.isArray(entry) || isObject(entry)) ? canonicalJson(entry) : undefined;
-      if (identity === undefined || (counts.get(key)?.get(identity) ?? 0) < 2) return [key, rebuilt(entry)];
+      if (identity === undefined || (counts.get(key)?.get(identity) ?? 0) < sources.keyed_min_uses) return [key, rebuilt(entry)];
       const table = tables.get(key) ?? new Map<string, { readonly key: number; readonly value: JsonValue }>();
       tables.set(key, table);
       const known = table.get(identity) ?? { key: table.size + 1, value: rebuilt(entry) };
