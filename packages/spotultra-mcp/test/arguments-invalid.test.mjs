@@ -144,7 +144,7 @@ test("member names the caller chose are never repeated: undeclared members, map 
   const keyed = await send({ input: { [secretName]: "x" } });
   const [mapped] = rejected(keyed);
   assert.deepEqual([mapped.path, mapped.rule, mapped.accepts], ["/input/*", "type", { type: "integer" }]);
-  assert.ok(Object.values(keyed.body.error.details.notes).some((note) => /never repeated/u.test(note)));
+  assert.match(keyed.body.error.details.path_note, /never repeated/u);
   const patterned = await send({ labels: { [`x-${secretName}`]: 5, [secretName]: "y" } });
   assert.deepEqual(rejected(patterned).map((entry) => [entry.path, entry.rule, entry.accepts]), [["/labels", "additionalProperties", mapTool.inputSchema.properties.labels], ["/labels/*", "type", { type: "string" }]]);
   const named = await send({ names: { [secretName]: 1 } });

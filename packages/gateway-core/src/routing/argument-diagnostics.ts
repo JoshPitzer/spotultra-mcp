@@ -5,7 +5,9 @@ import { routingConfig } from "./config.js";
 import { escapePointerSegment } from "./json-pointer.js";
 
 const settings = routingConfig.tools.argument_diagnostics;
-const { pointer, notes, fields, columns } = settings;
+const { pointer, notes, fields, columns, prefixes } = settings;
+const fieldNames: Readonly<Record<string, string>> = fields;
+const referenceColumns = new Set(settings.references.map((name) => fieldNames[name]));
 const alternatives = new Set<string>(settings.alternative_keywords);
 const memberParameters = new Set<string>(settings.member_parameters);
 const suppliedParameters: Readonly<Record<string, string>> = settings.supplied_parameters;
@@ -164,39 +166,18 @@ function memberOf(error: ErrorObject): string | undefined {
 
 interface Lookup {
   readonly part: (value: JsonValue) => number;
-  readonly note: (text: string) => number;
-  readonly toJson: () => JsonObject;
+  readonly note: (text: string) => string;
+  readonly mark: (field: string) => void;
+  readonly toJson: (details: JsonObject) => JsonObject;
 }
 
-function keyed(): { readonly key: (value: JsonValue) => number; readonly entries: () => JsonObject | undefined } {
-  const keys = new Map<string, number>();
-  const values: JsonValue[] = [];
-  return {
-    key(value) {
-      const identity = canonicalJson(value);
-      const known = keys.get(identity);
-      if (known !== undefined) return known;
-      values.push(value);
-      keys.set(identity, values.length);
-      return values.length;
-    },
-    entries: () => values.length === 0 ? undefined : Object.fromEntries(values.map((value, index) => [String(index + 1), value])),
-  };
-}
-
-function createLookup(): Lookup {
-  const parts = keyed();
-  const texts = keyed();
-  return {
-    part: parts.key,
-    note: texts.key,
-    toJson: () => Object.fromEntries([[fields.schema_parts, parts.entries()], [fields.notes, texts.entries()]].filter(([, entries]) => entries !== undefined)),
-  };
+function columnsOf(names: readonly string[]): readonly string[] {
+  return names.map((name) => fieldNames[name]!);
 }
 
 function table(entries: readonly JsonObject[], names: readonly string[]): JsonObject | undefined {
   if (entries.length === 0) return undefined;
-  const shown = names.filter((name) => entries.some((entry) => entry[name] !== undefined));
+  const shown = columnsOf(names).filter((name) => entries.some((entry) => entry[name] !== undefined));
   return { [fields.columns]: shown, [fields.rows]: entries.map((entry) => shown.map((name) => entry[name] ?? null)) };
 }
 
@@ -204,11 +185,91 @@ function same(left: unknown, right: unknown): boolean {
   return left !== undefined && right !== undefined && canonicalJson(left as JsonValue) === canonicalJson(right as JsonValue);
 }
 
+function pointerTo(container: JsonValue, target: string, at = ""): string | undefined {
+  const entries: readonly (readonly [string, JsonValue])[] = Array.isArray(container) ? container.map((entry, index) => [String(index), entry] as const) : isObject(container) ? Object.entries(container) : [];
+  for (const [name, entry] of entries) {
+    const path = at + pointer.separator + escapePointerSegment(name);
+    if ((Array.isArray(entry) || isObject(entry)) && canonicalJson(entry) === target) return path;
+    const inner = pointerTo(entry, target, path);
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
+}
+
+function partReferences(values: readonly JsonValue[]): { readonly references: readonly string[]; readonly parts: JsonObject } {
+  const sizes = values.map((value) => canonicalJson(value));
+  const order = values.map((_, index) => index).sort((left, right) => sizes[right]!.length - sizes[left]!.length);
+  const within = new Map<number, { readonly container: number; readonly path: string }>();
+  const kept: number[] = [];
+  for (const index of order) {
+    const value = values[index]!;
+    const found = Array.isArray(value) || isObject(value) ? kept.map((container) => ({ container, path: pointerTo(values[container]!, sizes[index]!) })).find((entry) => entry.path !== undefined) : undefined;
+    if (found === undefined) kept.push(index);
+    else within.set(index, { container: found.container, path: found.path! });
+  }
+  const shown = kept.sort((left, right) => left - right);
+  const keys = new Map(shown.map((index, position) => [index, prefixes.schema_parts + String(position + 1)]));
+  return {
+    references: values.map((_, index) => { const inside = within.get(index); return inside === undefined ? keys.get(index)! : keys.get(inside.container)! + inside.path; }),
+    parts: Object.fromEntries(shown.map((index) => [keys.get(index)!, values[index]!])),
+  };
+}
+
+function rewritten(value: JsonValue, references: readonly string[]): JsonValue {
+  if (Array.isArray(value)) return value.map((entry) => rewritten(entry, references));
+  if (!isObject(value)) return value;
+  const names = value[fields.columns];
+  const rows = value[fields.rows];
+  if (Array.isArray(names) && Array.isArray(rows)) {
+    return { ...value, [fields.rows]: rows.map((row) => Array.isArray(row) ? row.map((cell, index) => referenceColumns.has(String(names[index])) && typeof cell === "number" ? references[cell]! : rewritten(cell, references)) : row) };
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewritten(entry, references)]));
+}
+
+function createLookup(): Lookup {
+  const partKeys = new Map<string, number>();
+  const partValues: JsonValue[] = [];
+  const noteKeys = new Map<string, string>();
+  const marks = new Set<string>();
+  return {
+    part(value) {
+      const identity = canonicalJson(value);
+      const known = partKeys.get(identity);
+      if (known !== undefined) return known;
+      partValues.push(value);
+      partKeys.set(identity, partValues.length - 1);
+      return partValues.length - 1;
+    },
+    note(text) {
+      const key = noteKeys.get(text) ?? prefixes.notes + String(noteKeys.size + 1);
+      noteKeys.set(text, key);
+      return key;
+    },
+    mark: (field) => { marks.add(field); },
+    toJson(details) {
+      const { references, parts } = partReferences(partValues);
+      return {
+        ...rewritten(details, references) as JsonObject,
+        ...(partValues.length === 0 ? {} : { [fields.schema_parts]: parts }),
+        ...(noteKeys.size === 0 ? {} : { [fields.notes]: Object.fromEntries([...noteKeys].map(([text, key]) => [key, text])) }),
+        ...(marks.has(fields.path_note) ? { [fields.path_note]: notes.undeclared_path } : {}),
+        ...(marks.has(fields.violations_note) ? { [fields.violations_note]: notes.cut } : {}),
+      };
+    },
+  };
+}
+
 function caseVariant(root: JsonObject, located: Located, member: string | undefined): boolean {
   if (member === undefined || located.undeclared || !isObject(located.data)) return false;
   const declared = declaredNames(root, located.schema);
   const folded = member.toLowerCase();
   return Object.keys(located.data).some((key) => key !== member && !declared.has(key) && key.toLowerCase() === folded);
+}
+
+function namedByAccepts(accepts: JsonObject | undefined, names: ReadonlySet<string>): boolean {
+  if (accepts === undefined) return false;
+  const properties = accepts.properties;
+  return same(isObject(properties) ? Object.keys(properties).sort() : [], [...names].sort());
 }
 
 function shownParams(error: ErrorObject, alternative: boolean): JsonObject | undefined {
@@ -227,7 +288,7 @@ function violation(node: ErrorNode, located: Located, root: JsonObject, input: J
   const { error } = node;
   const member = memberOf(error);
   const path = member === undefined ? located.path : located.path + pointer.separator + escapePointerSegment(member);
-  if (located.undeclared) lookup.note(notes.undeclared_path);
+  if (located.undeclared) lookup.mark(fields.path_note);
   const alternative = alternatives.has(error.keyword) && Array.isArray(error.schema);
   const params = shownParams(error, alternative);
   const base: JsonObject = { [fields.path]: path, [fields.rule]: error.keyword, ...(params === undefined ? {} : { [fields.params]: params }) };
@@ -267,7 +328,7 @@ function violation(node: ErrorNode, located: Located, root: JsonObject, input: J
       ...(stated || error.schema === undefined ? {} : { [fields.constraint]: lookup.part(error.schema as JsonValue) }),
       ...(shown === undefined ? {} : { [fields.accepts]: lookup.part(shown) }),
       ...(flagged === undefined ? {} : { [fields.note]: lookup.note(flagged) }),
-      ...(withheld.length ? { [fields.members]: lookup.part([...declaredNames(root, located.schema)]) } : {}),
+      ...(withheld.length && !namedByAccepts(shown, declaredNames(root, located.schema)) ? { [fields.members]: lookup.part([...declaredNames(root, located.schema)]) } : {}),
     },
   };
 }
@@ -287,7 +348,7 @@ function level(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject,
     const found = violation(node, located, root, input, lookup);
     return count > 1 ? { ...found, entry: { ...found.entry, [fields.occurrences]: count } } : found;
   });
-  if (omitted > 0) lookup.note(notes.cut);
+  if (omitted > 0) lookup.mark(fields.violations_note);
   const plain = table(shown.filter((found) => !found.alternative).map((found) => found.entry), columns.violations);
   const choices = table(shown.filter((found) => found.alternative).map((found) => found.entry), columns.alternatives);
   return {
@@ -299,5 +360,5 @@ function level(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject,
 
 export function argumentDiagnostics(root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {
   const lookup = createLookup();
-  return { ...level(grouped(errors), root, input, lookup), ...lookup.toJson() };
+  return lookup.toJson(level(grouped(errors), root, input, lookup));
 }

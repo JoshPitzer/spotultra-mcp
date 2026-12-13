@@ -5,10 +5,14 @@ function rowsOf(table) {
   return table.rows.map((row) => Object.fromEntries(table.columns.map((column, index) => [column, row[index]]).filter(([, value]) => value !== null)));
 }
 
+function part(reference, details) {
+  const [key, ...segments] = reference.split("/");
+  return segments.map((segment) => segment.replaceAll("~1", "/").replaceAll("~0", "~")).reduce((value, segment) => value[segment], details.schema_parts[key]);
+}
+
 function resolved(entry, details) {
-  const parts = details.schema_parts ?? {};
   const notes = details.notes ?? {};
-  const shown = Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, referenced.includes(name) ? parts[String(value)] : name === "note" ? notes[String(value)] : value]));
+  const shown = Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, referenced.includes(name) ? part(value, details) : name === "note" ? notes[value] : value]));
   return entry.branches === undefined ? shown : { ...shown, branches: rowsOf(entry.branches).map(({ violations, alternatives, ...branch }) => ({ ...resolved(branch, details), violations: levelOf({ violations, alternatives }, details) })) };
 }
 

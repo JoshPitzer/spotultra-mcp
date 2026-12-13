@@ -563,7 +563,8 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   const violations = violationsOf(details);
   assert.equal(violations.length, toolsConfig.max_violations);
   assert.equal(details.violations_omitted, count - toolsConfig.max_violations);
-  assert.deepEqual(Object.values(details.notes), [toolsConfig.notes.cut]);
+  assert.equal(details.violations_note, toolsConfig.notes.cut);
+  assert.equal(Object.hasOwn(details, "notes"), false);
   assert.deepEqual(violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
   assert.ok(elapsed < 10000, `${count} invalid items took ${Math.round(elapsed)} ms`);
   assert.equal(requests.calls.length, 0);
@@ -591,10 +592,24 @@ test("arguments_invalid states each fact once: one table of violations, the requ
   assert.equal(refused.code, "arguments_invalid");
   const { violations, schema_parts: parts, ...rest } = refused.details;
   assert.deepEqual(rest, {});
-  assert.deepEqual(violations, { columns: ["path", "rule", "constraint", "accepts"], rows: [["/WorkspaceId", "required", 1, 2], ["/ItemId", "required", 1, 3], ["/Type", "enum", 4, null]] });
-  assert.deepEqual(parts, { 1: keys.required, 2: keys.properties.WorkspaceId, 3: keys.properties.ItemId, 4: keys.properties.Type.enum });
+  assert.deepEqual(violations, { columns: ["path", "rule", "constraint", "accepts"], rows: [["/WorkspaceId", "required", "s1", "s2"], ["/ItemId", "required", "s1", "s3"], ["/Type", "enum", "s4", null]] });
+  assert.deepEqual(parts, { s1: keys.required, s2: keys.properties.WorkspaceId, s3: keys.properties.ItemId, s4: keys.properties.Type.enum });
   const serialized = JSON.stringify(refused.details);
   for (const fact of ['"Notebook"', '"ItemId"', '"The workspace."']) assert.equal(serialized.split(fact).length, 2, fact);
+  assert.equal(requests.calls.length, 0);
+});
+
+test("arguments_invalid refers to a schema inside another part by key and JSON Pointer, and leaves out members that accepts.properties lists", async () => {
+  const item = { type: "object", properties: { size: { type: "integer" }, "a/b": { type: "string" } }, additionalProperties: false };
+  const { gateway, requests } = fixture({ tools: [{ ...cases.tool, inputSchema: { type: "object", properties: { item } } }] });
+  const refused = await gateway.execute(callRequest(target(), { item: { size: "x", "a/b": 5, extra: 1 } })).then(() => undefined, (error) => error);
+  assert.equal(refused.code, "arguments_invalid");
+  const { violations, schema_parts: parts, notes } = refused.details;
+  assert.deepEqual(parts, { s1: item });
+  assert.deepEqual(violations.rows.map((row) => Object.fromEntries(violations.columns.map((column, index) => [column, row[index]]))).map(({ path, rule, accepts, members }) => [path, rule, accepts, members]),
+    [["/item", "additionalProperties", "s1", undefined], ["/item/size", "type", "s1/properties/size", undefined], ["/item/a~1b", "type", "s1/properties/a~1b", undefined]]);
+  assert.equal(violations.columns.includes("members"), false);
+  assert.equal(Object.keys(notes).length, 1);
   assert.equal(requests.calls.length, 0);
 });
 
