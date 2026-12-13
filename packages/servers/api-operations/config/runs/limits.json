@@ -64,5 +64,6 @@
   "not_started_outcome": "not_started",
   "wait_seconds": 10,
   "wait_max_ms": 50000,
-  "cancelled_reason": "cancelled"
+  "cancelled_reason": "cancelled",
+  "header_continuation_pages": 1000
 }

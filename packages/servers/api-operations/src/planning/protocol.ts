@@ -7,3 +7,5 @@ interface PlanRequestMembers {
 }
 
 export const planRequestMembers: PlanRequestMembers = planningConfig.answers.request;
+export const answerModes = planningConfig.answers.modes;
+export const recordForms = planningConfig.refs.element_forms;

@@ -21,6 +21,7 @@
     "select": "select",
     "set": "set",
     "each": "each",
+    "elements": "elements",
     "same_as": "same_as",
     "from_record": "from_record",
     "hand_over": "hand_over",
@@ -30,7 +31,8 @@
     "file": "file",
     "files": "files",
     "record_member": "record_member",
-    "runtime": "runtime"
+    "runtime": "runtime",
+    "joined": "joined"
   },
   "roles": {
     "goal": "goal",
@@ -53,5 +55,11 @@
     "not_chosen",
     "awaiting_choice",
     "unresolved"
-  ]
+  ],
+  "choices": {
+    "free": "free",
+    "required": "required",
+    "not_chosen": "not_chosen",
+    "awaiting": "awaiting"
+  }
 }

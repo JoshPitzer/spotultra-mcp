@@ -1,4 +1,5 @@
 import { sourcesConfig } from "./config.js";
+import { shared } from "../shared/config.js";
 
 const { addresses } = sourcesConfig;
 const sections: Readonly<Record<string, string>> = addresses.request_sections;
@@ -10,18 +11,16 @@ interface RequestAddress {
 }
 
 export function requestAddress(member: string): RequestAddress | undefined {
-  const at = member.indexOf(addresses.separator);
-  if (at < 0) return undefined;
-  const section = member.slice(0, at);
-  if (!Object.hasOwn(sections, section)) return undefined;
-  return { section, location: sections[section]!, path: member.slice(at + addresses.separator.length) };
+  if (!member.includes(addresses.separator)) return undefined;
+  const { section, path } = addressParts(member);
+  const location = sections[section];
+  return Object.hasOwn(sections, section) && location !== undefined ? { section, location, path } : undefined;
 }
 
 export function requestMember(key: string): string {
-  const at = key.indexOf(addresses.separator);
-  const location = key.slice(0, at);
+  const { section: location, path } = addressParts(key);
   const section = Object.entries(sections).find(([, mapped]) => mapped === location)?.[0] ?? location;
-  return section + key.slice(at);
+  return section + addresses.separator + path;
 }
 
 export function slotKeyOf(member: string, slotKeys: ReadonlySet<string>): string | undefined {
@@ -106,6 +105,30 @@ export function readPath(value: unknown, path: readonly string[]): unknown {
     current = (current as Readonly<Record<string, unknown>>)[segment];
   }
   return current;
+}
+
+export function queryMember(name: string): string {
+  return requestMember(shared.addresses.locations.query + addresses.separator + name);
+}
+
+export function addressParts(address: string): { readonly section: string; readonly path: string } {
+  const at = address.indexOf(addresses.separator);
+  return { section: address.slice(0, at), path: address.slice(at + addresses.separator.length) };
+}
+
+export function headerValue(headers: Readonly<Record<string, string>> | undefined, name: string): string | undefined {
+  return headers?.[name.toLowerCase()];
+}
+
+export function isReturnedAddress(address: string): boolean {
+  const { section } = addressParts(address);
+  return section === addresses.response_section || section === addresses.header_section;
+}
+
+export function returnedValue(body: unknown, address: string, header: (name: string) => unknown): unknown {
+  const { section, path } = addressParts(address);
+  if (section === addresses.response_section) return readPath(body, path.split(addresses.member_separator));
+  return section === addresses.header_section ? header(path) : undefined;
 }
 
 export function isArrayMember(member: string): boolean {

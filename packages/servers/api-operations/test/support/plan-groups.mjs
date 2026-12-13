@@ -1,7 +1,7 @@
 import { planningConfig } from "../../dist/src/planning/config.js";
 import { roles } from "../../dist/src/planning/codes.js";
 
-const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, all_goals: allGoals, goal_step: goalStep } = planningConfig.refs;
+const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, binding_lookups: bindingLookups, all_goals: allGoals, goal_step: goalStep } = planningConfig.refs;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const goalRef = new RegExp(`^${escape(goalPrefix)}[0-9]+(${escape(separator)}|$)`, "u");
 
@@ -33,8 +33,7 @@ export function writtenListEntries(plan) {
 
 function absoluteBinding(binding, goal) {
   const own = absolute(binding, goal);
-  const elements = own[bindingElements];
-  return Array.isArray(elements) ? { ...own, [bindingElements]: elements.map((element) => absolute(element, goal)) } : own;
+  return Object.fromEntries(Object.entries(own).map(([key, value]) => [key, (key === bindingElements || key === bindingLookups) && Array.isArray(value) ? value.map((element) => absolute(element, goal)) : value]));
 }
 
 function goalKeys(plan) {

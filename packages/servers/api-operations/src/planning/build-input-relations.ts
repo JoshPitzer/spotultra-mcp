@@ -1,5 +1,5 @@
 import { checkSameAsTarget } from "./identity-inputs.js";
-import { personQuestion } from "./input-forms.js";
+import { personQuestion, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, memberName, sourcesConfig, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
@@ -16,7 +16,7 @@ const reasons = errors.reasons;
 
 type SameAsRelation = { readonly ref: string; readonly target: string };
 type FromRecordRelation = { readonly ref: string; readonly step: string; readonly set: string; readonly member: string };
-type QualifierRelation = { readonly ref: string; readonly context: StepContext; readonly member: ValueMember };
+type QualifierRelation = { readonly ref: string; readonly context: StepContext; readonly member: ValueMember; readonly prompt?: PersonPrompt };
 type HandOverContextRelation = { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] };
 type ProducerContextRelation = { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] };
 
@@ -122,7 +122,7 @@ export class PlanInputRelations {
       });
       if (!supplied.length) continue;
       this.registry.replace({ ...input, state: states.unresolved });
-      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)])) });
+      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)]), entry.prompt) });
     }
   }
 }

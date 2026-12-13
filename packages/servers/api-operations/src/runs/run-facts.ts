@@ -2,7 +2,7 @@ import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-in
 import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { bindings, questionRef, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { RunState, GoneParent, OuterRecord, RecordOrigin } from "./types.js";
 import { hasIdentity } from "./match.js";
@@ -98,6 +98,16 @@ export function planStep(run: Pick<RunView, "plan">, key: string): PlanStep | un
   return run.plan.steps.find((step) => step.key === key);
 }
 
+export function lookupStepFor(run: Pick<RunView, "plan">, ref: string): PlanStep | undefined {
+  return run.plan.steps.find((candidate) => candidate.role === roles.lookup && questionRef(candidate) === ref);
+}
+
+export function recordDependent(run: Pick<RunView, "plan">, key: string, seen: ReadonlySet<string> = new Set()): boolean {
+  if (seen.has(key)) return false;
+  const reached = new Set([...seen, key]);
+  return run.plan.inputs.some((input) => input.step === key && (input.binding?.kind === bindings.record_member || input.binding?.kind === bindings.context && planStep(run, input.binding.ref) !== undefined && recordDependent(run, input.binding.ref, reached)));
+}
+
 export function resultItem(run: Pick<RunView, "items" | "once" | "plan">, item: RunItemView | undefined, key: string): RunItemView | undefined {
   if (runsOnce(run, key)) return run.once;
   const step = planStep(run, key);
@@ -141,7 +151,7 @@ export function choiceItem(run: Pick<RunView, "items" | "plan">, question: Quest
   const facts = question?.facts;
   if (typeof facts?.request_item !== "number") return run.items?.[0];
   const item = run.items?.find((candidate) => candidate.index === facts.request_item);
-  const step = run.plan.steps.find((candidate) => candidate.serves === question?.ref);
+  const step = run.plan.steps.find((candidate) => questionRef(candidate) === question?.ref);
   return item !== undefined && choiceScope(run, item, step) === facts.selection_scope ? item : undefined;
 }
 

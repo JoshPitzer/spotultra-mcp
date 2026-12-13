@@ -2,7 +2,7 @@ import type { JsonValue } from "../shared/json.js";
 import { isArrayMember } from "./addresses.js";
 import { KEYS } from "./config.js";
 
-export type ValueKind = "identity" | "fixed_values" | "person" | "same_record" | "option" | "runtime" | "gap";
+export type ValueKind = "identity" | "fixed_values" | "person" | "same_record" | "option" | "runtime" | "gap" | "from_inputs";
 
 export type ListScope = "tenant" | "caller";
 
@@ -24,7 +24,7 @@ type AcceptsFrom = "person" | "gap";
 
 export type ChoiceApplies = "always" | "when-present";
 
-export type ShapeTypeName = "text" | "boolean" | "integer" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
+export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "several" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
 
 export interface Paging {
   readonly by: PagingMode;
@@ -90,6 +90,9 @@ interface ContextBinding {
   readonly value?: JsonValue;
   readonly when_absent?: AbsenceRule;
   readonly fallback?: string;
+  readonly suffix?: string;
+  readonly from_match?: string;
+  readonly from_condition?: string;
 }
 
 interface SelectBy {
@@ -117,6 +120,32 @@ export interface Lookup {
   readonly sources: Readonly<Record<string, IdentitySource>>;
 }
 
+export interface SourceLookup {
+  readonly source: IdentitySource;
+}
+
+export interface AnyOfLookup {
+  readonly any_of: readonly IdentitySource[];
+}
+
+export interface UrlIdentityPart {
+  readonly member: string;
+  readonly url_path_from: number;
+  readonly url_scheme: string;
+}
+
+export interface PathIdentityPart {
+  readonly member: string;
+  readonly path_from: number;
+}
+
+export type IdentityPart = UrlIdentityPart | PathIdentityPart;
+
+export interface FromInputsSource {
+  readonly parts: readonly string[];
+  readonly separator: string;
+}
+
 export interface IdentitySource {
   readonly operation: string;
   readonly collection: string;
@@ -134,6 +163,7 @@ export interface IdentitySource {
   readonly scope_limitation?: string;
   readonly match_filter?: MatchFilter;
   readonly composed?: ComposedIdentity;
+  readonly identity_part?: IdentityPart;
   readonly basis?: string;
 }
 
@@ -223,7 +253,7 @@ export interface ValueMember {
   readonly member: string;
   readonly required: boolean;
   readonly kind: ValueKind;
-  readonly source?: IdentitySource | FixedSource | RuntimeSource | SameRecordSource;
+  readonly source?: IdentitySource | FixedSource | RuntimeSource | SameRecordSource | FromInputsSource;
   readonly basis: string;
   readonly reason?: string;
   readonly many?: ManyInput;
@@ -234,7 +264,7 @@ export interface ValueMember {
   readonly encoded?: Encoded;
   readonly qualifies?: readonly string[];
   readonly gap?: string;
-  readonly lookup?: Lookup;
+  readonly lookup?: Lookup | SourceLookup | AnyOfLookup;
   readonly sign_in_name?: SignInName;
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
@@ -286,6 +316,7 @@ export interface ListCondition {
   readonly values?: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly filter?: ConditionFilter;
+  readonly lookup?: SourceLookup;
   readonly basis?: string;
   readonly reason?: string;
 }
@@ -383,6 +414,18 @@ export interface ValueSourceLayer {
   readonly rules_sha256?: string;
   readonly failures: readonly ValueSourceFailure[];
   operation(id: string): LoadedValueSource | ValueSourceFailure | undefined;
+}
+
+export function isSourceLookup(lookup: Lookup | SourceLookup | AnyOfLookup): lookup is SourceLookup {
+  return KEYS.source in lookup;
+}
+
+export function isAnyOfLookup(lookup: Lookup | SourceLookup | AnyOfLookup): lookup is AnyOfLookup {
+  return KEYS.any_of in lookup;
+}
+
+export function isPathIdentityPart(part: IdentityPart): part is PathIdentityPart {
+  return KEYS.path_from in part;
 }
 
 export function isGapResource(resource: IdentitySource | GapResource | undefined): resource is GapResource {

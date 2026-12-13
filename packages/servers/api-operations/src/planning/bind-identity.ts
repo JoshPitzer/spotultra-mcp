@@ -1,35 +1,31 @@
-import { identityAnswer, identityQuestion, matchNames } from "./identity-inputs.js";
+import { identityAnswer, identityQuestion } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isArrayMember, isGapResource, isIdentitySource, isLoaded, isUnder, shortMember, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, isGapResource, isIdentitySource, isLoaded, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
-import { planningConfig } from "./config.js";
-import type { PlanningCorpus, ProposedBinding } from "./types.js";
+import type { PlanningCorpus } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
-import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
-import type { PlannedSet } from "./build-types.js";
+import type { SourceSupply } from "./source-supply.js";
 
-const { texts } = planningConfig;
 const answered = { answered: true } as const;
 
 interface IdentityBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "enumChoices" | "valueSource">;
   readonly registry: Pick<PlanInputRegistry, "record">;
-  readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "steps" | "unfilter">;
-  readonly sets: Pick<PlanSets, "registerIdentity" | "registerListInput" | "sameAsCandidates" | "select">;
+  readonly graph: Pick<PlanGraph, "defer" | "unfilter">;
+  readonly sets: Pick<PlanSets, "registerIdentity" | "registerListInput" | "sameAsCandidates">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
   readonly forms: Pick<PlanForms, "listConditions">;
-  readonly answers: Pick<PlanAnswers, "answer" | "dormantChoices" | "given">;
-  readonly feedback: Pick<PlanFeedback, "ask" | "block">;
-  readonly compiler: Pick<PlanConditions, "conditions">;
-  readonly relations: Pick<PlanInputRelations, "deferHandOverContext" | "deferSameAs">;
-  readonly proposals: ProposedBinding[];
+  readonly answers: Pick<PlanAnswers, "answer" | "given">;
+  readonly feedback: Pick<PlanFeedback, "ask">;
+  readonly relations: Pick<PlanInputRelations, "deferSameAs">;
+  readonly supply: Pick<SourceSupply, "selectSet" | "supplied">;
 }
 
 export class IdentityBindings {
@@ -42,32 +38,7 @@ export class IdentityBindings {
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
     if (answer === undefined) {
-      const acceptsList = takesList(member);
-      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
-      const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.ports.answers.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
-      const producers = this.ports.graph.feedsContent(context) || unopened ? [] : this.ports.graph.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
-      if (producers.length === 1) {
-        const step = producers[0]!;
-        const handOver = usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!;
-        this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
-        const handOverContext = handOver[KEYS.context];
-        if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
-        this.ports.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
-        return;
-      }
-      if (producers.length > 1) {
-        this.ports.registry.record(baseInput(context, member, required, states.blocked));
-        this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
-        return;
-      }
-      const holder = await this.ports.graph.holder(context, source);
-      if (holder !== undefined) {
-        this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: holder.source, role: roles.selection, held: holder.step });
-        this.ports.sets.select({ ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source: holder.source, list: holder.list });
-        this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [] } }));
-        this.ports.proposals.push({ ref: key, step: holder.step, returns: holder.source[KEYS.identity], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
-        return;
-      }
+      if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
       const carried = await this.carriedParent(context, member, source);
       if (carried !== undefined) {
         this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: carried.anchor, record_member: carried.record_member } }));
@@ -90,12 +61,7 @@ export class IdentityBindings {
       return;
     }
     if (binding.kind === bindings.set) {
-      const list = await this.ports.catalog.listOf(source);
-      this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
-      const where = binding.where === undefined ? [] : await this.ports.compiler.conditions(key, list?.[KEYS.conditions] ?? [], list, binding.where, context.depth, false);
-      const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
-      this.ports.sets.select(chosen);
-      this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...answered }));
+      await this.ports.supply.selectSet(context, member, required, source, binding.where, member[KEYS.many] !== undefined);
       return;
     }
     this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding, ...answered }));

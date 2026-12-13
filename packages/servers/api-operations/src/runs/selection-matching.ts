@@ -20,7 +20,7 @@ const effects = catalogConfig.effects;
 
 interface MatchingTraversals {
   readonly childMatches: (source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext) => Promise<{ kept: unknown[]; undecided: unknown[] }>;
-  readonly perRecordTargets: (source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext) => Promise<Map<unknown, JsonValue> | undefined>;
+  readonly perRecordTargets: (source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext, known?: (record: unknown) => ReadonlyMap<string, JsonValue | undefined> | undefined) => Promise<Map<unknown, JsonValue> | undefined>;
 }
 
 export class RunSelectionMatching {
@@ -62,13 +62,14 @@ export class RunSelectionMatching {
     const unsupplied = (record: unknown): boolean => unavailable(record).size > 0;
     const grouped = stated.some((condition) => condition.branches !== undefined);
     const undecided = grouped ? [] : read.records.filter(unsupplied).map((record) => recordName(record, source));
-    const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
+    const order = this.run.plan.steps.map((step) => step.key);
+    const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step)).sort((left, right) => order.indexOf(left.resource_step!) - order.indexOf(right.resource_step!));
     let records = read.records.filter((record) => grouped || !unsupplied(record));
     const perRecord = new Map<unknown, Map<string, JsonValue | undefined>>();
     if (pending.length) {
       for (const condition of pending) {
         const eligible = records.filter((record) => selectionTruth(record, source[KEYS.records], stated, resolved, new Map(), new Set([...unavailable(record), ...pending.map((entry) => entry.member)])) !== false);
-        const targets = await this.traversals.perRecordTargets(source, eligible, condition, keyOf(condition), context);
+        const targets = await this.traversals.perRecordTargets(source, eligible, condition, keyOf(condition), context, (record) => perRecord.get(record));
         if (targets === undefined) continue;
         for (const [record, target] of targets) perRecord.set(record, new Map([...(perRecord.get(record) ?? resolved), [condition.resource_step!, target]]));
       }

@@ -16,6 +16,7 @@ interface Shared {
   readonly followers: Map<string, unknown>;
   readonly selectors: Map<string, unknown>;
   readonly retired: Map<string, unknown>;
+  readonly byName: Map<string, unknown>;
 }
 
 type Fields = (entry: Record<string, unknown>) => Record<string, unknown>;
@@ -76,6 +77,7 @@ function itemFields(shared: Shared): Fields {
     if (followers !== undefined) shared.followers.set(String(id), followers);
     if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
     if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired, shared));
+    if (item.by_name !== undefined) shared.byName.set(String(id), item.by_name);
     return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
   };
 }
@@ -102,13 +104,14 @@ function linkedOperation(id: string, linked: Linked, rows: Set<string>): unknown
 
 export function compactItems(reply: JsonObject): JsonObject {
   if (!Array.isArray(reply.items)) return reply;
-  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), retired: new Map() };
+  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), retired: new Map(), byName: new Map() };
   const items = table(reply.items, itemFields(shared));
   const deprecated_matches = reply.deprecated_matches === undefined ? undefined : deprecatedMatches(reply.deprecated_matches, shared);
   const source_lists = lookup(shared.lists, (lists) => Object.fromEntries([...lists].map(([key, ref]) => [ref, JSON.parse(key)])));
   const produced_for = lookup(shared.followers, Object.fromEntries);
   const selectors = lookup(shared.selectors, Object.fromEntries);
   const retired = lookup(shared.retired, Object.fromEntries);
+  const by_name = lookup(shared.byName, Object.fromEntries);
   const linked_operations = lookup(shared.names, (names) => Object.fromEntries([...names].map(([id, linked]) => [id, linkedOperation(id, linked, shared.rows)])));
-  return { ...reply, ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, linked_operations }) } as JsonObject;
+  return { ...reply, ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
 }

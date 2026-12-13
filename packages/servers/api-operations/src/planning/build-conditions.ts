@@ -1,28 +1,36 @@
-import { conditionToken, conditionSelection } from "./identity-inputs.js";
+import { conditionToken, conditionSelection, matchNamed } from "./identity-inputs.js";
 import { ref } from "./step-context.js";
 import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
-import { appliedModes, roles, valueKinds } from "./codes.js";
+import { appliedModes, bindings, roles, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
-import type { PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
+import type { Binding, PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
 import { countRange, expressionBranches, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { blank, fittingValues, mapAllowedValue, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanFeedback } from "./build-state.js";
+import { matchOf } from "./element-answers.js";
 import { conditionKey, inChildList, fragmentOperators, perRecord, arrayOf, resourceSteps, comparisonsCompatible } from "./condition-facts.js";
 import type { Beside, SupplierQueue } from "./build-types.js";
 
 const { errors, limits, refs, texts, words } = planningConfig;
 const reasons = errors.reasons;
 
+function singleRecord(stated: JsonValue, resource: ListCondition["resource"]): boolean {
+  if (matchOf(stated) !== undefined) return true;
+  if (!isObject(stated) || resource === undefined || isGapResource(resource)) return false;
+  const named = matchNamed(resource);
+  return Object.keys(stated).every((key) => named.has(key));
+}
+
 export class PlanConditions {
   private readonly _conditionMatches = new Map<string, SelectSpec>();
 
   get conditionMatches(): ReadonlyMap<string, SelectSpec> { return this._conditionMatches; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
 
   async conditions(setRef: string, offered: readonly ListCondition[], list: ListEntry | undefined, where: Readonly<Record<string, JsonValue>>, depth: number, child: boolean, consumer?: string): Promise<SetCondition[]> {
     if (depth > limits.max_depth) formInvalid(setRef, reasons.where_expression);
@@ -81,7 +89,7 @@ export class PlanConditions {
     if (override?.token !== undefined) {
       return { ...base, ...conditionToken(conditionRef, override, condition, perRecord(condition)) };
     }
-    const given = override?.value ?? raw;
+    const given = override?.match !== undefined ? { [refs.element_forms.match]: override.match } : override?.value ?? raw;
     if (depth > limits.max_depth) formInvalid(conditionRef, reasons.where_expression);
     if (isObject(given) && (Object.hasOwn(given, "all_of") || Object.hasOwn(given, "$or"))) {
       const operator = Object.hasOwn(given, "all_of") ? "all_of" : "$or";
@@ -120,6 +128,8 @@ export class PlanConditions {
     if (fragment !== undefined) {
       return { ...base, ...fragment };
     }
+    const valueLookup = condition[KEYS.compare] === compareModes.value ? condition[KEYS.lookup] : undefined;
+    if (valueLookup !== undefined && isObject(given)) return this.valueLookup(setRef, conditionRef, condition, valueLookup[KEYS.source], given, depth, beside, base);
     if (isObject(given) && fragmentOperatorsFor(condition[KEYS.compare]).length) formInvalid(conditionRef, reasons.where_whole);
     if (isObject(given) && condition[KEYS.compare] !== compareModes.identity) formInvalid(conditionRef, reasons.where_value + formsFor(condition[KEYS.compare]).join(texts.list_separator));
     if (condition[KEYS.compare] === compareModes.fixed_values) {
@@ -153,10 +163,33 @@ export class PlanConditions {
       if (blank(given)) formInvalid(conditionRef, reasons.where_blank);
       return { ...base, value: given };
     }
-    const spec = conditionSelection(conditionRef, given, resource, condition, (source) => this.catalog.listOf(source));
+    return this.selected(setRef, conditionRef, condition, resource, given, depth, beside, base);
+  }
+
+  private selected(setRef: string, conditionRef: string, condition: ListCondition, source: IdentitySource, given: JsonValue, depth: number, beside: Beside, base: SetCondition, conditions?: Readonly<Record<string, Binding>>): SetCondition {
+    const spec = conditionSelection(conditionRef, given, source, condition, (entry) => this.catalog.listOf(entry));
     this._conditionMatches.set(conditionRef, spec);
-    this.suppliers.defer({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, kind: valueKinds.identity, source: resource, role: roles.condition });
-    return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(resource[KEYS.records], member), value])) };
+    this.suppliers.defer({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, kind: valueKinds.identity, source, role: roles.condition, ...(conditions === undefined ? {} : { conditions }) });
+    return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(source[KEYS.records], member), value])) };
+  }
+
+  private valueLookup(setRef: string, conditionRef: string, condition: ListCondition, source: IdentitySource, given: JsonValue, depth: number, beside: Beside, base: SetCondition): SetCondition {
+    const records = beside.list[KEYS.records];
+    const needed = (source[KEYS.context] ?? []).map((binding) => binding[KEYS.from_condition]).filter((member): member is string => member !== undefined);
+    const unavailable = (): never => formInvalid(conditionRef, interleave(reasons.condition_lookup_unavailable, [needed.map((entry) => shortMember(records, entry)).join(texts.list_separator)]));
+    const conditions: Record<string, Binding> = {};
+    for (const member of needed) {
+      const sibling = beside.offered.find((entry) => entry[KEYS.member] === member);
+      const name = sibling === undefined ? undefined : conditionKey(beside.list, sibling);
+      const stated = name === undefined ? undefined : beside.where[name];
+      if (name === undefined || stated === undefined) return unavailable();
+      const siblingRef = ref(setRef, refs.where_marker + name);
+      const override = this.answers.peek(siblingRef);
+      if (typeof override?.value === "string" || override?.value === undefined && typeof stated === "string") { conditions[member] = { kind: bindings.value, value: override?.value ?? stated }; continue; }
+      if (override?.token === undefined && override?.match === undefined && !singleRecord(override?.value ?? stated, sibling?.[KEYS.resource])) return unavailable();
+      conditions[member] = { kind: bindings.context, ref: siblingRef };
+    }
+    return this.selected(setRef, conditionRef, condition, source, given, depth, beside, base, conditions);
   }
 
   private async childCondition(setRef: string, conditionRef: string, base: SetCondition, child: ChildList, raw: JsonValue, depth: number): Promise<SetCondition> {

@@ -1,6 +1,6 @@
 import type { RunView } from "./state.js";
 import { KEYS, shortMember, type JsonObject } from "@spotultra/server-core";
-import { bindings, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, stepSpec, type PlanStep } from "../planning/execution-contract.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { shownRecords } from "./match.js";
 import { inputOf } from "./run-facts.js";
@@ -8,7 +8,8 @@ import type { Selection } from "./types.js";
 
 export function usedMembers(run: Pick<RunView, "plan">, step: PlanStep): readonly string[] {
   const binding = inputOf(run, step.serves ?? step.key)?.binding;
-  if (binding?.kind === bindings.select) return Object.keys(binding.match ?? {});
+  const own = stepSpec(binding, step.key);
+  if (own !== undefined) return Object.keys(own.match ?? {});
   if (binding?.kind === bindings.each) return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
   return binding?.kind === bindings.set ? evidenceMembers(binding.where) : [];
 }

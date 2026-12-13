@@ -66,6 +66,11 @@ export class PlanSets {
       case bindings.hand_over: return [...this.groupOf(binding.step)];
       case bindings.select: case bindings.each:
         return this.registry.inputs.filter((entry) => entry.step === input.ref).flatMap((entry) => this.inputSets(entry, seen));
+      case bindings.joined: return binding.parts.flatMap((part) => this.inputSets(this.registry.byRef.get(part), seen));
+      case bindings.elements: {
+        const steps = new Set(binding.lookups.map((lookup) => lookup.step));
+        return this.registry.inputs.filter((entry) => steps.has(entry.step)).flatMap((entry) => this.inputSets(entry, seen));
+      }
       default: return [];
     }
   }
@@ -243,7 +248,7 @@ export class PlanSets {
     if (selection) return selection.fills ? 1 : 0;
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.value: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
+      case bindings.value: case bindings.elements: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.registry.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
         const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;

@@ -1,5 +1,5 @@
 import { absentValue, orderedReading, fieldOperand, absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type OwnSource, type SetCondition } from "../planning/execution-contract.js";
-import { KEYS, allMet, canonicalJson, collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
@@ -37,11 +37,42 @@ function identityOf(source: Keyed, read: (member: string) => unknown): JsonValue
   return values.some(hasIdentity) ? values.map((value) => value ?? null) : null;
 }
 
-export function sentIdentity(source: Keyed & Partial<Pick<IdentitySource, "composed">>, read: (member: string) => unknown): JsonValue | undefined {
+function segmentsFrom(path: string, from: number): readonly string[] | undefined {
+  const segments = path.split(shared.paths.separator).filter((segment) => segment !== "");
+  return from < 0 || segments.length <= from ? undefined : segments.slice(from);
+}
+
+function urlPath(value: unknown, part: UrlIdentityPart): string | null {
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  const segments = segmentsFrom(url.pathname, part[KEYS.url_path_from]);
+  if (url.protocol !== part[KEYS.url_scheme] + shared.http.scheme_delimiter || segments === undefined) return null;
+  try { return segments.map(decodeURIComponent).join(shared.paths.separator); } catch { return null; }
+}
+
+function plainPath(value: unknown, part: PathIdentityPart): string | null {
+  return typeof value === "string" ? segmentsFrom(value, part[KEYS.path_from])?.join(shared.paths.separator) ?? null : null;
+}
+
+function partValue(value: unknown, part: IdentityPart): string | null {
+  return isPathIdentityPart(part) ? plainPath(value, part) : urlPath(value, part);
+}
+
+export function sentIdentity(source: Keyed & Partial<Pick<IdentitySource, "composed" | "identity_part">>, read: (member: string) => unknown): JsonValue | undefined {
+  const part = source[KEYS.identity_part];
+  if (part !== undefined) return partValue(read(part[KEYS.member]), part);
   const composed = source[KEYS.composed];
   if (composed === undefined) return identityOf(source, read);
   const parts = composed[KEYS.parts].map(read);
   return parts.some((part) => part === undefined || part === null) ? null : parts.join(composed[KEYS.separator]);
+}
+
+export function sendsDerived(source: Pick<IdentitySource, "identity_part" | "composed">): boolean {
+  return source[KEYS.identity_part] !== undefined || source[KEYS.composed] !== undefined;
+}
+
+export function sentRecordIdentity(record: unknown, source: IdentitySource): JsonValue | undefined {
+  return sentIdentity(source, (member) => memberValue(record, source[KEYS.records], member));
 }
 
 export function presentKey(value: unknown): string | undefined {
@@ -49,7 +80,7 @@ export function presentKey(value: unknown): string | undefined {
 }
 
 export function sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined, copied: readonly string[]): string | undefined {
-  const value = sentIdentity(source, (member) => memberValue(record, source[KEYS.records], member));
+  const value = sentRecordIdentity(record, source);
   if (stated === undefined) return presentKey(value);
   if (stated === null) return presentKey(value) === undefined ? undefined : canonicalJson([value, ...copied.map((member) => memberValue(record, source[KEYS.records], member) ?? null)]);
   const keys = stated.map((member) => presentKey(memberValue(record, source[KEYS.records], member)));
@@ -152,33 +183,38 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
   const found = matchingRecords(records, source, spec, narrow, constraints, meanings, fit);
   const id = spec.id;
   if (id === undefined || found.length <= 1) return found;
-  const exact = found.filter((record) => { const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]); return identity === id || sameScalar(identity, id); });
+  const exact = found.filter((record) => recordIdentities(record, source).some((identity) => identity === id || sameScalar(identity, id)));
   return exact.length === 1 ? exact : found;
+}
+
+function recordIdentities(record: unknown, source: IdentitySource): readonly unknown[] {
+  return [memberValue(record, source[KEYS.records], source[KEYS.identity]), sentRecordIdentity(record, source)];
 }
 
 function sameScalar(identity: unknown, id: string): boolean {
   return (typeof identity === "number" || typeof identity === "boolean") && String(identity) === id;
 }
 
+function matchedValue(value: unknown, given: JsonValue, allowed: Narrowing | undefined): boolean {
+  if (allowed?.compare !== undefined) return sameReading(allowed.compare as "date", value, given);
+  if (allowed !== undefined) return value === (mapAllowedValue(given, allowed.values, allowed.meanings) ?? given);
+  return equalValue(value, given);
+}
+
 function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;
-    const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]);
-    if (spec.id !== undefined && !equalValue(identity, spec.id) && !sameScalar(identity, spec.id) && !(fit !== undefined && equalValue(fit(identity), spec.id))) return false;
+    const identities = recordIdentities(record, source);
+    const [raw, sent] = identities;
+    const id = spec.id;
+    if (id !== undefined && !identities.some((value) => equalValue(value, id) || sameScalar(value, id) || fit !== undefined && equalValue(fit(value), id))) return false;
     for (const [member, given] of Object.entries(spec.match ?? {})) {
-      const recordValue = memberValue(record, source[KEYS.records], member);
       const allowed = narrow.get(member);
-      if (allowed?.compare !== undefined) {
-        if (!sameReading(allowed.compare as "date", recordValue, given)) return false;
-        continue;
-      }
-      if (allowed !== undefined) {
-        if (recordValue !== (mapAllowedValue(given, allowed.values, allowed.meanings) ?? given)) return false;
-        continue;
-      }
-      if (equalValue(recordValue, given)) continue;
+      const fits = (value: unknown): boolean => matchedValue(value, given, allowed);
+      if (fits(memberValue(record, source[KEYS.records], member)) || source[KEYS.identity_part]?.[KEYS.member] === member && fits(sent)) continue;
+      if (allowed !== undefined) return false;
       const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, names]) => typeof given === "string" && names.some((name) => sameName(name, given)))?.[0];
-      if (meant !== undefined && String(memberValue(record, source[KEYS.records], source[KEYS.identity])) === meant) continue;
+      if (meant !== undefined && String(raw) === meant) continue;
       return false;
     }
     return true;
@@ -212,8 +248,8 @@ function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonV
   if (condition.tests !== undefined) return testsMet(condition);
   if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
-  if (condition.compare === compareModes.value) return (value) => equalValue(value, condition.value);
   const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);
+  if (condition.compare === compareModes.value && condition.resource_step === undefined) return (value) => equalValue(value, condition.value);
   return (value) => target !== undefined && equalValue(value, target);
 }
 

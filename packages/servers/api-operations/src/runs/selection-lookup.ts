@@ -1,5 +1,5 @@
-import { inputReference, pathParameter, bindings, readerKinds, typedMatch, type PlanStep } from "../planning/execution-contract.js";
-import { KEYS, compareModes, recordMemberPath, type IdentitySource } from "@spotultra/server-core";
+import { atIndex, inputReference, memberAt, pathParameter, bindings, readerKinds, typedMatch, type PlanStep } from "../planning/execution-contract.js";
+import { KEYS, compareModes, recordMemberPath, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { duplicatesExplanation } from "./selection-explanation.js";
 import { runsConfig } from "./config.js";
 import { executionInput } from "./execution-facts.js";
@@ -59,7 +59,8 @@ export class RunSelectionLookup {
     if (consumer === undefined) return [];
     return (source[KEYS.match] ?? []).map((entry) => {
       const target = executionInput(this.run, inputReference(consumer, entry[KEYS.equals]));
-      return { member: entry[KEYS.record_member], value: target === undefined ? undefined : this.inputs.resolveBinding(target, target.binding, item) };
+      const value = target === undefined ? undefined : this.inputs.resolveBinding(target, target.binding, item);
+      return { member: entry[KEYS.record_member], value: step.at === undefined ? value : atIndex(value, memberAt(entry[KEYS.equals], step.at)) };
     });
   }
 
@@ -81,11 +82,12 @@ export class RunSelectionLookup {
     return { ...read, records: kept, duplicates: dropped };
   }
 
-  async recordValues(step: PlanStep, source: IdentitySource, record: unknown, item?: RunItemView): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
+  async recordValues(step: PlanStep, source: IdentitySource, record: unknown, item?: RunItemView, known?: ReadonlyMap<string, JsonValue | undefined>): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
     const entries: MemberValue[] = [];
     for (const input of this.run.plan.inputs) {
       if (input.step !== step.key) continue;
-      const value = input.binding?.kind === bindings.record_member ? this.inputs.bound(record, source[KEYS.records], input.binding.member, input.ref) : this.inputs.resolveBinding(input, input.binding, item);
+      const binding = input.binding;
+      const value = binding?.kind === bindings.record_member ? this.inputs.bound(record, source[KEYS.records], binding.member, input.ref) : binding?.kind === bindings.context && known?.has(binding.ref) ? known.get(binding.ref) : this.inputs.resolveBinding(input, binding, item);
       if (value !== undefined) entries.push({ member: input.member, value });
     }
     return { entries, values: assemble(entries, await this.catalog.slots(step.operation)) };

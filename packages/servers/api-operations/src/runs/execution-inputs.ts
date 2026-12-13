@@ -1,4 +1,4 @@
-import { inputReference, parentPathParameter, bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { atIndex, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
@@ -22,9 +22,13 @@ const outcomes = codes.outcomes;
 const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const unfitted: readonly string[] = [bindings.value, bindings.file, bindings.files];
+const unfitted: readonly string[] = [bindings.value, bindings.elements, bindings.joined, bindings.file, bindings.files];
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
 const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
+
+function scalarPart(value: unknown): boolean {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
 
 function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
   const [head, ...rest] = path;
@@ -88,8 +92,16 @@ export class RunInputs {
       case bindings.token: return this.tokens.token(binding.token, input.ref).value;
       case bindings.file: return new FileReference(binding.path);
       case bindings.files: return binding.paths.map((path) => new FileReference(path));
-      case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input)).value;
+      case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input, binding.step)).value;
       case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : this.selections.selectedAt(input.ref, item)?.identities;
+      case bindings.elements: return this.elements(input, binding.value, binding.lookups, item);
+      case bindings.joined: {
+        const parts = binding.parts.map((part) => { const target = executionInput(this.run, part); return target === undefined ? undefined : this.evaluateBinding(target, target.binding, item, evaluation); });
+        if (!parts.every((part) => part !== undefined && part !== null)) return undefined;
+        const unjoinable = binding.parts.find((_, index) => !scalarPart(parts[index]));
+        if (unjoinable !== undefined) throw new RunStop(stops.joined_part_not_scalar, interleave(texts.joined_part_not_scalar, [input.ref, unjoinable]));
+        return parts.map(String).join(binding.separator);
+      }
       case bindings.set: {
         if (item === undefined) return undefined;
         if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
@@ -104,11 +116,8 @@ export class RunInputs {
         return target === undefined ? undefined : this.evaluateBinding(target, target.binding, item, evaluation);
       }
       case bindings.context: {
-        if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
-        const target = executionInput(this.run, binding.ref);
-        if (target === undefined) return this.selections.selectedAt(binding.ref, item)?.identities[0];
-        const value = this.evaluateBinding(target, target.binding, item, evaluation);
-        return Array.isArray(value) ? this.placed(input, value) : value;
+        const value = this.contextValue(input, binding, item, evaluation);
+        return binding.suffix !== undefined && typeof value === "string" ? value + binding.suffix : value;
       }
       case bindings.from_record: {
         const file = executionInput(this.run, sourceRef(this.run, binding.set))?.binding;
@@ -137,6 +146,25 @@ export class RunInputs {
     }
   }
 
+  private contextValue(input: PlanInput, binding: ContextBinding, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
+    if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
+    const target = executionInput(this.run, binding.ref);
+    if (target === undefined) return this.selections.selectedAt(binding.ref, item)?.identities[0];
+    const value = this.evaluateBinding(target, target.binding, item, evaluation);
+    if (binding.at !== undefined) return atIndex(value, binding.at);
+    return Array.isArray(value) ? this.placed(input, value) : value;
+  }
+
+  private elements(input: PlanInput, value: JsonValue, lookups: readonly ElementLookup[], item: RunItemView | undefined): Resolved {
+    let filled = value;
+    for (const lookup of lookups) {
+      const identity = this.selections.selectedAt(lookup.step, item)?.identities[0];
+      if (identity === undefined) return undefined;
+      filled = withAt(filled, lookup.at, this.fit(input, identity));
+    }
+    return filled;
+  }
+
   private placed(input: PlanInput, values: readonly unknown[]): Resolved {
     if (this.listInput(input)) return values;
     if (values.some((value) => canonicalJson(value ?? null) !== canonicalJson(values[0] ?? null))) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [input.member, planStep(this.run, input.step)?.operation ?? ""]));
@@ -158,8 +186,18 @@ export class RunInputs {
       if (item?.setRef === anchorRef) return { records: item.batch?.records ?? (item.record === undefined ? [] : [item.record]), many: item.batch !== undefined };
       return this.anchorRecords(binding.ref, item);
     }
-    if (binding.kind === bindings.context) return this.anchorRecords(binding.ref, item);
-    if (binding.kind === bindings.select) return { records: binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.catalog.sourceOperation(anchor!)).record], many: false };
+    if (binding.kind === bindings.elements) {
+      const value = binding.value;
+      if (!Array.isArray(value) || binding.lookups.some((lookup) => lookup.at.length !== 1)) return undefined;
+      return { records: value.map((_, index) => { const lookup = binding.lookups.find((entry) => entry.at[0] === index); return lookup === undefined ? undefined : this.selections.selectedAt(lookup.step, item)?.records[0]; }), many: true };
+    }
+    if (binding.kind === bindings.context) {
+      const found = this.anchorRecords(binding.ref, item);
+      if (found === undefined || binding.at === undefined || !found.many) return found;
+      const [index, ...deeper] = binding.at;
+      return index !== undefined && !deeper.length ? { records: [found.records[index]], many: false } : undefined;
+    }
+    if (binding.kind === bindings.select) return { records: binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.catalog.sourceOperation(anchor!, binding.step)).record], many: false };
     if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : this.selections.selectedAt(anchorRef, item)?.records ?? [], many: true };
     if (binding.kind === bindings.set && item !== undefined) {
       const owner = this.ancestor(item, binding.step);
@@ -182,7 +220,12 @@ export class RunInputs {
   private sameRecord(anchorRef: string, recordMember: string, item?: RunItemView): Resolved {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = executionInput(this.run, anchorRef);
-    const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
+    const binding = anchor?.binding;
+    if (binding?.kind === bindings.elements) return found === undefined ? undefined : found.records.map((record, index) => {
+      const step = planStep(this.run, binding.lookups.find((lookup) => lookup.at[0] === index)?.step ?? "");
+      return record === undefined || step?.source === undefined ? undefined : this.bound(record, step.source[KEYS.records], recordMember, anchorRef);
+    });
+    const stepKey = binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step : anchorRef;
     const declared = anchor === undefined ? undefined : this.catalog.memberDocument(anchor)?.[KEYS.source];
     const records = planStep(this.run, stepKey)?.source?.[KEYS.records] ?? (isIdentitySource(declared) ? declared[KEYS.records] : undefined);
     if (found === undefined || records === undefined) return undefined;
@@ -256,16 +299,17 @@ export class RunInputs {
   }
 
   private fitted(input: PlanInput, value: Resolved): Resolved {
+    if (input.binding === undefined || unfitted.includes(input.binding.kind)) return value;
+    return Array.isArray(value) ? value.map((entry) => this.fit(input, entry)) : this.fit(input, value);
+  }
+
+  private fit<T>(input: PlanInput, entry: T): T | JsonValue {
     const fit = this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.fit;
-    if (fit === undefined || input.binding === undefined || unfitted.includes(input.binding.kind)) return value;
-    const one = (entry: unknown): unknown => {
-      if (typeof entry !== "string") return entry;
-      const made = fit(input.member, entry);
-      if (made.misfit === true) throw new RunStop(stops.format_misfit, interleave(texts.format_misfit, [JSON.stringify(entry), formatName(made.from), input.ref, formatName(made.to)]));
-      if (made.read !== undefined && !this.run.conversions.some((known) => known.ref === input.ref && known.read === made.read)) { this.run.conversions.push({ ref: input.ref, read: made.read, sent: made.value, from: made.from ?? "", to: made.to ?? "" }); if (this.run.conversions.length <= limits.max_names) this.run.notes.push(convertedSays(this.run.conversions.at(-1)!)); }
-      return made.value;
-    };
-    return Array.isArray(value) ? value.map(one) : one(value);
+    if (fit === undefined || typeof entry !== "string") return entry;
+    const made = fit(input.member, entry);
+    if (made.misfit === true) throw new RunStop(stops.format_misfit, interleave(texts.format_misfit, [JSON.stringify(entry), formatName(made.from), input.ref, formatName(made.to)]));
+    if (made.read !== undefined && !this.run.conversions.some((known) => known.ref === input.ref && known.read === made.read)) { this.run.conversions.push({ ref: input.ref, read: made.read, sent: made.value, from: made.from ?? "", to: made.to ?? "" }); if (this.run.conversions.length <= limits.max_names) this.run.notes.push(convertedSays(this.run.conversions.at(-1)!)); }
+    return made.value;
   }
 
   splittable(input: PlanInput): boolean {

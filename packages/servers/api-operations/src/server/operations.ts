@@ -74,11 +74,12 @@ async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply
   return { ...current, value_sources: view };
 }
 
-function withChains(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
+async function withChains(runtime: ApiOperationsRuntime, found: JsonObject): Promise<JsonObject> {
   if (runtime.sources.status === statuses.unavailable) return { ...found, [result.chains_unavailable]: runtime.sources.reason ?? null };
   if (!Array.isArray(found.items)) return found;
   const entries = runtime.catalog.list();
-  return { ...found, items: found.items.map((item) => isObject(item) && typeof item.id === "string" ? { ...item, ...operationChain(runtime.sources, entries, item.id) } : item) };
+  const enabled = (operation: string) => runtime.planning.lookupEnabled(operation);
+  return { ...found, items: await Promise.all(found.items.map(async (item) => isObject(item) && typeof item.id === "string" ? { ...item, ...await operationChain(runtime.sources, entries, item.id, enabled) } : item)) };
 }
 
 function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
@@ -89,7 +90,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
     const { [names.dimensions]: dimensions, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
     const found = await runtime.catalog.search(dimensions, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
-    return withGaps(runtime, withChains(runtime, found));
+    return withGaps(runtime, await withChains(runtime, found));
   },
   operation_hierarchy(runtime, request) {
     return runtime.catalog.hierarchy(request as CatalogFilters);

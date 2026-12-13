@@ -1,5 +1,5 @@
 import { bindings, type PlanStep } from "../planning/execution-contract.js";
-import { KEYS, executionConfig, interleave, readPath, sourcesConfig, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
+import { KEYS, executionConfig, interleave, isReturnedAddress, readPath, returnedValue, sourcesConfig, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
 import type { TrackedReadsCapability, RunProgressState, ProgressItem } from "./state.js";
 import { planStep, resultItem } from "./run-facts.js";
 import { executionHeld } from "./execution-facts.js";
@@ -57,13 +57,8 @@ export class RunTrackedReads {
     const sent = this.inputs.memberValues(producer, resultItem(this.run, item, producer));
     const entries: MemberValue[] = [];
     for (const binding of state[KEYS.context]) {
-      const at = binding[KEYS.from_producer].indexOf(addresses.separator);
-      const section = binding[KEYS.from_producer].slice(0, at);
-      const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
-      let value: unknown;
-      if (section === addresses.response_section) value = readPath(result?.body, path.split(addresses.member_separator));
-      else if (section === addresses.header_section) value = this.tokens.headerValue(result?.headers, path, state[KEYS.operation], binding[KEYS.input]);
-      else value = sent.find((entry) => entry.member === binding[KEYS.from_producer])?.value;
+      const from = binding[KEYS.from_producer];
+      const value = isReturnedAddress(from) ? returnedValue(result?.body, from, (name) => this.tokens.headerValue(result?.headers, name, state[KEYS.operation], binding[KEYS.input])) : sent.find((entry) => entry.member === from)?.value;
       if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state[KEYS.operation]]));
       entries.push({ member: binding[KEYS.input], value });
     }

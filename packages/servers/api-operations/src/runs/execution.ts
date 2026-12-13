@@ -3,7 +3,7 @@ import { RunStateOwner } from "./state.js";
 import { choiceItem, planStep } from "./run-facts.js";
 import { selectSpec, bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, isIdentitySource, type InvocationContext, type Sleep } from "@spotultra/server-core";
+import { KEYS, catalogConfig, type InvocationContext, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
@@ -108,8 +108,8 @@ export class Execution {
     await this.inputs.prepareAllowed();
     this.run.picked.clear();
     for (const input of this.run.plan.inputs) {
-      const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.catalog.memberDocument(input)?.[KEYS.source] : undefined;
-      if (input.binding?.kind !== bindings.select || input.binding.token === undefined || !isIdentitySource(source)) continue;
+      const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.catalog.selectSource(input, input.binding.step) : undefined;
+      if (input.binding?.kind !== bindings.select || input.binding.token === undefined || source === undefined) continue;
       const token = this.run.tokens.get(input.binding.token) ?? this.deps.store.resolve(input.binding.token, this.run.owner);
       const list = this.catalog.listEntry(source[KEYS.operation], source[KEYS.records]);
       if (token !== undefined && token.kind === tokenKinds.record) {

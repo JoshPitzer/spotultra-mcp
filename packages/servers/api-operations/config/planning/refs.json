@@ -6,6 +6,7 @@
     "set"
   ],
   "binding_elements": "elements",
+  "binding_lookups": "lookups",
   "all_goals": "all",
   "grouped": {
     "steps": "steps",
@@ -22,6 +23,9 @@
   "all_combinations": "all_combinations",
   "where_marker": "where:",
   "element_marker": "each:",
+  "element_path_joiner": ".",
+  "lookup_list_marker": "list:",
+  "source_key_separator": " ",
   "body_section": "body",
   "required_marker": "required:",
   "element_list_marker": "[].",
@@ -48,5 +52,8 @@
   "incomplete_facts": [
     "complete_below",
     "retained_from"
+  ],
+  "binding_ref_lists": [
+    "parts"
   ]
 }

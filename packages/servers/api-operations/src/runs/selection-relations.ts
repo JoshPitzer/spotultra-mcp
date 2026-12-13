@@ -4,7 +4,7 @@ import { runsConfig } from "./config.js";
 import { executionWorkBudget } from "./execution-interruption.js";
 import { RunStop } from "./run-errors.js";
 import type { GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
-import { lookupCandidates, memberValue, memberValues, recordIdentity, recordName, type Narrowing } from "./match.js";
+import { lookupCandidates, memberValues, recordIdentity, recordName, sentRecordIdentity, type Narrowing } from "./match.js";
 import type { RunLists } from "./execution-lists.js";
 import type { Matching } from "./selection-evidence.js";
 import type { MemberValue } from "./values.js";
@@ -179,6 +179,6 @@ export async function traverseRecordTargets(source: IdentitySource, records: rea
     if (candidates.length > 1 || !read.complete) {
       throw new RunStop(stops.record_condition_ambiguous, interleave(texts.record_condition_ambiguous, [recordName(record, source), resource[KEYS.collection], candidates.map((candidate) => recordName(candidate, resource)).join(texts.list_separator)]));
     }
-    actions.target(record, memberValue(candidates[0], resource[KEYS.records], resource[KEYS.identity]) as JsonValue);
+    actions.target(record, sentRecordIdentity(candidates[0], resource) ?? null);
   }
 }

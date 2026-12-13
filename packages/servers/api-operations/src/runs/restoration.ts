@@ -1,4 +1,5 @@
-import { planRequestMembers, requestAnswers, roles, type Answer } from "../planning/execution-contract.js";
+import { planRequestMembers, requestAnswers, type Answer } from "../planning/execution-contract.js";
+import { lookupStepFor } from "./run-facts.js";
 import { RunLifecycle } from "./lifecycle.js";
 import type { InvocationContext, Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -32,7 +33,7 @@ export function createRunRestoration(deps: RunnerDependencies, now: () => number
       return adoptRestored(run, record);
     }
     for (const kept of record.picks ?? []) {
-      const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === kept.ref);
+      const step = lookupStepFor(run, kept.ref);
       const token = run.tokens.get(kept.token) ?? deps.store.resolve(kept.token, owner);
       if (!step) continue;
       run.picks.push(kept);

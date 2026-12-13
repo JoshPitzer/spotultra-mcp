@@ -1,5 +1,6 @@
 {
   "scheme": "https:",
+  "scheme_delimiter": ":",
   "origin_prefix": "https://",
   "authorization_scheme": "Bearer",
   "methods": {

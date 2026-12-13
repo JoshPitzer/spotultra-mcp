@@ -10,6 +10,7 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { resourceSteps } from "./condition-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
 import { resolveSupplierBindings } from "./supplier-bindings.js";
+import { stepSpec } from "./references.js";
 
 const { texts } = planningConfig;
 
@@ -94,12 +95,13 @@ export class PlanGraph {
     }
     const list = found.loaded.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === task.source[KEYS.records]);
     this._steps.set(task.ref, {
-      key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.ref,
-      ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), ...(task.held === undefined ? {} : { held: task.held }), after: new Set(task.held === undefined ? [] : [task.held]),
+      key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.serves ?? task.ref,
+      ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), ...(task.held === undefined ? {} : { held: task.held }), ...(task.at === undefined ? {} : { at: task.at }), after: new Set(task.held === undefined ? [] : [task.held]),
     });
     await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
     if (probes !== undefined) this._steps.get(task.ref)!.if_unlisted = probes;
+    if (stepSpec(this.registry.byRef.get(task.serves ?? task.ref)?.binding, task.ref)?.token !== undefined) return undefined;
     const { bound, blocked } = resolveSupplierBindings(task, this.registry.byRef, this._unfiltered.get(task.ref), matches);
     for (const entry of blocked) this.feedback.block(entry.ref, entry.reason, entry.detail);
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
@@ -107,8 +109,8 @@ export class PlanGraph {
   }
 
   private async unlisted(task: Deferred): Promise<UnlistedProbe[] | undefined> {
-    const binding = this.registry.byRef.get(task.ref)?.binding;
-    const ids = binding?.kind === bindings.select ? [binding.id] : binding?.kind === bindings.each ? binding.elements.map((element) => element.id) : [];
+    const binding = this.registry.byRef.get(task.serves ?? task.ref)?.binding;
+    const ids = binding?.kind === bindings.each ? binding.elements.map((element) => element.id) : [stepSpec(binding, task.ref)?.id];
     if (!ids.some((id) => id !== undefined)) return undefined;
     const readers = this.corpus.readers(task.source);
     const goals = new Set(this._goalSteps.map((key) => this._steps.get(key)!.operation));
@@ -159,19 +161,19 @@ export class PlanGraph {
     return found;
   }
 
-  private producer(key: string, seen = new Set<string>()): string | undefined {
-    if (seen.has(key)) return undefined;
+  private producers(key: string, seen = new Set<string>()): readonly string[] {
+    if (seen.has(key)) return [];
     seen.add(key);
-    const input = this.registry.byRef.get(key);
-    const binding = input?.binding;
-    if (binding === undefined) return this._steps.has(key) ? key : undefined;
+    const binding = this.registry.byRef.get(key)?.binding;
+    if (binding === undefined) return this._steps.has(key) ? [key] : [];
     switch (binding.kind) {
-      case bindings.select: case bindings.set: return binding.step;
-      case bindings.each: return key;
-      case bindings.hand_over: return binding.step;
-      case bindings.same_as: case bindings.context: return this.producer(binding.ref, seen);
-      case bindings.same_record: return this.producer(binding.anchor, seen);
-      default: return undefined;
+      case bindings.select: case bindings.set: case bindings.hand_over: return [binding.step];
+      case bindings.each: return [key];
+      case bindings.elements: return binding.lookups.map((lookup) => lookup.step);
+      case bindings.joined: return binding.parts.flatMap((part) => this.producers(part, seen));
+      case bindings.same_as: case bindings.context: return this.producers(binding.ref, seen);
+      case bindings.same_record: return this.producers(binding.anchor, seen);
+      default: return [];
     }
   }
 
@@ -179,8 +181,7 @@ export class PlanGraph {
     for (const input of this.registry.inputs) {
       const step = this._steps.get(input.step);
       if (step === undefined || input.binding === undefined) continue;
-      const producer = this.producer(input.ref);
-      if (producer !== undefined && producer !== step.key && this._steps.has(producer)) step.after.add(producer);
+      for (const producer of this.producers(input.ref)) if (producer !== step.key && this._steps.has(producer)) step.after.add(producer);
       if (input.binding.kind !== bindings.set) continue;
       for (const condition of conditionLeaves(input.binding.where)) {
         for (const step of resourceSteps(condition)) if (this._steps.has(step)) this._steps.get(input.binding.step)?.after.add(step);
@@ -190,8 +191,7 @@ export class PlanGraph {
     for (const step of this._steps.values()) {
       for (const match of step.source?.[KEYS.match] ?? []) {
         const consumer = step.serves === undefined ? undefined : this.registry.byRef.get(step.serves)?.step;
-        const producer = consumer === undefined ? undefined : this.producer(ref(consumer, match[KEYS.equals]));
-        if (producer !== undefined && producer !== step.key) step.after.add(producer);
+        for (const producer of consumer === undefined ? [] : this.producers(ref(consumer, match[KEYS.equals]))) if (producer !== step.key) step.after.add(producer);
       }
     }
     const result: PlanStep[] = [];

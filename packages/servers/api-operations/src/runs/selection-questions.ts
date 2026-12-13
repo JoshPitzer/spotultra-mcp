@@ -2,8 +2,8 @@ import { KEYS, interleave, isObject, type IdentitySource, type JsonValue } from 
 import { listLabel, type PlanStep, type Question, likelyValues } from "../planning/execution-contract.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { matchQuestion } from "./match-question.js";
-import { lookupCandidates, memberValue, memberValues, recordName, sentIdentity } from "./match.js";
+import { matchQuestion, unsendableQuestion, type ServedLookup } from "./match-question.js";
+import { lookupCandidates, memberValues, recordName, sentRecordIdentity } from "./match.js";
 import { RunStop } from "./run-errors.js";
 import type { ListRead, ProbeRead } from "./types.js";
 import type { RunTokens } from "./tokens.js";
@@ -13,9 +13,10 @@ const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
 const errorMembers = members.error;
 
-interface SelectionQuestionFacts {
+export interface SelectionQuestionFacts {
   readonly constraints: () => { member: string; value: unknown }[];
   readonly needing: () => PlanStep | undefined;
+  readonly served: () => ServedLookup;
   readonly hasReader: () => boolean;
   readonly scope: () => { request_item: number; selection_scope: string; item: string } | undefined;
 }
@@ -43,15 +44,28 @@ export function unreturnedSelectionMembers(read: ListRead, records: string, memb
   return members.filter((member) => read.records.every((record) => memberValues(record, records, member).every((value) => value === undefined || value === null)));
 }
 
+function scoped(question: Question, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): Question {
+  const scope = facts.scope();
+  return scope === undefined ? question : {
+    ...question, facts: { ...question.facts, ...scope,
+      selection_spec: { ...(spec.match === undefined ? {} : { match: { ...spec.match } }), ...(spec.id === undefined ? {} : { id: spec.id }) } },
+  };
+}
+
 export class RunSelectionQuestions {
   constructor(private readonly tokens: RunTokens) {}
+
+  unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): RunStop {
+    const question = scoped(unsendableQuestion(step, source, record, name, facts.served(), facts.needing()), spec, facts);
+    return new RunStop(stops.identity_unsendable, question.ask, question);
+  }
 
   build(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return incompleteSelectionRead(listLabel(source), read);
     const everything = candidates.length === 0 && read.complete;
     const eligible = everything ? lookupCandidates(read.records, source, {}, new Map(), facts.constraints()) : candidates;
     const offered = eligible.filter((record) => {
-      const id = memberValue(record, source[KEYS.records], source[KEYS.identity]);
+      const id = sentRecordIdentity(record, source);
       return id !== undefined && id !== null;
     });
     const nameMember = source[KEYS.name];
@@ -71,7 +85,7 @@ export class RunSelectionQuestions {
     const visible = full ? offered : offered.slice(0, limits.candidate_preview_size);
     const shown = visible.map((record) => {
       const name = recordName(record, source);
-      const id = sentIdentity(source, (member) => memberValue(record, source[KEYS.records], member)) as JsonValue;
+      const id = sentRecordIdentity(record, source) ?? null;
       const token = previous.get(id) ?? this.tokens.register({ kind: tokenKinds.record, operation: step.operation, value: id, record, name });
       return { record, name, id, token };
     });
@@ -80,13 +94,8 @@ export class RunSelectionQuestions {
     const unreturned = candidates.length === 0 ? unreturnedSelectionMembers(read, source[KEYS.records], used) : [];
     const needing = facts.needing();
     const reason = unconfirmed !== undefined ? stops.id_not_confirmed : candidates.length === 0 ? stops.no_match : stops.several_matches;
-    let question = matchQuestion({ step, source, read, shown, spec, unconfirmed, suggestion, everything, candidateCount: candidates.length, offeredCount: offered.length, unreturned, needing,
-      hasReader: facts.hasReader() });
-    const scope = facts.scope();
-    if (scope !== undefined) question = {
-      ...question, facts: { ...question.facts, ...scope,
-        selection_spec: { ...(spec.match === undefined ? {} : { match: { ...spec.match } }), ...(spec.id === undefined ? {} : { id: spec.id }) } },
-    };
+    const question = scoped(matchQuestion({ step, source, read, shown, spec, unconfirmed, suggestion, everything, candidateCount: candidates.length, offeredCount: offered.length, unreturned, needing,
+      hasReader: facts.hasReader(), served: facts.served() }), spec, facts);
     return new RunStop(reason, question.ask, offered.length > limits.candidate_preview_size ? { ...question, lookup: { step: step.key, ...(spec.match === undefined ? {} : { match: spec.match }), ...(spec.id === undefined ? {} : { id: spec.id }) } } : question);
   }
 }

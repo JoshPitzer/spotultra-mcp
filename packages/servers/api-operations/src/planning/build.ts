@@ -65,7 +65,9 @@ class Planner {
       if (context.operation.effect === effects.read && own.length === 1 && own[0]![KEYS.conditions].length > 0) await this.inputPlanner.ownList(context, own[0]!);
     }
     while (this.graph.hasDeferred()) {
-      const context = await this.graph.supplier(this.graph.takeDeferred(), this.compiler.conditionMatches);
+      const task = this.graph.takeDeferred();
+      if (task.serves !== undefined) this.answers.inherit(task.serves, task.ref);
+      const context = await this.graph.supplier(task, this.compiler.conditionMatches);
       if (context !== undefined) await this.inputPlanner.members(context);
     }
     this.inputPlanner.finishBeforeSets();

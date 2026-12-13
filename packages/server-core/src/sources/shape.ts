@@ -8,6 +8,7 @@ interface ObjectShape {
   readonly required?: Readonly<Record<string, string>>;
   readonly optional?: Readonly<Record<string, string>>;
   readonly exactly_one_of?: readonly string[];
+  readonly at_most_one_of?: readonly string[];
   readonly select?: string;
   readonly shapes?: Readonly<Record<string, string>>;
   readonly one_of?: readonly string[];
@@ -67,6 +68,13 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       return;
     case types.integer:
       if (!Number.isSafeInteger(value)) out.add(text.wrong_type, [type, path]);
+      return;
+    case types.positive:
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) out.add(text.wrong_type, [type, path]);
+      return;
+    case types.several:
+      if (Array.isArray(value) && value.length < shape.several_minimum) out.add(text.too_few, [String(shape.several_minimum), path]);
+      checkType(value, types.distinct + shape.type_separator + rest, path, out);
       return;
     case types.json:
       return;
@@ -159,6 +167,8 @@ function checkObject(value: unknown, name: string, path: string, out: Violations
   }
   const exclusive = definition.exactly_one_of;
   if (exclusive !== undefined && exclusive.filter((key) => Object.hasOwn(value, key)).length !== 1) out.add(text.exactly_one, [exclusive.join(text.list_separator), path]);
+  const atMostOne = definition.at_most_one_of;
+  if (atMostOne !== undefined && atMostOne.filter((key) => Object.hasOwn(value, key)).length > 1) out.add(text.at_most_one, [atMostOne.join(text.list_separator), path]);
 }
 
 export function shapeViolations(value: unknown, shapeName: string, limit: number): readonly string[] {

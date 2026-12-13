@@ -38,6 +38,8 @@
     "unknown_value": ["unknown value ", " at "],
     "no_shape": ["no known shape matches at "],
     "exactly_one": ["exactly one of ", " is required at "],
+    "at_most_one": ["at most one of ", " may be given at "],
+    "too_few": ["fewer than ", " entries where at least that many are required at "],
     "keys_differ": ["the keys differ from the known vocabulary ", " at "],
     "empty_list": ["an empty list where at least one entry is required at "],
     "repeated_entry": ["repeated entry ", " at "],

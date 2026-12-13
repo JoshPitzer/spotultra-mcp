@@ -5,13 +5,17 @@ import { SameRecordBindings } from "./bind-same-record.js";
 import { OptionBindings } from "./bind-option.js";
 import { RuntimeBindings } from "./bind-runtime.js";
 import { GapBindings } from "./bind-gap.js";
+import { LookupBindings } from "./bind-lookup.js";
+import { LookupSources } from "./lookup-sources.js";
+import { FromInputsBindings } from "./bind-from-inputs.js";
+import { SourceSupply } from "./source-supply.js";
 import { ownSource } from "./identity-inputs.js";
 import { inputLabel } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonObject, type JsonValue, type ListEntry, type ValueMember } from "@spotultra/server-core";
-import { appliedModes, bindings, states, valueKinds, wholeSet } from "./codes.js";
+import { appliedModes, bindings, choiceStatuses, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { refuse, formInvalid } from "./request.js";
+import { refuse, formInvalid, selectedSet } from "./request.js";
 import { PlanRefusal, type Answer, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
 import type { ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
@@ -40,6 +44,9 @@ export class PlanInputPlanner {
   private readonly optionBindings: OptionBindings;
   private readonly runtimeBindings: RuntimeBindings;
   private readonly gapBindings: GapBindings;
+  private readonly lookupBindings: LookupBindings;
+  private readonly fromInputsBindings: FromInputsBindings;
+  private readonly supply: SourceSupply;
 
   private readonly _personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[] = [];
   private readonly _readConditions: ReadConditions[] = [];
@@ -55,15 +62,18 @@ export class PlanInputPlanner {
   get unanswerable(): ReadonlySet<string> { return this._unanswerable; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed" | "peek" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
-    this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, compiler, relations: this.relations, proposals: this._proposals });
+    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals });
+    this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
     this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, feedback, fixedOptions: this._fixedOptions });
     this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, personQuestions: this._personQuestions });
     this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
     this.optionBindings = new OptionBindings({ registry, answers, person: this.personBindings.person.bind(this.personBindings) });
     this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
-    this.gapBindings = new GapBindings({ corpus, registry, answers, catalog, graph, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.lookupBindings = new LookupBindings({ registry, answers, catalog, graph, feedback, sets, relations: this.relations, supply: this.supply, sources: new LookupSources({ corpus, answers, catalog }), person: this.personBindings.person.bind(this.personBindings) });
+    this.fromInputsBindings = new FromInputsBindings({ registry, answers });
+    this.gapBindings = new GapBindings({ registry, answers, feedback, unanswerable: this._unanswerable, lookups: this.lookupBindings });
   }
 
   async members(context: StepContext): Promise<void> {
@@ -76,21 +86,23 @@ export class PlanInputPlanner {
     const carried = this.content(context, presets);
     this.answers.credentials.sqlTokenSets(context, presets);
     this.answers.credentials.sqlTokenSiblings(context);
+    const joined: ValueMember[] = [];
     for (const member of context.loaded.document[KEYS.members]) {
       const key = ref(context.key, member[KEYS.member]);
       if (Object.hasOwn(this.answers.given, key)) this.answers.credentials.secretAnswer(context.form, member[KEYS.member], key, this.answers.given[key]!);
       if (carried.has(member[KEYS.member])) continue;
-      const choice = choices.get(member[KEYS.member]) ?? "free";
-      const required = member[KEYS.required] || choice === "required";
+      if (member[KEYS.kind] === valueKinds.from_inputs) { if (!supplier || member[KEYS.required]) joined.push(member); continue; }
+      const choice = choices.get(member[KEYS.member]) ?? choiceStatuses.free;
+      const required = member[KEYS.required] || choice === choiceStatuses.required;
       const bound = context.bound.get(member[KEYS.member]);
       if (supplier && !required && bound === undefined) continue;
-      if (choice === "not_chosen") {
+      if (choice === choiceStatuses.not_chosen) {
         if (this.answers.answer(key) !== undefined) refuse(errors.branch_conflict, [key]);
         if (!supplier) this.registry.record(baseInput(context, member, required, states.not_chosen));
         continue;
       }
-      if (choice === "awaiting" && member[KEYS.kind] === contentChoiceKind && Object.hasOwn(this.answers.given, key)) { await this.member(context, member, required, { presets, choices }); continue; }
-      if (choice === "awaiting") { this.registry.record(baseInput(context, member, required, states.awaiting_choice)); continue; }
+      if (choice === choiceStatuses.awaiting && member[KEYS.kind] === contentChoiceKind && Object.hasOwn(this.answers.given, key)) { await this.member(context, member, required, { presets, choices }); continue; }
+      if (choice === choiceStatuses.awaiting) { this.registry.record(baseInput(context, member, required, states.awaiting_choice)); continue; }
       if (bound !== undefined) { this.registry.record(baseInput(context, member, required, bound.kind === bindings.value ? states.fixed : states.context, { binding: bound })); continue; }
       const preset = presets.get(member[KEYS.member]);
       if (preset !== undefined) {
@@ -110,6 +122,7 @@ export class PlanInputPlanner {
       }
       await this.member(context, member, required, { presets, choices });
     }
+    for (const member of joined) this.fromInputsBindings.joined(context, member, member[KEYS.required]);
     this.requiredGroups(context);
   }
 
@@ -119,7 +132,7 @@ export class PlanInputPlanner {
       const input = this.registry.byRef.get(ref(context.key, member));
       return input !== undefined && input.state !== states.left_out && input.state !== states.not_chosen && input.state !== states.awaiting_choice;
     };
-    const members = context.loaded.document[KEYS.members].map((member) => member[KEYS.member]);
+    const members = context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] !== valueKinds.from_inputs).map((member) => member[KEYS.member]);
     for (const group of context.form.required_groups ?? []) {
       const under = members.filter((member) => isUnder(member, group.address));
       if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
@@ -167,7 +180,7 @@ export class PlanInputPlanner {
     switch (member[KEYS.kind]) {
       case valueKinds.identity: return this.identityBindings.identity(context, member, required);
       case valueKinds.fixed_values: return this.fixedBindings.fixed(context, member, required);
-      case valueKinds.person: return this.personBindings.person(context, member, required, false);
+      case valueKinds.person: return this.lookupBindings.member(context, member, required, known, false);
       case valueKinds.same_record: return this.sameRecordBindings.sameRecord(context, member, required);
       case valueKinds.option: return this.optionBindings.option(context, member, required);
       case valueKinds.runtime: return this.runtimeBindings.runtimeValue(context, member, required);
@@ -182,7 +195,7 @@ export class PlanInputPlanner {
     const answer = this.answers.answer(key);
     if (answer === undefined) { this._readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }
     this._answeredReads.push({ ref: key, conditions_in: listed });
-    if (answer.set === undefined || answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.own_list_form);
+    if (!selectedSet(answer.set)) formInvalid(key, reasons.own_list_form);
     const stated = answer.set === wholeSet ? [] : await this.compiler.conditions(key, list[KEYS.conditions], list, answer.set.where, context.depth, false, context.key);
     const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: appliedModes["after-reading"] }));
     this.graph.setOwn(context.key, { source, list, where });

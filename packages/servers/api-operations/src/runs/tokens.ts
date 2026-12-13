@@ -2,7 +2,7 @@ import { inputReference, bindings, type PlanInput, type PlanStep } from "../plan
 import type { RunTokenState, RunItemView } from "./state.js";
 import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, addressValue, addressValues, interleave, listAddress, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, memberName, pattern, returnedValue, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { RecordToken, Selection, StepResult } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -74,9 +74,7 @@ export class RunTokens {
   }
 
   extract(input: PlanInput, producer: string, returns: string, result: StepResult): unknown {
-    const at = returns.indexOf(addresses.separator);
-    const section = returns.slice(0, at);
-    const path = returns.slice(at + addresses.separator.length);
+    const { section, path } = addressParts(returns);
     let value: unknown;
     if (section === addresses.response_section) value = handedValue(result.body, path);
     else value = this.headerValue(result.headers, path, planStep(this.run, input.step)?.operation ?? "", input.member);
@@ -86,9 +84,8 @@ export class RunTokens {
   }
 
   headerValue(headers: StepResult["headers"], name: string, operation: string, memberAddress: string): unknown {
-    const header = name.toLowerCase();
-    const value = headers?.[header];
-    return header === shared.http.headers.location ? this.locationValue(value, operation, memberAddress) : value;
+    const value = headerValue(headers, name);
+    return name.toLowerCase() === shared.http.headers.location ? this.locationValue(value, operation, memberAddress) : value;
   }
 
   locationValue(location: string | undefined, operation: string, memberAddress: string): unknown {
@@ -126,11 +123,7 @@ export class RunTokens {
     for (const followUp of this.run.plan.follow_ups) {
       if (followUp.step !== goal.key) continue;
       for (const binding of followUp.result_context) {
-        const at = binding[KEYS.from_producer].indexOf(addresses.separator);
-        const section = binding[KEYS.from_producer].slice(0, at);
-        const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
-        const value = section === addresses.response_section ? readPath(result.body, path.split(addresses.member_separator))
-          : section === addresses.header_section ? this.headerValue(result.headers, path, followUp.result_operation, binding[KEYS.input]) : undefined;
+        const value = returnedValue(result.body, binding[KEYS.from_producer], (name) => this.headerValue(result.headers, name, followUp.result_operation, binding[KEYS.input]));
         if (value === undefined || value === null) continue;
         tokens[inputReference(followUp.result_operation, binding[KEYS.input])] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }

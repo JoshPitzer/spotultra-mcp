@@ -139,10 +139,10 @@ function optionalView(plan: Plan): JsonObject[] {
 }
 
 function relativeBinding(binding: JsonObject, goal: string): JsonObject {
-  const { binding_refs: fields, binding_elements: elements } = planningConfig.refs;
+  const { binding_refs: fields, binding_elements: elements, binding_lookups: lookups, binding_ref_lists: refLists } = planningConfig.refs;
   const own = relativeFields(binding, goal, fields);
-  const list = own[elements];
-  return Array.isArray(list) ? { ...own, [elements]: list.map((element) => relativeFields(element as JsonObject, goal, fields)) } : own;
+  const relative = (key: string, value: JsonValue): JsonValue => !Array.isArray(value) ? value : key === elements || key === lookups ? value.map((element) => relativeFields(element as JsonObject, goal, fields)) : refLists.includes(key) ? value.map((entry) => withoutGoal(entry, goal)) : value;
+  return Object.fromEntries(Object.entries(own).map(([key, value]) => [key, relative(key, value)]));
 }
 
 function splitRef(key: string): { goal: string; member: string } {

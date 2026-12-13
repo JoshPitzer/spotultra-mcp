@@ -1,9 +1,10 @@
-import { KEYS, compareModes, interleave, isChildList } from "@spotultra/server-core";
+import { KEYS, compareModes, interleave, isChildList, type JsonValue } from "@spotultra/server-core";
 import { listLabel } from "./identity-inputs.js";
-import { ref } from "./references.js";
+import { ref, stepSpec } from "./references.js";
 import { absenceRules, appliedModes, bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { filterText } from "./input-facts.js";
+import { memberAt } from "./element-answers.js";
 import type { Deferred } from "./build-types.js";
 import type { Binding, Blocked, PlanInput, SelectSpec, SetCondition } from "./types.js";
 
@@ -13,9 +14,23 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
   const blocked: Blocked[] = [];
   const consumerStep = task.consumer;
   const bound = new Map<string, Binding>();
+  const served = inputs.get(task.serves ?? task.ref)?.binding;
+  const spec = matches.get(task.ref) ?? stepSpec(served, task.ref);
+  const stated = (member: string): JsonValue | undefined => spec?.match?.[member] ?? (served?.kind === bindings.set ? served.where.find((condition) => condition.member === member && condition.value !== undefined)?.value : undefined);
   for (const binding of task.source[KEYS.context] ?? []) {
     if (unfiltered?.includes(binding[KEYS.input])) continue;
+    const suffix = binding[KEYS.suffix];
+    const context = (member: string): Binding => {
+      const at = task.at === undefined ? [] : memberAt(member, task.at);
+      return { kind: bindings.context, ref: ref(consumerStep, member), ...(at.length ? { at } : {}), ...(suffix === undefined ? {} : { suffix }) };
+    };
     const value = binding[KEYS.value];
+    const fromMatch = binding[KEYS.from_match];
+    const fromCondition = binding[KEYS.from_condition];
+    const condition = fromCondition === undefined ? undefined : task.conditions?.[fromCondition];
+    if (condition !== undefined) { bound.set(binding[KEYS.input], condition); continue; }
+    const matched = fromMatch === undefined ? undefined : stated(fromMatch);
+    if (matched !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value: matched }); continue; }
     const fromMember = binding[KEYS.from_member];
     const from = binding[KEYS.from];
     const fallback = binding[KEYS.fallback];
@@ -28,25 +43,24 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
     const fromRef = ref(consumerStep, from);
     const fromInput = inputs.get(fromRef);
     const absent = fromInput === undefined || fromInput.state === states.left_out || fromInput.state === states.not_chosen;
-    if (!absent) { bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef }); continue; }
+    if (!absent) { bound.set(binding[KEYS.input], context(from)); continue; }
     switch (binding[KEYS.when_absent]) {
       case absenceRules.fallback:
-        if (fallback !== undefined) bound.set(binding[KEYS.input], { kind: bindings.context, ref: ref(consumerStep, fallback) });
+        if (fallback !== undefined) bound.set(binding[KEYS.input], context(fallback));
         break;
       case absenceRules["my-workspace"]:
         blocked.push({ ref: task.ref, reason: task.kind, detail: interleave(texts.why_my_workspace, [fromRef, task.ref, fromRef]) });
-        bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
+        bound.set(binding[KEYS.input], context(from));
         break;
       case absenceRules["resolve-independently"]:
         break;
       default:
-        bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
+        bound.set(binding[KEYS.input], context(from));
     }
   }
   const filter = isChildList(task.source) ? undefined : task.source[KEYS.match_filter];
   if (filter !== undefined && !isChildList(task.source)) {
-    const served = inputs.get(task.ref)?.binding;
-    const text = filterText(filter, task.source, matches.get(task.ref)?.match ?? (served?.kind === bindings.select ? served.match : undefined));
+    const text = filterText(filter, task.source, spec?.match);
     if (text === undefined) blocked.push({ ref: task.ref, reason: task.kind, detail: interleave(texts.blocked_unfiltered, [listLabel(task.source)]) });
     else bound.set(filter[KEYS.input], { kind: bindings.value, value: text });
   }

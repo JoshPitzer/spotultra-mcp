@@ -1,8 +1,8 @@
-import { goalReason, listLabel, valueKinds, type PlanStep, type Question } from "../planning/execution-contract.js";
-import { KEYS, interleave, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { answerModes, recordForms, goalReason, listLabel, questionRef, valueKinds, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { KEYS, interleave, shortMember, type IdentitySource, type JsonObject, type JsonValue, type ValueKind } from "@spotultra/server-core";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { kinComplete, shownRecords } from "./match.js";
+import { kinComplete, memberValue, shownRecords } from "./match.js";
 import type { ListRead, ProbeRead } from "./types.js";
 
 const { limits, texts } = runsConfig;
@@ -39,9 +39,37 @@ interface MatchFacts {
   readonly offeredCount: number;
   readonly unreturned: readonly string[];
   readonly needing: PlanStep | undefined;
+  readonly served: ServedLookup;
 }
 
-export function matchQuestion({ step, source, read, spec, shown, unconfirmed, suggestion, everything, hasReader, candidateCount, offeredCount, unreturned, needing }: MatchFacts): Question {
+export interface ServedLookup {
+  readonly kind: ValueKind;
+  readonly open: boolean;
+}
+
+function takesValue({ kind, open }: ServedLookup): boolean {
+  return open && kind !== valueKinds.identity;
+}
+
+function servedForms(served: ServedLookup): JsonObject {
+  return takesValue(served) ? { [answerModes.value]: true } : {};
+}
+
+function reasonFor(step: PlanStep, needing: PlanStep | undefined): string {
+  return needing === undefined ? interleave(texts.why_step, [step.key]) : goalReason(needing.operation, needing.name);
+}
+
+export function unsendableQuestion(step: PlanStep, source: IdentitySource, record: unknown, name: string, served: ServedLookup, needing: PlanStep | undefined): Question {
+  const part = source[KEYS.identity_part]?.[KEYS.member] ?? source[KEYS.identity];
+  const held = memberValue(record, source[KEYS.records], part);
+  return {
+    ref: questionRef(step), kind: served.kind, ask: interleave(takesValue(served) ? texts.identity_unsendable : texts.identity_unsendable_record, [name, listLabel(source), shortMember(source[KEYS.records], part), JSON.stringify(held ?? null)]),
+    why: reasonFor(step, needing),
+    answer_forms: { match: source[KEYS.match_on].map((member) => shortMember(source[KEYS.records], member)), ...(takesValue(served) ? { [answerModes.value]: true } : { [recordForms.id]: true }) },
+  };
+}
+
+export function matchQuestion({ step, source, read, spec, shown, unconfirmed, suggestion, everything, hasReader, candidateCount, offeredCount, unreturned, needing, served }: MatchFacts): Question {
   const label = listLabel(source);
   const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
     : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
@@ -55,18 +83,18 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
     ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
     ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], shows[index]!.naming.member) } : {}),
   }));
-  const ref = step.serves ?? step.key;
+  const ref = questionRef(step);
   const preview = Math.min(offeredCount, limits.candidate_preview_size);
   const shortened = preview < offeredCount;
   const more = shortened ? interleave(texts.candidates_cut, [String(offeredCount), String(preview)])
     : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
   const client = shortened ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
   const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
-  const ask = interleave(candidateCount === 0 ? texts.zero_match : candidateCount === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read));
-  const why = needing === undefined ? interleave(texts.why_step, [step.key]) : goalReason(needing.operation, needing.name);
+  const ask = interleave(candidateCount === 0 ? texts.zero_match : candidateCount === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read)) + (candidateCount === 0 && takesValue(served) ? texts.lookup_value_ask : "");
+  const why = reasonFor(step, needing);
   return {
-    ref, kind: valueKinds.identity, ask, why,
-    answer_forms: { id: true, token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)) },
+    ref, kind: served.kind, ask, why,
+    answer_forms: { id: true, token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)), ...servedForms(served) },
     facts: {
       records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: shortened ? { choices: true } : { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
       ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offeredCount, candidates_cut_short: shortened, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),

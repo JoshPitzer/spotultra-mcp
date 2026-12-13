@@ -1,5 +1,5 @@
 {
-  "instructions": "Connect to microsoft fabric, power-bi, onelake, api-operations and {server_count} additional mcp servers through spotultra_call. Use spotultra/api-operations planner when the user request spans multiple operations: operation_search → operation_plan (until no questions) → operation_run. Use microsoft/* mcp tools when one does the whole job. Use spotultra/api-operations for rest api not included in microsoft/* tools.",
+  "instructions": "Connect to microsoft fabric, power-bi, onelake, api-operations and {server_count} additional mcp servers through spotultra_call. Use the spotultra/api-operations planner (operation_search → operation_plan until no questions → operation_run) when completing the request takes more than one call, including the calls needed to find the values its inputs require. Call a microsoft/* tool directly only when one call, with values you already have, completes the request. Use spotultra/api-operations for rest api not included in microsoft/* tools.",
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_call",

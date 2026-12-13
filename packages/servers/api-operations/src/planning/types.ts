@@ -19,6 +19,12 @@ export interface Answer {
   readonly file?: string;
   readonly files?: readonly string[];
   readonly per_element?: true;
+  readonly matches?: readonly ElementMatch[];
+}
+
+export interface ElementMatch {
+  readonly at: readonly number[];
+  readonly match: Readonly<Record<string, JsonValue>>;
 }
 
 export interface Goal {
@@ -41,6 +47,10 @@ export interface SelectSpec {
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;
   readonly token?: string;
+}
+
+export interface ElementLookup extends SelectSpec {
+  readonly at: readonly number[];
 }
 
 export interface ConditionTest {
@@ -89,16 +99,25 @@ interface ChildCondition {
   readonly where: readonly SetCondition[];
 }
 
+export interface ContextBinding {
+  readonly kind: "context";
+  readonly ref: string;
+  readonly at?: readonly number[];
+  readonly suffix?: string;
+}
+
 export type Binding =
   | { readonly kind: "value"; readonly value: JsonValue }
   | ({ readonly kind: "select" } & SelectSpec)
   | { readonly kind: "set"; readonly step: string; readonly where: readonly SetCondition[]; readonly files?: FileSet }
   | { readonly kind: "each"; readonly elements: readonly SelectSpec[] }
+  | { readonly kind: "elements"; readonly value: JsonValue; readonly lookups: readonly ElementLookup[] }
+  | { readonly kind: "joined"; readonly parts: readonly string[]; readonly separator: string }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
   | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
   | { readonly kind: "same_record"; readonly anchor: string; readonly record_member: string; readonly allowed?: number }
-  | { readonly kind: "context"; readonly ref: string }
+  | ContextBinding
   | { readonly kind: "token"; readonly token: string }
   | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "files"; readonly paths: readonly string[] }
@@ -140,7 +159,7 @@ export interface ProposedBinding {
   readonly step: string;
   readonly returns: string;
   readonly list?: string;
-  readonly override?: { readonly match: readonly string[]; readonly id: string };
+  readonly override?: { readonly match: readonly string[]; readonly id?: string };
   readonly content?: { readonly from: string; readonly instead: readonly string[] };
 }
 
@@ -193,6 +212,7 @@ export interface PlanStep {
   readonly if_unlisted?: readonly UnlistedProbe[];
   readonly own?: OwnList;
   readonly held?: string;
+  readonly at?: readonly number[];
   readonly after: readonly string[];
 }
 
@@ -328,10 +348,12 @@ export interface PlanningForm {
   readonly server_keys: ReadonlySet<string>;
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
+  itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
   unsent?(member: string): boolean;
   longText?(member: string): boolean;
+  takesArray?(member: string): boolean;
   fileBytes?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
   readonly accepted_only?: boolean;

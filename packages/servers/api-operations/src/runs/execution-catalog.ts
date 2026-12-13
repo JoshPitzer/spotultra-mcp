@@ -1,6 +1,6 @@
 import type { CatalogCapability } from "./state.js";
 import { planStep } from "./run-facts.js";
-import { KEYS, isIdentitySource, isLoaded, type ListEntry } from "@spotultra/server-core";
+import { KEYS, isIdentitySource, isLoaded, type IdentitySource, type ListEntry } from "@spotultra/server-core";
 import type { PlanInput, PlanningForm } from "../planning/execution-contract.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
@@ -31,9 +31,13 @@ export class RunCatalog {
     return isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input.member) : undefined;
   }
 
-  sourceOperation(input: PlanInput): string {
-    const source = this.memberDocument(input)?.[KEYS.source];
-    return isIdentitySource(source) ? source[KEYS.operation] : "";
+  selectSource(input: PlanInput, step: string): IdentitySource | undefined {
+    const declared = this.memberDocument(input)?.[KEYS.source];
+    return planStep(this.run, step)?.source ?? (isIdentitySource(declared) ? declared : undefined);
+  }
+
+  sourceOperation(input: PlanInput, step: string): string {
+    return this.selectSource(input, step)?.[KEYS.operation] ?? "";
   }
 
   listEntry(operation: string, records: string): ListEntry | undefined {

@@ -1,4 +1,4 @@
-import { inputReason, inputLabel } from "./input-forms.js";
+import { inputReason, inputLabel, takesEachElement } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, isObject, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
@@ -46,7 +46,7 @@ export class FixedBindings {
     if (answer !== undefined) {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const given = answer.value;
-      const listed = (source[KEYS.applies_to] !== undefined || answer.per_element === true) && Array.isArray(given);
+      const listed = (takesEachElement(member, source) || answer.per_element === true) && Array.isArray(given);
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
       const items = listed ? leaves(given) : [given];
       const mapped = items.map((item) => mapAllowedValue(item, allowed, meanings));
@@ -54,7 +54,7 @@ export class FixedBindings {
       if (open.length > 0) {
         const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.ports.registry.record(baseInput(context, member, required, states.unresolved));
-        this.ports.feedback.ask({ ...question(), why: inputReason(context), answer_forms: { ...this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
+        this.ports.feedback.ask({ ...question(), why: inputReason(context), answer_forms: { ...this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? reshaped(given, [...mapped as JsonValue[]]) : mapped[0]!;

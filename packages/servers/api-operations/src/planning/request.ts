@@ -11,6 +11,18 @@ const fields = errors.fields;
 const requestNames = names.request;
 const expandFields: readonly string[] = Object.values(names.expand);
 
+type SelectedSet = Extract<NonNullable<Answer["set"]>, string | { readonly where: unknown }>;
+
+export function setWhere(set: Answer["set"]): Readonly<Record<string, JsonValue>> | undefined {
+  const stated: Readonly<Record<string, unknown>> | undefined = isObject(set) ? set : undefined;
+  const where = stated?.[names.set_forms.where];
+  return isObject(where) ? where : undefined;
+}
+
+export function selectedSet(set: Answer["set"]): set is SelectedSet {
+  return set === wholeSet || setWhere(set) !== undefined;
+}
+
 export function requestInvalid(field: string, detail: string): never {
   throw new PlanRefusal(errors.request_invalid.code, interleave(errors.request_invalid.parts, [field, detail]));
 }
@@ -51,7 +63,7 @@ function parseAnswer(value: unknown, ref: string): Answer {
       else if (isObject(raw) && typeof folder === "string" && folder.length > 0 && Object.keys(raw).length === 1) answer.set = { folder };
       else if (isObject(raw) && Array.isArray(files) && files.length > 0 && files.every((path) => typeof path === "string" && path.length > 0) && Object.keys(raw).length === 1) answer.set = { files: files as string[] };
       else formInvalid(ref, errors.reasons.set_not_allowed);
-      const paths = answer.set === wholeSet || "where" in answer.set ? [] : "folder" in answer.set ? [answer.set.folder] : answer.set.files;
+      const paths = typeof folder === "string" ? [folder] : Array.isArray(files) ? files.filter((path): path is string => typeof path === "string") : [];
       if (!paths.every(filled)) formInvalid(ref, errors.reasons.answer_blank);
       break;
     }

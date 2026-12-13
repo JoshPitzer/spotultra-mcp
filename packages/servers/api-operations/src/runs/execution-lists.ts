@@ -1,5 +1,5 @@
 import type { ListsCapability } from "./state.js";
-import { canonicalJson, KEYS, collectionPath, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, recordMemberPath, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
+import { addressParts, canonicalJson, KEYS, collectionPath, executionConfig, interleave, isIdentitySource, headerValue, isLoaded, isObject, lifecycleConfig, memberName, queryMember, recordMemberPath, repeatedContinuation, returnedValue, sourcesConfig, type InvocationOutcome, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
 import { recordOrigin } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { pagingModes } from "./codes.js";
@@ -17,8 +17,20 @@ import { executionFailure } from "./execution-failures.js";
 const { codes, limits, members, texts } = runsConfig;
 
 const stops = codes.stop_reasons;
+const lifecycleErrors = lifecycleConfig.errors;
+const lifecycleStops = lifecycleConfig.stopReasons;
 const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
+
+function filled(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== "";
+}
+
+function headerContinuation(paging: Paging): { readonly address: string; readonly member: string } | undefined {
+  const token = paging[KEYS.token];
+  const query = paging[KEYS.token_query_parameter];
+  return token !== undefined && query !== undefined && addressParts(token).section === sourcesConfig.addresses.header_section ? { address: token, member: queryMember(query) } : undefined;
+}
 
 function besideRecords(body: unknown, records: string): JsonObject | undefined {
   const top = collectionPath(records)?.[0];
@@ -202,16 +214,34 @@ export class RunLists {
       beside = progress.beside;
       saved?.delete(key);
     } else {
-      const outcome = await this.transport.read(operation, values, false);
+      const continued = headerContinuation(paging);
+      const read = (token: unknown): Promise<InvocationOutcome> => token === undefined || continued === undefined ? this.transport.read(operation, values, false) : this.catalog.slots(operation).then((slots) => this.transport.read(operation, { ...values, ...assemble([{ member: continued.member, value: token }], slots) }, false));
+      const returned = (page: InvocationOutcome, address: string): unknown => returnedValue(page.body, address, (name) => headerValue(page.headers, name));
+      const found: unknown[] = [];
+      const seen = new Set<string>();
+      let outcome = await read(undefined);
       if (outcome.status !== invoked.completed && outcome.status !== invoked.in_progress) throw executionFailure(operation, outcome);
-      status = outcome.http_status;
-      all = recordsOf(outcome.body, records) ?? [];
-      beside = besideRecords(outcome.body, records);
-      complete = outcome.status === invoked.completed && outcome.complete !== false && paging[KEYS.by] !== pagingModes["first-page-only"];
-      pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
-      if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
+      let ended: ReadStop | undefined;
+      for (;;) {
+        status = outcome.http_status;
+        found.push(...recordsOf(outcome.body, records) ?? []);
+        beside ??= besideRecords(outcome.body, records);
+        pages += outcome.pages ?? outcome.read_stop?.pages ?? 1;
+        const token = continued === undefined ? undefined : returned(outcome, continued.address);
+        if (!filled(token) || outcome.status !== invoked.completed) break;
+        if (repeatedContinuation(seen, String(token))) { ended = { reason: lifecycleErrors.repeated_pagination_continuation, pages, throttled: false }; break; }
+        if (pages >= limits.header_continuation_pages) { ended = { reason: lifecycleStops.max_pages, pages, throttled: false }; break; }
+        const page = await read(token);
+        if (page.status !== invoked.completed && page.status !== invoked.in_progress) { ended = { reason: lifecycleStops.page_refused, pages, throttled: false, ...(page.error === undefined ? {} : { page_error: page.error }) }; break; }
+        outcome = page;
+      }
+      all = found;
+      const next = paging[KEYS.next];
+      const lastPage = paging[KEYS.by] !== pagingModes["first-page-only"] || next !== undefined && !filled(returned(outcome, next));
+      complete = ended === undefined && outcome.status === invoked.completed && outcome.complete !== false && lastPage;
+      if (!complete) stop = ended ?? outcome.read_stop;
     }
-    const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }), ...(beside === undefined ? {} : { beside }) };
+    const result: ListRead = { records: all, complete, first_page_only: !complete && paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }), ...(beside === undefined ? {} : { beside }) };
     await this.deps.disk?.read(this.run.id, { key, read: result });
     this.run.reads.set(key, result);
     return result;

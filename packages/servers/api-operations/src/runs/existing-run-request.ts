@@ -1,9 +1,9 @@
 import { runRequestMembers } from "../protocol/runs.js";
-import { planRequestMembers, bindings, requestAnswers, roles, parsePlanRequest } from "../planning/execution-contract.js";
+import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswers, parsePlanRequest, sourceKey } from "../planning/execution-contract.js";
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
-import { choiceItem, choiceScope, inputOf } from "./run-facts.js";
-import { ApiOperationsError, interleave, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
+import { choiceItem, choiceScope, inputOf, lookupStepFor, planStep } from "./run-facts.js";
+import { ApiOperationsError, KEYS, interleave, isAnyOfLookup, isLoaded, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -38,15 +38,29 @@ type ExistingRunWork = Pick<ReturnType<typeof createRunFactory>, "plan"> & Pick<
 };
 
 export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep, plan, held, persist, refreshing, statusView, view, stopped, begin, proceed, carry, settle, cancel, recheck }: ExistingRunWork) {
+  function listPins(run: RunState, answers: JsonObject): JsonObject {
+    const parsed = parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers;
+    return Object.fromEntries(Object.entries(parsed).flatMap(([ref, answer]) => {
+      const step = answer.token === undefined ? undefined : lookupStepFor(run, ref);
+      const input = step?.serves === undefined ? undefined : inputOf(run, step.serves);
+      const owner = input === undefined ? undefined : planStep(run, input.step)?.operation;
+      const loaded = owner === undefined ? undefined : deps.corpus.valueSource(owner);
+      const lookup = isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input?.member)?.[KEYS.lookup] : undefined;
+      const source = step?.source;
+      const pin = lookupListRef(ref);
+      return source === undefined || lookup === undefined || !isAnyOfLookup(lookup) || Object.hasOwn(answers, pin) ? [] : [[pin, { [answerModes.branch]: sourceKey(source) }]];
+    }));
+  }
+
   async function choose(run: RunState, answers: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<boolean> {
     const entries = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers);
     if (run.status !== statuses.needs_answer || entries.length !== 1) refuse(errors.answers_after_writes);
     const [ref, answer] = entries[0]!;
     const question = run.questions.find((entry) => entry.ref === ref);
-    const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
-    const binding = inputOf(run, ref)?.binding;
+    const step = lookupStepFor(run, ref);
+    const binding = inputOf(run, step?.serves ?? ref)?.binding;
     const item = choiceItem(run, question);
-    if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined) refuse(errors.answers_after_writes);
+    if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && binding?.kind !== bindings.elements && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined) refuse(errors.answers_after_writes);
     let key = answer.token;
     if (key !== undefined) {
       const offered = question.facts?.candidates;
@@ -58,7 +72,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     }
     const token = run.tokens.get(key);
     if (token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
-    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind !== bindings.select ? undefined : chosen(token), { ref, name: token.name }, () => ({ ref, token: key,
+    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind === bindings.each ? undefined : chosen(token), { ref, name: token.name }, () => ({ ref, token: key,
       ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
     }), step.repeat === undefined ? undefined : item);
     new RunLifecycle(run).resetReview();
@@ -132,7 +146,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
         } finally { new RunLifecycle(run).busy(false); }
         return carry(run, context, signal);
       }
-      const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...answers };
+      const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...listPins(run, answers), ...answers };
       new RunLifecycle(run).busy(true);
       const computed = await plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: merged as JsonObject }).finally(() => { new RunLifecycle(run).busy(false); });
       new RunLifecycle(run).replan(computed, (composed) => deps.invoker.release(composed), now);

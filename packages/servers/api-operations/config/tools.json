@@ -4,7 +4,7 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "dimensions_argument": "dimensions", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by its dimensions, {\"dimensions\":[<action>,<resource>,<part>,<parent>,<scope>,<selection>,<access>],\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search.",
+      "description": "Find the REST operation for a task and get its id (e.g. fabric/567); pass the id to operation_call for one request or operation_plan for several. Know the task but not the endpoint: search by its dimensions, {\"dimensions\":[<action>,<resource>,<part>,<parent>,<scope>,<selection>,<access>],\"limit\":10}. Have the URL: search by route, {\"method\":\"GET\",\"path\":\"/v1/workspaces/{}/reports\"}. Each item shows its domain, area, method, path and effect for narrowing a second search. by_name lists, by operation id, the inputs operation_plan can look up from a name the person gives.",
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -275,7 +275,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "Only where answer_forms has each (an input that takes a list of records): one {\"match\"}, {\"id\"} or {\"token\"} per record: [{\"id\":\"a\"},{\"match\":{\"displayName\":\"B\"}}]. For several named records on an input without each, use set {\"where\":{\"displayName\":{\"any_of\":[\"A\",\"B\"]}}}. Also answers a list in the reply's written_lists: one object per element with the members it lists, {\"file\":\"<path>\"} for a file member."
+                  "description": "Only where answer_forms has each (an input that takes a list of records): one {\"match\"}, {\"id\"} or {\"token\"} per record: [{\"id\":\"a\"},{\"match\":{\"displayName\":\"B\"}}]. For several named records on an input without each, use set {\"where\":{\"displayName\":{\"any_of\":[\"A\",\"B\"]}}}. For an input looked up element by element (answer_forms has each and value): one {\"value\"} or {\"match\"} per element, in order. Also answers a list in the reply's written_lists: one object per element with the members it lists, {\"file\":\"<path>\"} for a file member, {\"match\":{...}} for a member looked up by name."
                 },
                 "same_as": {
                   "type": "string",
@@ -458,7 +458,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file, or {\"match\": {...}} for a member looked up by name. For an input looked up element by element: one {\"value\"} or {\"match\"} for each element, in order."
                 },
                 "same_as": {
                   "type": "string",

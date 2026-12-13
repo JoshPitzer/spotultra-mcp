@@ -47,6 +47,12 @@ function continuationKey(request: LifecycleRequest): string {
   return digestHex(JSON.stringify([request.url, request.body ?? null]));
 }
 
+export function repeatedContinuation(seen: Set<string>, key: string): boolean {
+  if (seen.has(key)) return true;
+  seen.add(key);
+  return false;
+}
+
 export async function followPagination(input: LifecycleInput & { readonly continuation_token_only_body?: boolean }): Promise<LifecycleResult> {
   const declaration = input.variant.pagination;
   if (declaration === undefined || input.contract.method !== shared.http.methods.get && input.contract.effect !== contractsConfig.grammar.read_effect) throw new LifecycleError(errors.pagination_not_permitted);
@@ -76,9 +82,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
     const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits, input.continuation_token_only_body);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
     if (seen.size === 0) seen.add(continuationKey(input.request));
-    const identity = continuationKey(request);
-    if (seen.has(identity)) throw new LifecycleError(errors.repeated_pagination_continuation);
-    seen.add(identity);
+    if (repeatedContinuation(seen, continuationKey(request))) throw new LifecycleError(errors.repeated_pagination_continuation);
     return request;
   };
   try {

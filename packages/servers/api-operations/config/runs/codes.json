@@ -44,7 +44,9 @@
     "steps_after_accepted": "steps_after_accepted",
     "records_failed": "records_failed",
     "values_unreadable": "values_unreadable",
-    "member_not_returned": "member_not_returned"
+    "member_not_returned": "member_not_returned",
+    "identity_unsendable": "identity_unsendable",
+    "joined_part_not_scalar": "joined_part_not_scalar"
   },
   "phases": {
     "inventory": "inventory",

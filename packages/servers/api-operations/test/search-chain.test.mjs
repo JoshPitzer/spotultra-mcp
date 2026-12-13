@@ -6,6 +6,7 @@ import { apiOperationsServer } from "../dist/src/index.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 
 const signal = new AbortController().signal;
+const enabled = async (operation) => operation !== "fabric/4";
 
 const entry = (id, operation, marks = {}) => ({ id, operation, method: "GET", path: `/v1/${id}`, ...marks });
 const identity = (member, operation, required = true) => ({ member, required, kind: "identity", source: { operation, collection: "c", scope: "tenant", records: "response:value", identity: "response:value[].id", name: null, match_on: [], paging: { by: "none" } }, basis: "b" });
@@ -27,34 +28,39 @@ const sources = layer({
   "fabric/3": [identity("path_parameters:thingId", "fabric/1"), identity("path_parameters:parentId", "fabric/2")],
   "fabric/7": [identity("path_parameters:parentId", "fabric/2"), handle("path_parameters:jobId", "fabric/1")],
   "fabric/8": [handle("path_parameters:jobId", "fabric/1")],
-  "fabric/9": [handle("path_parameters:jobId", "fabric/1", false)],
-  "fabric/10": [{ member: "body:name", required: true, kind: "person", basis: "b" }],
+  "fabric/10": [{ member: "body:name", required: true, kind: "person", basis: "b" }, { member: "body:path", required: false, kind: "person", basis: "b", lookup: { source: identity("x", "fabric/4").source } }],
+  "fabric/9": [handle("path_parameters:jobId", "fabric/1", false), { member: "body:path", required: false, kind: "person", basis: "b", lookup: { source: identity("x", "fabric/2").source } }],
 });
 
-test("a chain follows required identity inputs to the operations that supply them, through a cycle, and names whose input each supplies", () => {
-  assert.deepEqual(operationChain(sources, entries, "fabric/1").sources, [
+test("a chain follows required identity inputs to the operations that supply them, through a cycle, and names whose input each supplies", async () => {
+  assert.deepEqual((await operationChain(sources, entries, "fabric/1", enabled)).sources, [
     { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/fabric/2", input: "path_parameters:parentId" },
     { id: "fabric/3", operation: "Roots_List", method: "GET", path: "/v1/fabric/3", input: "path_parameters:rootId", for: "fabric/2" },
   ]);
-  assert.deepEqual(operationChain(sources, entries, "fabric/3").sources, [
+  assert.deepEqual((await operationChain(sources, entries, "fabric/3", enabled)).sources, [
     { id: "fabric/1", operation: "Things_Act", method: "GET", path: "/v1/fabric/1", input: "path_parameters:thingId" },
     { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/fabric/2", input: "path_parameters:parentId" },
   ]);
 });
 
-test("a chain leaves out optional inputs, retired and deprecated sources, and the operation itself", () => {
-  const named = operationChain(sources, entries, "fabric/1").sources.map((link) => link.id);
+test("a chain leaves out optional inputs, retired and deprecated sources, and the operation itself", async () => {
+  const named = (await operationChain(sources, entries, "fabric/1", enabled)).sources.map((link) => link.id);
   for (const left of ["fabric/1", "fabric/4", "fabric/5", "fabric/6"]) assert.equal(named.includes(left), false, left);
 });
 
-test("the operations that require a handle an operation produces follow it, without deprecated or optional takers", () => {
-  assert.deepEqual(operationChain(sources, entries, "fabric/1").produced_for, [{ id: "fabric/7", operation: "Things_GetState", method: "GET", path: "/v1/fabric/7", input: "path_parameters:jobId" }]);
-  assert.equal(operationChain(sources, entries, "fabric/7").produced_for, undefined);
+test("the operations that require a handle an operation produces follow it, without deprecated or optional takers", async () => {
+  assert.deepEqual((await operationChain(sources, entries, "fabric/1", enabled)).produced_for, [{ id: "fabric/7", operation: "Things_GetState", method: "GET", path: "/v1/fabric/7", input: "path_parameters:jobId" }]);
+  assert.equal((await operationChain(sources, entries, "fabric/7", enabled)).produced_for, undefined);
 });
 
-test("an operation with no links, or without a value-source file, carries no chain fields", () => {
-  assert.deepEqual(operationChain(sources, entries, "fabric/10"), {});
-  assert.deepEqual(operationChain(sources, entries, "fabric/5"), {});
+test("an input a person may name from a list is marked by name, with no source detail, and only while its list can be read", async () => {
+  assert.deepEqual((await operationChain(sources, entries, "fabric/9", enabled)).by_name, ["body:path"]);
+  assert.equal((await operationChain(sources, entries, "fabric/1", enabled)).by_name, undefined);
+});
+
+test("an operation with no links, or without a value-source file, carries no chain fields", async () => {
+  assert.deepEqual((await operationChain(sources, entries, "fabric/10", enabled)), {});
+  assert.deepEqual((await operationChain(sources, entries, "fabric/5", enabled)), {});
 });
 
 test("across the real corpus, a search hit carries the operations its inputs are read from and those that take its handle, and the items are unchanged otherwise", async () => {
@@ -78,9 +84,9 @@ test("across the real corpus, a search hit carries the operations its inputs are
   assert.deepEqual(shown.items.map(({ sources: _s, produced_for: _p, ...rest }) => rest), plain.items);
 });
 
-test("a chain link carries the linked operation's method and path when the catalog has them", () => {
+test("a chain link carries the linked operation's method and path when the catalog has them", async () => {
   const routed = entries.map((item) => item.id === "fabric/2" ? { ...item, method: "GET", path: "/v1/parents" } : item);
-  assert.deepEqual(operationChain(sources, routed, "fabric/1").sources[0], { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/parents", input: "path_parameters:parentId" });
+  assert.deepEqual((await operationChain(sources, routed, "fabric/1", enabled)).sources[0], { id: "fabric/2", operation: "Parents_List", method: "GET", path: "/v1/parents", input: "path_parameters:parentId" });
 });
 
 test("a search whose value sources are unavailable says so with the layer's reason, carries no chains, and the compact reply keeps the notice", async () => {

@@ -143,3 +143,11 @@ test("the search compaction keeps a retired item's row and carries its marker ke
   assert.deepEqual(Object.keys(found).slice(-3), ["selectors", "retired", "linked_operations"]);
 });
 
+
+test("the search compaction gathers the by-name inputs of each item under one by_name map, only for items that have them", () => {
+  const reply = { items: [{ id: "fabric/378", operation: "Shortcuts_Create", method: "POST", path: "/v1/shortcuts", by_name: ["body:target.oneLake.path"] }, { id: "fabric/1", operation: "Things_List", method: "GET", path: "/v1/things" }] };
+  const result = compacted(reply);
+  assert.deepEqual(result.by_name, { "fabric/378": ["body:target.oneLake.path"] });
+  assert.deepEqual(result.items.columns, ["id", "operation", "method", "path", "sources"]);
+  assert.equal(compacted({ items: [{ id: "fabric/1", operation: "Things_List", method: "GET", path: "/v1/things" }] }).by_name, undefined);
+});

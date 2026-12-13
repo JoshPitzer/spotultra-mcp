@@ -1,0 +1,71 @@
+import { matchNames } from "./identity-inputs.js";
+import { ref, type StepContext } from "./step-context.js";
+import { KEYS, interleave, isArrayMember, isUnder, shortMember, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { bindings, roles, states, valueKinds } from "./codes.js";
+import { planningConfig } from "./config.js";
+import type { ProposedBinding } from "./types.js";
+import type { PlanCatalog } from "./build-catalog.js";
+import type { PlanAnswers } from "./build-answers.js";
+import type { PlanConditions } from "./build-conditions.js";
+import type { PlanGraph } from "./build-graph.js";
+import type { PlanSets } from "./build-sets.js";
+import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
+import { baseInput } from "./input-facts.js";
+import type { PlanInputRelations } from "./build-input-relations.js";
+
+const { texts } = planningConfig;
+const answered = { answered: true } as const;
+
+interface SourceSupplyContext {
+  readonly registry: Pick<PlanInputRegistry, "record">;
+  readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "steps">;
+  readonly sets: Pick<PlanSets, "select">;
+  readonly catalog: Pick<PlanCatalog, "listOf">;
+  readonly answers: Pick<PlanAnswers, "dormantChoices">;
+  readonly feedback: Pick<PlanFeedback, "block">;
+  readonly compiler: Pick<PlanConditions, "conditions">;
+  readonly relations: Pick<PlanInputRelations, "deferHandOverContext">;
+  readonly proposals: ProposedBinding[];
+}
+
+export class SourceSupply {
+  constructor(private readonly ports: SourceSupplyContext) {}
+
+  async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
+    const key = ref(context.key, member[KEYS.member]);
+    const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
+    const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.ports.answers.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
+    const producers = this.ports.graph.feedsContent(context) || unopened ? [] : this.ports.graph.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
+    const override = { match: matchNames(source), ...(member[KEYS.kind] === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]) } : {}) };
+    if (producers.length === 1) {
+      const step = producers[0]!;
+      const handOver = usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!;
+      this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
+      const handOverContext = handOver[KEYS.context];
+      if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
+      this.ports.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override });
+      return true;
+    }
+    if (producers.length > 1) {
+      this.ports.registry.record(baseInput(context, member, required, states.blocked));
+      this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+      return true;
+    }
+    const holder = await this.ports.graph.holder(context, source);
+    if (holder === undefined) return false;
+    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: holder.source, role: roles.selection, held: holder.step });
+    this.ports.sets.select({ ref: key, step: context.key, fills, source: holder.source, list: holder.list });
+    this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [] } }));
+    this.ports.proposals.push({ ref: key, step: holder.step, returns: holder.source[KEYS.identity], list: source[KEYS.collection], override });
+    return true;
+  }
+
+  async selectSet(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, where: Readonly<Record<string, JsonValue>> | undefined, fills: boolean): Promise<void> {
+    const key = ref(context.key, member[KEYS.member]);
+    const list = this.ports.catalog.listOf(source);
+    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
+    const conditions = where === undefined ? [] : await this.ports.compiler.conditions(key, list?.[KEYS.conditions] ?? [], list, where, context.depth, false);
+    this.ports.sets.select({ ref: key, step: context.key, fills, source, ...(list === undefined ? {} : { list }) });
+    this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: conditions }, ...answered }));
+  }
+}

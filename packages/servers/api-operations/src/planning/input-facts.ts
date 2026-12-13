@@ -17,6 +17,12 @@ export function containerOf(address: string): string {
   return enclosing.length > 0 || section === undefined ? enclosing : section + sourcesConfig.addresses.separator;
 }
 
+export function rowOf(address: string): string | undefined {
+  const marker = sourcesConfig.addresses.array_marker;
+  const at = address.lastIndexOf(marker);
+  return at < 0 ? undefined : address.slice(0, at + marker.length);
+}
+
 export function listedValues(values: readonly JsonValue[]): OfferedValues {
   return { current: values, view: { values: [...values] } };
 }

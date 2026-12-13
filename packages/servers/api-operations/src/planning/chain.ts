@@ -1,5 +1,6 @@
 import { KEYS, isIdentitySource, isLoaded, type CatalogEntry, type JsonObject, type RuntimeSource, type ValueMember, type ValueSourceLayer } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
+import { lookupSources } from "./lookup-sources.js";
 
 interface Link {
   readonly id: string;
@@ -77,12 +78,20 @@ function view(index: ChainIndex, link: Link): JsonObject {
   };
 }
 
-export function operationChain(layer: ValueSourceLayer, entries: readonly CatalogEntry[], id: string): JsonObject {
+export async function operationChain(layer: ValueSourceLayer, entries: readonly CatalogEntry[], id: string, enabled: (operation: string) => Promise<boolean>): Promise<JsonObject> {
   const index = indexOf(layer, entries);
   const needed = sources(layer, index, id);
   const next = index.producedFor.get(id) ?? [];
+  const byName: string[] = [];
+  for (const member of members(layer, id)) {
+    const lookup = member[KEYS.lookup];
+    if (lookup === undefined) continue;
+    const usable = await Promise.all(lookupSources(lookup).map((source) => enabled(source[KEYS.operation])));
+    if (usable.some(Boolean)) byName.push(member[KEYS.member]);
+  }
   return {
     ...(needed.length === 0 ? {} : { sources: needed.map((link) => view(index, link)) }),
+    ...(byName.length === 0 ? {} : { by_name: byName }),
     ...(next.length === 0 ? {} : { produced_for: next.map((link) => view(index, link)) }),
   };
 }

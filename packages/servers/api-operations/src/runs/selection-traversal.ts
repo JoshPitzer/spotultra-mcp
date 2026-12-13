@@ -9,8 +9,8 @@ import type { GoneParent, NestedSelectionProgress, OuterRecord, ChildMatchProgre
 import { traverseNestedSelection, traverseChildSelection, traverseRecordTargets, type NestedContext } from "./selection-relations.js";
 import type { Matching } from "./selection-evidence.js";
 import { executionInput, executionFailedRecord, executionTracksRecordSelection } from "./execution-facts.js";
-import { sourceRef, planStep, resultItem, goneBefore, markGone } from "./run-facts.js";
-import { lookupCandidates, recordName, recordIdentity, recordShow } from "./match.js";
+import { sourceRef, planStep, recordDependent, resultItem, goneBefore, markGone } from "./run-facts.js";
+import { lookupCandidates, recordName, recordIdentity, recordShow, sentIdentity } from "./match.js";
 import { evaluateChildren } from "./child-selection.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { RunStop } from "./run-errors.js";
@@ -93,7 +93,7 @@ export class RunSelectionTraversal {
         const step = planStep(this.run, condition.resource_step);
         const resource = step?.source;
         if (step === undefined || resource === undefined) throw new RunStop(stops.child_list_unreadable, condition.ref);
-        if (this.run.plan.inputs.some((input) => input.step === step.key && input.binding?.kind === bindings.record_member)) continue;
+        if (recordDependent(this.run, step.key)) continue;
         let matches: readonly unknown[];
         try {
           const read = await this.lookups.read(step, resource, context);
@@ -104,7 +104,7 @@ export class RunSelectionTraversal {
           throw error;
         }
         if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(context.name, resource[KEYS.collection], matches.map((record) => recordName(record, resource))));
-        context.conditionValues.set(step.key, matches.length ? this.inputs.bound(matches[0], resource[KEYS.records], resource[KEYS.identity], step.key) as JsonValue : undefined);
+        context.conditionValues.set(step.key, matches.length ? sentIdentity(resource, (member) => this.inputs.bound(matches[0], resource[KEYS.records], member, step.key)) ?? null : undefined);
       }
     }
     return true;
@@ -183,7 +183,7 @@ export class RunSelectionTraversal {
     return { kept, undecided: progress.undecided };
   }
 
-  async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext): Promise<Map<unknown, JsonValue> | undefined> {
+  async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext, known?: (record: unknown) => ReadonlyMap<string, JsonValue | undefined> | undefined): Promise<Map<unknown, JsonValue> | undefined> {
     const step = planStep(this.run, condition.resource_step!);
     const resource = step?.source;
     if (step === undefined || resource === undefined) return undefined;
@@ -193,7 +193,7 @@ export class RunSelectionTraversal {
     const { targets } = progress;
     await traverseRecordTargets(source, records, condition, step, resource, progress, this.signal, context !== undefined, {
       advance: () => { progress.cursor += 1; },
-      values: (record) => this.lookups.recordValues(step, source, record, context),
+      values: (record) => this.lookups.recordValues(step, source, record, context, known?.(record)),
       read: (values, entries) => this.lists.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries),
       unique: (read) => this.lookups.unique(read, resource, step),
       incomplete: (collection, read) => incompleteSelectionRead(collection, read),

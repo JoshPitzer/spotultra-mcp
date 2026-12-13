@@ -12,6 +12,7 @@
     "gaps": "gaps"
   },
   "type_separator": ":",
+  "several_minimum": 2,
   "union_separator": "|",
   "type_names": {
     "text": "text",
@@ -27,7 +28,9 @@
     "vocabulary": "vocabulary",
     "keys_of": "keys_of",
     "one_of": "one_of",
-    "object": "object"
+    "object": "object",
+    "positive": "positive",
+    "several": "several"
   },
   "patterns": {
     "request_address": {
@@ -53,6 +56,14 @@
     "non_blank": {
       "source": "\\S",
       "flags": "u"
+    },
+    "url_scheme": {
+      "source": "^[a-z][a-z0-9+.-]*$",
+      "flags": "u"
+    },
+    "non_empty": {
+      "source": "[\\s\\S]",
+      "flags": "u"
     }
   },
   "vocabularies": {
@@ -63,7 +74,8 @@
       "same_record",
       "option",
       "runtime",
-      "gap"
+      "gap",
+      "from_inputs"
     ],
     "scope": [
       "tenant",
@@ -212,7 +224,8 @@
         "same_record": "member_same_record",
         "option": "member_option",
         "runtime": "member_runtime",
-        "gap": "member_gap"
+        "gap": "member_gap",
+        "from_inputs": "member_from_inputs"
       }
     },
     "member_identity": {
@@ -256,7 +269,8 @@
         "existing": "text",
         "form": "object:form",
         "encoded": "object:encoded",
-        "qualifies": "list:pattern:request_address"
+        "qualifies": "list:pattern:request_address",
+        "lookup": "object:person_lookup"
       }
     },
     "member_same_record": {
@@ -269,6 +283,24 @@
       },
       "optional": {
         "reason": "text"
+      }
+    },
+    "member_from_inputs": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "source": "object:from_inputs_source",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "from_inputs_source": {
+      "required": {
+        "parts": "several:pattern:request_address",
+        "separator": "pattern:non_empty"
       }
     },
     "member_option": {
@@ -308,10 +340,26 @@
         "sign_in_name": "object:sign_in_name"
       }
     },
+    "person_lookup": {
+      "one_of": [
+        "source_lookup",
+        "any_of_lookup"
+      ]
+    },
     "lookup": {
       "required": {
         "by": "pattern:request_address",
         "sources": "map:object:identity_source"
+      }
+    },
+    "source_lookup": {
+      "required": {
+        "source": "object:identity_source"
+      }
+    },
+    "any_of_lookup": {
+      "required": {
+        "any_of": "several:object:identity_source"
       }
     },
     "resource_lookup": {
@@ -356,7 +404,31 @@
         "scope_limitation": "text",
         "match_filter": "object:match_filter",
         "composed": "object:composed_identity",
+        "identity_part": "object:identity_part",
         "basis": "text"
+      },
+      "at_most_one_of": [
+        "composed",
+        "identity_part"
+      ]
+    },
+    "identity_part": {
+      "one_of": [
+        "identity_part_url",
+        "identity_part_path"
+      ]
+    },
+    "identity_part_url": {
+      "required": {
+        "member": "pattern:response_address",
+        "url_path_from": "positive",
+        "url_scheme": "pattern:url_scheme"
+      }
+    },
+    "identity_part_path": {
+      "required": {
+        "member": "pattern:response_address",
+        "path_from": "positive"
       }
     },
     "composed_identity": {
@@ -424,7 +496,7 @@
       },
       "optional": {
         "uri": "pattern:response_address",
-        "token": "pattern:response_address",
+        "token": "pattern:returns_address",
         "token_query_parameter": "text",
         "token_body_member": "text"
       }
@@ -446,9 +518,7 @@
     },
     "paging_first_page_only": {
       "required": {
-        "by": "vocabulary:paging"
-      },
-      "optional": {
+        "by": "vocabulary:paging",
         "next": "pattern:response_address"
       }
     },
@@ -481,7 +551,9 @@
     "context": {
       "one_of": [
         "context_from",
-        "context_value"
+        "context_value",
+        "context_match",
+        "context_condition"
       ]
     },
     "context_from": {
@@ -491,13 +563,27 @@
       },
       "optional": {
         "when_absent": "vocabulary:when_absent",
-        "fallback": "pattern:request_address"
+        "fallback": "pattern:request_address",
+        "suffix": "pattern:non_empty"
       }
     },
     "context_value": {
       "required": {
         "input": "pattern:request_address",
         "value": "json"
+      }
+    },
+    "context_match": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_match": "pattern:response_address",
+        "when_absent": "vocabulary:when_absent"
+      }
+    },
+    "context_condition": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_condition": "pattern:response_address"
       }
     },
     "select_by": {
@@ -648,7 +734,8 @@
       "optional": {
         "filter": "object:condition_filter",
         "basis": "text",
-        "reason": "text"
+        "reason": "text",
+        "lookup": "object:source_lookup"
       }
     },
     "condition_ordered": {

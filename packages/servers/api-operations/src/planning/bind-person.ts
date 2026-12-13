@@ -1,22 +1,25 @@
-import { checkAccepted, checkValue, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
+import { checkStated, personQuestion, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, type ValueMember } from "@spotultra/server-core";
-import { bindings, states, valueKinds, wholeSet } from "./codes.js";
+import { KEYS, type ValueMember } from "@spotultra/server-core";
+import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { formInvalid } from "./request.js";
+import { formInvalid, selectedSet } from "./request.js";
 import type { Question } from "./types.js";
-import { blank } from "./words.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 
-const { errors, texts } = planningConfig;
+const { errors } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
-export type PersonBinding = (context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string) => void;
+export interface PersonOptions extends PersonPrompt {
+  readonly remedy?: string;
+}
+
+export type PersonBinding = (context: StepContext, member: ValueMember, required: boolean, exact: boolean, options?: PersonOptions) => void;
 
 interface PersonBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
@@ -29,7 +32,7 @@ interface PersonBindingsContext {
 export class PersonBindings {
   constructor(private readonly ports: PersonBindingsContext) {}
 
-  person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
+  person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, options: PersonOptions = {}): void {
     const key = ref(context.key, member[KEYS.member]);
     const answer = this.ports.answers.answer(key);
     if (answer !== undefined) {
@@ -40,7 +43,7 @@ export class PersonBindings {
       }
       if (answer.set !== undefined) {
         const named = answer.set;
-        if (named === wholeSet || "where" in named || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
+        if (selectedSet(named) || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
         const chosen = { ref: key, step: context.key, fills: false };
         this.ports.sets.select(chosen);
         this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named }, ...answered }));
@@ -58,18 +61,13 @@ export class PersonBindings {
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
-      checkValue(context, member, key, answer.value, remedy);
-      if ((exact || member[KEYS.existing] !== undefined || member[KEYS.accepts] !== undefined) && stated.some(blank)) formInvalid(key, reasons.value_blank);
-      checkAccepted(member, key, stated);
+      checkStated(context, member, key, answer.value, stated, exact, options.remedy);
       this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
       return;
     }
-    if (member[KEYS.qualifies] !== undefined) this.ports.relations.deferQualifier({ ref: key, context, member });
+    if (member[KEYS.qualifies] !== undefined) this.ports.relations.deferQualifier({ ref: key, context, member, prompt: options });
     if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
     this.ports.registry.record(baseInput(context, member, required, states.unresolved));
-    const question = member[KEYS.kind] === valueKinds.gap
-      ? { ...personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [inputLabel(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) }
-      : personQuestion(context, member);
-    this.ports.personQuestions.push({ ref: key, step: context.key, question });
+    this.ports.personQuestions.push({ ref: key, step: context.key, question: personQuestion(context, member, undefined, options) });
   }
 }

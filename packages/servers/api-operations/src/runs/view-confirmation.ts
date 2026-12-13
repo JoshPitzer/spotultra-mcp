@@ -78,7 +78,7 @@ function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
     const selection = run.selections.get(step.key);
-    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, list: step.source![KEYS.collection], ...targetsOf(run, step, selection).get(record) }));
+    return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, ...(step.at === undefined ? {} : { element: [...step.at] }), list: step.source![KEYS.collection], ...targetsOf(run, step, selection).get(record) }));
   });
   for (const ref of refs) {
     const picked = run.picked.get(ref);

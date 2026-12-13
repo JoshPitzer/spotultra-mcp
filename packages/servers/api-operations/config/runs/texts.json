@@ -403,7 +403,8 @@
     "max_pages": "the limit on pages one read may follow was reached",
     "aggregate_limit": "the size limit for one read was reached",
     "first-page-only": "only the first page of this list can be read",
-    "unknown": "the reason was not reported"
+    "unknown": "the reason was not reported",
+    "repeated_pagination_continuation": "the list returned a continuation it had already returned"
   },
   "duplicates_dropped": [
     "The list ",
@@ -887,5 +888,30 @@
     "tool": "operation_plan",
     "says": "To see the conditions of a child_list entry under lists, call this tool with this request and expand: [{\"list\": \"<key under lists>\", \"child\": \"<member>\"}]. The request carries this run's goal and every answer given so far."
   },
-  "planned_conditions_says": "How the run will read each condition this plan states, by the ref it was stated on: tell the person before running, because a fragment, none_of or a missing value can select records they do not expect. The run shows the same sentences, as one list, under conditions_read_as."
+  "planned_conditions_says": "How the run will read each condition this plan states, by the ref it was stated on: tell the person before running, because a fragment, none_of or a missing value can select records they do not expect. The run shows the same sentences, as one list, under conditions_read_as.",
+  "lookup_value_ask": " Or state the exact value with value.",
+  "identity_unsendable_record": [
+    "The record ",
+    " of ",
+    " gives no value that can be sent here: its ",
+    " is ",
+    ". Name another record with match or id."
+  ],
+  "identity_unsendable_set": [
+    "These records of ",
+    " give no value that can be sent here: ",
+    ". Narrow the set so that it leaves them out."
+  ],
+  "joined_part_not_scalar": [
+    "",
+    " is joined from other inputs of the request, and ",
+    " does not hold one text or number."
+  ],
+  "identity_unsendable": [
+    "The record ",
+    " of ",
+    " gives no value that can be sent here: its ",
+    " is ",
+    ". State the exact value with value, or name another record with match."
+  ]
 }
