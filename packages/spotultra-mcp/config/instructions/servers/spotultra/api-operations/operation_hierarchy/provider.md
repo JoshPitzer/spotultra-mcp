@@ -1,4 +1,4 @@
-Keeps one API: `fabric`, `power-bi` or `onelake`.
+Keeps one API: `fabric`, `power-bi`, `onelake` or `microsoft-graph`.
 
 ```json
 {"provider":"power-bi"}

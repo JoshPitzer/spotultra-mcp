@@ -129,7 +129,7 @@ async function searchToolOf(t, configuration, application) {
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const search = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
-  return { search };
+  return { search, client };
 }
 
 test("composition gives spotultra_search the dimensions schema and the compaction of the hosted server's declared search tool, and the corpus is not needed for them", async (t) => {
@@ -142,5 +142,27 @@ test("composition gives spotultra_search the dimensions schema and the compactio
   assert.equal(application.compactSearch, apiOperationsServer.compactSearch);
   const { search } = await searchToolOf(t, unconfigured, application);
   const configuredSchema = settings.tools.instructions.input_schema;
-  assert.deepEqual(search.inputSchema, { ...configuredSchema, properties: { ...configuredSchema.properties, dimensions: owned } });
+  const context = { ...unconfigured.tool_schema.properties.context, ...configuredSchema.properties.context };
+  assert.deepEqual(search.inputSchema, { ...configuredSchema, properties: { ...configuredSchema.properties, dimensions: owned, context } });
+});
+
+test("live search of spotultra/api-operations answers from its own MCP definitions: its identity instructions, the tools.json descriptions and the schemas it advertises", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  t.after(() => application.close());
+  const { search, client } = await searchToolOf(t, unconfigured, application);
+  const ask = async (input) => JSON.parse((await client.callTool({ name: search.name, arguments: { mode: "servers", source: "live", server_id: apiId, ...input } }, { toolDefinition: search })).content[0].text);
+  const authored = JSON.parse(await readFile(new URL("../../servers/api-operations/config/tools.json", import.meta.url), "utf8")).tools;
+  const identity = JSON.parse(await readFile(new URL("../../servers/api-operations/config/server/identity.json", import.meta.url), "utf8"));
+  assert.deepEqual(await ask({}), { server_id: apiId, source: "live", instructions: identity.instructions, tools: { columns: ["name", "description"], rows: authored.map((tool) => [tool.name, tool.description]) } });
+  const owned = apiOperationsServer.searchSchema();
+  const { type, description, ...detail } = owned.properties.dimensions;
+  assert.deepEqual(await ask({ tool: "operation_search", parameter: ["dimensions"] }), {
+    server_id: apiId, source: "live", tool: "operation_search",
+    parameters: { columns: ["name", "type", "required", "description"], rows: [["dimensions", type, (owned.required ?? []).includes("dimensions"), description]] },
+    parameter_schemas: { dimensions: detail },
+  });
+  const whole = await ask({ tool: "operation_search" });
+  assert.equal(whole.description, authored.find((tool) => tool.name === "operation_search").description);
+  assert.deepEqual(whole.parameters.rows.map(([name]) => name), Object.keys(owned.properties));
 });

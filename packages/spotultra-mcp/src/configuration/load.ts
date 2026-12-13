@@ -178,7 +178,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     corpus_repository_explicit: explicitRepository !== undefined,
     ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
     tool_schema: toolSchema as JsonObject,
-    instructions: fill(settings.instructions, { server_count: String(shipped.upstreams.length) }),
+    instructions: fill(settings.instructions, { server_count: String(shipped.upstreams.filter((upstream) => !settings.instructions_servers.includes(upstream.id)).length) }),
     definitions: composeCatalog(shipped.upstreams, profile, settings),
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,

@@ -94,6 +94,8 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
   const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { server_id: settings.authored_servers["api-operations"].id, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } } })).content[0].text);
   assert.equal(refused.error.code, "data_folder_required");
   assert.ok(refused.error.message.includes(data));
+  const live = JSON.parse((await client.callTool({ name: settings.tools.instructions.name, arguments: { mode: "servers", source: "live", server_id: settings.authored_servers["api-operations"].id } })).content[0].text);
+  assert.deepEqual(live, refused);
 });
 
 test("a file in the way under SPOTULTRA_DATA_HOME names the variable, not the flag", async (t) => {

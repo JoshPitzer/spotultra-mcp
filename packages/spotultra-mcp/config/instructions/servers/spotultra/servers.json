@@ -2,7 +2,7 @@
   {
     "server_id": "spotultra/api-operations",
     "name": "Spotultra API operations",
-    "when": "Jobs no single microsoft/* tool call does: records named instead of IDs, many records picked by conditions, or several dependent operations, which operation_plan then operation_run resolve, repeat and chain, stopping for approval before any write; and any one Fabric, Power BI, OneLake or Microsoft Graph REST operation via operation_call, including what no microsoft/* tool offers (e.g. creating data agents or ontologies, KQL table changes, following long-running operations).",
+    "when": "Fabric, Power BI, OneLake and Microsoft Graph REST operations: operation_plan then operation_run for named records or more than one REST call, stopping for approval before any write; operation_call for one request whose values you have, including what no microsoft/* tool offers.",
     "tools": [
       "operation_search",
       "operation_hierarchy",

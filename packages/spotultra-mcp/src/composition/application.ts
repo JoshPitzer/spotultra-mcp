@@ -118,6 +118,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return location.state === dataConfig.status.states.ready ? undefined : new GatewayError(codes.data_folder_required, String(dataStatus(configuration, location).next_step));
   }
 
+  async function dataReady(): Promise<void> {
+    const refused = await dataRequired();
+    if (refused !== undefined) throw refused;
+  }
+
   const start = createHostedServerStarter({ configuration, credentials, stopped: () => stopped, dataRequired, waitLimit, spool, hostWire, credential });
 
   const client = createUpstreamProvider({
@@ -171,8 +176,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
             return started.server.createServer();
           },
           async ready(signal) {
-            const refused = await dataRequired();
-            if (refused !== undefined) throw refused;
+            await dataReady();
             await waiting(start(entry), signal);
           },
         }));
@@ -187,19 +191,20 @@ export async function createApplication(configuration: ApplicationConfiguration,
     const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), directory: serverDirectory(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
-        const refused = await dataRequired();
-        if (refused !== undefined) throw refused;
+        await dataReady();
         return inner.execute(request, signal);
       },
       async operations(request, signal) {
-        const refused = await dataRequired();
-        if (refused !== undefined) throw refused;
+        await dataReady();
         return inner.operations(request, signal);
       },
       async search(request, signal) {
-        const refused = await dataRequired();
-        if (refused !== undefined) throw refused;
+        await dataReady();
         return inner.search(request, signal);
+      },
+      async describe(request, signal) {
+        await dataReady();
+        return inner.describe(request, signal);
       },
     };
     const directs = await openDirects();

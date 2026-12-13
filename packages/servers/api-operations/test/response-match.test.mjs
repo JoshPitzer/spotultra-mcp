@@ -47,7 +47,7 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
   ]) {
     body = { value: records(count, hits) };
     const before = serviceCalls;
-    const args = outcome === "multiple_matches" ? { ...base, match: { ...match, slice_ms: 1 } } : base;
+    const args = base;
     const result = await call("operation_call", args);
     assert.equal(serviceCalls, before + 1);
     assert.equal(result.response.match_outcome, outcome);

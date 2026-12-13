@@ -2,7 +2,7 @@ import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { jsonObject } from "../contracts/json.js";
-import type { DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
+import type { DiagnosticStore, Gateway, GatewayLimits, GatewayRequest, JsonObject, ResolvedUpstream, ServerDescription, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
 import { diagnosticError } from "./diagnostics.js";
@@ -102,6 +102,23 @@ export function createGateway(input: GatewayInput): Gateway {
     return finisher(signal)(await search(signal));
   }
 
+  async function describeServer(value: unknown, signal?: AbortSignal): Promise<ServerDescription> {
+    assertActive(signal);
+    const request = parseRequest(value, limits, requestKinds.describe);
+    const target = resolveUpstream(definitions, request.server_id!, request.context);
+    try {
+      const tools = await listed(target, signal);
+      assertActive(signal);
+      const server = { server_id: target.definition.id };
+      if (request.tool !== undefined) return { ...server, tool: chosen(tools, request.tool) };
+      const instructions = await input.upstream.serverInstructions?.(target, signal);
+      assertActive(signal);
+      return { ...server, ...(instructions === undefined ? {} : { instructions }), tools };
+    } catch (error) {
+      throw unavailable(error, signal);
+    }
+  }
+
   async function run(value: unknown, signal?: AbortSignal): Promise<JsonObject> {
     assertActive(signal);
     const request = parseRequest(value, limits, requestKinds.call);
@@ -120,7 +137,7 @@ export function createGateway(input: GatewayInput): Gateway {
     }
   }
 
-  async function diagnosed(work: () => Promise<JsonObject>): Promise<JsonObject> {
+  async function diagnosed<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
@@ -133,5 +150,6 @@ export function createGateway(input: GatewayInput): Gateway {
     execute: (value: unknown, signal?: AbortSignal) => diagnosed(() => run(value, signal)),
     operations: (value: unknown, signal?: AbortSignal) => diagnosed(() => searchOperations(value, signal)),
     search: (value: unknown, signal?: AbortSignal) => diagnosed(() => searchServers(value, signal)),
+    describe: (value: unknown, signal?: AbortSignal) => diagnosed(() => describeServer(value, signal)),
   };
 }

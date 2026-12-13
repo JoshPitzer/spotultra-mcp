@@ -76,9 +76,6 @@ export function normalizeResponseMatch(
   const pathRaw = readRequestValue(input, matchInput.path);
   const equalsRaw = readRequestValue(input, matchInput.equals);
   if (!pathRaw.present || typeof pathRaw.value !== "string" || pathRaw.value.trim() !== pathRaw.value || !pathRaw.value.startsWith(RESPONSE_PREFIX) || utf8Bytes(pathRaw.value) > limits.maxPathBytes) {return refused.shape;}
-  const slice = readRequestValue(input, matchInput.slice_ms);
-  const sliceMs = slice.present ? slice.value : undefined;
-  if (slice.present && (typeof sliceMs !== "number" || !Number.isSafeInteger(sliceMs) || sliceMs < 1)) {return refused.shape;}
   const equals = equalsRaw.value;
   if (!(typeof equals === "boolean" || typeof equals === "number" && Number.isFinite(equals) || typeof equals === "string" && utf8Bytes(equals) <= limits.maxPathBytes)) {return refused.shape;}
   const path = pathRaw.value;
@@ -120,7 +117,7 @@ export function normalizeResponseMatch(
     normalized = candidate;
   }
   if (normalized === null) {return refused.internal;}
-  const result = deepFreeze({ ...(typeof sliceMs === "number" ? { sliceMs } : {}), path, equals: equals as string | number | boolean, collectionPath, leafPath, rootArray: collectionPath === ADDRESS_ROOT, ...normalized });
+  const result = deepFreeze({ path, equals: equals as string | number | boolean, collectionPath, leafPath, rootArray: collectionPath === ADDRESS_ROOT, ...normalized });
   NORMALIZED_MATCHES.add(result);
   return result;
 }

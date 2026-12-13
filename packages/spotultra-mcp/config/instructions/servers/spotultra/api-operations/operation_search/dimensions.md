@@ -6,13 +6,13 @@ Think of the operation that fulfils the user's request, and give its seven dimen
 
 | Position | Dimension | Question | Definition | Default |
 |---|---|---|---|---|
-| 1 | `action` | What is done to it? | The verb practitioners use for the effect, including what it is assigned or bound to. Not the HTTP method, and not a step's resource: checking an export's status is get on the export. | None: always give one. |
-| 2 | `resource` | What thing does it act on? | The most specific thing the operation addresses that has its own identity, meaning its own ID, named as practitioners name it. If what it acts on has no ID of its own, it is not the resource: the resource is the thing with an ID that it belongs to, and what it acts on goes in part. Not a property, setting or representation of that thing, and not its owner. Name it by itself: the name of what it belongs to goes in parent, not here. | None: always give one. |
-| 3 | `part` | Which part of it? | The property, setting, content, state or representation of the resource that the operation reads, changes or produces, when that part has no ID of its own. Not a child thing with its own ID: that is the resource. | `whole` |
-| 4 | `parent` | What does it belong to? | The thing with its own ID directly above the resource, below the scope. Not the scope (workspace, app, tenant), and not something it's assigned or bound to. | `null` |
-| 5 | `scope` | Where is it addressed? | The outermost container the operation is addressed within. Not the caller's access: an admin call can still address one workspace. | None: always give one. |
-| 6 | `selection` | Which of them? | A restriction or reach that the operation itself applies to the instances it covers, beyond plain one or all. Not an optional filter, and not paging. | `null` |
-| 7 | `access` | As whom? | Whether the operation belongs to the administrator APIs, and which administrator, or to the regular APIs any authorized user calls. Not the scope, not the sign-in method, and not which product's API. | `user` |
+| 1 | `action` | What is done to it? | The practitioner's verb for the effect, including what it is assigned or bound to; not the HTTP method. Checking an export's status is get on the export. | None: always give one. |
+| 2 | `resource` | What thing does it act on? | The most specific thing it acts on that has its own ID, named as practitioners name it: a report, a role assignment, a table, a job instance. Its definition, properties, settings, content or state is part; what it belongs to is parent; the container it is addressed in is scope. | None: always give one. |
+| 3 | `part` | Which part of it? | What it reads, changes or produces of the resource that has no ID of its own: its definition, properties, settings, content or state, such as a report's definition. Anything with its own ID, such as a role assignment or a table, is the resource. | `whole` |
+| 4 | `parent` | What does it belong to? | The thing with its own ID directly above the resource and below the scope, such as the lakehouse of a table. Not the scope, and not something it is assigned or bound to. | `null` |
+| 5 | `scope` | Where is it addressed? | The outermost container it is addressed within, such as tenant, workspace or app. Not the caller's access: an admin call can still address one workspace. | None: always give one. |
+| 6 | `selection` | Which of them? | A restriction or reach the operation itself applies to what it covers, beyond plain one or all, such as accessible to caller. Not an optional filter, and not paging. | `null` |
+| 7 | `access` | As whom? | The administrator APIs, and which administrator, or the regular APIs any authorized user calls. Not the scope, the sign-in method or the product. | `user` |
 
 - Each value is text or JSON `null`. `null` means the operation has no value for that dimension, and matches only operations that have none.
 - Values are lowercase, at most 4 words, and no IDs or names of particular items. Case and plurals are ignored.

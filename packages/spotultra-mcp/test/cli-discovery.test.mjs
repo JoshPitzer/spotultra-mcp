@@ -14,7 +14,7 @@ const entry = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const config = JSON.parse(await readFile(new URL("../config/data/cli-discovery.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
-const instructions = runtime.instructions.replace("{server_count}", String(catalog.upstreams.length));
+const instructions = runtime.instructions.replace("{server_count}", String(catalog.upstreams.filter((upstream) => !runtime.instructions_servers.includes(upstream.id)).length));
 const discovery = ["cli", "register", "--cli-executable"];
 const summary = "semantic models, interactive reports and source profiling";
 

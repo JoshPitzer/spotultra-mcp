@@ -11,9 +11,10 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, directory } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, directory, serverInstructions } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
+    ...(serverInstructions === undefined ? {} : { serverInstructions }),
     async listTools(target, signal) {
       requests.lists.push({ target, signal });
       return listTools ? listTools(target, signal, requests.lists.length) : structuredClone(tools);
@@ -708,4 +709,71 @@ test("a declared search whose schema states the seven positions with prefixItems
   assert.equal(requests.calls.length, 0);
   await gateway.operations({ dimensions: entries });
   assert.deepEqual(requests.calls.map((call) => call.input), [{ dimensions: entries }]);
+});
+
+const describedTools = () => [structuredClone(cases.tool), { name: "DataAgent_Sales", inputSchema: { type: "object", properties: { question: { type: "string", enum: ["a", "b"] } } } }];
+
+test("describe returns the server's live instructions and every tool it lists, with each schema as listed", async () => {
+  const asked = [];
+  const { gateway, requests } = fixture({ tools: describedTools(), serverInstructions: async (target) => { asked.push(target.definition.id); return "Use the fixture."; } });
+  assert.deepEqual(await gateway.describe({ server_id: defaultDefinition.id.toUpperCase() }), { server_id: defaultDefinition.id, instructions: "Use the fixture.", tools: describedTools() });
+  assert.deepEqual(asked, [defaultDefinition.id]);
+  assert.equal(requests.lists.length, 1);
+  assert.equal(requests.calls.length, 0);
+});
+
+test("describe leaves instructions out when the server sends none", async () => {
+  for (const serverInstructions of [undefined, async () => undefined]) {
+    const { gateway } = fixture({ serverInstructions });
+    assert.deepEqual(await gateway.describe({ server_id: defaultDefinition.id }), { server_id: defaultDefinition.id, tools: [cases.tool] });
+  }
+});
+
+test("describe with a tool returns only that tool, by its own name, and asks for no instructions", async () => {
+  let instructed = 0;
+  const { gateway } = fixture({ tools: describedTools(), serverInstructions: async () => { instructed += 1; return "unused"; } });
+  assert.deepEqual(await gateway.describe({ server_id: defaultDefinition.id, tool: "dataagent_sales" }), { server_id: defaultDefinition.id, tool: describedTools()[1] });
+  assert.equal(instructed, 0);
+});
+
+test("describe refuses an unknown tool with the names the server lists, as a call does", async () => {
+  const { gateway } = fixture({ tools: describedTools() });
+  const details = { tool: "DataAgent_Finance", [routing.listed_tools_field]: describedTools().map((tool) => tool.name) };
+  await rejectsCode(gateway.describe({ server_id: defaultDefinition.id, tool: "DataAgent_Finance" }), "tool_not_found", details);
+  await rejectsCode(gateway.execute(callRequest(target(), cases.valid_arguments, { tool: "DataAgent_Finance" })), "tool_not_found", details);
+});
+
+test("describe needs server_id, and refuses an unknown server and arguments before contacting any upstream", async () => {
+  const { gateway, requests } = fixture();
+  await rejectsCode(gateway.describe({}), "invalid_request", { field: "server_id", accepted_fields: ["server_id", "tool", "context"] });
+  await rejectsCode(gateway.describe({ tool: cases.tool.name }), "invalid_request");
+  await rejectsCode(gateway.describe({ server_id: defaultDefinition.id, arguments: {} }), "invalid_request");
+  await rejectsCode(gateway.describe({ server_id: "fixture/none" }), "server_not_found");
+  assert.equal(requests.lists.length, 0);
+});
+
+for (const entry of cases.invalid_context) {
+  test(`describe refuses ${entry.name} on an item server exactly as a call does, before contacting an upstream`, async () => {
+    const { gateway, requests } = fixture({ definitions: [itemDefinition] });
+    const context = entry.value === undefined ? {} : { context: entry.value };
+    const described = await gateway.describe({ server_id: itemDefinition.id, ...context }).then(() => assert.fail("expected a refusal"), (error) => error);
+    const called = await gateway.execute({ server_id: itemDefinition.id, tool: cases.tool.name, arguments: {}, ...context }).then(() => assert.fail("expected a refusal"), (error) => error);
+    assert.equal(described.code, entry.code);
+    assert.deepEqual([described.code, described.message, described.details], [called.code, called.message, called.details]);
+    assert.deepEqual(requests, { lists: [], calls: [] });
+  });
+}
+
+test("describe on an item server with its context lists the tools at that item's endpoint", async () => {
+  const { gateway, requests } = fixture({ definitions: [itemDefinition] });
+  const described = await gateway.describe({ server_id: itemDefinition.id, context: cases.context });
+  assert.deepEqual(described.tools, [cases.tool]);
+  assert.equal(requests.lists[0].target.endpoint, itemDefinition.endpoint.replace("{workspaceId}", cases.context.workspaceId).replace("{itemId}", cases.context.itemId));
+});
+
+test("describe reports an upstream that cannot list its tools or send its instructions as unavailable, as a call does", async () => {
+  const listing = fixture({ listTools: async () => { throw new Error("synthetic-private-failure"); } });
+  await rejectsCode(listing.gateway.describe({ server_id: defaultDefinition.id }), "upstream_unavailable");
+  const instructing = fixture({ serverInstructions: async () => { throw new Error("synthetic-private-failure"); } });
+  await rejectsCode(instructing.gateway.describe({ server_id: defaultDefinition.id }), "upstream_unavailable");
 });

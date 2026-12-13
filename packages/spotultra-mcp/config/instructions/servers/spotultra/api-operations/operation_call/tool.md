@@ -1,6 +1,6 @@
 Sends one REST operation and returns its response.
 
-Use it for one request whose input values you have. When the person names records instead of giving IDs, means many records, or the job needs several dependent operations, use `operation_plan` and `operation_run`.
+Use it for one request whose input values you have. For named records or more than one REST call, use `operation_plan` and `operation_run`.
 
 Writes are sent immediately, without confirmation: get the person's agreement first.
 

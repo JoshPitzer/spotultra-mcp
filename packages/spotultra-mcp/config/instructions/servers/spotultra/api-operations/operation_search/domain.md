@@ -1,4 +1,4 @@
-Keeps one resource family. Copy the value from an item's `domain`, or from `operation_hierarchy`.
+Keeps one resource family. Copy the value from `operation_hierarchy` or a path search item.
 
 ```json
 {"domain":"warehouse","effect":"read","limit":50}

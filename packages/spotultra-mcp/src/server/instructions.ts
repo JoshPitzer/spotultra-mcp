@@ -1,7 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { GatewayError, isObject, requestArguments, type Gateway, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, isObject, requestArguments, type Gateway, type JsonObject, type JsonValue } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+import { liveInstructions } from "./live.js";
 
 async function serverFolders(configuration: ApplicationConfiguration): Promise<Map<string, string>> {
   const settings = configuration.settings.instructions_files;
@@ -56,25 +57,33 @@ export function serverInstructions(configuration: ApplicationConfiguration): (re
   };
 }
 
-export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations" | "search">, compact: (reply: JsonObject) => JsonObject): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {
+export function searchTool(configuration: ApplicationConfiguration, gateway: Pick<Gateway, "operations" | "search" | "describe">, compact: (reply: JsonObject) => JsonObject): (request: JsonObject, signal?: AbortSignal) => Promise<JsonObject> {
   const settings = configuration.settings.instructions_files;
-  const { modes, arguments: names, reply, errors } = settings;
-  const choices = Object.values(modes);
-  const accepted = [names.mode, names.server_id, names.tool, names.parameter];
+  const { modes, sources, arguments: names, reply, errors } = settings;
+  const offline = [names.mode, names.source, names.server_id, names.tool, names.parameter];
   const instructions = serverInstructions(configuration);
+  const live = liveInstructions(configuration, gateway);
+  const choice = (given: JsonValue | undefined, field: string, choices: Readonly<Record<string, string>>, listed: string, error: { readonly code: string; readonly message: string }): string => {
+    const values = Object.values(choices);
+    const found = typeof given === "string" ? values.find((value) => value.toLowerCase() === given.toLowerCase()) : undefined;
+    if (found === undefined) throw new GatewayError(error.code, error.message, { [reply.field]: field, [listed]: values });
+    return found;
+  };
   return async (request, signal) => {
-    const given = request[names.mode];
-    const mode = typeof given === "string" ? choices.find((choice) => choice.toLowerCase() === given.toLowerCase()) : undefined;
-    if (mode === undefined) throw new GatewayError(errors.mode_invalid.code, errors.mode_invalid.message, { [reply.field]: names.mode, [reply.modes]: choices });
+    const mode = choice(request[names.mode], names.mode, modes, reply.modes, errors.mode_invalid);
     const { [names.mode]: _mode, ...fields } = request;
     if (mode === modes.operations) {
       const found = await gateway.operations(fields, signal);
       const { result } = found;
       return fields[requestArguments.dimensions] !== undefined && isObject(result) && Array.isArray(result.items) ? { ...found, result: compact(result) } : found;
     }
+    const source = fields[names.source] === undefined ? sources.offline : choice(fields[names.source], names.source, sources, reply.sources, errors.source_invalid);
+    const accepted = source === sources.live ? [...offline, names.context] : offline;
     const unknown = Object.keys(request).find((key) => !accepted.includes(key));
     if (unknown !== undefined) throw new GatewayError(errors.not_accepted.code, errors.not_accepted.message, { [reply.field]: unknown, [reply.accepted_fields]: accepted });
-    if (Object.keys(fields).length === 0) return gateway.search({}, signal);
-    return instructions(fields);
+    const { [names.source]: _source, ...asked } = fields;
+    if (source === sources.live) return live(asked, signal);
+    if (Object.keys(asked).length === 0) return gateway.search({}, signal);
+    return instructions(asked);
   };
 }

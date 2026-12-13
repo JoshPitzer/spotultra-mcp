@@ -103,7 +103,7 @@ export function scanMatchItems(
 ): { readonly offset: number; readonly reason: ProjectionMatchStopReason } {
   let workUnits = limits.workUnits;
   const cost = 1 + match.leafPath.split(MEMBER_SEPARATOR).length;
-  const deadline = cooperative ? performance.now() + (match.sliceMs ?? responsesConfig.projection.match_slice_ms) : undefined;
+  const deadline = cooperative ? performance.now() + responsesConfig.projection.match_slice_ms : undefined;
   for (let index = start; index < collection.length; index += 1) {
     const timeUp = deadline !== undefined && index > start && performance.now() >= deadline;
     if ((workUnits < cost && (!cooperative || index > start)) || timeUp) {

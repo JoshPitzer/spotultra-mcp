@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "required": [
     "instructions",
+    "instructions_servers",
     "instructions_separator",
     "tool",
     "gateway_limits",
@@ -38,6 +39,14 @@
     "instructions": {
       "type": "string",
       "minLength": 1
+    },
+    "instructions_servers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     },
     "instructions_separator": {
       "type": "string",
@@ -391,7 +400,9 @@
         "extension",
         "encoding",
         "modes",
+        "sources",
         "arguments",
+        "live",
         "reply",
         "errors"
       ],
@@ -452,17 +463,45 @@
             }
           }
         },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "offline",
+            "live"
+          ],
+          "properties": {
+            "offline": {
+              "type": "string",
+              "minLength": 1
+            },
+            "live": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
         "arguments": {
           "type": "object",
           "additionalProperties": false,
           "required": [
             "mode",
+            "source",
             "server_id",
             "tool",
-            "parameter"
+            "parameter",
+            "context"
           ],
           "properties": {
             "mode": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "context": {
               "type": "string",
               "minLength": 1
             },
@@ -480,6 +519,96 @@
             }
           }
         },
+        "live": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nested_separator",
+            "table",
+            "tool_columns",
+            "parameter_columns",
+            "schema",
+            "definitions"
+          ],
+          "properties": {
+            "nested_separator": {
+              "type": "string",
+              "minLength": 1
+            },
+            "table": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "columns",
+                "rows"
+              ],
+              "properties": {
+                "columns": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rows": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "tool_columns": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "parameter_columns": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "description",
+                "properties",
+                "required"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "properties": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "definitions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "reply": {
           "type": "object",
           "additionalProperties": false,
@@ -493,8 +622,13 @@
             "not_available",
             "available",
             "modes",
+            "sources",
             "field",
-            "accepted_fields"
+            "accepted_fields",
+            "source",
+            "description",
+            "parameter_schemas",
+            "tool_schema"
           ],
           "properties": {
             "server_id": {
@@ -540,6 +674,26 @@
             "accepted_fields": {
               "type": "string",
               "minLength": 1
+            },
+            "sources": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parameter_schemas": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool_schema": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },
@@ -548,13 +702,51 @@
           "additionalProperties": false,
           "required": [
             "mode_invalid",
+            "source_invalid",
             "not_accepted",
             "server_unknown",
             "tool_unknown",
+            "parameter_unknown",
             "instructions_unavailable"
           ],
           "properties": {
             "mode_invalid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "source_invalid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "parameter_unknown": {
               "type": "object",
               "additionalProperties": false,
               "required": [

@@ -112,6 +112,15 @@ export interface EndpointDiscoverySettings {
   readonly max_bytes: number;
 }
 
+interface LiveInstructions {
+  readonly nested_separator: string;
+  readonly table: Readonly<Record<"columns" | "rows", string>>;
+  readonly tool_columns: readonly string[];
+  readonly parameter_columns: readonly string[];
+  readonly schema: Readonly<Record<"type" | "description" | "properties" | "required", string>>;
+  readonly definitions: readonly string[];
+}
+
 interface InstructionsFiles {
   readonly package: Readonly<Record<string, string>>;
   readonly corpus: Readonly<Record<string, string>>;
@@ -122,13 +131,16 @@ interface InstructionsFiles {
   readonly extension: string;
   readonly encoding: string;
   readonly modes: Readonly<Record<"servers" | "operations", string>>;
-  readonly arguments: Readonly<Record<"mode" | "server_id" | "tool" | "parameter", string>>;
-  readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "field" | "accepted_fields", string>>;
-  readonly errors: Readonly<Record<"mode_invalid" | "not_accepted" | "server_unknown" | "tool_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
+  readonly sources: Readonly<Record<"offline" | "live", string>>;
+  readonly arguments: Readonly<Record<"mode" | "source" | "server_id" | "tool" | "parameter" | "context", string>>;
+  readonly live: LiveInstructions;
+  readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "sources" | "field" | "accepted_fields" | "source" | "description" | "parameter_schemas" | "tool_schema", string>>;
+  readonly errors: Readonly<Record<"mode_invalid" | "source_invalid" | "not_accepted" | "server_unknown" | "tool_unknown" | "parameter_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
 }
 
 export interface RuntimeSettings {
   readonly instructions: string;
+  readonly instructions_servers: readonly string[];
   readonly instructions_separator: string;
   readonly tool: { readonly name: string; readonly description: string; readonly annotations: Record<string, boolean> };
   readonly gateway_limits: GatewayLimits;

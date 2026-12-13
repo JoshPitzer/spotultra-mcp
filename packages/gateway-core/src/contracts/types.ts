@@ -40,6 +40,20 @@ export interface UpstreamTool {
   readonly annotations?: JsonObject;
 }
 
+export interface ServerTools {
+  readonly server_id: string;
+  readonly instructions?: string;
+  readonly tools: readonly UpstreamTool[];
+  readonly tool?: undefined;
+}
+
+export interface ServerTool {
+  readonly server_id: string;
+  readonly tool: UpstreamTool;
+}
+
+export type ServerDescription = ServerTools | ServerTool;
+
 export interface UpstreamProvider {
   listTools(target: ResolvedUpstream, signal?: AbortSignal): Promise<readonly UpstreamTool[]>;
   serverInfo?(target: ResolvedUpstream, signal?: AbortSignal): Promise<JsonObject | undefined>;
@@ -89,4 +103,5 @@ export interface Gateway {
   execute(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
   operations(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
   search(request: unknown, signal?: AbortSignal): Promise<JsonObject>;
+  describe(request: unknown, signal?: AbortSignal): Promise<ServerDescription>;
 }

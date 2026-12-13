@@ -8,6 +8,7 @@ import { createGateway, GatewayError } from "@spotultra/gateway-core";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
+import { searchTool as searchHandler } from "../dist/server/instructions.js";
 import { createDiagnosticStore } from "../dist/presentation/diagnostics.js";
 import { legacyFixture, provider, tool as fixtureTool } from "./upstream-http-fixture.mjs";
 
@@ -249,9 +250,10 @@ test("spotultra_search advertises the dimensions schema it is given in place of 
   const configured = config.settings.tools.instructions.input_schema;
   assert.equal(configured.properties.dimensions, null);
   const { search } = await pair(t, async () => ({}));
-  assert.deepEqual(search.inputSchema, { ...configured, properties: { ...configured.properties, dimensions: dimensionsSchema } });
+  const context = { ...config.tool_schema.properties.context, ...configured.properties.context };
+  assert.deepEqual(search.inputSchema, { ...configured, properties: { ...configured.properties, dimensions: dimensionsSchema, context } });
   assert.deepEqual([dimensionsSchema.minItems, dimensionsSchema.maxItems, dimensionsSchema.prefixItems.length, dimensionsSchema.items], [7, 7, 7, false]);
-  const gateway = { execute: async () => ({}), operations: async () => ({}), search: async () => ({}) };
+  const gateway = { execute: async () => ({}), operations: async () => ({}), search: async () => ({}), describe: async () => ({}) };
   const schemaMissing = { code: "configuration_invalid", message: "No hosted server publishes the input schema for the dimensions argument of its operations search." };
   const compactionMissing = { code: "configuration_invalid", message: "No hosted server publishes the compaction of its operations search replies." };
   assert.throws(() => createGatewayServer(config, gateway), schemaMissing);
@@ -281,7 +283,7 @@ test("spotultra_search servers mode alone lists every server through the gateway
   const searched = [];
   const { client, search } = await pair(t, async () => ({}), async () => ({}), async (input) => { searched.push(input); return { kind: "search", servers: [] }; });
   const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
-  for (const field of ["server", "detail_level", "context"]) assert.equal(Object.hasOwn(search.inputSchema.properties, field), false, field);
+  for (const field of ["server", "detail_level"]) assert.equal(Object.hasOwn(search.inputSchema.properties, field), false, field);
   const listed = await call({ mode: "servers" });
   assert.equal(listed.isError, undefined);
   assert.deepEqual(JSON.parse(listed.content[0].text), { kind: "search", servers: [] });
@@ -411,4 +413,178 @@ test("invalid dimensions preserve independent errors, and dimensions are not acc
   assert.equal(other.isError, true);
   assert.equal(JSON.parse(other.content[0].text).error.details.field, "dimensions");
   assert.deepEqual(asked, []);
+});
+
+const liveSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  type: "object",
+  additionalProperties: false,
+  required: ["daxQueries"],
+  properties: {
+    daxQueries: { type: "array", description: "The DAX queries.", items: { type: "string" }, minItems: 1 },
+    options: { type: "object", description: "How to run them.", required: ["format"], properties: { format: { type: "string", enum: ["json", "csv"], description: "The result format." }, rows: { type: "integer", minimum: 1 } } },
+  },
+};
+const liveTools = [
+  { name: "ExecuteQuery", description: "Runs DAX queries.", inputSchema: liveSchema, annotations: { readOnlyHint: true } },
+  { name: "GetSchema", inputSchema: { type: "object", properties: {} } },
+];
+const liveParameters = (...rows) => ({ columns: ["name", "type", "required", "description"], rows });
+const daxRow = ["daxQueries", "array", true, "The DAX queries."];
+const optionRows = [["options", "object", false, "How to run them."], ["options.format", "string", true, "The result format."], ["options.rows", "integer", false, null]];
+const optionSchemas = { "options.format": { enum: ["json", "csv"] }, "options.rows": { minimum: 1 } };
+
+async function livePair(t, { tools = liveTools, failure } = {}) {
+  const config = await configuration(t);
+  const listed = [];
+  const upstream = {
+    async listTools(target) {
+      listed.push(target.definition.id);
+      if (failure !== undefined) throw failure;
+      return structuredClone(tools);
+    },
+    async serverInstructions() { return "Live instructions."; },
+    async callTool() { return {}; },
+    async close() {},
+  };
+  const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(config), directory: async () => [] });
+  const server = createGatewayServer(config, gateway, searchParts);
+  const client = new Client({ name: "gateway-live-search", version: "0.0.0" });
+  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  const [callTool, searchTool] = (await client.listTools()).tools;
+  const reply = async (tool, input) => {
+    const result = await client.callTool({ name: tool.name, arguments: input }, { toolDefinition: tool });
+    const text = result.content[0].text;
+    return { isError: result.isError === true, body: result.isError === true && !text.startsWith("{") ? text : JSON.parse(text) };
+  };
+  return { config, gateway, listed, searchTool, search: (input) => reply(searchTool, input), call: (input) => reply(callTool, input) };
+}
+
+const live = (fields) => ({ mode: "servers", source: "live", server_id: "microsoft/powerbi", ...fields });
+
+test("spotultra_search advertises source as offline or live, and context with the schema spotultra_call takes and its own description", async (t) => {
+  const { config, searchTool } = await livePair(t);
+  const configured = config.settings.tools.instructions.input_schema.properties;
+  assert.deepEqual(searchTool.inputSchema.properties.source.enum, ["offline", "live"]);
+  assert.deepEqual(searchTool.inputSchema.properties.context, { ...config.tool_schema.properties.context, description: configured.context.description });
+  assert.notEqual(configured.context.description, config.tool_schema.properties.context.description);
+});
+
+test("live on a server without context returns its live instructions and every tool as a table", async (t) => {
+  const { search, listed } = await livePair(t);
+  assert.deepEqual(await search(live()), { isError: false, body: {
+    server_id: "microsoft/powerbi", source: "live", instructions: "Live instructions.",
+    tools: { columns: ["name", "description"], rows: [["ExecuteQuery", "Runs DAX queries."], ["GetSchema", null]] },
+  } });
+  assert.deepEqual(listed, ["microsoft/powerbi"]);
+});
+
+test("live with a tool returns its description and every parameter, nested fields dotted, with enums and other schema detail kept by name", async (t) => {
+  const { search } = await livePair(t);
+  assert.deepEqual(await search(live({ tool: "executequery" })), { isError: false, body: {
+    server_id: "microsoft/powerbi", source: "live", tool: "ExecuteQuery", description: "Runs DAX queries.",
+    parameters: liveParameters(daxRow, ...optionRows),
+    parameter_schemas: { daxQueries: { items: { type: "string" }, minItems: 1 }, ...optionSchemas },
+    tool_schema: { $schema: liveSchema.$schema, additionalProperties: false },
+  } });
+  assert.deepEqual(await search(live({ tool: "GetSchema" })), { isError: false, body: { server_id: "microsoft/powerbi", source: "live", tool: "GetSchema", parameters: liveParameters() } });
+});
+
+test("live with parameter keeps only the parameters asked for and their nested fields", async (t) => {
+  const { search } = await livePair(t);
+  assert.deepEqual(await search(live({ tool: "ExecuteQuery", parameter: ["options"] })), { isError: false, body: {
+    server_id: "microsoft/powerbi", source: "live", tool: "ExecuteQuery", parameters: liveParameters(...optionRows), parameter_schemas: optionSchemas,
+  } });
+});
+
+test("live refuses an unknown tool with the server's live tool names and an unknown parameter with the tool's parameter names", async (t) => {
+  const { search } = await livePair(t);
+  const tool = await search(live({ tool: "DataAgent_Sales" }));
+  assert.equal(tool.isError, true);
+  assert.equal(tool.body.error.code, "tool_not_found");
+  assert.deepEqual(tool.body.error.details, { tool: "DataAgent_Sales", tools: ["ExecuteQuery", "GetSchema"] });
+  const parameter = await search(live({ tool: "ExecuteQuery", parameter: ["options", "format"] }));
+  assert.equal(parameter.isError, true);
+  assert.equal(parameter.body.error.code, "parameter_unknown");
+  assert.deepEqual(parameter.body.error.details, { not_available: ["format"], available: ["daxQueries", "options"] });
+});
+
+test("live without server_id is refused and lists no server", async (t) => {
+  const { search, listed } = await livePair(t);
+  const refused = await search({ mode: "servers", source: "live" });
+  assert.equal(refused.isError, true);
+  assert.equal(refused.body.error.code, "invalid_request");
+  assert.equal(refused.body.error.details.field, "server_id");
+  assert.deepEqual(listed, []);
+});
+
+test("live on an item server without context is refused with the error spotultra_call gives, and with context lists that item's tools", async (t) => {
+  const { config, search, call, listed } = await livePair(t);
+  const item = config.definitions.find((definition) => definition.id === "microsoft/data-agent");
+  const refused = await search({ mode: "servers", source: "live", server_id: item.id });
+  assert.deepEqual(refused, await call({ server_id: item.id, tool: "DataAgent_Sales", arguments: {} }));
+  assert.equal(refused.body.error.code, "context_required");
+  assert.deepEqual(refused.body.error.details, { required_context: ["workspaceId", "itemId"] });
+  assert.deepEqual(listed, []);
+  const context = { workspaceId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", itemId: "11111111-2222-4333-8444-555555555555" };
+  const found = await search({ mode: "servers", source: "live", server_id: item.id, context });
+  assert.equal(found.isError, false);
+  assert.equal(found.body.server_id, item.id);
+  assert.deepEqual(listed, [item.id]);
+});
+
+test("offline is the default and unchanged: the same replies with or without source offline, context refused, and no server contacted", async (t) => {
+  const { search, listed } = await livePair(t);
+  for (const fields of [{}, { server_id: "spotultra/api-operations" }, { server_id: "spotultra/api-operations", tool: "operation_plan" }, { server_id: "spotultra/api-operations", tool: "operation_plan", parameter: ["answers"] }]) {
+    const implicit = await search({ mode: "servers", ...fields });
+    assert.equal(implicit.isError, false, JSON.stringify(fields));
+    assert.deepEqual(await search({ mode: "servers", source: "offline", ...fields }), implicit, JSON.stringify(fields));
+  }
+  const context = await search({ mode: "servers", server_id: "spotultra/api-operations", context: { workspaceId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" } });
+  assert.equal(context.isError, true);
+  assert.equal(context.body.error.details.field, "context");
+  assert.equal(context.body.error.details.accepted_fields.includes("context"), false);
+  assert.deepEqual(listed, []);
+});
+
+test("a live parameter reply keeps the tool's root definitions, so a $ref parameter can be resolved", async (t) => {
+  const definitions = { Options: { type: "object", properties: { depth: { type: "integer", enum: [1, 2] } } } };
+  const referring = { name: "Summarize", description: "Summarizes text.", inputSchema: { type: "object", additionalProperties: false, $defs: definitions, properties: { options: { $ref: "#/$defs/Options", description: "How deep to go." }, text: { type: "string" } } } };
+  const { search } = await livePair(t, { tools: [referring] });
+  assert.deepEqual(await search(live({ tool: "Summarize", parameter: ["options"] })), { isError: false, body: {
+    server_id: "microsoft/powerbi", source: "live", tool: "Summarize",
+    parameters: liveParameters(["options", null, false, "How deep to go."]),
+    parameter_schemas: { options: { $ref: "#/$defs/Options" } },
+    tool_schema: { $defs: definitions },
+  } });
+  const whole = await search(live({ tool: "Summarize" }));
+  assert.deepEqual(whole.body.tool_schema, { additionalProperties: false, $defs: definitions });
+});
+
+test("a source other than offline or live is refused naming the sources, and is matched without regard to case", async (t) => {
+  const { config, gateway, search, listed } = await livePair(t);
+  const schemaRefused = await search({ mode: "servers", source: "nearby", server_id: "microsoft/powerbi" });
+  assert.equal(schemaRefused.isError, true);
+  const handler = searchHandler(config, gateway, apiOperationsServer.compactSearch);
+  await assert.rejects(handler({ mode: "servers", source: "nearby", server_id: "microsoft/powerbi" }), (error) => error.code === "invalid_request" && JSON.stringify(error.details) === JSON.stringify({ field: "source", sources: ["offline", "live"] }));
+  assert.deepEqual(listed, []);
+  assert.equal((await handler({ mode: "servers", source: "LIVE", server_id: "microsoft/powerbi" })).source, "live");
+  assert.deepEqual(listed, ["microsoft/powerbi"]);
+});
+
+test("live parameter without tool is ignored, as offline does, and returns the server reply", async (t) => {
+  const { search } = await livePair(t);
+  assert.deepEqual(await search(live({ parameter: ["options"] })), await search(live()));
+});
+
+test("live reports a server that cannot list its tools as upstream_unavailable, without its private failure text", async (t) => {
+  const { search, listed } = await livePair(t, { failure: new Error("synthetic-private-failure") });
+  const refused = await search(live());
+  assert.equal(refused.isError, true);
+  assert.equal(refused.body.error.code, "upstream_unavailable");
+  assert.equal(JSON.stringify(refused.body).includes("synthetic-private-failure"), false);
+  assert.deepEqual(listed, ["microsoft/powerbi"]);
 });

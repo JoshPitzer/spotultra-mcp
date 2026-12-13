@@ -24,7 +24,9 @@ interface ServerServices {
 function searchInput(configuration: ApplicationConfiguration, dimensions: JsonObject): JsonObject {
   const schema = configuration.settings.tools.instructions.input_schema;
   const properties = isObject(schema.properties) ? schema.properties : {};
-  return { ...schema, properties: { ...properties, [requestArguments.dimensions]: dimensions } };
+  const called = isObject(configuration.tool_schema.properties) ? configuration.tool_schema.properties : {};
+  const context = [called[requestArguments.context], properties[requestArguments.context]].filter(isObject);
+  return { ...schema, properties: { ...properties, [requestArguments.dimensions]: dimensions, [requestArguments.context]: Object.assign({}, ...context) } };
 }
 
 export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, services: ServerServices = {}): McpServer {

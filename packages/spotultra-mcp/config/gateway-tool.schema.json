@@ -9,31 +9,31 @@
     "tool": {
       "type": "string",
       "minLength": 1,
-      "description": "The exact tool name, for example \"tool\":\"operation_plan\" or \"tool\":\"operation_call\"."
+      "description": "{\"tool\":\"operation_plan\"}: the exact tool name; on a Microsoft server its own name, e.g. \"list_items\"."
     },
     "server_id": {
       "type": "string",
       "minLength": 1,
-      "description": "The exact server id, for example microsoft/fabric-core or spotultra/api-operations."
+      "description": "{\"server_id\":\"spotultra/api-operations\"} reaches the REST operations; a Microsoft server goes by its exact id, e.g. \"microsoft/fabric-core\", \"microsoft/powerbi\", \"microsoft/warehouse\", \"microsoft/eventhouse-item\" or \"microsoft/data-agent\"."
     },
     "arguments": {
       "type": "object",
-      "description": "The tool's arguments, matching its schema: {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_plan\",\"arguments\":{\"goal\":{\"operations\":[\"fabric/567\"]}}} or {\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_call\",\"arguments\":{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}}}. Leave it out for a tool that takes none."
+      "description": "{\"arguments\":{\"goal\":{\"operations\":[\"fabric/567\"]}}} for operation_plan, {\"arguments\":{\"WorkspaceId\":\"<workspace id>\"}} for list_items: the tool's own arguments, named exactly as its schema names them (case matters). Leave it out for a tool that takes none."
     },
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Workspace and item for servers that need them: {\"server_id\":\"microsoft/warehouse-item\",\"tool\":\"execute_query\",\"context\":{\"workspaceId\":\"<workspace id>\",\"itemId\":\"<warehouse id>\"},\"arguments\":{\"workspaceId\":\"<workspace id>\",\"itemId\":\"<warehouse id>\",\"query\":\"SELECT TOP 100 * FROM dbo.Sales\"}}. spotultra/api-operations takes none: its IDs go in arguments.",
+      "description": "{\"context\":{\"workspaceId\":\"<workspace id>\",\"itemId\":\"<item id>\"}}: required by servers that work inside one item (each -item server, onelake, data-agent, activator, ontology and the operations-agent servers). spotultra/api-operations takes none: its IDs go in arguments.",
       "properties": {
         "workspaceId": {
           "type": "string",
           "format": "uuid",
-          "description": "Fabric workspace ID."
+          "description": "\"workspaceId\":\"<workspace id>\": the Fabric workspace ID."
         },
         "itemId": {
           "type": "string",
           "format": "uuid",
-          "description": "Fabric item ID in that workspace, for example \"itemId\":\"<warehouse id>\"."
+          "description": "\"itemId\":\"<item id>\": the Fabric item ID in that workspace."
         }
       }
     }

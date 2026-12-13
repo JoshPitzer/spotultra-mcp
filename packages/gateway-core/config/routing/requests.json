@@ -4,7 +4,8 @@
   "kinds": {
     "call": "call",
     "operations": "operations",
-    "search": "search"
+    "search": "search",
+    "describe": "describe"
   },
   "arguments": {
     "tool": "tool",
@@ -21,11 +22,13 @@
   "accepted": {
     "call": ["server_id", "tool", "arguments", "context"],
     "operations": ["dimensions", "path", "domain", "method", "offset", "limit"],
-    "search": []
+    "search": [],
+    "describe": ["server_id", "tool", "context"]
   },
   "identifiers": ["server_id", "tool", "path", "domain", "method"],
   "required": {
-    "call": ["server_id", "tool"]
+    "call": ["server_id", "tool"],
+    "describe": ["server_id"]
   },
   "any_of": {
     "operations": ["dimensions", "path", "domain", "method"]

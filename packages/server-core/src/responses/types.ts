@@ -72,7 +72,6 @@ export interface MatchSlice {
 }
 
 export interface NormalizedResponseMatch {
-  readonly sliceMs?: number;
   readonly path: string;
   readonly equals: string | number | boolean;
   readonly collectionPath: string;
