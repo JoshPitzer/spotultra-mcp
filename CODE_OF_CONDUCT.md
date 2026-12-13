@@ -10,9 +10,11 @@ Harassment, discriminatory remarks, personal attacks, threats, unwanted sexual a
 
 ## Reporting a concern
 
-For abuse on GitHub, follow [GitHub's reporting instructions](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). You can report content to GitHub Support, including when a maintainer is involved. If GitHub offers the option to report to repository admins, you can use it to request a project review. Reports sent to GitHub Support may not reach the maintainer.
+To report a conduct concern privately, email [spotultra@proton.me](mailto:spotultra@proton.me). Include a link to the relevant content and enough context to explain what happened. Avoid posting personal details in a public issue.
 
-Include a link to the relevant content and enough context to explain what happened. Avoid posting personal details in a public issue. For software vulnerabilities, follow the [security policy](SECURITY.md).
+If the concern involves the maintainer or you prefer to contact GitHub directly, you can [report abuse to GitHub Support](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+
+For software vulnerabilities, follow the [security policy](SECURITY.md).
 
 ## Moderation
 
