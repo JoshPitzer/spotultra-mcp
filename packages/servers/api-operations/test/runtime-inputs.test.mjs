@@ -45,7 +45,7 @@ test("a value an earlier step returns in a plain response header is handed over 
   const made = await plan(goal.operations, answers);
   assert.deepEqual(input(made, "g2/query_parameters:copyid").binding, { kind: "hand_over", step: "g1", returns: "header:x-ms-copy-id" });
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "onelake/93").map((call) => call.values["query:copyid"]), ["copy-123"]);
 });
 
@@ -64,7 +64,7 @@ for (const head of ["head-1", null]) {
     const made = await plan(goal.operations, answers);
     assert.equal(made.runnable, true, JSON.stringify(made.questions));
     const result = await confirmedRun(runner, { goal, answers}, context, signal);
-    assert.equal(result.status, "completed", JSON.stringify(result.stop));
+    assert.equal(result.status, "completed", JSON.stringify(result.error));
     const sent = invoker.sent.find((call) => call.id === "fabric/317").values;
     assert.equal(sent["body:remoteCommitHash"], "remote-9");
     assert.equal(sent["body:workspaceHead"], head === null ? undefined : head);

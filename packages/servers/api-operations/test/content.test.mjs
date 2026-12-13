@@ -8,9 +8,8 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, writtenListEntries } from "./support/plan-groups.mjs";
-import { planningConfig } from "../dist/src/planning/config.js";
+import { settledRun, writeRows } from "./support/runs.mjs";
+import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -219,9 +218,9 @@ async function planned(t) {
 test("a plan that reads a definition and then creates an item is runnable and proposes the definition", async (t) => {
   const { runtime, request } = await planned(t);
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
-  assert.deepEqual([plan.questions, plan.blocked], [[], []]);
+  assert.deepEqual([plan.questions, plan.blocked, plan.proposed], [undefined, undefined, undefined]);
   assert.equal(plan.runnable, true);
-  assert.deepEqual(plan.proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:definition", "g1", "response:definition"]]);
+  assert.deepEqual((await planOf(runtime, request)).proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:definition", "g1", "response:definition"]]);
 });
 
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {
@@ -230,11 +229,11 @@ test("the run fills the definition, shows each part by path, size and SHA-256 in
   const pending = await settledRun(runtime, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.sent.length, 0);
-  assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g2"]);
+  assert.deepEqual(writeRows(pending).map((entry) => entry.operation), ["fabric/344"]);
   assert.equal(pending.result, undefined);
   const read = await settledRun(runtime, { run_id: pending.run_id, read: { step: "g1" } }, signal);
   assert.deepEqual(read.results.map((entry) => [entry.outcome, entry.result]), [["completed", null]]);
-  const shownRequest = pending.confirmation.writes[0].shown[0];
+  const [shownRequest] = writeRows(pending);
   assert.ok(shownRequest.url.includes(workspaceB));
   assert.deepEqual(shownRequest.body.definition.parts, state.definition.parts.map((entry) => ({ path: entry.path, payload: shown(entry.payload), payloadType: entry.payloadType })));
   for (const entry of state.definition.parts) assert.equal(JSON.stringify(pending).includes(entry.payload), false);
@@ -281,8 +280,8 @@ test("a required member of an optional body is demanded only when a body is sent
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true);
   const pending = await settledRun(runtime, { ...request }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  assert.equal(pending.confirmation.writes[0].shown[0].body ?? null, null);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
+  assert.equal(writeRows(pending)[0].body ?? null, null);
 });
 
 test("a stated value that the input's contract cannot take is refused when the plan is made, naming what is wrong", async (t) => {
@@ -290,7 +289,8 @@ test("a stated value that the input's contract cannot take is refused when the p
   const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { value: "Finance" } } };
   const refused = await operationHandlers.operation_plan(runtime, wrong, signal).then((reply) => reply, (error) => error);
   assert.equal(refused.code ?? refused.error?.code, "answer_form_invalid");
-  assert.match(refused.message ?? refused.error?.message, /g2\/path_parameters:workspaceId does not fit that input: the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
+  assert.equal(refused.details.ref, "g2/path_parameters:workspaceId");
+  assert.match(refused.message, /^the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
   const fine = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(fine.runnable, true);
 });
@@ -321,8 +321,8 @@ test("the format the read was asked for is carried into the copied definition wh
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(runtime, { ...request }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "ipynb");
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
+  assert.equal(writeRows(pending)[0].body.definition.format, "ipynb");
   const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition), [{ format: "ipynb", parts: state.definition.parts }]);
@@ -332,14 +332,14 @@ test("a format the read returned is never replaced by the one it was asked for, 
   const returned = await withFormat(t);
   await operationHandlers.operation_plan(returned.runtime, returned.request, signal);
   const pending = await settledRun(returned.runtime, { ...returned.request }, signal);
-  assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "PBIR-Legacy");
+  assert.equal(writeRows(pending)[0].body.definition.format, "PBIR-Legacy");
   const plain = await withFormat(t);
   plain.state.definition = { parts: plain.state.definition.parts };
   const { "g1/query_parameters:format": _format, ...answers } = plain.request.answers;
   const request = { ...plain.request, answers };
   await operationHandlers.operation_plan(plain.runtime, request, signal);
   const waiting = await settledRun(plain.runtime, { ...request }, signal);
-  assert.equal(waiting.confirmation.writes[0].shown[0].body.definition.format, undefined);
+  assert.equal(writeRows(waiting)[0].body.definition.format, undefined);
 });
 
 const notebook = JSON.stringify({ nbformat: 4, cells: [{ cell_type: "code", source: ["print('x')".repeat(40)] }] });
@@ -461,25 +461,23 @@ test("a plan answer takes a file for a body input the person writes, and the con
   };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  assert.deepEqual(inputEntries(plan).find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
+  assert.deepEqual(inputEntries(await planOf(runtime, request)).find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
   const pending = await settledRun(runtime, { ...request }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   const encoded = Buffer.from(notebook).toString("base64");
-  assert.deepEqual(pending.confirmation.writes[0].shown[0].body.definition.parts, [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: "notebooks/big.ipynb", bytes: encoded.length, sha256: sha256(encoded), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) } }]);
+  assert.deepEqual(writeRows(pending)[0].body.definition.parts, [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: "notebooks/big.ipynb", bytes: encoded.length, sha256: sha256(encoded), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) } }]);
   assert.equal(JSON.stringify(pending).includes(encoded), false);
   const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
   assert.equal(JSON.stringify(done).includes(encoded), false);
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
-  assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, undefined);
-  assert.deepEqual(writtenListEntries(asked).find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);
+  assert.equal(formOf(asked, "g1/body:displayName").file, undefined);
+  assert.deepEqual(rowsOf(asked.written_lists).find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);
   const doubled = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/344", "fabric/344"] }, answers: {} }, signal);
-  const shared = doubled.written_lists.lists.find((group) => group.inputs.some((list) => list.member === "body:definition.parts"));
-  assert.equal(shared.goals, planningConfig.refs.all_goals);
-  assert.deepEqual(writtenListEntries(doubled).filter((list) => list.ref.endsWith("/body:definition.parts")).map((list) => list.ref), ["g1/body:definition.parts", "g2/body:definition.parts"]);
-  assert.match(asked.written_lists.says, /A member under files takes \{"file":"<path>"\} in place of a text, naming a file in the folder for files to send/u);
-  assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);
+  assert.deepEqual(rowsOf(doubled.written_lists).filter((list) => list.ref.endsWith("/body:definition.parts")).map((list) => [list.ref, list.files]), [["g1/body:definition.parts", ["payload"]], ["g2/body:definition.parts", ["payload"]]]);
+  assert.equal(asked.written_lists.says, undefined);
+  assert.equal(formOf(asked, "g1/path_parameters:workspaceId").file, undefined);
   const { "g1/body:definition.parts[].path": _path, "g1/body:definition.parts[].payloadType": _type, "g1/body:definition.parts[].payload": _payload, ...rest } = request.answers;
   const blankFile = { ...rest, "g1/body:definition.parts": { each: [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: " " } }] } };
   await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answer_form_invalid" && /the answer's text is empty/u.test(error.message));

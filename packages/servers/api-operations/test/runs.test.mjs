@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { completed, items, listHandlers } from "./fixtures/chains.mjs";
 import { setup, goal } from "./support/run-scenarios.mjs";
+import { readAs } from "./support/runs.mjs";
 
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
@@ -16,8 +17,9 @@ test("a read-only chain looks up the named workspace, reads the goal list to its
   assert.equal(invoker.sent[1].values["path:workspaceId"], "ws-abc");
   assert.equal(result.result.total, items.length);
   assert.equal(result.result.list_complete, true);
-  const lookup = result.steps.find((step) => step.step === "g1/path_parameters:workspaceId");
-  assert.deepEqual(lookup.names, ["ABC"]);
+  assert.equal(result.steps, undefined);
+  const lookup = await call({ run_id: result.run_id, read: { step: "g1/path_parameters:workspaceId" } });
+  assert.deepEqual(lookup.records.map((record) => record.displayName), ["ABC"]);
   const held = await call({ run_id: result.run_id, read: { step: "g1", offset: 1, limit: 2 } });
   assert.equal(held.total, items.length);
   assert.deepEqual(held.records.map((record) => record.id), ["it-2", "it-3"]);
@@ -30,12 +32,15 @@ test("a read goal with more than one list is read as one call, not as a guessed 
   assert.deepEqual(result.result, { response: { value: [] } });
 });
 
-test("every answer given is shown in a run's response, read-only runs included", async () => {
+test("a run's response does not echo the answers given, read-only runs included, and says how it read a stated condition", async () => {
   const { start } = setup(listHandlers());
   const result = await start(goal(["fabric/2"]), abc);
-  assert.deepEqual(result.stated, [{ ref: "g1/path_parameters:workspaceId", binding: { kind: "select", step: "g1/path_parameters:workspaceId", match: { "response:value[].displayName": "ABC" } } }]);
+  assert.equal(result.stated, undefined);
+  assert.equal(JSON.stringify(result).includes("response:value[].displayName"), false);
   const filtered = await start(goal(["fabric/2"]), { ...abc, "g1/list": { set: { where: { displayName: { contains: "Sales" } } } } });
-  assert.deepEqual(filtered.stated.at(-1), { ref: "g1/list", binding: { kind: "set", step: "g1/list", where: [{ member: "response:value[].displayName", compare: "value", applied: "after-reading", ref: "g1/list/where:displayName", tests: [{ operator: "contains", operand: "Sales" }] }] } });
+  assert.equal(filtered.stated, undefined);
+  assert.deepEqual(Object.keys(filtered.conditions_read_as), ["g1/list"]);
+  assert.match(readAs(filtered)[0], /Sales/u);
 });
 
 test("a read goal whose list read fails records its outcome and stops with the read's reason", async () => {
@@ -43,8 +48,8 @@ test("a read goal whose list read fails records its outcome and stops with the r
   const { start, call } = setup(listHandlers({ "fabric/2": () => refusedRead }));
   const stopped = await start(goal(["fabric/2"]), abc);
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "failed");
-  assert.match(stopped.stop.detail, /empty body/u);
+  assert.equal(stopped.error.code, "failed");
+  assert.match(stopped.error.message, /empty body/u);
   const items = await call({ run_id: stopped.run_id, read: { items: true } });
   assert.deepEqual(items.items.map((item) => item.outcomes.g1), ["failed"]);
   assert.equal(items.items[0].errors[0].http_status, 200);
@@ -76,13 +81,14 @@ test("a run returns only the selected fields of a read goal's records", async ()
   assert.deepEqual(all.result.records, items);
 });
 
-test("the sentence about a failed read carries the first line of the service's message up to the limit, and the whole message stays in the facts", async () => {
+test("the sentence about a failed read carries the first line of the service's message up to the limit, and the reply carries no facts beside the error", async () => {
   const long = `The item could not be read.\n   at Microsoft.Stack.Frame()\n${"   at Another.Frame()\n".repeat(40)}`;
   const { start } = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: long } }) });
   const stopped = await start(goal(["fabric/2"]), abc);
-  assert.equal(stopped.stop.detail, "Reading fabric/1 failed: HTTP 500, code InternalError: The item could not be read.");
-  assert.equal(stopped.stop.facts.message, long);
+  assert.equal(stopped.error.message, "Reading fabric/1 failed: HTTP 500, code InternalError: The item could not be read.");
+  assert.deepEqual(Object.keys(stopped.error), ["code", "message"]);
+  assert.equal(stopped.stop, undefined);
   const wordy = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: "x".repeat(900) } }) });
   const cut = await wordy.start(goal(["fabric/2"]), abc);
-  assert.ok(cut.stop.detail.length < runLimits.max_message_length + 80 && cut.stop.detail.endsWith(" …."), cut.stop.detail.slice(-20));
+  assert.ok(cut.error.message.length < runLimits.max_message_length + 80 && cut.error.message.endsWith(" …."), cut.error.message.slice(-20));
 });

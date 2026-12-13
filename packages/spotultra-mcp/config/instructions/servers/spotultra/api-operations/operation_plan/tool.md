@@ -1,48 +1,62 @@
-Plans REST operations for `operation_run`. Planning sends nothing.
+Plans REST operations for `operation_run`. Planning sends nothing and keeps nothing between calls.
 
-**Plan before you look anything up**, as the server instructions say: the run finds and checks every named record.
+## Calls
 
-Use it when the person names records instead of giving IDs, means many records, or the job needs several operations. For one operation whose input values you have, use `operation_call`.
-
-## Steps
-
-1. Send the goal alone: `{"goal":{"operations":["fabric/567"]}}`, operation IDs from `operation_search` in run order. The reply shows every ref.
-2. Answer by ref and call again with the same `goal` and all answers: nothing is stored between calls.
-3. Repeat until `runnable: true`, `questions` is empty and every detail the person gave is answered.
+1. Send the goal: `{"goal":{"operations":["fabric/567"]}}`, IDs from `operation_search` in the order they run for each record. List only the job's operations: the lookups that turn names into IDs are added. List an earlier operation only when its output is part of the job (read a definition, then create from it); the later input is filled from it.
+2. Answer refs, and call again with the identical `goal` and every answer so far.
+3. Repeat until `runnable: true` and every detail the person gave is answered, `optional` inputs included.
 4. Call `operation_run` with the same `goal` and `answers`.
 
 ```json
 {"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}
 ```
 
-## Parameters
+## Refs
 
-Required: `goal`.
+`g<N>/<member>`: N is the operation's position in `goal`, the member as the reply shows it (`path_parameters:workspaceId`), never an `operation_call` key (`path:workspaceId`). Copy refs from the reply.
 
-| Parameter | Use it when | Example |
-|---|---|---|
-| `goal` | Always, identical on every call and on `operation_run`. | `{"operations":["fabric/567"]}` |
-| `answers` | Answering refs from a reply: ref → exactly one answer form (`match`, `id`, `set`, `each`, `same_as`, `value`, `file`, `branch`, `from_record`, `token`). | `{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}` |
-| `expand` | Seeing a child list's own conditions before writing a `where` on it. | `[{"list":"fabric/106","child":"fabric/410"}]` |
-| `lists` | The person means records by conditions: shows the conditions each `set` may use. | `true` |
+## Reply
 
-A ref is a `questions[].ref`, a `read_conditions[].ref`, or `g<N>/<member>` for a member under `inputs`, `optional`, an `optional` entry's `members` or a branch's `members`: N is the goal position, the member as the reply shows it (`path_parameters:workspaceId`, `body:displayName`), never an `operation_call` slot key (`path:workspaceId`). Copy refs from the reply.
+Tables are `{"columns":[...],"rows":[...]}`, `null` where a row has no value. A field few rows have is instead an object in the table, keyed by the row's `member` in `lists`, its `branch` in `branch` and its `ref` elsewhere; where rows share that key, the field stays a column.
 
-## Reply → next call
+- `questions` rows `[ref, form]`: required inputs still open. Answer every ref in its form, except one whose form has `default_when`. `ask`, where present, says what the person must decide.
+- `forms[key]`: what a ref takes. Its keys are the answers below that it accepts, with their details; give exactly one.
+- `values[key]`: allowed values. `lists[key]`: a list's conditions (parameter `lists`).
+- `optional` rows `[ref, form]`: answer those the person's words cover (a name, a setting).
+- `runnable: true`: call `operation_run`.
 
-| Reply shows | Do |
+Only when present:
+
+| Key | Do |
 |---|---|
-| `questions[]` | Required inputs still open: answer each `ref` in a form its `answer_forms` lists. Each form and key is defined in this tool's `answers` instructions (`"parameter":["answers"]`). |
-| `optional` | Answer the inputs the person's words cover: a new name, a description, a setting. An entry with `members` is a choice not yet open: answering its `selected_by` input, its own ref with a `branch` from `branches`, or without `selected_by` any of its members, opens it. |
-| `read_conditions` | Optional: `{"set":{"where":{...}}}` on `g<N>/list` keeps only matching records. |
-| `lists`, `condition_forms` | The conditions a `set.where` may use and their forms, defined in the `lists` instructions (`"parameter":["lists"]`). |
-| `proposed` | Filled from another step: no answer needed. |
-| `searched`, `defaulted` | Filled by the run, as each `says` explains: no answer needed. |
-| `unused_answers` | Answers dropped, as `says` explains: no answer needed. |
-| `unchecked` | Values stated for inputs that name existing things, used as given. Where the person named the record, answer again with `match` as `remedy` says; otherwise confirm the value with the person. |
-| `written_lists` | Body lists the person writes: answer with `each`. |
-| `without_content`, `conditions_read_as` | Tell the person before running. |
-| `blocked` | Inputs the plan cannot fill. |
-| `runnable: true` and no `questions` | Call `operation_run`. |
-| `code: answer_ref_unknown` | `details.valid_refs` lists this plan's refs and their forms. |
-| `code: answer_form_invalid` | The message names the forms or members that ref accepts. |
+| `read_as` rows `[ref, value, word]` | A value read from the person's word: tell the person when it is not plainly what they said. |
+| `unchecked` rows `[ref, value, lists]` | A value naming an existing thing, used unchecked. With `lists`, the person named the record: answer `match`. Otherwise confirm the value with the person. |
+| `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |
+| `conditions_read_as` | Tell the person how their conditions were read. |
+| `read_conditions` rows `[ref, list]` | Optional: `{"set":{"where":{...}}}` on that ref keeps only matching records. |
+| `written_lists` rows `[ref, members]` | Body lists the person writes: answer with `each`. |
+| `blocked` rows `[ref, reason]` | No answer can fill these: the plan cannot run; tell the person why. |
+| `unused_answers` | Answers not used; nothing to do. |
+
+## Forms
+
+- `match` `[members]`: a record the person named, by those members; whole value, case and outer spaces ignored. Use it even when you hold the ID. `{"match":{"displayName":"Sales"}}`
+  - `match_also`: more members `match` may state, by kind: a date as `YYYY-MM-DD` (that day, UTC) or a date-time, a number as a number, a `fixed_values` member as the person's word.
+  - `narrow_by` `{member: values key}`: `{"match":{"displayName":"Silver","type":"Lakehouse"}}`.
+- `match_by_list` `{list: [members]}`: name the record by members of one of these lists; it is looked up in each list that has every member stated. `{"match":{"name":"customer","schema_name":"dbo"}}`. Use it, not `value`, when the person named the record. An ID or token that fits several lists is asked at `<ref>/list:`: answer `branch`.
+- `id`: an ID the person gave. `{"id":"<id>"}`
+- `set` (a list key): many records; later operations repeat for each. `{"set":"all"}`, or by conditions (parameter `lists`): `{"set":{"where":{"displayName":{"starts_with":"Test"}}}}`
+- `same_as`: the record(s) of another ref whose form has the same `set`. `{"same_as":"g1/path_parameters:workspaceId"}`
+- `value`: text, a number, a boolean or an object, as the person states it. `{"value":"Quarterly sales"}`
+  - `format` `onelake-item-path`: a path under the item's root, beneath `Files`, `Tables` or a user folder, e.g. `Files/raw/sales.csv`.
+  - `default_when` (a ref): once that ref is answered with `match`, leave this one unanswered; the run fills it and shows it at confirmation. Answer `value` only where the person states it.
+- `values` (a values key): answer `value` with one of them, or with the person's word for one.
+- `branch` (a choice), rows `[branch, members, optional, forms]`: answer `{"branch":"<branch>"}` and, in the same call, every member not under `optional`. A member's ref is `g<N>/` + `under` + member, with `{branch}` replaced: `g1/body:target.oneLake.itemId`. `forms` gives a member's form; answer the others with `value`, and the next reply asks about any that need more.
+- `token`: a candidate an `operation_run` reply listed, on that run.
+- `each`, `file`, `set_of_files`, `from_record`, `default_elements`, `one_of`, `accepts`: parameter `answers`.
+
+## Errors
+
+- `answer_ref_unknown`: `error.ref` is not in this plan; `valid_refs` rows `[ref, form]` are, a `null` form where the ref is already answered. An answer can open refs (a lookup's own inputs, a branch's members): plan with the answers that hold to see them.
+- `answer_form_invalid`: the answer to `error.ref` (to its condition `error.member`, where named) does not fit; `error.message` says what it takes.
+- Other errors name what to fix.

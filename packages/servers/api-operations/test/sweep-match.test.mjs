@@ -5,7 +5,8 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { candidateRows, runQuestions, settledRun } from "./support/runs.mjs";
+import { questionOf } from "./support/plan-groups.mjs";
 
 const plain = (records, member) => { const short = shortMember(records, member); return !short.includes("[]") && !short.includes("."); };
 
@@ -40,9 +41,9 @@ test("one record is named with match by a date, a number or an allowed value of 
     const stated = compare === "date" ? "2026-01-01" : compare === "number" ? 1 : (entry.condition.values ?? enumOf(entry.condition.enum_ref))[0];
     if (typeof stated === "boolean") continue;
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [entry.id] }, answers: {} });
-    const question = bare.questions.find((candidate) => candidate.ref === ref);
+    const question = questionOf(bare, ref);
     if (question !== undefined) {
-      assert.ok(question.answer_forms.match_also?.[compare]?.includes(entry.short), `${entry.id} ${entry.short}: the question offers it under match_also`);
+      assert.ok(question.form.match_also?.[compare]?.includes(entry.short), `${entry.id} ${entry.short}: the question offers it under match_also`);
       counts.offered += 1;
     }
     let made;
@@ -53,10 +54,10 @@ test("one record is named with match by a date, a number or an allowed value of 
     const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     const listed = calls.some((call) => call.id === entry.source.operation);
     if (!listed) { counts.skipped += 1; continue; }
-    const asked = run.questions?.find((candidate) => candidate.ref === ref);
+    const asked = runQuestions(run).find((candidate) => candidate.ref === ref);
     if (compare === "fixed_values") {
       if (asked === undefined) { counts.skipped += 1; continue; }
-      assert.ok(asked.facts.candidate_count >= 2, `${entry.id} ${entry.short}: several records hold the value, so the run asks`);
+      assert.ok(candidateRows(run, ref).length >= 2, `${entry.id} ${entry.short}: several records hold the value, so the run asks`);
       counts.candidates += 1;
       counts.fixed_values += 1;
       continue;
@@ -69,8 +70,8 @@ test("one record is named with match by a date, a number or an allowed value of 
     }
     assert.equal(asked, undefined, `${entry.id} ${entry.short}: exactly one record has ${String(stated)}: ${JSON.stringify(asked?.ask)}`);
     assert.ok(["needs_confirmation", "completed", "stopped", "failed", "needs_answer"].includes(run.status), entry.id);
-    const selected = run.steps.find((step) => step.step === ref);
-    assert.equal(selected?.selected, 1, `${entry.id} ${entry.short}: ${JSON.stringify(selected)} ${JSON.stringify(run.stop)}`);
+    const selected = await settledRun(api, { run_id: run.run_id, read: { step: ref } }, signal);
+    assert.equal(selected?.total, 1, `${entry.id} ${entry.short}: ${JSON.stringify(selected)} ${JSON.stringify(run.error)}`);
     counts[compare] += 1;
     const none = { ...made.answers, [ref]: { match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
     await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });

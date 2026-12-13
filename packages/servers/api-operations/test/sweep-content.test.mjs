@@ -4,13 +4,18 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime, signal } from "./support/corpus.mjs";
 import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { inputEntries, questionOf, rowsOf } from "./support/plan-groups.mjs";
+import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 
 const sent = [];
 const service = fakeService(sent);
 const api = await sharedRuntime(async (url, init) => service(url, { ...init, body: init.body == null ? init.body : await new Response(init.body).text() }));
 const pairs = liveOperations.flatMap((consumer) => (valueSourceOf(consumer).content ?? []).flatMap((entry) => entry.handed_over_by.map((handOver) => ({ consumer, input: entry.input, ...handOver }))));
 const forms = new Map();
+const planned = async (request) => {
+  const internal = await buildPlan(api.planning, parsePlanRequest(request));
+  return { internal, reply: planView(internal) };
+};
 const formOf = async (id) => { if (!forms.has(id)) forms.set(id, await operationHandlers.operation_form(api, { id })); return forms.get(id); };
 
 function required(form, skip = () => false) {
@@ -22,15 +27,16 @@ function required(form, skip = () => false) {
 test("every content pair of the corpus is proposed by a plan that names the read and then the write, with the read's format carried where the corpus declares it", async () => {
   let carried = 0;
   for (const pair of pairs) {
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [pair.operation, pair.consumer] }, answers: {} });
+    const { internal: plan, reply } = await planned({ goal: { operations: [pair.operation, pair.consumer] }, answers: {} });
     const label = `${pair.operation} -> ${pair.consumer}`;
-    const proposed = (plan.proposed ?? []).find((entry) => entry.ref === `g2/${pair.input}`);
+    const proposed = plan.proposed.find((entry) => entry.ref === `g2/${pair.input}`);
     assert.ok(proposed?.content !== undefined, `${label}: not proposed`);
     assert.equal(proposed.step, "g1", label);
     const binding = inputEntries(plan).find((input) => input.ref === `g2/${pair.input}`).binding;
     assert.deepEqual(binding.carries, pair.carries, label);
     if (pair.carries !== undefined) carried += 1;
-    assert.ok(!plan.questions.some((question) => question.ref.startsWith(`g2/${pair.input}`)), `${label}: still asks for the content`);
+    assert.ok(!rowsOf(reply.questions).some((question) => question.ref.startsWith(`g2/${pair.input}`)), `${label}: still asks for the content`);
+    assert.equal(reply.proposed, undefined, label);
   }
   assert.ok(pairs.length >= 100 && carried >= 50, `${pairs.length} pairs, ${carried} carried`);
 });
@@ -86,10 +92,10 @@ test("a record a one-time write creates is never proposed as the source of a rea
     for (const member of taking.slice(0, 1)) {
       const producer = member.source.handed_over_by.find((handOver) => (handOver.unbound ?? []).length === 0).operation;
       if (contractOf(producer).method === "GET" || !liveOperations.includes(producer)) continue;
-      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [producer, pair.operation, pair.consumer] }, answers: {} });
+      const { internal: plan } = await planned({ goal: { operations: [producer, pair.operation, pair.consumer] }, answers: {} });
       const input = inputEntries(plan).find((entry) => entry.ref === `g2/${member.member}`);
       assert.notEqual(input?.state, "supplied_by_step", `${producer} -> ${pair.operation} -> ${pair.consumer}: ${member.member} is read from the record just created`);
-      assert.ok(!(plan.proposed ?? []).some((entry) => entry.ref === `g2/${member.member}`), `${pair.operation} ${member.member}`);
+      assert.ok(!plan.proposed.some((entry) => entry.ref === `g2/${member.member}`), `${pair.operation} ${member.member}`);
       const later = inputEntries(plan).find((entry) => entry.ref === `g3/${member.member}` && entry.state === "supplied_by_step");
       if (later !== undefined) assert.equal(later.binding.step, "g1", pair.consumer);
       checked += 1;
@@ -107,9 +113,12 @@ test("a goal that cannot take the read planned before it says which reads the co
     const other = reads.find((read) => !own.has(read) && valueSourceOf(read).members.some((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined && member.many === undefined && !member.member.includes("[]")));
     if (other === undefined) continue;
     const setInput = valueSourceOf(other).members.filter((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined).at(-1);
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer] }, answers: { [`g1/${setInput.member}`]: { set: "all" } } });
-    const said = plan.questions.map((question) => question.why).find((why) => /Its content can be copied/u.test(why ?? ""));
-    if (said === undefined) continue;
+    const { internal: plan, reply } = await planned({ goal: { operations: [other, consumer] }, answers: { [`g1/${setInput.member}`]: { set: "all" } } });
+    const question = plan.questions.find((entry) => /Its content can be copied/u.test(entry.why ?? ""));
+    if (question === undefined) continue;
+    const said = question.why;
+    const guidance = said.slice(said.indexOf("Its content can be copied"));
+    assert.ok(questionOf(reply, question.ref).ask.endsWith(guidance), `${other} -> ${consumer}: the reply asks with the guidance`);
     for (const read of own) assert.ok(said.includes(`(${read})`), `${other} -> ${consumer}: names ${read}: ${said}`);
     assert.match(said, /Its content can be copied from a read the corpus pairs with it/u);
     checked += 1;

@@ -6,31 +6,73 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { liveOperations } from "./support/generate.mjs";
-import { childMembers, expandedList, isChild, resolveValues } from "./support/catalog.mjs";
+import { planOf, rowsOf } from "./support/plan-groups.mjs";
+import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
-const planningTexts = JSON.parse(readFileSync(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
+const limits = JSON.parse(readFileSync(new URL("../config/planning/limits.json", import.meta.url), "utf8"));
 const api = await sharedRuntime();
 const requestFor = (id) => ({ goal: { operations: [id] }, answers: {} });
 
 const firstPlans = [];
 for (const id of liveOperations) firstPlans.push({ id, request: requestFor(id), view: await operationHandlers.operation_plan(api, requestFor(id)), listed: await operationHandlers.operation_plan(api, { ...requestFor(id), lists: true }) });
 
-function shownWithout(value, key) {
-  if (Array.isArray(value)) return value.map((entry) => shownWithout(entry, key));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).filter(([field]) => !(field === "says" && value.conditions_in === key)).map(([field, entry]) => [field, shownWithout(entry, key)]));
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
 }
 
-function offeredLists(questions) {
-  const forms = questions.flatMap((question) => [question.answer_forms, ...(question.answer_forms.branch ?? []).flatMap((branch) => Object.values(branch.member_forms ?? {}).map((entry) => entry.answer_forms))]);
-  return new Set(forms.map((entry) => entry?.set?.conditions_in).filter((key) => key !== undefined));
+function conditionRows(list, values = {}) {
+  return rowsOf(list?.conditions, "member").map((row) => row.values === undefined || row.values === null ? row : { ...row, values: values[row.values] });
 }
 
-function valuesIn(rows) {
-  return rows.flatMap((row) => [...(row.values_in === undefined ? [] : [row.values_in]), ...(Array.isArray(row.conditions) ? valuesIn(row.conditions) : [])]);
+function childRows(list) {
+  return rowsOf(list?.child_lists, "member");
+}
+
+async function expandedRows(request, key, members) {
+  const rows = new Map();
+  for (let start = 0; start < members.length; start += limits.max_expand) {
+    const chunk = members.slice(start, start + limits.max_expand);
+    const view = await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) });
+    for (const row of childRows(view.lists[key])) if (chunk.includes(row.member) && row.expanded !== undefined) rows.set(row.member, { ...row, rows: conditionRows(row.expanded, view.values), children: childRows(row.expanded) });
+  }
+  return rows;
+}
+
+function resolvedForms(view) {
+  const values = view.values ?? {};
+  return Object.fromEntries(Object.entries(view.forms ?? {}).map(([key, form]) => [key, {
+    ...form,
+    ...(typeof form.values === "string" ? { values: values[form.values] } : {}),
+    ...(form.narrow_by === undefined ? {} : { narrow_by: Object.fromEntries(Object.entries(form.narrow_by).map(([member, entry]) => [member, values[entry]])) }),
+  }]));
+}
+
+function offeredLists(view) {
+  return new Set(Object.values(view.forms ?? {}).map((form) => form.set).filter((key) => typeof key === "string"));
+}
+
+function formKeysIn(view) {
+  const keys = [...rowsOf(view.questions), ...rowsOf(view.optional)].map((row) => row.form);
+  for (const form of Object.values(view.forms ?? {})) for (const row of rowsOf(form.branch)) keys.push(...Object.values(row.forms ?? {}));
+  return keys;
+}
+
+function valueKeysIn(view) {
+  const keys = [];
+  for (const form of Object.values(view.forms ?? {})) {
+    if (typeof form.values === "string") keys.push(form.values);
+    keys.push(...Object.values(form.narrow_by ?? {}));
+  }
+  for (const list of Object.values(view.lists ?? {})) {
+    keys.push(...rowsOf(list.conditions, "member").map((row) => row.values).filter((key) => key !== undefined && key !== null));
+    for (const child of childRows(list)) if (child.expanded !== undefined) keys.push(...rowsOf(child.expanded.conditions, "member").map((row) => row.values).filter((key) => key !== undefined && key !== null));
+  }
+  return keys;
 }
 
 test("every first plan with no answers stays within the byte budget", corpusSweep, () => {
@@ -39,103 +81,108 @@ test("every first plan with no answers stays within the byte budget", corpusSwee
   assert.ok(sizes[0].bytes <= settings.plan_budget_bytes, `largest first plans: ${largest}`);
 });
 
-test("every child list row expands to that list's full entry: the row's count, latest and incomplete follow from it, nothing else in the plan changes but the expanded list's pointer to lists, and own conditions are unchanged", corpusSweep, async () => {
+test("every child list row expands to that list's full entry: the row's count, latest and incomplete follow from it, nothing else in the plan changes but the expanded list's entry, and own conditions are unchanged", corpusSweep, async () => {
   const done = new Set();
   const counts = { lists: 0, rows: 0, incomplete: 0, latest: 0 };
   for (const { id, request, view, listed } of firstPlans) {
+    const internal = await planOf(api, request);
     for (const [key, list] of Object.entries(listed.lists ?? {})) {
       if (done.has(key)) continue;
       done.add(key);
       counts.lists += 1;
-      const members = childMembers(list);
+      const members = childRows(list).map((row) => row.member);
       if (!members.length) continue;
-      const again = await operationHandlers.operation_plan(api, { ...request, expand: [{ list: key, child: members[0] }] });
-      for (const field of ["plan_sha256", "inputs", "runnable", "blocked", "steps"]) assert.deepEqual(again[field], view[field], `${id} ${key} ${field}`);
-      assert.deepEqual(again.questions, shownWithout(view.questions, key), `${id} ${key} questions`);
-      const own = (shown) => resolveValues(shown.lists[key].conditions, shown.value_sets).filter((row) => !isChild(row));
-      assert.deepEqual(own(again), own(listed), `${id} ${key}: own conditions`);
-      const full = await expandedList(api, request, key, members);
-      for (const row of list.conditions.filter(isChild)) {
+      const expand = [{ list: key, child: members[0] }];
+      const again = await operationHandlers.operation_plan(api, { ...request, expand });
+      const rebuilt = await planOf(api, { ...request, expand });
+      for (const field of ["plan_sha256", "inputs", "runnable", "blocked", "steps", "questions"]) assert.deepEqual(rebuilt[field], internal[field], `${id} ${key} ${field}`);
+      for (const field of ["runnable", "questions", "optional", "blocked"]) assert.deepEqual(again[field], view[field], `${id} ${key} ${field}`);
+      assert.deepEqual(resolvedForms(again), resolvedForms(view), `${id} ${key} forms`);
+      assert.deepEqual(Object.keys(again.lists).sort(), [...new Set([...Object.keys(view.lists ?? {}), key])].sort(), `${id} ${key} lists`);
+      for (const other of Object.keys(view.lists ?? {}).filter((entry) => entry !== key)) assert.deepEqual(conditionRows(again.lists[other], again.values), conditionRows(view.lists[other], view.values), `${id} ${other}: other lists`);
+      assert.deepEqual(conditionRows(again.lists[key], again.values), conditionRows(listed.lists[key], listed.values), `${id} ${key}: own conditions`);
+      const full = await expandedRows(request, key, members);
+      for (const row of childRows(list)) {
         counts.rows += 1;
         const expanded = full.get(row.member);
         assert.ok(expanded !== undefined, `${key} ${row.member} expands`);
-        assert.deepEqual(Object.keys(row).filter((field) => !["member", "compare", "list", "conditions", "latest", "incomplete"].includes(field)), [], `${key} ${row.member}: row fields`);
+        assert.deepEqual(Object.keys(row).filter((field) => !["member", "list", "conditions", "latest", "incomplete"].includes(field)), [], `${key} ${row.member}: row fields`);
         assert.equal(row.list, expanded.list);
-        assert.equal(row.conditions, expanded.conditions.length, `${key} ${row.member}: count`);
-        assert.ok(expanded.conditions.every((condition) => typeof condition.member === "string" && !isChild(condition)), `${key} ${row.member}: one level`);
-        const latest = expanded.operators.includes(where.syntax.latest);
+        assert.equal(row.conditions, expanded.rows.length, `${key} ${row.member}: count`);
+        assert.ok(expanded.children.length === 0 && expanded.rows.every((condition) => typeof condition.member === "string"), `${key} ${row.member}: one level`);
+        const latest = expanded.expanded.operators.includes(where.syntax.latest);
         assert.equal(row.latest === true, latest, `${key} ${row.member}: latest`);
-        assert.equal(latest, expanded.ordering !== undefined, `${key} ${row.member}: latest needs ordering`);
+        assert.equal(latest, expanded.expanded.ordering !== undefined, `${key} ${row.member}: latest needs ordering`);
         if (latest) counts.latest += 1;
-        const incomplete = expanded.coverage?.complete === false;
+        const incomplete = expanded.expanded.coverage?.complete === false;
         assert.equal(row.incomplete !== undefined, incomplete, `${key} ${row.member}: incomplete`);
         if (!incomplete) continue;
         counts.incomplete += 1;
-        assert.deepEqual(row.incomplete, Object.fromEntries(refs.incomplete_facts.filter((fact) => expanded.coverage[fact] !== undefined).map((fact) => [fact, expanded.coverage[fact]])), `${key} ${row.member}: incomplete facts`);
+        assert.deepEqual(row.incomplete, Object.fromEntries(refs.incomplete_facts.filter((fact) => expanded.expanded.coverage[fact] !== undefined).map((fact) => [fact, expanded.expanded.coverage[fact]])), `${key} ${row.member}: incomplete facts`);
       }
     }
   }
   assert.ok(counts.lists >= 100 && counts.rows > 0 && counts.incomplete > 0 && counts.latest > 0, JSON.stringify(counts));
 });
 
-test("value_sets hold only enumerations used more than once, every values_in resolves, and questions keep their values inline", corpusSweep, () => {
+test("values hold each allowed-values list once, every values key a form or condition names resolves to a list, and forms never carry values inline", corpusSweep, () => {
+  let named = 0;
+  for (const { id, view: first, listed } of firstPlans) {
+    for (const view of [first, listed]) {
+      const values = view.values ?? {};
+      const used = valueKeysIn(view);
+      named += used.length;
+      assert.ok(used.every((key) => Array.isArray(values[key])), `${id}: a values key resolves`);
+      assert.deepEqual(Object.keys(values).filter((key) => !used.includes(key)), [], `${id}: a values list no one names`);
+      assert.equal(new Set(Object.values(values).map(canonical)).size, Object.keys(values).length, `${id}: a values list held twice`);
+      assert.ok(Object.values(view.forms ?? {}).every((form) => form.values === undefined || typeof form.values === "string"), `${id}: inline values`);
+    }
+  }
+  assert.ok(named > 0);
+});
+
+test("no plan names condition forms or repeats their texts: a shown list holds only its conditions and child lists", corpusSweep, async () => {
+  assert.ok(firstPlans.some(({ listed: view }) => Object.keys(view.lists ?? {}).length > 0));
   for (const { id, listed: view } of firstPlans) {
-    const used = Object.values(view.lists ?? {}).flatMap((list) => valuesIn(list.conditions));
-    const sets = view.value_sets ?? {};
-    assert.ok(used.every((key) => sets[key] !== undefined && Array.isArray(sets[key].values)), `${id}: values_in resolves`);
-    assert.ok(Object.keys(sets).every((key) => used.filter((entry) => entry === key).length >= 2), `${id}: a value set used once`);
-    assert.doesNotMatch(JSON.stringify(view.questions), /values_in/u, id);
+    assert.equal(view.condition_forms, undefined, id);
+    for (const [key, list] of Object.entries(view.lists ?? {})) {
+      assert.deepEqual(Object.keys(list).filter((field) => !["conditions", "child_lists"].includes(field)), [], `${id} ${key}`);
+      assert.doesNotMatch(JSON.stringify(list), /"says"/u, `${id} ${key}`);
+    }
   }
 });
 
-test("every plan that uses condition forms names them and points to the operation_plan instructions instead of repeating their texts", corpusSweep, async () => {
-  assert.ok(firstPlans.some(({ listed: view }) => view.condition_forms?.names?.length > 0));
-  assert.ok(firstPlans.every(({ listed: view }) => view.condition_forms === undefined || view.condition_forms.says === planningTexts.condition_forms_says && view.condition_forms.texts === undefined && !Object.hasOwn(view.condition_forms, "sha256")));
-});
-
-test("a run stopped on a first plan's questions shows the same list catalog as the plan, so the expand check above holds for run views too, and names a working expand route", corpusSweep, async () => {
-  let routes = 0;
+test("a run stopped on a first plan's questions shows the same list catalog as the plan, so the expand check above holds for run views too", corpusSweep, async () => {
+  let shownLists = 0;
   for (const { id, request, listed: view } of firstPlans) {
-    const asked = offeredLists(view.questions);
+    const asked = offeredLists(view);
     if (!asked.size) continue;
     const parsed = parsePlanRequest(request);
     const plan = await buildPlan(api.planning, parsed);
-    const shown = runCatalogView({ plan, request: parsed, questions: plan.questions });
+    const forms = new ReplyForms();
+    const shown = runCatalogView({ plan, questions: plan.questions }, forms);
+    const values = forms.toJson().values ?? {};
     assert.deepEqual(Object.keys(shown.lists).sort(), [...asked].sort(), id);
-    for (const key of asked) assert.deepEqual(resolveValues(shown.lists[key].conditions, shown.value_sets), resolveValues(view.lists[key].conditions, view.value_sets), `${id} ${key}`);
-    assert.equal(shown.condition_forms.sha256, view.condition_forms.sha256, id);
-    const children = [...asked].some((key) => view.lists[key].conditions.some(isChild));
-    assert.equal(shown.expand_with !== undefined, children, `${id} expand_with`);
-    if (!children) continue;
-    routes += 1;
-    assert.equal(shown.expand_with.plan_sha256, view.plan_sha256, id);
-    assert.deepEqual(shown.expand_with.request, request, id);
+    for (const key of asked) {
+      shownLists += 1;
+      assert.deepEqual(conditionRows(shown.lists[key], values), conditionRows(view.lists[key], view.values), `${id} ${key}`);
+      assert.deepEqual(childRows(shown.lists[key]), childRows(view.lists[key]), `${id} ${key}`);
+    }
+    assert.deepEqual(Object.keys(shown), ["lists"], id);
   }
-  assert.ok(routes > 0);
+  assert.ok(shownLists > 0);
 });
 
-test("every answer_forms_as in a first plan resolves within the reply: to another question's ref, or to an earlier member of the same question that shows its own forms", corpusSweep, () => {
-  const { member_forms: memberForms, answer_forms_as: formsAs } = refs.replies;
-  let pointers = 0;
+test("every form key in a first plan resolves within the reply: question rows, optional rows and branch members name a key in forms, and identical forms share one key", corpusSweep, () => {
+  let shared = 0;
   for (const { id, view, listed } of firstPlans) {
     for (const shownPlan of [view, listed]) {
-      const questionRefs = new Set(shownPlan.questions.map((question) => question.ref));
-      for (const question of shownPlan.questions) {
-        const shown = new Set();
-        for (const branch of question.answer_forms.branch ?? []) {
-          for (const [member, entry] of Object.entries(branch[memberForms] ?? {})) {
-            const target = entry[formsAs];
-            if (target === undefined) {
-              assert.ok(entry.answer_forms !== undefined, `${id} ${question.ref} ${member}: no forms`);
-              shown.add(member);
-              continue;
-            }
-            pointers += 1;
-            assert.ok(target !== question.ref && questionRefs.has(target) || shown.has(target), `${id} ${question.ref} ${member} -> ${target}`);
-          }
-        }
-      }
+      const forms = shownPlan.forms ?? {};
+      const keys = formKeysIn(shownPlan);
+      assert.ok(keys.every((key) => forms[key] !== undefined), `${id}: a form key resolves`);
+      assert.equal(new Set(Object.values(forms).map(canonical)).size, Object.keys(forms).length, `${id}: a form held twice`);
+      shared += keys.length - new Set(keys).size;
     }
   }
-  assert.ok(pointers > 0);
+  assert.ok(shared > 0);
 });

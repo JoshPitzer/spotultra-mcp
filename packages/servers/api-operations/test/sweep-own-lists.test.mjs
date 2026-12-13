@@ -5,7 +5,11 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { conditionCase, contractOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { readAs, settledRun } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
+import { readFileSync } from "node:fs";
+
+const runTexts = JSON.parse(readFileSync(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 
 const reads = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1 && valueSourceOf(id).lists[0].conditions.length > 0);
 const supplies = new Set(liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "identity" && member.source?.operation !== undefined).map((member) => member.source.operation)));
@@ -16,9 +20,10 @@ test("every read that returns one list offers conditions on its own records, and
   for (const id of reads) {
     const list = valueSourceOf(id).lists[0];
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
-    const offer = (bare.read_conditions ?? []).find((entry) => entry.ref === "g1/list");
+    const offer = rowsOf(bare.read_conditions).find((entry) => entry.ref === "g1/list");
     assert.notEqual(offer, undefined, `${id}: no read_conditions`);
-    assert.ok(bare.lists[offer.conditions_in]?.conditions.length > 0, `${id}: the list's conditions are carried`);
+    const shown = bare.lists[offer.list];
+    assert.ok(rowsOf(shown?.conditions).length + rowsOf(shown?.child_lists).length > 0, `${id}: the list's conditions are carried`);
     counts.offered += 1;
     if (!supplies.has(id)) counts.no_id += 1;
     const taken = new Set();
@@ -65,29 +70,30 @@ test("a read goal with a condition returns only the records that meet it through
     };
     if (whole.result.first_page_only === true) {
       const partial = await run({ [short]: value });
-      assert.deepEqual([partial.status, partial.stop?.reason, partial.stop?.facts?.stop_reason], ["stopped", "list_incomplete", "first-page-only"], `${id} ${short}: only the first page can be read, so a condition concludes nothing`);
+      assert.deepEqual([partial.status, partial.error?.code], ["stopped", "list_incomplete"], `${id} ${short}: only the first page can be read, so a condition concludes nothing`);
+      assert.ok(partial.error.message.includes(runTexts.stop_reasons["first-page-only"]), `${id} ${short}: ${partial.error.message}`);
       counts.first_page += 1;
       continue;
     }
     const some = await run({ [short]: value });
-    assert.equal(some.status, "completed", `${id} ${short}: ${JSON.stringify(some.stop)}`);
+    assert.equal(some.status, "completed", `${id} ${short}: ${JSON.stringify(some.error)}`);
     assert.ok(some.result.total >= 1 && some.result.total < whole.result.total, `${id} ${short}: ${some.result.total} of ${whole.result.total}`);
     assert.equal(some.result.records_read, whole.result.total, id);
     assert.ok(some.result.records.every((record) => String(record[short]).toLowerCase() === String(value).toLowerCase()), `${id} ${short}`);
-    assert.equal(some.conditions_read_as.length, 1, id);
-    assert.match(some.conditions_read_as[0], new RegExp(`^${short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} `, "u"), id);
+    assert.equal(readAs(some).length, 1, id);
+    assert.match(readAs(some)[0], new RegExp(`^${short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} `, "u"), id);
     counts.selected += 1;
     const none = await run({ [short]: { absent: true } });
-    assert.deepEqual([none.status, none.stop], ["completed", undefined], `${id} ${short}: ${JSON.stringify(none.stop)}`);
+    assert.deepEqual([none.status, none.error], ["completed", undefined], `${id} ${short}: ${JSON.stringify(none.error)}`);
     counts.absent += 1;
     if (typeof value === "string" && condition.compare === "value") {
       const empty = await run({ [short]: "zzyzx nothing has this" });
-      assert.deepEqual([empty.status, empty.stop, empty.result.total, empty.result.records], ["completed", undefined, 0, []], id);
+      assert.deepEqual([empty.status, empty.error, empty.result.total, empty.result.records], ["completed", undefined, 0, []], id);
       assert.equal(empty.result.records_read, whole.result.total, id);
       const note = empty.notes.find((entry) => /satisfy the stated conditions\./u.test(entry));
       assert.match(note, new RegExp(short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"), `${id}: the note gives what the list holds for the field`);
       assert.doesNotMatch(JSON.stringify(empty.notes), /\bsent\b/iu, `${id}: a read that finds nothing says nothing about sending`);
-      assert.deepEqual(empty.outcome.outcomes, { g1: "completed" }, `${id}: the list was read`);
+      assert.equal(empty.outcome, undefined, `${id}: the list was read, as the status says`);
       counts.empty += 1;
     }
   }

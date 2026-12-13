@@ -67,7 +67,8 @@ async function searcher(t) {
   return (request) => operationHandlers.operation_search(runtime, request, signal);
 }
 
-const ids = (found) => found.items.map((item) => item.id);
+const idsOf = (items) => Array.isArray(items) ? items.map((item) => item.id) : items.rows.map((row) => row[items.columns.indexOf("id")]);
+const ids = (found) => idsOf(found.items);
 const workspaces = (access) => ["list", "workspace", "whole", null, "tenant", null, access];
 const reports = (overrides = {}) => settings.names.map((name, index) => Object.hasOwn(overrides, name) ? overrides[name] : ["list", "report", "whole", null, "workspace", null, "user"][index]);
 const listShape = /^dimensions must be a list of exactly 7 values, each text or null, in this order: action, resource, part, parent, scope, selection, access\.$/u;
@@ -242,9 +243,9 @@ test("a deprecated match is listed apart and does not raise the best score; a re
   const search = await searcher(t);
   const found = await search({ dimensions: reports({ selection: "old" }) });
   assert.equal(ids(found).includes("fabric/6"), false);
-  assert.deepEqual(found.deprecated_matches.operations.map((item) => item.id), ["fabric/6"]);
+  assert.deepEqual(idsOf(found.deprecated_matches.operations), ["fabric/6"]);
   assert.deepEqual(ids(found), ["fabric/3", "fabric/7"]);
-  assert.equal(found.items.at(-1).retired.removed_on, "2026-10-01");
+  assert.equal(found.retired["fabric/7"].removed_on, "2026-10-01");
 });
 
 test("offset and limit page the ordered result", async (t) => {

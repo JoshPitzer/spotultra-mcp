@@ -6,7 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { requestsConfig } from "@spotultra/server-core";
-import { optionalEntries } from "./support/plan-groups.mjs";
+import { formOf, optionalEntries, planOf, questionOf } from "./support/plan-groups.mjs";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
@@ -278,12 +278,12 @@ const refusal = async (promise) => { try { await promise; return undefined; } ca
 test("the plan's credential question declares every accepted form with the form's own text", async (t) => {
   const { runtime } = await setup(t);
   const plan = await planWith(runtime);
-  const question = plan.questions.find((candidate) => candidate.ref === credentialRef);
+  const question = questionOf(plan, credentialRef);
   assert.notEqual(question, undefined);
-  assert.equal(question.answer_forms.credential, credentialsConfig.accepts);
-  assert.equal(question.answer_forms.credential_binding_name_only, undefined);
-  assert.match(question.answer_forms.credential, /an empty value/u);
-  assert.match(question.answer_forms.credential, /binding's name/u);
+  assert.equal(question.form.credential, credentialsConfig.accepts);
+  assert.equal(question.form.credential_binding_name_only, undefined);
+  assert.match(question.form.credential, /an empty value/u);
+  assert.match(question.form.credential, /binding's name/u);
 });
 
 test("the plan takes an empty value, a secret-free value and an available binding's name for a credential input", async (t) => {
@@ -291,7 +291,7 @@ test("the plan takes an empty value, a secret-free value and an available bindin
   const { runtime, calls } = await setup(t, { user_root: root });
   for (const value of ["", sso, "gateway-oauth"]) {
     const plan = await planWith(runtime, credentialAnswer(value));
-    assert.equal(plan.questions.some((candidate) => candidate.ref === credentialRef), false, value);
+    assert.equal(questionOf(plan, credentialRef), undefined, value);
     assert.equal(JSON.stringify(plan).includes("stored-token-value"), false);
   }
   assert.equal(calls.length, 0);
@@ -310,7 +310,7 @@ test("the plan refuses a credential value composition would refuse, without repe
     assert.equal(refused?.code, "answer_form_invalid", value);
     assert.match(refused.message, /cannot be sent for this credential input/u, value);
     assert.ok(refused.message.includes(credentialsConfig.refused), value);
-    assert.deepEqual(refused.details, { violations: [{ ref: credentialRef, code: "credential_refused" }] }, value);
+    assert.deepEqual(refused.details, { ref: credentialRef, violations: [{ ref: credentialRef, code: "credential_refused" }] }, value);
     if (value.trim()) assert.equal(refused.message.includes(value), false, value);
   }
   assert.equal(calls.length, 0);
@@ -332,9 +332,10 @@ test("a credential input carries the corpus's own instruction on the form, in de
     assert.equal(other.descriptor.credential_input, undefined);
   }
   const plan = await planWith(runtime);
-  const question = plan.questions.find((candidate) => candidate.ref === credentialRef);
-  assert.equal(question.answer_forms.credential, credentialsConfig.accepts);
-  assert.equal(question.answer_forms.credential_instruction, corpusInstruction("127", "body:credentialDetails.credentials"));
+  const question = questionOf(plan, credentialRef);
+  assert.equal(question.form.credential, credentialsConfig.accepts);
+  assert.equal(question.form.credential_instruction, corpusInstruction("127", "body:credentialDetails.credentials"));
+  assert.equal(typeof question.ask, "string");
 });
 
 test("a refused credential value names why in its violations", async (t) => {
@@ -395,13 +396,16 @@ test("the inputs beside a credential input carry the corpus's instruction on the
       else assert.equal(slot.instruction, undefined, slot.key);
     }
   }
-  const plan = await planWith(runtime);
+  const plan = await planOf(runtime, { goal: { operations: ["power-bi/127"] }, answers: {} });
+  const reply = await planWith(runtime);
   const flag = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useEndUserOAuth2Credentials");
   assert.equal(flag.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useEndUserOAuth2Credentials").instruction);
+  assert.equal(formOf(reply, flag.ref).instruction, flag.instruction);
   const caller = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useCallerAADIdentity");
   assert.equal(caller.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useCallerAADIdentity").instruction);
-  const required = plan.questions.find((entry) => entry.ref === "g1/body:credentialDetails.privacyLevel");
-  assert.equal(required.answer_forms.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.privacyLevel").instruction);
+  assert.equal(formOf(reply, caller.ref).instruction, caller.instruction);
+  const required = questionOf(reply, "g1/body:credentialDetails.privacyLevel");
+  assert.equal(required.form.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.privacyLevel").instruction);
   const other = await operationHandlers.operation_describe(runtime, { id: "power-bi/126" }, signal);
   assert.equal(other.form.slots.some((slot) => slot.instruction !== undefined), false);
 });

@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { settledRunner, writeRows } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 
@@ -38,8 +38,8 @@ test("a list read the service still throttles without saying how long to wait st
   const { invoker, start, sleeps } = setup({ "fabric/91": () => ({ status: "throttled", sent: true, http_status: 429, error: { http_status: 429, error_code: "TooManyRequests" } }), "fabric/92": access });
   const result = await start(request, created);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "throttled");
-  assert.equal(result.stop.facts.resumable, false);
+  assert.equal(result.error.code, "throttled");
+  assert.match(result.error.message, /HTTP 429, code TooManyRequests/u);
   assert.deepEqual(sleeps, []);
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/92").length, 0);
 });
@@ -48,18 +48,17 @@ test("a read Microsoft refuses stops with readable text and the facts, not an es
   const { start } = setup({ "fabric/91": () => ({ status: "failed", sent: true, http_status: 403, error: { http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not a Fabric administrator." } }), "fabric/92": access });
   const result = await start(request, created);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "failed");
-  assert.equal(result.stop.detail, "Reading fabric/91 failed: HTTP 403, code InsufficientPrivileges: The caller is not a Fabric administrator.");
-  assert.equal(result.stop.facts.resumable, false);
+  assert.equal(result.error.code, "failed");
+  assert.equal(result.error.message, "Reading fabric/91 failed: HTTP 403, code InsufficientPrivileges: The caller is not a Fabric administrator.");
+  assert.deepEqual(Object.keys(result.error), ["code", "message"]);
 });
 
 test("a list cut short by a read limit says which limit, and is not read again", async () => {
   const { invoker, start, sleeps } = setup({ "fabric/91": () => cut({ reason: "max_items", pages: 5, throttled: false }), "fabric/92": access });
   const result = await start(request, created);
-  assert.equal(result.stop.reason, "list_incomplete");
-  assert.match(result.stop.detail, /^The list \/v1\/admin\/items was not read to its end: the limit on records one read may return was reached\. 5 pages and 1 records were read/u);
-  assert.equal(result.stop.facts.resumable, false);
-  assert.equal(result.stop.facts.pages_read, 5);
+  assert.equal(result.error.code, "list_incomplete");
+  assert.match(result.error.message, /^The list \/v1\/admin\/items was not read to its end: the limit on records one read may return was reached\. 5 pages and 1 records were read/u);
+  assert.deepEqual(Object.keys(result.error), ["code", "message"]);
   assert.deepEqual(sleeps, []);
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/91").length, 1);
 });
@@ -78,10 +77,8 @@ test("a record a list returns twice is selected and written once, and the run sa
   });
   assert.equal(result.status, "needs_confirmation");
   assert.equal(result.confirmation.set.count, 2);
-  assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "ServerName", newValue: "prod-sql01" }, { name: "ReportServer", newValue: "prod-sql01" }] });
-  const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
-  assert.equal(step.duplicates_dropped, 1);
-  assert.equal(step.records_read, 3);
+  assert.deepEqual(writeRows(result)[0].body, { "body:updateDetails": [{ name: "ServerName", newValue: "prod-sql01" }, { name: "ReportServer", newValue: "prod-sql01" }] });
+  assert.equal(result.confirmation.set.records_read, 3);
   assert.ok(result.notes.some((note) => note === "The list /v1.0/myorg/parameters returned 1 records more than once (same ID); each is used once."));
   await call({ run_id: result.run_id, confirm: result.confirmation.digest });
   assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/81").length, 1);
@@ -101,7 +98,7 @@ test("an offset lookup finds Sales on page 1,001 and reads its reports", async (
   const result = await start(goal(["power-bi/11"]), {
     "g1/path_parameters:groupId": { match: { name: "Sales" } },
   });
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.deepEqual(offsets, Array.from({ length: 1001 }, (_, index) => 2 * index));
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/11").map((entry) => entry.values["path:groupId"]), ["2000"]);
   assert.equal(result.result.total, 1);

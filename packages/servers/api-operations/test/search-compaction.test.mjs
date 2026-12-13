@@ -37,7 +37,7 @@ const betaSelector = { flag: "beta", value: "true" };
 const itemColumns = ["id", "operation", "method", "path", "sources"];
 const sharedGroupList = { source_lists: { 1: groupPairs } };
 const replacementNames = { "power-bi/174": ["Datasets_GetDatasourcesInGroup", "GET", "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources"], "power-bi/175": "Datasets_GetDatasources" };
-const groupNames = (groupsOnPage) => ({ "power-bi/132": groupsOnPage ? "Groups_GetGroups" : ["Groups_GetGroups", "GET", "/v1.0/myorg/groups"], "power-bi/7": ["Tenants_GetTenant", "GET", "/v1.0/myorg/tenant"] });
+const groupNames = (groupsOnPage) => ({ ...(groupsOnPage ? {} : { "power-bi/132": ["Groups_GetGroups", "GET", "/v1.0/myorg/groups"] }), "power-bi/7": ["Tenants_GetTenant", "GET", "/v1.0/myorg/tenant"] });
 const exportNames = { "power-bi/200": ["Reports_GetExportToFileStatusInGroup", "GET", "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}"] };
 
 const chained = (id, action, area, method, path, operation, chain) => ({
@@ -55,6 +55,12 @@ const fullItems = () => [
 ];
 
 const echoed = { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "user" };
+const slim = ({ filters, offset, next_offset: next, ...reply }) => ({
+  ...reply,
+  ...(Object.keys(filters ?? {}).length ? { filters } : {}),
+  ...(offset === 0 || offset === undefined ? {} : { offset }),
+  ...(next === null || next === undefined ? {} : { next_offset: next }),
+});
 const fullReply = (items, page = {}) => ({
   dimensions: echoed,
   filters: {},
@@ -75,7 +81,7 @@ test("the search compaction returns items as columns id, operation, method, path
       ["power-bi/132", "Groups_GetGroups", "GET", "/v1.0/myorg/groups", null],
     ],
   }, { ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames } });
-  assert.deepEqual(compacted(fullReply(fullItems())), expected);
+  assert.deepEqual(compacted(fullReply(fullItems())), slim(expected));
 });
 
 test("the search compaction of a filtered page applies the same item fields and keeps the page", () => {
@@ -87,13 +93,14 @@ test("the search compaction of a filtered page applies the same item fields and 
       ["fabric/41", "Workspaces_ListWorkspaces", "GET", "/v1/workspaces", 1],
     ],
   }, { ...page, ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector }, linked_operations: { ...groupNames(false), ...exportNames, ...replacementNames } });
-  assert.deepEqual(compacted(fullReply(fullItems().slice(0, 2), page)), expected);
+  assert.deepEqual(compacted(fullReply(fullItems().slice(0, 2), page)), slim(expected));
 });
 
-test("the search compaction returns a reply with no matches unchanged", () => {
+test("the search compaction returns a reply with no matches unchanged but for the empty filters, the default offset and the absent next page", () => {
   const empty = fullReply([], { total: 0, next_offset: null });
   delete empty.deprecated_matches;
-  assert.deepEqual(compacted(empty), empty);
+  assert.deepEqual(compacted(empty), slim(empty));
+  assert.deepEqual(Object.keys(compacted(empty)).sort(), ["dimensions", "items", "total"]);
 });
 
 test("the search compaction passes a reply without items through unchanged", () => {
@@ -101,9 +108,9 @@ test("the search compaction passes a reply without items through unchanged", () 
   assert.deepEqual(compacted(noItems), noItems);
 });
 
-test("the search compaction gives a missing item field null in its row", () => {
-  const expected = fullReply({ columns: itemColumns, rows: [["fabric/2", null, null, null, null]] }, { ...slimDeprecated, linked_operations: replacementNames });
-  assert.deepEqual(compacted(fullReply([{ id: "fabric/2", description: "dropped" }])), expected);
+test("the search compaction gives a missing item field null in its row, and leaves out a column no row has", () => {
+  const expected = fullReply({ columns: ["id", "operation", "path"], rows: [["fabric/2", null, "/v1/two"], ["fabric/3", "Things_Get", null]] }, { ...slimDeprecated, linked_operations: replacementNames });
+  assert.deepEqual(compacted(fullReply([{ id: "fabric/2", path: "/v1/two", description: "dropped" }, { id: "fabric/3", operation: "Things_Get" }])), slim(expected));
 });
 
 test("the search compaction keeps a list of items when some are not objects, and links that carry no name, omitting keys an item lacks", () => {
@@ -112,7 +119,7 @@ test("the search compaction keeps a list of items when some are not objects, and
     ["power-bi/1", null, { id: "fabric/2", sources: 1 }, { id: "power-bi/198", operation: "Reports_GetReportsInGroup", method: "GET", path: "/v1.0/myorg/groups/{groupId}/reports", sources: 2 }],
     { ...slimDeprecated, source_lists: { 1: [["fabric/3", "path_parameters:unnamedId"], "fabric/4", { id: "fabric/5", input: "path_parameters:otherId", note: "kept" }], 2: groupPairs }, linked_operations: { ...groupNames(false), ...replacementNames } },
   );
-  assert.deepEqual(compacted(fullReply(items)), expected);
+  assert.deepEqual(compacted(fullReply(items)), slim(expected));
 });
 
 const retiredItems = [
@@ -139,7 +146,7 @@ test("the search compaction keeps a retired item's row and carries its marker ke
     linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames, "fabric/50": ["Workspaces_ListAll", "GET", "/v1/admin/workspaces"] },
   });
   const found = compacted(fullReply([...fullItems(), ...retiredItems]));
-  assert.deepEqual(found, expected);
+  assert.deepEqual(found, slim(expected));
   assert.deepEqual(Object.keys(found).slice(-3), ["selectors", "retired", "linked_operations"]);
 });
 
@@ -148,6 +155,12 @@ test("the search compaction gathers the by-name inputs of each item under one by
   const reply = { items: [{ id: "fabric/378", operation: "Shortcuts_Create", method: "POST", path: "/v1/shortcuts", by_name: ["body:target.oneLake.path"] }, { id: "fabric/1", operation: "Things_List", method: "GET", path: "/v1/things" }] };
   const result = compacted(reply);
   assert.deepEqual(result.by_name, { "fabric/378": ["body:target.oneLake.path"] });
-  assert.deepEqual(result.items.columns, ["id", "operation", "method", "path", "sources"]);
+  assert.deepEqual(result.items.columns, ["id", "operation", "method", "path"]);
   assert.equal(compacted({ items: [{ id: "fabric/1", operation: "Things_List", method: "GET", path: "/v1/things" }] }).by_name, undefined);
+});
+
+test("the search compaction names in linked_operations only operations that are not rows, and compacting twice changes nothing", () => {
+  const found = compacted(fullReply(fullItems()));
+  assert.equal(Object.hasOwn(found.linked_operations, "power-bi/132"), false);
+  assert.deepEqual(compacted(found), found);
 });

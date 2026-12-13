@@ -9,6 +9,7 @@ import { inspectCorpus } from "../dist/src/index.js";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { rowsOf } from "./support/plan-groups.mjs";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const signal = new AbortController().signal;
@@ -49,21 +50,23 @@ async function runtimeFor(t, root) {
 test("search leaves deprecated operations out of items and lists them apart with their replacements, and the hierarchy counts them apart", async (t) => {
   const runtime = await runtimeFor(t, await corpus(t));
   const found = await operationHandlers.operation_search(runtime, { dimensions: ["list", "thing", "whole", null, "workspace", "legacy archive", "user"] }, signal);
-  assert.deepEqual(found.items.map((item) => item.id), ["fabric/70"]);
+  assert.deepEqual(rowsOf(found.items).map((item) => item.id), ["fabric/70"]);
   assert.equal(found.total, 1);
-  assert.deepEqual(found.deprecated_matches.operations.map((item) => item.id).sort(), ["fabric/71", "fabric/72"]);
-  const { deprecated: old, ...named } = found.deprecated_matches.operations.find((item) => item.id === "fabric/71");
-  assert.deepEqual(named, { id: "fabric/71", operation: "Things_ListOld", method: "GET", path: "/v1/things/71" });
-  assert.equal(old.retires_on, "2027-03-31");
-  assert.deepEqual(old.replaced_by, [{ id: "fabric/70", operation: "Things_List", method: "GET", path: "/v1/things/70", description: "Lists things (Things_List)." }]);
-  assert.equal(old.message, "fabric/71 (Things_ListOld) is deprecated by Microsoft and retires on 2027-03-31. Use fabric/70 (Things_List) instead.");
-  const withdrawing = found.deprecated_matches.operations.find((item) => item.id === "fabric/72").deprecated;
-  assert.equal(withdrawing.retires_on, null);
-  assert.match(withdrawing.message, /fabric\/72 \(Things_ListWithdrawing\) is deprecated by Microsoft\. Nothing replaces it: The feature is being withdrawn\./u);
+  const deprecated = rowsOf(found.deprecated_matches.operations);
+  assert.deepEqual(deprecated.map((item) => item.id).sort(), ["fabric/71", "fabric/72"]);
+  assert.deepEqual(deprecated.find((item) => item.id === "fabric/71"), { id: "fabric/71", method: "GET", path: "/v1/things/71", replaced_by: ["fabric/70"] });
   assert.equal(typeof found.deprecated_matches.says, "string");
   const byPath = await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/things/71" }, signal);
   assert.deepEqual(byPath.items, []);
   assert.deepEqual(byPath.deprecated_matches.operations.map((item) => item.id), ["fabric/71"]);
+  const { deprecated: old, ...named } = byPath.deprecated_matches.operations[0];
+  assert.deepEqual(named, { id: "fabric/71", operation: "Things_ListOld", method: "GET", path: "/v1/things/71" });
+  assert.equal(old.retires_on, "2027-03-31");
+  assert.deepEqual(old.replaced_by, [{ id: "fabric/70", operation: "Things_List", method: "GET", path: "/v1/things/70", description: "Lists things (Things_List)." }]);
+  assert.equal(old.message, "fabric/71 (Things_ListOld) is deprecated by Microsoft and retires on 2027-03-31. Use fabric/70 (Things_List) instead.");
+  const withdrawing = (await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/things/72" }, signal)).deprecated_matches.operations.find((item) => item.id === "fabric/72").deprecated;
+  assert.equal(withdrawing.retires_on, null);
+  assert.match(withdrawing.message, /fabric\/72 \(Things_ListWithdrawing\) is deprecated by Microsoft\. Nothing replaces it: The feature is being withdrawn\./u);
   const tree = await operationHandlers.operation_hierarchy(runtime, {}, signal);
   assert.equal(tree.operation_count, 1);
   assert.equal(tree.deprecated_count, 2);
@@ -74,8 +77,8 @@ test("search leaves deprecated operations out of items and lists them apart with
 test("a deprecated operation that holds every value does not hide live operations that hold only some of them", async (t) => {
   const runtime = await runtimeFor(t, await corpus(t));
   const found = await operationHandlers.operation_search(runtime, { dimensions: ["list", "thing", "whole", null, "workspace", "legacy archive", "tenant admin"] }, signal);
-  assert.deepEqual(found.items.map((item) => item.id), ["fabric/70"]);
-  assert.ok(found.deprecated_matches.operations.some((item) => item.id === "fabric/71"));
+  assert.deepEqual(rowsOf(found.items).map((item) => item.id), ["fabric/70"]);
+  assert.ok(rowsOf(found.deprecated_matches.operations).some((item) => item.id === "fabric/71"));
 });
 
 test("a deprecated operation named explicitly is described and called, each with its deprecated notice", async (t) => {

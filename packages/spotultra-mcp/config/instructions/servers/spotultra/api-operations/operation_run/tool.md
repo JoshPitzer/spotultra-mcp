@@ -1,45 +1,56 @@
-Carries out an `operation_plan` goal: one or more operations, repeated over a set of records where the plan says so. The server reads the lists it needs, matches names, passes values between steps and stops for approval before any write.
+Runs a plan: its operations, repeated per record where the plan says, stopping for the person's approval before any write.
 
-Use it once `operation_plan` reports no questions. For one request whose input values you have, use `operation_call`.
-
-## Steps
-
-1. Start: the plan's `goal` and `answers`, and a new `start_token`. The reply has `run_id` and `status`.
-2. Continue: `run_id` and exactly one action, chosen by `status`, until the status is final.
+## Start
 
 ```json
 {"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}},"start_token":"r7k2"}
 ```
 
-## Parameters
+- The plan's `goal` and `answers`, and a new random `start_token`: the same token returns the same run, even after it ended, so a start that errored or timed out can be repeated unchanged. Without one, a repeated start starts a second run. A new run, after a discard or stop too, takes a new token.
+- Optional: `select`, `max_items`, `max_bytes` (parameters).
+- With every ref known, a run may start without a plan call. `plan_not_runnable`: a question is open; call `operation_plan` with the same goal and answers.
 
-Start: `goal`, `answers`, `start_token`, and optionally `select`, `max_items`, `max_bytes`. After the start: `run_id` with one action.
+## Next call
 
-| Parameter | Use it when | Example |
-|---|---|---|
-| `goal` | Starting: the plan's goal. | `{"operations":["fabric/567"]}` |
-| `answers` | Starting: the plan's answers. Later, with `run_id`, when `status` is `needs_answer`. | `{"g1/path_parameters:workspaceId":{"token":"<token>"}}` |
-| `start_token` | Starting: a new random string for each run. The same token returns the same run. | `"r7k2"` |
-| `select` | Starting: only some fields of the goal's records. | `["displayName","id"]` |
-| `max_items` | Starting: goal records in the reply, 1 or more (default: 50 for a list goal, otherwise no limit). | `100` |
-| `max_bytes` | Starting: reply size for a single goal response, 256 or more (default: no limit). | `16384` |
-| `run_id` | Every call after the start. | `"<run_id>"` |
-| `wait` | `status` is `running`. | `true` |
-| `confirm` | `status` is `needs_confirmation` and the person approved the writes. | `"<confirmation.digest>"` |
-| `discard` | `status` is `needs_confirmation` and the person rejected the writes. | `true` |
-| `continue` | `status` is `paused`, after fixing what `stop.detail` names. | `true` |
-| `read` | Any status: page the run's records, candidates or pending writes. | `{"step":"g1","offset":0,"limit":200}` |
-| `status` | Looking at the run without waiting. | `true` |
-| `cancel` | Stopping the run: the only way to stop it. | `true` |
-
-## Reply → next call
+`{"run_id":"<run_id>", <one action>}`, by `status`:
 
 | `status` | Do |
 |---|---|
-| `running` | `{"run_id":"<run_id>","wait":true}` |
-| `needs_answer` | `stop.reason` says why (e.g. `no_match`). Answer the ref with a candidate's `token`; all candidates: `read {"choices":true}`. For `default_unavailable`, no default could be filled: answer the ref with `value` as the person states it; where `answer_forms.default.elements` lists elements that keep their default, give `null` at those. |
-| `needs_confirmation` | Show the person `confirmation.writes`, and tell them which values in `confirmation.defaulted` were filled by default, then `confirm` with `confirmation.digest`, or `discard`. Use `confirmation.skip_failures.digest` only if the person said to carry on past records that fail. |
-| `paused` | Fix what `stop.detail` names, then `continue`. |
-| `completed`, `stopped`, `failed` | Final. `read` still works. To run again, start with a new `start_token`. |
+| `running` | `"wait":true`: returns when the run stops running, or after about 50 s: wait again. A start, `answers`, `confirm` or `continue` may also reply `running`. |
+| `needs_answer` | `"answers":{...}` for the `questions` refs. |
+| `needs_confirmation` | Show the person the confirmation; `"confirm":"<digest>"` if they approve, `"discard":true` if not. |
+| `paused` | Fix what `error.message` names, then `"continue":true`. Sent writes are not resent. |
+| `completed`, `stopped`, `failed` | Final; `error` says why a run stopped. Start a new run to retry. |
 
-Results: when `result` has `records`, those are the goal's records. Otherwise `result` has counts and `items` shows each parent's reads: `read {"step":"g1"}` returns every record with its parent.
+At any status: `"read":{...}` (parameter `read`), `"status":true` (no waiting), `"cancel":true` (the only way to stop a run; a lost call does not; done writes stay).
+
+Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in `candidates`, `id` in `items` and `withheld`, `step` in `once` and `follow_ups`, and `ref` elsewhere.
+
+## needs_answer
+
+`questions`, `forms` and `values` as in `operation_plan`; `ask` says what the run found. `candidates[ref]`: `records_read`, and rows `[token, name, id]`, the first 20; all of them: `read {"choices":true}`. They are not ranked: find the person's record by name, then answer `{"token":"<token>"}`, `match` or `id`. After a write was sent, only the open question can be answered; sent writes stay.
+
+## needs_confirmation
+
+- `targets` rows `[ref, name, id, records_read]`: the only record that fit each ref, among that many read to the list's end. Check each is the one the person meant, case included.
+- `defaulted` rows `[ref, value, from]`: tell the person these were filled by default from that record.
+- `set`, or `sets` with one entry per set: the records the write goes to (`count`, `sent_to`, `targets`, or `groups` by parent) and those left out with why (`excluded`, `gone`, `unreadable`, `undecided`, `unverified`): show them.
+- `unchecked` rows `[ref, value, lists]`: values used unchecked, as in `operation_plan`: confirm them with the person.
+- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write: show them.
+- `converted` rows `[ref, read, sent]`: a value sent in another form than it was read: show both.
+- `accepted_outside_list`: records the list did not hold, accepted by their ID: tell the person.
+- `writes` rows `[operation, method, url, body]`: show every request. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.
+- `skip_failures`: ask the person whether to stop at the first record that fails or carry on and report failures; confirm with `skip_failures` only if they choose to carry on. Either way the run stops where it cannot tell whether a change went through.
+- `batches` `[count, max]`: the set is sent as that many requests; if one does not complete, later ones are not sent and earlier ones stay done.
+- A write that needs an earlier write's result stops for its own confirmation. Writes already sent stay.
+- A lost `confirm`: `wait`, never `confirm` again. `confirmation_mismatch`: read the current confirmation; after a discard, start a new run.
+
+## Results
+
+- `result`: the goal's response; with `records`, the goal's records. A run over a set has counts in `result` and each record's outcome in `items`; `read {"step":"g1"}` returns every record with its parent.
+- `goal_results[step]` (a read-only run over a set): `records` and `total`; page with `read {"step":"<step>","offset":<next_offset>}`.
+- `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
+- `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
+- `notes`: records the run left out or could not check, and values it converted: tell the person.
+- `withheld`: records nothing was sent for, with the reason: tell the person.
+- `follow_ups` rows `[step, operation]`: `read {"step":"<step>"}` gives each record's `result_read`; call `operation_call` with each.

@@ -4,7 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { allLists, conditionCase, consumersOf, enumOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { inputEntries, planOf } from "./support/plan-groups.mjs";
 
 const lists = allLists();
 const api = await sharedRuntime();
@@ -19,7 +19,7 @@ async function planned(operation, records, where) {
     const goal = { operations: [consumer.operation] };
     const answers = { [`g1/${consumer.member}`]: { set: { where } } };
     try {
-      const plan = await operationHandlers.operation_plan(api, { goal, answers });
+      const plan = await planOf(api, { goal, answers });
       usable.set(key, consumer);
       const ref = `g1/${consumer.member}`;
       return { condition: inputEntries(plan).find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
@@ -220,7 +220,8 @@ test("every allowed-value condition of every list: the code itself is taken, and
             assert.match(question.answer_forms.clarify.why, /is none of the allowed values|fits several/u, label);
             assert.ok(question.answer_forms.values[0] === question.answer_forms.clarify.likely[0], `${label}: the likely values come first`);
             assert.match(question.answer_forms.clarify.ask_the_person, /^For .+, which do you mean: .+\?$/u, label);
-            assert.match(question.answer_forms.clarify.says, /Ask the person/u, label);
+            assert.equal(question.answer_forms.clarify.says, undefined, label);
+            assert.equal(question.note, `${question.answer_forms.clarify.why} ${question.answer_forms.clarify.ask_the_person}`, label);
             counts.near += 1;
           }
         }

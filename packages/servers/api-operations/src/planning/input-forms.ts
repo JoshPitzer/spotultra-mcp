@@ -21,13 +21,21 @@ export function inputLabel(context: StepContext, member: string): string {
 
 export interface PersonPrompt {
   readonly ask?: string;
+  readonly note?: string;
   readonly forms?: JsonObject;
 }
 
+function gapAsk(context: StepContext, member: ValueMember): string | undefined {
+  return member[KEYS.kind] === valueKinds.gap ? interleave(texts.gap_external_ask, [inputLabel(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) : undefined;
+}
+
 function personAsk(context: StepContext, member: ValueMember, prompt: PersonPrompt | undefined): string {
-  const label = inputLabel(context, member[KEYS.member]);
-  if (prompt?.ask !== undefined) return prompt.ask;
-  return member[KEYS.kind] === valueKinds.gap ? interleave(texts.gap_external_ask, [label, member[KEYS.gap] ?? ""]) : interleave(texts.person_ask, [label]);
+  return prompt?.ask ?? gapAsk(context, member) ?? interleave(texts.person_ask, [inputLabel(context, member[KEYS.member])]);
+}
+
+function personNote(context: StepContext, member: ValueMember, prompt: PersonPrompt | undefined, credentialAsk: string | undefined): JsonObject {
+  const note = credentialAsk ?? prompt?.note ?? (prompt?.ask === undefined ? gapAsk(context, member) : undefined);
+  return note === undefined ? {} : { note };
 }
 
 export function personQuestion(context: StepContext, member: ValueMember, why?: string, prompt?: PersonPrompt): Question {
@@ -35,17 +43,19 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
   const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member[KEYS.member]);
   const personForm = member[KEYS.form];
   const accepts = member[KEYS.accepts];
+  const credentialAsk = credential === undefined ? undefined : interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]);
   return {
     ref: ref(context.key, member[KEYS.member]), kind: member[KEYS.kind],
-    ask: credential !== undefined ? interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]) : personAsk(context, member, prompt) + (personForm === undefined ? "" : interleave(texts.person_ask_form, [personForm[KEYS.evidence]])), why: why ?? inputReason(context),
+    ask: credentialAsk ?? personAsk(context, member, prompt) + (personForm === undefined ? "" : interleave(texts.person_ask_form, [personForm[KEYS.evidence]])), why: why ?? inputReason(context),
+    ...personNote(context, member, prompt, credentialAsk),
     answer_forms: {
       ...prompt?.forms,
       value: true,
       ...(credential === undefined ? {} : { credential }),
       ...(instruction === undefined ? {} : { credential_instruction: instruction }),
       ...(context.form.sqlToken?.(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
-      ...(takesFile(context, member) ? { file: texts.file_says } : {}),
-      ...(takesFileSet(context, member) ? { set_of_files: texts.file_set_says } : {}),
+      ...(takesFile(context, member) ? { file: true } : {}),
+      ...(takesFileSet(context, member) ? { set_of_files: true } : {}),
       ...(personForm === undefined ? {} : { form: { ...personForm } }),
       ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
       ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),

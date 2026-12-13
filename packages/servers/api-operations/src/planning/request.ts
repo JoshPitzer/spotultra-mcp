@@ -28,7 +28,13 @@ export function requestInvalid(field: string, detail: string): never {
 }
 
 export function formInvalid(ref: string, reason: string, details?: JsonObject): never {
-  throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [ref, reason]), details);
+  throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [reason]), { [refs.replies.ref]: ref, ...details });
+}
+
+export type Invalid = (reason: string) => never;
+
+export function conditionInvalid(ref: string, member: string): Invalid {
+  return (reason) => formInvalid(ref, reason, { [refs.replies.member]: member });
 }
 
 function filled(text: string): boolean {

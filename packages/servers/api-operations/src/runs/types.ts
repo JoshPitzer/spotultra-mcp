@@ -201,11 +201,6 @@ export interface Returned {
   readonly value: JsonValue;
 }
 
-interface Chosen {
-  readonly ref: string;
-  readonly name: string;
-}
-
 export interface DigestIndex {
   readonly items: readonly RunItemView[];
   readonly count: number;
@@ -392,7 +387,6 @@ export interface RunState {
   recordConditions?: Map<string, RecordConditionProgress>;
   offsetReads?: Map<string, OffsetReadProgress>;
   once?: RunItem;
-  chosen: Chosen[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
   previousApproval?: Approval;

@@ -6,7 +6,7 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore, createRunDisk } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { candidateRows, runQuestions, settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const all = () => ({ set: "all" });
@@ -40,7 +40,7 @@ test("nested bulk requests retain their parent and original target indices throu
     "g1/path_parameters:workspaceId": all(),
     "g1/body:items": all(),
   });
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
   const writes = await api.call({ run_id: pending.run_id, read: { confirmation: true, limit: 100 } });
   assert.deepEqual(writes.writes.map((write) => [write.parent.id, write.body["path:workspaceId"], write.body["body:items"]]), [
@@ -53,7 +53,7 @@ test("nested bulk requests retain their parent and original target indices throu
     ["east", "shared-1", 2], ["east", "shared-2", 2], ["east", "shared-3", 3],
   ]);
   const done = await api.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 4);
   await disk.releaseAll();
   const recovered = runtime({
@@ -63,7 +63,7 @@ test("nested bulk requests retain their parent and original target indices throu
   }, createRunDisk(root));
   t.after(() => recovered.runner.close());
   const reopened = await recovered.call({ run_id: pending.run_id, status: true });
-  assert.equal(reopened.status, "completed", JSON.stringify(reopened.stop));
+  assert.equal(reopened.status, "completed", JSON.stringify(reopened.error));
   assert.equal(reopened.run_id, pending.run_id);
   assert.equal(recovered.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
 });
@@ -82,10 +82,10 @@ test("a once goal between independent record goals executes in the stated positi
     "g2/body:displayName": { value: "Once" },
     "g3/path_parameters:workspaceId": all(),
   });
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(calls, [["items", "west"], ["items", "east"]]);
   const result = await api.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.deepEqual(api.invoker.sent.map((call) => call.id), ["fabric/1", "fabric/2", "fabric/2", "fabric/20", "fabric/4", "fabric/4"]);
   assert.deepEqual(calls, [["items", "west"], ["items", "east"], ["once"], ["folders", "west"], ["folders", "east"]]);
 });
@@ -109,9 +109,9 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
     "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
     "g2/body:items": all(),
   });
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error));
   const second = await api.call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation", JSON.stringify(second.stop));
+  assert.equal(second.status, "needs_confirmation", JSON.stringify(second.error));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/6").length, 2);
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
   await disk.releaseAll();
@@ -119,9 +119,9 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
   t.after(() => recovered.runner.close());
   let review = await recovered.call({ run_id: first.run_id, status: true });
   if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
-  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(recovered.invoker.sent.filter((call) => call.id === "fabric/3").map((call) => [call.values["path:workspaceId"], call.values["body:targetFolderId"], call.values["body:items"]]), [
     ["west", "folder-west", ["shared-1", "shared-2"]], ["west", "folder-west", ["shared-3"]],
     ["east", "folder-east", ["shared-1", "shared-2"]], ["east", "folder-east", ["shared-3"]],
@@ -142,9 +142,9 @@ test("a completed bulk selection can feed a later scalar scope without repeating
     "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
     "g2/path_parameters:itemId": { same_as: "g1/body:items" },
   });
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   const done = await api.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   const goals = api.invoker.sent.filter((call) => ["fabric/3", "fabric/365"].includes(call.id));
   assert.deepEqual(goals.map((call) => call.id), [...Array(4).fill("fabric/3"), ...Array(6).fill("fabric/365")]);
   assert.deepEqual(goals.slice(4).map((call) => [call.values["path:workspaceId"], call.values["path:itemId"]]), [
@@ -172,7 +172,7 @@ test("recovery preserves a completed independent once phase before the later rec
     "g3/path_parameters:workspaceId": all(),
     "g4/path_parameters:workspaceId": all(),
   });
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error));
   const second = await api.call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(second.status, "needs_confirmation", JSON.stringify(second));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/20").length, 1);
@@ -183,7 +183,7 @@ test("recovery preserves a completed independent once phase before the later rec
   if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(recovered.invoker.sent.filter((call) => call.id === "fabric/20").length, 0);
   assert.deepEqual(recovered.invoker.sent.filter((call) => call.id === "fabric/22").map((call) => call.values["path:workspaceId"]), ["west", "east"]);
 });
@@ -209,9 +209,9 @@ for (const denied of [false, true]) {
       assert.equal(api.invoker.sent.filter((call) => ["fabric/22", "power-bi/12"].includes(call.id)).length, 0);
       return;
     }
-    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
     const done = await api.call({ run_id: review.run_id, confirm: review.confirmation.digest });
-    assert.equal(done.status, "completed", JSON.stringify(done.stop));
+    assert.equal(done.status, "completed", JSON.stringify(done.error));
     assert.deepEqual(api.invoker.sent.filter((call) => ["fabric/22", "power-bi/12"].includes(call.id)).map((call) => call.id), ["power-bi/12"]);
   });
 }
@@ -242,11 +242,11 @@ test("bulk batches group scalar fields copied from their selected leaf records",
     "g1/body:items": all(),
     "g1/body:label": { from_record: { set: "g1/body:items", member: "displayName" } },
   });
-  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
   const targets = await api.call({ run_id: review.run_id, read: { targets: true, limit: 100 } });
   assert.deepEqual(targets.targets.map((target) => [target.id, target.request_item]), [["one", 0], ["two", 1], ["three", 0]]);
   const done = await api.call({ run_id: review.run_id, confirm: review.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(api.invoker.sent.filter((call) => call.id === "fabric/3").map((call) => [call.values["body:items"], call.values["body:label"]]), [
     [["one", "three"], "first"], [["two"], "second"],
   ]);
@@ -279,13 +279,13 @@ for (const pairing of ["all", "named", "cross"]) {
     const review = await api.start(goal.operations, answers);
     assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
     if (pairing === "cross") {
-      assert.equal(review.stop?.reason, "relationship_unresolved", JSON.stringify(review));
+      assert.equal(review.error?.code, "relationship_unresolved", JSON.stringify(review));
       assert.equal(review.confirmation, undefined);
       return;
     }
-    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
     const done = await api.call({ run_id: review.run_id, confirm: review.confirmation.digest });
-    assert.equal(done.status, "completed", JSON.stringify(done.stop));
+    assert.equal(done.status, "completed", JSON.stringify(done.error));
     assert.deepEqual(api.invoker.sent.filter((call) => call.id === "fabric/3").map((call) => [call.values["path:workspaceId"], call.values["body:targetFolderId"], call.values["body:items"]]), parents.map((parent) => [parent.id, "archive", pairing === "all" ? ["shared", "item-" + parent.id] : ["shared"]]));
   });
 }
@@ -301,9 +301,9 @@ test("from_record projects row fields across every record of a bulk request", as
     "g1/body:updateDetails[].name": all(),
     "g1/body:updateDetails[].newValue": { from_record: { set: "g1/body:updateDetails[].name", member: "name" } },
   });
-  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
   const done = await api.call({ run_id: review.run_id, confirm: review.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   const sent = api.invoker.sent.filter((call) => call.id === "power-bi/81");
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].values["body:updateDetails"], ["first", "second", "third"].map((name) => ({ name, newValue: name })));
@@ -325,22 +325,22 @@ test("a scoped lookup choice stays with its owner across batches and checkpoint 
     "g1/path_parameters:workspaceId": all(), "g1/body:items": all(),
     "g1/body:targetFolderId": { match: { displayName: "Archive" } },
   });
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop));
-  const question = first.questions[0];
-  assert.ok(question.facts.request_item > 0);
-  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["east-first", "east-second"]);
-  const token = question.facts.candidates[1].token;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error));
+  const [question] = runQuestions(first);
+  const candidates = candidateRows(first, question.ref);
+  assert.deepEqual(candidates.map((candidate) => candidate.id), ["east-first", "east-second"]);
+  const token = candidates[1].token;
   const reviewed = await api.call({ run_id: first.run_id, answers: { [question.ref]: { token } } });
-  assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.stop ?? reviewed.questions));
+  assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.error ?? reviewed.questions));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
   await disk.releaseAll();
   const recovered = runtime(handlers, createRunDisk(root));
   t.after(() => recovered.runner.close());
   let review = await recovered.call({ run_id: first.run_id, status: true });
   if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
-  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop ?? review.questions));
+  assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error ?? review.questions));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(recovered.invoker.sent.filter((call) => call.id === "fabric/3").map((call) => [call.values["path:workspaceId"], call.values["body:targetFolderId"]]), [["west", "west-folder"], ["east", "east-second"], ["east", "east-second"]]);
 });
 
@@ -365,10 +365,10 @@ test("an independent producer result survives extra relationship owners on later
   assert.ok(relationships.length > 0, JSON.stringify(initial.questions));
   for (const question of relationships) answers[question.ref] = { value: "all_combinations" };
   let view = await api.start(goal.operations, answers);
-  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.error));
   let approvals = 0;
   while (view.status === "needs_confirmation" && approvals++ < 4) view = await api.call({ run_id: view.run_id, confirm: view.confirmation.digest });
-  assert.equal(view.status, "completed", JSON.stringify(view.stop ?? view.questions));
+  assert.equal(view.status, "completed", JSON.stringify(view.error ?? view.questions));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/6").length, 2);
   const moves = api.invoker.sent.filter((call) => call.id === "fabric/3").map((call) => [call.values["path:workspaceId"], call.values["body:targetFolderId"], call.values["body:items"]]);
   assert.deepEqual(moves.sort(), [

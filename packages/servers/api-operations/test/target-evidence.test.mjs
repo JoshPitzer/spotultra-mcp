@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { targetsOf } from "../dist/src/runs/target-evidence.js";
+import { targetsOf, usedMembers } from "../dist/src/runs/target-evidence.js";
 import { runView } from "../dist/src/runs/view.js";
 import { RunReview } from "../dist/src/runs/review.js";
 import { RunStateOwner } from "../dist/src/runs/state.js";
@@ -42,7 +42,7 @@ test("target evidence preserves record, property and array ordering, fallback na
   assert.deepEqual(matched[0].records, ["z", "a"]);
 });
 
-test("target evidence keeps selection binding variants, absent inputs and duplicate record behavior", () => {
+test("target evidence keeps selection binding variants, leaves the members the selection stated out of show, and keeps absent inputs and duplicate record behavior", () => {
   const { run, step, selection, records } = fixture();
   for (const [binding, used] of [
     [{ kind: "select", match: { "response:value[].region": "East" } }, ["region"]],
@@ -54,8 +54,9 @@ test("target evidence keeps selection binding variants, absent inputs and duplic
     step.source.match_on = [];
     step.list.show = [];
     const shown = [...targetsOf(run, step, selection).values()];
-    assert.deepEqual(Object.keys(shown[0].show ?? {}), used.filter((key) => key in records[0]));
-    assert.deepEqual(Object.keys(shown[1].show ?? {}), used.filter((key) => key in records[1]));
+    assert.deepEqual(usedMembers(run, step).map((member) => member.split(".").at(-1)), used);
+    assert.equal(shown[0].show, undefined);
+    assert.equal(shown[1].show, undefined);
     assert.equal(shown[0].coalesce, undefined);
   }
   for (const args of [[undefined, selection], [step, undefined], [{}, selection]]) assert.equal(targetsOf(run, ...args).size, 0);

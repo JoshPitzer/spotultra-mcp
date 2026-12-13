@@ -10,7 +10,8 @@ import { assemblyConfig, executionConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
-import { running, settledRun } from "./support/runs.mjs";
+import { running, settledRun, tableRows, writeRows } from "./support/runs.mjs";
+import { questionOf, questionsOf } from "./support/plan-groups.mjs";
 import { context, corpusRoot, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations } from "./support/generate.mjs";
@@ -111,12 +112,12 @@ test("every input of a goal operation that takes a file's bytes as the whole bod
     const body = contractOf(id).body;
     if (body?.root?.format !== "binary" || body.inline_multipart_file !== undefined) continue;
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
-    const question = bare.questions.find((entry) => entry.ref === root);
+    const question = questionOf(bare, root);
     if (question === undefined) continue;
-    assert.equal(typeof question.answer_forms.set_of_files, "string", id);
+    assert.equal(question.form.set_of_files, true, id);
     const set = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: { [root]: { set: { folder: "data" } } } });
-    const other = set.questions.find((entry) => entry.answer_forms.from_record !== undefined);
-    if (other !== undefined) { assert.deepEqual(other.answer_forms.from_record, { set: root, members: ["path", "name", "folder", "bytes"] }, id); taking += 1; }
+    const other = questionsOf(set).find((entry) => entry.form.from_record !== undefined);
+    if (other !== undefined) { assert.deepEqual(other.form.from_record, { set: root, members: ["path", "name", "folder", "bytes"] }, id); taking += 1; }
     offered += 1;
   }
   assert.ok(offered >= 7 && taking >= 4, `${offered} offered, ${taking} with another input that takes a value of each file`);
@@ -132,15 +133,15 @@ test("a folder of files is sent in one run, one request for each file: the confi
   assert.equal(made.refusal, undefined, made.refusal?.message);
   assert.ok(made.plan.runnable, JSON.stringify(made.plan.questions));
   const waiting = await run(api, made);
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(calls.length, 0);
   const expected = Object.keys(files).filter((path) => path.startsWith("Files/crm/")).sort();
   assert.equal(expected.length, 70);
-  const [write] = waiting.confirmation.writes;
-  assert.equal(write.requests, 70);
-  assert.deepEqual(write.files, expected.map((path) => ({ file: path, bytes: files[path].length, sha256: sha256(files[path]) })));
+  assert.equal(waiting.confirmation.requests, 70);
+  assert.equal(writeRows(waiting).length, runs.max_shown_writes);
+  assert.deepEqual(waiting.confirmation.files, expected.map((path) => ({ file: path, bytes: files[path].length, sha256: sha256(files[path]) })));
   const done = await confirm(api, waiting);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(calls.map((call) => [call.path, call.streamed, sha256(call.body)]), expected.map((path) => [path, true, sha256(files[path])]));
 });
 
@@ -150,16 +151,16 @@ test("files named one by one are a set too; a file that is not there stops the r
   const api = await corpusRuntime(t, service(calls), { files_root: home });
   const named = await planFor(api, { files: ["one.csv", "three.csv"] });
   const waiting = await run(api, named);
-  assert.deepEqual(waiting.confirmation?.writes[0].files.map((entry) => entry.file), ["one.csv", "three.csv"], JSON.stringify(waiting.stop));
+  assert.deepEqual(waiting.confirmation?.files.map((entry) => entry.file), ["one.csv", "three.csv"], JSON.stringify(waiting.error));
   assert.equal((await confirm(api, waiting)).status, "completed");
   assert.deepEqual(calls.map((call) => call.path), ["one.csv", "three.csv"]);
   calls.length = 0;
   const absent = await run(api, await planFor(api, { files: ["one.csv", "four.csv"] }));
-  assert.deepEqual([absent.status, absent.stop?.reason], ["stopped", "files_unavailable"], JSON.stringify(absent.stop));
+  assert.deepEqual([absent.status, absent.error?.code], ["stopped", "files_unavailable"], JSON.stringify(absent.error));
   const outside = await run(api, await planFor(api, { folder: "../elsewhere" }));
-  assert.deepEqual([outside.status, outside.stop?.reason], ["stopped", "files_unavailable"], JSON.stringify(outside.stop));
+  assert.deepEqual([outside.status, outside.error?.code], ["stopped", "files_unavailable"], JSON.stringify(outside.error));
   const none = await run(api, await planFor(api, { folder: "empty" }));
-  assert.deepEqual([none.status, none.stop?.reason], ["stopped", "empty_set"], JSON.stringify(none.stop));
+  assert.deepEqual([none.status, none.error?.code], ["stopped", "empty_set"], JSON.stringify(none.error));
   assert.equal(calls.length, 0);
 });
 
@@ -174,7 +175,8 @@ test("a deterministic service refusal stops the send and the operation size limi
   assert.deepEqual(calls.map((call) => call.path), ["in/a.csv", "in/b.csv"]);
   calls.length = 0;
   const over = await run(api, await planFor(api, { folder: "big" }));
-  assert.deepEqual([over.status, over.stop?.reason, over.stop?.facts?.error?.code, over.stop?.facts?.error?.file], ["stopped", "compose_refused", "file_too_large", "big/z.csv"], JSON.stringify(over.stop));
+  assert.deepEqual([over.status, over.error?.code], ["stopped", "compose_refused"], JSON.stringify(over.error));
+  assert.match(over.error.message, /for big\/z\.csv: the composer answered file_too_large: .*file big\/z\.csv, bytes 5242880001, limit 5242880000.*\./u);
   assert.equal(calls.length, 0);
 });
 
@@ -188,9 +190,10 @@ test("a plain multi-file stage offers approval to skip deterministic refusals", 
   const plan = await call(planTool, planArgs(made));
   const passing = await call(runTool, runArgs(made, plan));
   assert.deepEqual(calls, []);
-  assert.equal(typeof passing.confirmation.skip_failures?.digest, "string");
-  assert.match(passing.confirmation.failure_question, /should I stop there or keep working on the other items/u);
-  const passed = await call(runTool, { run_id: passing.run_id, confirm: passing.confirmation.skip_failures.digest });
+  assert.equal(typeof passing.confirmation.skip_failures, "string");
+  assert.notEqual(passing.confirmation.skip_failures, passing.confirmation.digest);
+  assert.equal(passing.confirmation.failure_question, undefined);
+  const passed = await call(runTool, { run_id: passing.run_id, confirm: passing.confirmation.skip_failures });
   assert.deepEqual(calls.map((call) => call.path), ["in/a.csv", "in/b.csv", "in/c.csv", "in/d.csv"]);
   assert.deepEqual(passed.counts.records, { failed: 3, completed: 1 });
   assert.match(JSON.stringify(passed), /PathConflict/u);
@@ -216,7 +219,7 @@ test("a long folder manifest of more than 200 files completes in one public run 
   assert.equal(publicPlan.runnable, true);
   const waiting = await call(runTool, runArgs(made, publicPlan));
   const run_id = waiting.run_id;
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(waiting.confirmation.requests, expected.length);
   assert.equal(waiting.confirmation.set.count, expected.length);
   assert.deepEqual(calls, []);
@@ -254,13 +257,13 @@ test("both public answer forms send the selected bytes on independent Fabric and
       const plan = await call(planTool, planArgs(made));
       assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
       const waiting = await call(runTool, runArgs(made, plan));
-      assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+      assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
       assert.deepEqual(calls, []);
       const expected = set.files ?? ["picked/a.csv", "picked/b.csv"];
       const page = await call(runTool, { run_id: waiting.run_id, read: { confirmation: true } });
       assert.deepEqual(page.writes.map((write) => write.files[0].file), expected);
       const done = await call(runTool, { run_id: waiting.run_id, confirm: waiting.confirmation.digest });
-      assert.equal(done.status, "completed", JSON.stringify(done.stop));
+      assert.equal(done.status, "completed", JSON.stringify(done.error));
       const contract = contractOf(operation);
       const targetFor = (name) => {
         const answer = made.answers[`g1/path_parameters:${name}`];
@@ -297,7 +300,7 @@ test("public plan and run reject unsupported inputs and unavailable paths before
     const request = edited(set);
     const plan = await call(planTool, planArgs(request));
     const result = await call(runTool, runArgs(request, plan));
-    assert.deepEqual([result.status, result.stop?.reason], ["stopped", "files_unavailable"]);
+    assert.deepEqual([result.status, result.error?.code], ["stopped", "files_unavailable"]);
   }
   const goal = { operations: ["fabric/107"] };
   const ref = "g1/body:displayName";
@@ -336,16 +339,16 @@ test("the byte budget isolates an oversized-for-batch file in review and send, o
   }, { files_root: fixture });
   const made = await planFor(api, { folder: "batch" });
   const waiting = await run(api, made);
-  assert.deepEqual([waiting.status, waiting.confirmation.requests, visits.splice(0), writes.length], ["needs_confirmation", 3, ["batch/a.csv", "batch/b.csv", "batch/c.csv"], 0]);
-  const reviewedBig = waiting.confirmation.writes[0].files[1];
+  assert.deepEqual([waiting.status, waiting.confirmation.requests, writeRows(waiting).length, visits.splice(0), writes.length], ["needs_confirmation", undefined, 3, ["batch/a.csv", "batch/b.csv", "batch/c.csv"], 0]);
+  const reviewedBig = waiting.confirmation.files[1];
   const stopped = await confirm(api, waiting);
-  assert.deepEqual([stopped.status, stopped.stop?.reason], ["stopped", "uncertain"]);
+  assert.deepEqual([stopped.status, stopped.error?.code], ["stopped", "uncertain"]);
   assert.deepEqual(writes[1], { path: "batch/b.csv", bytes: big, digest: reviewedBig.sha256 });
   assert.deepEqual(writes.map((entry) => entry.path), ["batch/a.csv", "batch/b.csv", "batch/c.csv"]);
   await assert.rejects(resume(api, stopped), { code: "run_not_waiting" });
   await assert.rejects(confirm(api, waiting), { code: "confirmation_mismatch" });
   const retry = await run(api, await planFor(api, { files: ["batch/c.csv"] }));
-  assert.deepEqual([retry.status, retry.stop?.reason, writes.length], ["stopped", "uncertain_earlier", 3]);
+  assert.deepEqual([retry.status, retry.error?.code, writes.length], ["stopped", "uncertain_earlier", 3]);
 });
 
 test("a day-old approval uploads both reviewed files in one public confirm call", async (t) => {
@@ -376,7 +379,7 @@ test("discard and same-size edits during delayed file review protect the reviewe
   const first = await run(api, made);
   assert.equal(first.status, "needs_confirmation");
   const discarded = await settledRun(api, { run_id: first.run_id, discard: true }, signal);
-  assert.deepEqual([discarded.status, discarded.stop.reason, discarded.released], ["stopped", "discarded", 2]);
+  assert.deepEqual(discarded, { run_id: first.run_id, status: "stopped" });
   await assert.rejects(confirm(api, first), { code: "confirmation_mismatch" });
   const stale = await run(api, made);
   milliseconds += 86400000;
@@ -390,7 +393,8 @@ test("discard and same-size edits during delayed file review protect the reviewe
   assert.notEqual(renewed.confirmation.digest, stale.confirmation.digest);
   fixture.data.set("batch/b.csv", "x");
   const result = await confirm(api, renewed);
-  assert.deepEqual([result.status, result.stop?.reason, result.stop?.facts?.error?.code], ["stopped", "compose_refused", "file_changed"]);
+  assert.deepEqual([result.status, result.error?.code], ["stopped", "compose_refused"]);
+  assert.match(result.error.message, /onelake\/15, batch\/b\.csv\)$/u);
   assert.deepEqual(calls.map((entry) => [entry.path, entry.body.toString()]), [["batch/a.csv", "a"]]);
 });
 
@@ -411,7 +415,7 @@ test("a call cancelled while a file set is hashed does not interrupt the run: ea
   const made = await planFor(api, { folder: "batch" });
   const waiting = await settledRun(api, { goal: made.goal, answers: made.answers }, controller.signal);
   assert.deepEqual([waiting.status, starts, calls.length], ["needs_confirmation", [0], 0]);
-  assert.equal(waiting.confirmation.writes[0].files[0].sha256, sha256(bytes));
+  assert.equal(waiting.confirmation.files[0].sha256, sha256(bytes));
   controller = new AbortController();
   const done = await settledRun(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, controller.signal);
   assert.deepEqual([done.status, done.run_id, starts], ["completed", waiting.run_id, [0, 0, undefined]]);
@@ -434,7 +438,8 @@ test("a revision change while a file is checked again after approval blocks disp
   const waiting = await run(api, await planFor(api, { folder: "batch" }));
   assert.equal(waiting.status, "needs_confirmation");
   const stopped = await confirm(api, waiting);
-  assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts?.error?.code, starts, calls.length], ["stopped", "compose_refused", "file_changed", [0, 0], 0]);
+  assert.deepEqual([stopped.status, stopped.error?.code, starts, calls.length], ["stopped", "compose_refused", [0, 0], 0]);
+  assert.match(stopped.error.message, /could not be composed for batch\/a\.csv: the composer answered file_changed\.$/u);
 });
 
 test("stream authentication withholds a same-size modified block and an uncertain attempt never replays", async (t) => {
@@ -463,7 +468,7 @@ test("stream authentication withholds a same-size modified block and an uncertai
       const waiting = await run(api, made);
       assert.equal(waiting.status, "needs_confirmation");
       const stopped = await confirm(api, waiting);
-      assert.deepEqual([stopped.status, stopped.stop?.reason, attempts], ["stopped", "uncertain", 1]);
+      assert.deepEqual([stopped.status, stopped.error?.code, attempts], ["stopped", "uncertain", 1]);
       const sent = Buffer.concat(observed);
       if (changedAt > 0) assert.ok(sent.length > 0);
       assert.ok(sent.length <= Math.floor(changedAt / blockBytes) * blockBytes, "the altered block must be withheld entirely");
@@ -471,7 +476,7 @@ test("stream authentication withholds a same-size modified block and an uncertai
       await assert.rejects(resume(api, stopped), { code: "run_not_waiting" });
       await assert.rejects(confirm(api, waiting), { code: "confirmation_mismatch" });
       const retry = await run(api, made);
-      assert.deepEqual([retry.status, retry.stop?.reason, attempts], ["stopped", "uncertain_earlier", 1]);
+      assert.deepEqual([retry.status, retry.error?.code, attempts], ["stopped", "uncertain_earlier", 1]);
     });
   }
 });
@@ -524,7 +529,7 @@ test("the public single-file answer still streams a single confirmed request", a
   assert.equal(waiting.file_set, undefined);
   assert.deepEqual(calls, []);
   const done = await call(runTool, { run_id: waiting.run_id, confirm: waiting.confirmation.digest });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(calls.map((entry) => [entry.path, entry.streamed, entry.body]), [[file, true, body]]);
 });
 
@@ -599,10 +604,10 @@ test("the public Fabric dataflow upgrade packs a large record set at its actual 
   const run_id = first.run_id;
   assert.deepEqual(writes, []);
   const waiting = first;
-  assert.deepEqual([waiting.run_id, waiting.status, waiting.confirmation?.set.count], [run_id, "needs_confirmation", records.length], JSON.stringify(waiting.stop));
+  assert.deepEqual([waiting.run_id, waiting.status, waiting.confirmation?.set.count], [run_id, "needs_confirmation", records.length], JSON.stringify(waiting.error));
   assert.equal(names.length, 2);
   const requests = Math.ceil(records.length / limit);
-  assert.equal(waiting.confirmation.writes[0].requests, requests);
+  assert.equal(waiting.confirmation.requests ?? writeRows(waiting).length, requests);
 
   async function pages(selector, key, total) {
     const rows = [];
@@ -632,7 +637,7 @@ test("the public Fabric dataflow upgrade packs a large record set at its actual 
   assert.deepEqual(writes, []);
 
   const done = await call(runTool, { run_id, confirm: waiting.confirmation.digest });
-  assert.deepEqual([done.run_id, done.status], [run_id, "completed"], JSON.stringify(done.stop));
+  assert.deepEqual([done.run_id, done.status], [run_id, "completed"], JSON.stringify(done.error));
   assert.deepEqual(writes, expected);
 });
 
@@ -650,7 +655,7 @@ test("independent file selections in successive goals upload only their own file
   let view = await run(api, made);
   assert.deepEqual(calls, []);
   while (view.status === "needs_confirmation") view = await confirm(api, view);
-  assert.equal(view.status, "completed", JSON.stringify(view.stop));
+  assert.equal(view.status, "completed", JSON.stringify(view.error));
   assert.deepEqual(calls.map(({ path, body }) => [path, body.toString()]), [["a.csv", "first"], ["b.csv", "second"]]);
 });
 
@@ -660,13 +665,14 @@ test("a file set's confirmation lists a looked-up path stated as a value as unch
   const plan = (path) => answered(api, ["onelake/21"], { set: false, preset: { [root]: { set: { folder: "Files/crm" } }, [pathRef]: path } });
   const fromRecord = await plan({ from_record: { set: root, member: "path" } });
   assert.equal(fromRecord.plan.runnable, true, JSON.stringify(fromRecord.plan.questions));
-  assert.equal(fromRecord.plan.unchecked, undefined);
+  assert.equal((await operationHandlers.operation_plan(api, { goal: fromRecord.goal, answers: fromRecord.answers })).unchecked, undefined);
   assert.equal((await run(api, fromRecord)).confirmation.unchecked, undefined);
   const stated = await plan({ value: "Files/crm/a.csv" });
   assert.equal(stated.plan.runnable, true, JSON.stringify(stated.plan.questions));
-  assert.deepEqual(stated.plan.unchecked.inputs.map((entry) => [entry.ref, entry.value, entry.lists.map((list) => list.split(" ")[0])]), [[pathRef, "Files/crm/a.csv", ["onelake/72"]]]);
+  const reply = await operationHandlers.operation_plan(api, { goal: stated.goal, answers: stated.answers });
+  assert.deepEqual(tableRows(reply.unchecked).map((entry) => [entry.ref, entry.value, entry.lists.map((list) => list.split(" ")[0])]), [[pathRef, "Files/crm/a.csv", ["onelake/72"]]]);
   const waiting = await run(api, stated);
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(typeof waiting.confirmation.set.bytes, "number");
-  assert.deepEqual(waiting.confirmation.unchecked, stated.plan.unchecked);
+  assert.deepEqual(waiting.confirmation.unchecked, reply.unchecked);
 });

@@ -136,11 +136,11 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   const pending = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   const stopped = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "uncertain");
+  assert.equal(stopped.error.code, "uncertain");
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
   const again = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(again.status, "stopped");
-  assert.equal(again.stop.reason, "uncertain_earlier");
+  assert.equal(again.error.code, "uncertain_earlier");
   await operationHandlers.operation_describe(api, { id: "fabric/347" });
   const called = await operationHandlers.operation_call(api, { id: "fabric/347", input: moveValues }, signal);
   assert.equal(called.error.code, "write_outcome_uncertain");
@@ -163,7 +163,7 @@ test("a write with an uncertain outcome on the single-operation path is refused 
   await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const run = await settledRun(api, { goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(run.status, "stopped");
-  assert.equal(run.stop.reason, "uncertain_earlier");
+  assert.equal(run.error.code, "uncertain_earlier");
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
 });
 
@@ -219,7 +219,7 @@ test("a planned Fabric lookup follows every continuation to Sales on page 1,001"
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   const result = await settledRun(api, { goal, answers}, new AbortController().signal);
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.deepEqual(pages, Array.from({ length: 1001 }, (_, index) => index + 1));
   assert.equal(itemReads.length, 1);
   assert.equal(result.result.total, 1);

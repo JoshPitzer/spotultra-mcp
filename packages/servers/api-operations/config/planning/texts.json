@@ -74,7 +74,6 @@
     "? Name it as the person did, with match on a member of ",
     ", or give its Microsoft Entra object ID exactly as the person states it, with value. Several principals with the same name come back as candidates to pick from; none is picked for you."
   ],
-  "lookup_condition_says": "The value is a Microsoft Entra object ID. Give it as text exactly as the person states it, or name the principal as {\"match\": {\"<member>\": \"<the person's words>\"}} with a member listed under match for its kind, and state the condition named by `by` in the same where with that kind. Several principals with the same name come back as candidates to pick from.",
   "blocked_unfiltered": [
     "",
     " is a directory. It is read only for one principal named with match, and never to its end."
@@ -139,7 +138,6 @@
     " from the record, so it cannot be read for each record."
   ],
   "whole_body_label": "the request",
-  "clarify_says": "The value given does not settle which of the allowed values is meant. Ask the person, in their language, the question under ask_the_person (or your own plain wording of it), then answer this ref with the value they choose. The values under likely are the ones closest to the value given: offer them to the person as a suggestion.",
   "clarify_reasons": {
     "fits_several": [
       "The word given, ",
@@ -171,17 +169,6 @@
     " Its content can be copied from a read the corpus pairs with it, planned as the goal before it: ",
     ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."
   ],
-  "match_also_says": "match may also name the members a form lists under match_also: a date as YYYY-MM-DD (any time that day in UTC) or a date-time, a number as a JSON number, an allowed value as the person's word for it.",
-  "steps_grouped": "Steps are grouped by the goals that share them. Goals run in the order of goal.operations, each after the goal before it. A goal's steps are listed in its group in the planner's order, and after gives what each step waits for. In a group, the step named goal is the goal itself (g7); every other step name, after entry and repeat of the goal's own is written without the goal (path_parameters:workspaceId for g7/path_parameters:workspaceId); one that names another goal keeps it, as does every ref inside where, and a goal step's after leaves out the goal before it.",
-  "written_lists_says": [
-    "Lists are grouped by the goals that share them: each group has goals (\"all\" for every goal of the plan) and inputs, each list its member, so its ref is <goal>/<member>. A list of the request body whose elements the person writes is answered as a whole on its own ref: {\"each\":[{...},{...}]}, one object for each element, holding the members listed. A member under files takes {\"file\":\"<path>\"} in place of a text, naming a file in the folder for files to send. Answering the members one by one is still taken, each as a list with one value for each element; a single value, when no member of the list is given as a list, is the list's only element. A question about such a member names its list under answer_forms.",
-    "."
-  ],
-  "without_content_says": [
-    "Nothing is given for ",
-    ", which holds the content of what this request writes. As planned, the request is sent without it: say so to the person before they agree, and answer it when their words name the content or a file."
-  ],
-  "read_conditions_says": "This read returns one list, and it can return only the records that meet conditions: answer this ref with {\"set\":{\"where\":{...}}}, naming conditions of the list under conditions_in, stated as for a set. Use it for 'which of these have ...'. It is optional: without it the read returns every record. The run reads the whole list, keeps the records that meet the conditions, and says in words how each condition was read.",
   "list_separator": ", ",
   "input_label": [
     "",
@@ -199,13 +186,10 @@
     " needs a value that an earlier operation of this plan returns. That works during the run only for one named record or named records of a goal operation's input, after an operation that runs once; a set, a condition, or a value returned for each record of a set does not. Plan that part as a separate run after it.",
     ""
   ],
-  "if_unlisted": "If the ID the person gave is not in a lookup step's list, the run reads it with the operations under that step's if_unlisted.reads, in order, before using it: a record read must return the same ID, a read of a list under it must succeed. Only a successful response counts. Nothing is written if none succeeds, and every use is reported.",
   "blocked_unplaceable": [
     "One value for every element of ",
     " was given, but no other input gives that list its elements, so the value could not be placed in the request. Answer an input of the same list with the records it is for."
   ],
-  "set_carry_on": "The run stops at the first record that does not complete. When the set holds more than one record, the confirmation also offers a second digest that carries on past records the service refuses and reports them; pass that one only when the person said, in their own words, to carry on past records that fail.",
-  "set_outside_the_call": "This plan repeats its goal for each record, so operation_run carries the run in the server outside your call: the start, answers, confirm and continue wait like wait: they return once the status is no longer running, or with status running when a time limit passes. While it is running, call with run_id and wait: true at once, again until it is not running. A read-only run that completes returns its goal's results in goal_results; page on with read {step, offset}. cancel: true with the run_id ends it; cancelling or losing your call does not.",
   "gap_lookup_off_by_name": [
     "This server cannot look up ",
     " for a ",
@@ -217,8 +201,6 @@
     " (",
     ")"
   ],
-  "file_set_says": "Several files, one request for each: answer with {\"set\":{\"folder\":\"<folder>\"}} for every file in a folder of the folder for files to send and the folders under it, or {\"set\":{\"files\":[\"<path>\", ...]}} for the files named. Another input of the same operation takes a value of each file with {\"from_record\":{\"set\":\"<this input's ref>\",\"member\":\"path\"}}: path is the file's path inside the folder for files to send, name its file name, folder the path of the folder it is in, bytes its size. The confirmation review pages list every file by path, size and SHA-256.",
-  "file_says": "A text too long to pass in an answer, or the bytes of a file, can be taken from a file the person names: answer with {\"file\":\"<path>\"} in place of value. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (give its path inside that folder); the server reads it, writes it as the corpus says for the input, and shows it in the confirmation by path, size and SHA-256, never by its content.",
   "required_group_ask": [
     "The request needs ",
     " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional, by its goal and member. This question has no answer of its own."
@@ -232,26 +214,7 @@
     " is in a list that is read under each record of the set ",
     " so one lookup cannot find it for all of them. Name one record where the set is, or give this record by a set as well where its input takes one, or plan each record of the set as its own run."
   ],
-  "records_required": [
-    "The operation takes only records whose ",
-    " is one of ",
-    "."
-  ],
-  "records_excluded": [
-    "The operation does not take records whose ",
-    " is one of ",
-    "."
-  ],
-  "records_effect": "A set leaves such records out and the confirmation names them; naming one directly stops the run. Say so to the person when their request would include one.",
-  "copied_from_record": "These inputs take no answer: each is copied from the record selected for the input named under record_of, member for member, so the request sends back what the record holds.",
   "unchecked_remedy": "Nothing in this plan checks this value: confirm it with the person.",
-  "unchecked_says": "These answers name existing things by a stated value. The plan uses each as given and checks only its form, not that it exists. remedy says what to do instead; lists are the lists that would check it.",
-  "set_lists_says": [
-    "The conditions a set may use show under lists on a call with ",
-    "."
-  ],
-  "named_records_says": "operation_run looks up each record named with match in every list that fits: one fit is used, several come back as candidates, none is asked about, and the chosen records are confirmed before any write. Name a record the person named with match even when you hold its ID; id is for an ID the person gave.",
-  "condition_forms_says": "Each form is defined in the operation_plan lists instructions: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_plan\",\"parameter\":[\"lists\"]}.",
   "child_member_label": [
     "",
     " (",
@@ -272,19 +235,5 @@
     "",
     " holds: ",
     ""
-  ],
-  "default_pending_says": [
-    "Leave it unanswered once ",
-    " is named with match in ",
-    ": the plan then fills it by default from list. Answer with value only where the person states the value."
-  ],
-  "searched_says": "The run reads every list under lists, and a list under for_each once for each record of record_of. One record that fits the match is used; fits in several come back as candidates and no fit asks.",
-  "searched_first": [
-    "The list is read with ",
-    " set to ",
-    " first: a record that fits the match there is used, and fits in several come back as candidates. The list is read for the other records of record_of only when none fits there."
-  ],
-  "unused_says": "These answers were not used: each answers an input of a list that a list: branch, or a candidate token picked from another list, left out of this plan. They were dropped and change nothing; sending them again is harmless.",
-  "defaulted_says": "Filled by default from list, not stated by the person; the run shows each value for confirmation and asks where none can be filled. Answer with value to state another.",
-  "default_elements_says": "Only the elements under elements are filled by default from list: answer with value as a list, null at each of them and the person's value at every other element."
+  ]
 }

@@ -27,9 +27,9 @@ test("a run that takes more answers keeps the element answers it started with, a
   const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   const pending = await settledRun(runtime, { goal, answers}, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
   const changed = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:format": { value: "PNG" } } }, signal);
-  assert.equal(changed.status, "needs_confirmation", JSON.stringify(changed.stop ?? changed.questions));
+  assert.equal(changed.status, "needs_confirmation", JSON.stringify(changed.error ?? changed.questions));
   await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": { value: "PNG" } } });
 });
 
@@ -41,11 +41,11 @@ test("a saved run with element answers is restored after a restart and plans aga
   first = await corpusRuntime(t, reply, { runs_root });
   await operationHandlers.operation_plan(first, { goal, answers });
   const pending = await settledRun(first, { goal, answers}, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
   await first.close();
   second = await corpusRuntime(t, reply, { runs_root });
   const restored = await settledRun(second, { run_id: pending.run_id, status: true }, signal);
-  assert.equal(restored.status, "needs_confirmation", JSON.stringify(restored.stop ?? restored.questions));
+  assert.equal(restored.status, "needs_confirmation", JSON.stringify(restored.error ?? restored.questions));
 });
 
 test("an approval given after a long pause rechecks the run with its element answers and goes on", async (t) => {
@@ -55,9 +55,9 @@ test("an approval given after a long pause rechecks the run with its element ans
   const runner = settledRunner(createRunner({ corpus: runtime.planning, invoker: runtime.executor.invoker, store: createRunStore(() => time), sleep: async () => {}, now: () => time }));
   await operationHandlers.operation_plan(runtime, { goal, answers });
   const pending = await runner.handle({ goal, answers}, context, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
   time += limits.review_recheck_ms + 1;
   const approved = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.digest }, context, signal);
-  assert.equal(approved.stop, undefined, JSON.stringify(approved.stop));
+  assert.equal(approved.error, undefined, JSON.stringify(approved.error));
   assert.ok(["completed", "needs_confirmation"].includes(approved.status), approved.status);
 });

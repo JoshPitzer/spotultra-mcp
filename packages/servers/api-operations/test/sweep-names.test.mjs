@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mapAllowedValue } from "../dist/src/planning/index.js";
+import { buildPlan, mapAllowedValue, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { fittingValues } from "../dist/src/planning/words.js";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { allLists, consumersOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { formOf, inputEntries, narrowValues, questionOf, valuesOf } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime();
 const lists = allLists();
@@ -65,8 +64,8 @@ async function plan(operation, list, short, word) {
   let refusal;
   for (const consumer of consumersOf(operation, list.records)) {
     try {
-      const made = await operationHandlers.operation_plan(api, { goal: { operations: [consumer.operation] }, answers: { [`g1/${consumer.member}`]: { set: { where: { [short]: word } } } } });
-      return { made, ref: `g1/${consumer.member}` };
+      const internal = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [consumer.operation] }, answers: { [`g1/${consumer.member}`]: { set: { where: { [short]: word } } } } }));
+      return { made: internal, reply: planView(internal), ref: `g1/${consumer.member}` };
     } catch (error) {
       refusal = error;
       if (!["answer_ref_unknown", "plan_set_not_goal", "answer_form_invalid"].includes(error.code)) throw error;
@@ -92,15 +91,20 @@ test("a plan takes a value by any of its names in every list condition that has 
     }
     const several = ["model", "database"].find((word) => fittingValues(word, entry.allowed, entry.meanings).length > 1);
     if (several === undefined) continue;
-    const { made } = await plan(entry.operation, entry.list, short, several);
+    const { made, reply } = await plan(entry.operation, entry.list, short, several);
     if (made === undefined) continue;
     const question = made.questions.find((candidate) => candidate.kind === "condition" && candidate.answer_forms?.values !== undefined);
     assert.notEqual(question, undefined, `${entry.at}: ${several} is asked about`);
     const fitting = fittingValues(several, entry.allowed, entry.meanings);
-    assert.deepEqual(question.answer_forms.values.slice(0, fitting.length), question.answer_forms.clarify.likely.slice(0, fitting.length), `${entry.at}: the likely values come first`);
+    const shown = questionOf(reply, question.ref);
+    const listed = valuesOf(reply, shown.form.values);
+    assert.deepEqual(listed, question.answer_forms.values, `${entry.at}: the reply lists the question's values`);
+    assert.deepEqual(listed.slice(0, fitting.length), question.answer_forms.clarify.likely.slice(0, fitting.length), `${entry.at}: the likely values come first`);
     assert.ok(fitting.every((value) => question.answer_forms.clarify.likely.includes(value)), `${entry.at}: every value the word fits is among the likely ones`);
     assert.match(question.answer_forms.clarify.why, /fits several of the allowed values/u);
-    for (const value of Object.keys(question.answer_forms.meanings ?? {})) assert.ok(question.answer_forms.values.map(String).includes(value));
+    assert.match(shown.ask, /fits several of the allowed values/u);
+    assert.equal(shown.form.meanings, undefined);
+    for (const value of Object.keys(question.answer_forms.meanings ?? {})) assert.ok(listed.map(String).includes(value));
     counts.asked += 1;
   }
   assert.ok(counts.conditions >= 40, `${counts.conditions} conditions`);
@@ -137,10 +141,16 @@ test("a record named with match or narrow_by on a member with allowed values is 
       assert.equal(narrow.size, 1);
       if (asked.has(`${id} ${member.member}`) || asked.size >= 40) continue;
       asked.add(`${id} ${member.member}`);
-      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
+      const plan = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [id] }, answers: {} }));
+      const reply = planView(plan);
       const question = plan.questions.find((candidate) => candidate.ref === `g1/${member.member}`);
       if (question === undefined) continue;
-      assert.deepEqual(question.answer_forms.narrow_by.find((entry) => entry.member === short)?.meanings, meanings, `${id} ${member.member}`);
+      const offered = question.answer_forms.narrow_by.find((entry) => entry.member === short);
+      const ruled = [...member.records?.requires ?? [], ...member.records?.excludes ?? []].some((rule) => rule.member === by.member);
+      assert.deepEqual(offered?.meanings, ruled ? Object.fromEntries(Object.entries(meanings).filter(([value]) => offered.values.includes(value))) : meanings, `${id} ${member.member}`);
+      const form = formOf(reply, question.ref);
+      assert.deepEqual(narrowValues(reply, form, short), offered.values, `${id} ${member.member}: narrow_by names its values`);
+      assert.equal(JSON.stringify(form).includes("meanings"), false, `${id} ${member.member}`);
       counts.offered += 1;
     }
   }

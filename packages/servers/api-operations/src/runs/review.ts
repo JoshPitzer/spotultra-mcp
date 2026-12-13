@@ -6,7 +6,7 @@ import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/execution-contract.js";
 import { RunStop } from "./run-errors.js";
 import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { executionConfig, interleave, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, PendingWrite, ReviewedStage, ReviewedWrite } from "./types.js";
 import { targetsOf } from "./target-evidence.js";
@@ -144,13 +144,14 @@ export class RunReview {
 
   changedReview(step: string, item: RunItemView): RunStop {
     if (this.run.recordRun === undefined) return this.changedFile(step, item);
-    return new RunStop(stops.compose_refused, texts.record_review_changed, undefined, undefined, { operation: planStep(this.run, step)?.operation ?? "", record: item.name });
+    const operation = planStep(this.run, step)?.operation ?? "";
+    return new RunStop(stops.compose_refused, interleave(texts.record_review_changed, [operation, item.name]), undefined, undefined, { operation, record: item.name });
   }
 
   private changedFile(step: string, item: RunItemView): RunStop {
     const operation = planStep(this.run, step)?.operation ?? "";
     const message = executionConfig.files.messages.changed;
-    return new RunStop(stops.compose_refused, message, undefined, undefined, { operation, record: item.name, error: { [errorMembers.code]: shared.codes.file_changed, [errorMembers.message]: message } });
+    return new RunStop(stops.compose_refused, interleave(texts.file_changed_for, [message, operation, item.name]), undefined, undefined, { operation, record: item.name, error: { [errorMembers.code]: shared.codes.file_changed, [errorMembers.message]: message } });
   }
 
   reviewWrite(write: PendingWrite, item: RunItemView, records: boolean): ReviewedWrite {

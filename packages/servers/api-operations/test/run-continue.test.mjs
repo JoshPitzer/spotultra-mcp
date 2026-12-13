@@ -36,8 +36,8 @@ test("continue on a run paused by a failed status read resumes with that read, n
   const made = await answered(api, [id], { set: false });
   const pending = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
   const paused = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
-  assert.equal(paused.status, "paused", JSON.stringify(paused.stop));
+  assert.equal(paused.status, "paused", JSON.stringify(paused.error));
   const after = await settledRun(api, { run_id: pending.run_id, continue: true }, signal);
-  assert.notEqual(after.status, "failed", JSON.stringify(after.stop));
+  assert.notEqual(after.status, "failed", JSON.stringify(after.error));
   assert.deepEqual(calls.slice(0, 3), ["POST", `${read.method} 500`, `${read.method} 200`], id);
 });

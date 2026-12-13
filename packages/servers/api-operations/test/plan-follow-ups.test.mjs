@@ -3,6 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { contractOf, liveOperations } from "./support/generate.mjs";
+import { planOf as internalPlan } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime();
 const keyOf = new Map(liveOperations.map((id) => [`${contractOf(id).plane}/${contractOf(id).spotultra_id}`, id]));
@@ -10,7 +11,7 @@ const declared = (id) => contractOf(id).response.variants.flatMap((variant) => {
   const read = variant.lifecycle.read;
   return read?.result === undefined ? [] : [{ read, result: read.result }];
 });
-const planOf = (id) => operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
+const planOf = (id) => internalPlan(api, { goal: { operations: [id] }, answers: {} });
 
 test("a plan names, for each step whose contract declares a result read, that read and its context, whatever was read before it; a step without one names none", async () => {
   const producers = liveOperations.filter((id) => declared(id).length > 0);
@@ -29,4 +30,5 @@ test("a plan names, for each step whose contract declares a result read, that re
   }
   const plain = liveOperations.find((id) => declared(id).length === 0 && contractOf(id).method === "GET");
   assert.deepEqual((await planOf(plain)).follow_ups ?? [], []);
+  assert.equal((await operationHandlers.operation_plan(api, { goal: { operations: [producers[0]] }, answers: {} })).follow_ups, undefined);
 });

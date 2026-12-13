@@ -7,6 +7,7 @@ import { createRunDisk } from "../dist/src/runs/index.js";
 import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
+import { writeRows } from "./support/runs.mjs";
 
 test("a saved Power BI review survives 32 later Fabric inventories and rechecks targets before a write", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "capacity-review-"));
@@ -65,9 +66,9 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
   assert.equal(restored.status, "needs_confirmation");
   assert.equal(restored.run_id, run_id);
   assert.equal(reportReads, oldReads + 1);
-  assert.deepEqual(restored.confirmation.writes.flatMap((write) => write.shown.map((item) => item.id)), targets);
+  assert.deepEqual(writeRows(restored).map((item) => item.id), targets);
   assert.notEqual(restored.confirmation.digest, original.confirmation.digest);
-  for (const confirm of [original.confirmation.digest, original.confirmation.skip_failures.digest]) {
+  for (const confirm of [original.confirmation.digest, original.confirmation.skip_failures]) {
     const refused = await call("operation_run", { run_id, confirm });
     assert.equal(refused.code ?? refused.error?.code, "confirmation_mismatch");
   }

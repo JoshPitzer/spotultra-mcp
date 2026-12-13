@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completed, listHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { readAs, runQuestions } from "./support/runs.mjs";
 import { workspaceAnswers, taggedItems } from "./fixtures/run-scenarios.mjs";
 
 const abc = workspaceAnswers();
@@ -22,12 +23,12 @@ function byCondition(where) {
 
 const tagged = taggedItems();
 
-test("a nested value condition selects whole values ignoring case and outer spaces, and skips absent, null and array members", async () => {
+test("a nested value condition selects whole values ignoring case and outer spaces, skips absent, null and array members, and shows the values it selected on", async () => {
   const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
   const pending = await start(goal(["fabric/3"]), byCondition({ "connectionDetails.type": "sql" }));
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(pending.confirmation.set.targets, [{ name: "Exact", id: "c-1", show: { "connectionDetails.type": "SQL", type: "Report" } }, { name: "Spaced", id: "c-2", show: { "connectionDetails.type": " sql ", type: "Report" } }]);
-  assert.deepEqual(pending.confirmation.set.conditions_read_as, ['connectionDetails.type equals "sql" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected.']);
+  assert.deepEqual(readAs(pending.confirmation.set), ['connectionDetails.type equals "sql" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected.']);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -39,14 +40,14 @@ test("a top-level value condition on a field that is not a name selects by whole
 });
 
 test("a value condition that matches no record stops with an empty set and sends nothing", async () => {
-  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
+  const { invoker, start, call } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
   const stopped = await start(goal(["fabric/3"]), byCondition({ "connectionDetails.type": "Oracle" }));
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "empty_set");
-  const selection = stopped.steps.find((step) => step.step === "g1/body:items");
-  assert.equal(selection.records_read, connected.length);
-  assert.equal(selection.list_complete, true);
-  assert.equal(selection.selected, 0);
+  assert.equal(stopped.error.code, "empty_set");
+  const read = await call({ run_id: stopped.run_id, read: { step: "g1/body:items", records_read: true } });
+  assert.equal(read.total, connected.length);
+  const selected = await call({ run_id: stopped.run_id, read: { step: "g1/body:items" } });
+  assert.equal(selected.total, 0);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -55,7 +56,7 @@ test("a set condition on a member inside an array selects every record where any
   const pending = await start(goal(["fabric/3"]), byCondition({ "tags[].displayName": "finance" }));
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(pending.confirmation.set.targets.map((target) => [target.name, target.id]), [["Budget", "t-1"], ["Upper", "t-5"]]);
-  assert.match(pending.confirmation.set.conditions_read_as[0], /^at least one element of tags\[\]\.displayName equals "finance" as a whole text/u);
+  assert.match(readAs(pending.confirmation.set)[0], /^at least one element of tags\[\]\.displayName equals "finance" as a whole text/u);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -63,8 +64,8 @@ test("a value no element holds, or only part of an element's value, gives an emp
   const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
   const stopped = await start(goal(["fabric/3"]), byCondition({ "tags[].displayName": "Fin" }));
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "empty_set");
-  assert.match(stopped.stop.detail, /Finance team/u);
+  assert.equal(stopped.error.code, "empty_set");
+  assert.match(stopped.error.message, /Finance team/u);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -94,8 +95,9 @@ test("an identity condition inside an array resolves the name through its list, 
   assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["t-1"]);
   const asked = await start(goal(["fabric/3"]), byCondition({ "tags[].id": { match: { displayName: "Finanse" } } }));
   assert.equal(asked.status, "needs_answer", JSON.stringify(asked));
-  assert.equal(asked.questions[0].ref, "g1/body:items/where:tags[].id");
-  assert.match(JSON.stringify(asked.questions[0]), /Finance/u);
+  const [question] = runQuestions(asked);
+  assert.equal(question.ref, "g1/body:items/where:tags[].id");
+  assert.match(JSON.stringify([question, asked.candidates]), /Finance/u);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -123,7 +125,7 @@ test("a per-record identity condition does not keep a record without the member 
   });
   const result = await start(goal(["fabric/49"]), { "g1/body:items": { set: { where: { homeFolderId: { match: { displayName: "Q1" } } } } } });
   assert.equal(result.status, "stopped", JSON.stringify(result));
-  assert.equal(result.stop.reason, "empty_set");
+  assert.equal(result.error.code, "empty_set");
 });
 
 test("a per-record identity condition is resolved in the scope each record names, and no list is read for a record without the member", async () => {

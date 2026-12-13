@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completed, listHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { writeRows } from "./support/runs.mjs";
 
 const stages = { "fabric/46": () => completed({ value: [{ id: 0, displayName: "Dev stage" }] }) };
 
@@ -15,7 +16,7 @@ test("a long-running read pauses, keeps its request and continue follows it with
   });
   const paused = await start(goal(["fabric/45"]), devStage);
   assert.equal(paused.status, "paused");
-  assert.equal(paused.stop.reason, "in_progress");
+  assert.equal(paused.error.code, "in_progress");
   assert.equal(invoker.released.includes("fabric/45"), false);
   const done = await call({ run_id: paused.run_id, continue: true });
   assert.equal(done.status, "completed");
@@ -78,8 +79,8 @@ test("an accepted job is followed through the state the corpus states, and an un
   const second = await odd.start(goal(["power-bi/30", "power-bi/31"]), { "g1/body:label": { value: "nightly" } });
   const stopped = await odd.call({ run_id: second.run_id, confirm: second.confirmation.digest });
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "state_undetermined");
-  assert.match(stopped.stop.detail, /"Weird".*cannot be determined/u);
+  assert.equal(stopped.error.code, "state_undetermined");
+  assert.match(stopped.error.message, /"Weird".*cannot be determined/u);
 });
 
 test("a job tracked by a separate state read is polled on the producer's own resources before its result is read", async () => {
@@ -94,8 +95,8 @@ test("a job tracked by a separate state read is polled on the producer's own res
     "g2/path_parameters:reportId": { match: { name: "Sales" } },
   });
   assert.equal(pending.status, "needs_confirmation");
-  assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g1"]);
-  assert.equal(pending.confirmation.writes[0].shown[0].body["path:reportId"], "r-1");
+  assert.deepEqual(writeRows(pending).map((entry) => entry.operation), ["power-bi/32"]);
+  assert.equal(writeRows(pending)[0].body["path:reportId"], "r-1");
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done));
   const polls = invoker.sent.filter((entry) => entry.id === "power-bi/33");
@@ -109,7 +110,7 @@ test("a handed-over identity is used on the producer's own workspace in the depe
   const first = await start(goal(["fabric/23", "fabric/24"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/body:displayName": { value: "Lab" } });
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(second.confirmation.writes[0].shown[0].body, { "path:workspaceId": "ws-abc", "path:itemId": "it-new" });
+  assert.deepEqual(writeRows(second).map((entry) => [entry.operation, entry.body]), [["fabric/24", { "path:workspaceId": "ws-abc", "path:itemId": "it-new" }]]);
 });
 
 test("an accepted producer run on its own ends completed with the write stated as accepted, names where its result is fetched and hands back a token for it", async () => {
@@ -117,10 +118,9 @@ test("an accepted producer run on its own ends completed with the write stated a
   const pending = await start(goal(["power-bi/32"]), { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/path_parameters:reportId": { match: { name: "Sales" } } });
   const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(stopped.status, "completed");
-  assert.equal(stopped.stop, undefined);
+  assert.equal(stopped.error, undefined);
   assert.equal(stopped.outcome.outcomes.g1, "accepted");
   assert.match(stopped.outcome.notes[0], /cannot see when it finishes/u);
-  assert.equal(stopped.follow_ups[0].result_operation, "power-bi/34");
-  assert.match(stopped.follow_ups[0].instruction, /each record's own result_read.* is on the step's page/u);
+  assert.deepEqual(stopped.follow_ups, { columns: ["step", "operation"], rows: [["g1", "power-bi/34"]] });
   assert.ok(typeof stopped.outcome.handle_tokens["power-bi/34/path_parameters:exportId"] === "string");
 });

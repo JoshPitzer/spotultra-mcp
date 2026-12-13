@@ -150,6 +150,7 @@ export interface Question {
   readonly ask: string;
   readonly why: string;
   readonly guidance?: string;
+  readonly note?: string;
   readonly answer_forms: JsonObject;
   readonly facts?: JsonObject;
 }
@@ -273,7 +274,6 @@ export interface ReadConditions {
   readonly ref: string;
   readonly step: string;
   readonly conditions_in: string;
-  readonly says: string;
 }
 
 export interface FollowUp {

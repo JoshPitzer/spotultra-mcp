@@ -3,7 +3,7 @@ import { bindings, excludesValues, fragmentAlso, fragmentSays, ownListRef, testR
 import { runsConfig } from "./config.js";
 import type { Selection } from "./types.js";
 
-const { texts } = runsConfig;
+const { members, texts } = runsConfig;
 
 export interface SentenceContext {
   readonly steps: readonly PlanStep[];
@@ -89,10 +89,16 @@ function readAs(context: SentenceContext, records: string | undefined, where: re
   return records === undefined ? [] : where.map((condition) => conditionSays(context, records, condition));
 }
 
+export type ReadAs = readonly (readonly [string, readonly string[]])[];
+
+export function conditionsView(entries: ReadAs): JsonObject {
+  const refs = Object.fromEntries(entries.filter(([, sentences]) => sentences.length > 0).map(([ref, sentences]) => [ref, [...sentences]]));
+  return Object.keys(refs).length ? { [members.sections.conditions_read_as]: refs } : {};
+}
+
 export function plannedConditions(plan: Plan): JsonObject {
   const context: SentenceContext = { steps: plan.steps };
   const own = plan.steps.map((step) => [ownListRef(step.key), readAs(context, step.own?.source[KEYS.records], step.own?.where ?? [])] as const);
   const sets = plan.inputs.map((input) => [input.ref, input.binding?.kind === bindings.set ? readAs(context, plan.steps.find((step) => step.key === input.ref)?.source?.[KEYS.records], input.binding.where) : []] as const);
-  const refs = Object.fromEntries([...own, ...sets].filter(([, sentences]) => sentences.length > 0).map(([ref, sentences]) => [ref, [...sentences]]));
-  return Object.keys(refs).length ? { conditions_read_as: { says: texts.planned_conditions_says, refs } } : {};
+  return conditionsView([...own, ...sets]);
 }

@@ -5,7 +5,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { itemRows, settledRun, writeRows } from "./support/runs.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const item = "bbbbbbbb-0000-4000-8000-000000000001";
@@ -60,19 +60,19 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   const plan = await operationHandlers.operation_plan(api, request);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(api, { ...request }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  if (refreshTracked) assert.equal(pending.confirmation.writes[0].starts_work, undefined);
-  else assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
+  assert.deepEqual(pending.confirmation.starts_work, refreshTracked ? undefined : ["g1"]);
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(sent, 2);
   const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   const located = acceptedReads.readAt(`https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b`);
-  assert.match(done.items[1].notes[0], new RegExp(`The service answered with the place to read it: ${located.operation.id.replace("/", "\\/")} \\(${located.operation.name}\\), with datasetId ${datasets[1].id}, refreshId ffffffff-0000-4000-8000-00000000000b\\.`, "u"));
-  assert.doesNotMatch(done.items[1].notes[0], /on the same path/u);
+  const items = itemRows(done);
+  assert.match(items[1].notes[0], new RegExp(`The service answered with the place to read it: ${located.operation.id.replace("/", "\\/")} \\(${located.operation.name}\\), with datasetId ${datasets[1].id}, refreshId ffffffff-0000-4000-8000-00000000000b\\.`, "u"));
+  assert.doesNotMatch(items[1].notes[0], /on the same path/u);
   assert.deepEqual(done.counts.records, { accepted: 2 });
-  assert.match(done.items[0].notes[0], /The operation that reads what this one starts is power-bi\/110 \(Datasets_GetRefreshHistory\), on the same path\./u);
-  assert.deepEqual(done.items.map((entry) => entry.accepted), [
+  assert.match(items[0].notes[0], /The operation that reads what this one starts is power-bi\/110 \(Datasets_GetRefreshHistory\), on the same path\./u);
+  assert.deepEqual(items.map((entry) => entry.accepted), [
     [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location"] }],
     [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["x-ms-request-id"] }],
   ]);
@@ -125,7 +125,7 @@ test("a location is matched to the read whose path it has, with the IDs it carri
   assert.equal(acceptedReads.readAt("not a url at all ::"), undefined);
 });
 
-test("the confirmation of every accepted-only write says the request only starts work, and that of no other write does", async (t) => {
+test("the confirmation of every accepted-only write names its step under starts_work, and that of no other write does", async (t) => {
   const { answered } = await import("./support/driver.mjs");
   const { fakeService } = await import("./support/service.mjs");
   const api = await corpusRuntime(t, fakeService());
@@ -139,9 +139,7 @@ test("the confirmation of every accepted-only write says the request only starts
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     if (run.status !== "needs_confirmation") continue;
-    const says = run.confirmation.writes.map((write) => write.starts_work);
-    if (only) assert.ok(says.every((text) => /only accepts this request/u.test(text ?? "")), entry.id);
-    else assert.ok(says.every((text) => text === undefined), entry.id);
+    assert.deepEqual(run.confirmation.starts_work, only ? ["g1"] : undefined, entry.id);
     counts[only ? "accepted" : "other"] += 1;
   }
   assert.ok(counts.accepted >= 3 && counts.other >= 40, JSON.stringify(counts));

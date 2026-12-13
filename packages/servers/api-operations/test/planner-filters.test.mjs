@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
-import { selectionTruth } from "../dist/src/runs/match.js";
+import { recordIdentity, selectionTruth } from "../dist/src/runs/match.js";
+import { ownerKey } from "@spotultra/server-core";
 import { planningCorpus, fakeInvoker, completed, context, connectionHandlers } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { readAs, settledRunner } from "./support/runs.mjs";
 
 const address = (field) => "response:value[]." + field;
 const numberMeta = { quantity: "duration", unit: "seconds", semantics: "elapsed", precision: "decimal" };
@@ -32,17 +33,30 @@ async function run(where, records, { corpus = corpusFor(), write = true, handler
   const request = await planned(where, corpus, write);
   assert.equal(request.plan.runnable, true, JSON.stringify([request.plan.questions, request.plan.blocked]));
   const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: records }), ...handlers }));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  const store = createRunStore();
+  const runner = settledRunner(createRunner({ corpus, invoker, store }));
   const view = await runner.handle({ goal: request.goal, answers: request.answers}, context, new AbortController().signal);
+  const state = store.run(view.run_id, ownerKey(context));
   assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false, "selection must send no write");
   const ids = write ? (view.confirmation?.set.targets ?? []).map((entry) => entry.id) : (view.result?.records ?? []).map((entry) => entry.id);
-  return { view, ids, runner, invoker, request };
+  return { view, ids, runner, invoker, request, state };
+}
+
+function undecidedOf(result) {
+  assert.equal(result.view.steps, undefined);
+  const said = (result.view.notes ?? []).map((note) => /(\d+) records have conditions that remain undetermined/u.exec(note)).find(Boolean);
+  return said === undefined ? undefined : Number(said[1]);
+}
+
+function evidenceOf(result) {
+  const selection = result.state.selections.get("g1");
+  return selection.records.map((record) => ({ id: recordIdentity(record, result.request.plan.steps.find((step) => step.key === "g1").own.source) ?? null, matched_in: result.state.matched.get(record) }));
 }
 
 async function parity(where, records, expected, options = {}) {
   const preview = await run(where, records, options);
   const read = await run(where, records, { ...options, write: false });
-  assert.deepEqual(preview.ids, expected, JSON.stringify(preview.view.stop));
+  assert.deepEqual(preview.ids, expected, JSON.stringify(preview.view.error));
   assert.deepEqual(read.ids, expected, JSON.stringify(read.view));
   return preview;
 }
@@ -58,7 +72,7 @@ test("01 nested all_of shares a field, preserves exclusions and case folding on 
     const records = names.map((name, index) => ({ id: String(index), displayName: name.toUpperCase(), connectionDetails: { type: name.toUpperCase() } }));
     await parity({ [field]: predicate }, records, ["0", "1", "3"]);
     const typo = await run({ [field]: { all_of: [{ none_of: ["wanted"] }, { starts_with: "_claude_multi" }] } }, records);
-    assert.equal(typo.view.stop.reason, "exclusion_unmatched");
+    assert.equal(typo.view.error.code, "exclusion_unmatched");
   }
   await parity({ displayName: { all_of: [{ $or: ["Test", { starts_with: "dev_" }] }, { none_of: ["_claude_multi_demo"] }] } }, rows(["TEST", "dev_one", "_claude_multi_demo"]), ["0", "1"]);
 });
@@ -125,7 +139,7 @@ test("a read goal's own list reports each record's ID by the list's key: one mem
     corpus.valueSource("fabric/70").document.lists[0].key = key;
     const result = await run({ "power-bi/183": { count_where: { where: { status: "Failed" }, count: { at_least: 1 } } } }, keyed, { corpus, write: false, handlers: { "power-bi/183": () => completed({ value: failures(1) }) } });
     assert.deepEqual(result.ids, ["0", "1"], JSON.stringify(key));
-    assert.deepEqual(result.view.steps.find((step) => step.step === "g1").selection_evidence.map((entry) => entry.id), ids, JSON.stringify(key));
+    assert.deepEqual(evidenceOf(result).map((entry) => entry.id), ids, JSON.stringify(key));
   }
 });
 
@@ -152,10 +166,12 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const where = (count, distinct = false) => ({ [operation]: { count_where: { where: { status: "Failed" }, count, ...(distinct ? { distinct_by: "itemId" } : {}) } } });
     await parity(where({ at_least: 3 }), parents, ["0", "1"], options);
     const undecided = await run(where({ at_most: 4 }), parents, { ...options, write: false });
-    assert.equal(undecided.view.steps.find((step) => step.step === "g1").undecided, 2, JSON.stringify(undecided.view));
+    assert.equal(undecidedOf(undecided), 2, JSON.stringify(undecided.view));
     const stopped = await run(where({ equal: 4 }), parents, options);
     assert.equal(stopped.view.confirmation, undefined);
     await parity({ $or: [{ displayName: "first" }, where({ equal: 2 })] }, parents, ["0"], options);
+    const partly = await run({ $or: [{ displayName: "first" }, where({ at_most: 4 })] }, parents, { ...options, write: false });
+    assert.deepEqual([partly.ids, undecidedOf(partly)], [["0"], 1], JSON.stringify(partly.view));
     const completeCorpus = childCorpus({ operation });
     const completeOptions = { ...options, corpus: completeCorpus };
     await parity(where({ at_least: 2 }, true), parents, ["0", "1"], completeOptions);
@@ -163,7 +179,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     assert.deepEqual(exact.ids, []);
     const impossible = await run(where({ at_least: 4 }, true), parents, { ...completeOptions, write: false });
     assert.deepEqual(impossible.ids, []);
-    assert.equal(impossible.view.steps.find((step) => step.step === "g1").undecided, undefined);
+    assert.equal(undecidedOf(impossible), undefined);
   });
 
   test(`07 latest tests the newest record before its predicate on ${operation}`, async () => {
@@ -173,7 +189,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     await parity(where, parents, ["1"], { corpus, handlers: { [operation]: (values) => completed({ value: histories[values["path:datasetId"]] }) } });
     const tied = await run(where, parents, { corpus, write: false, handlers: { [operation]: () => completed({ value: [{ status: "Failed", startTime: "2026-11-01T00:00:00Z" }, { status: "Completed", startTime: "2026-11-01T00:00:00Z" }] }) } });
     assert.deepEqual(tied.ids, []);
-    assert.equal(tied.view.steps.find((step) => step.step === "g1").undecided, 2);
+    assert.equal(undecidedOf(tied), 2);
     const unsupported = childCorpus({ operation });
     delete unsupported.valueSource("fabric/70").document.lists[0].conditions.at(-1).child.ordering;
     await assert.rejects(planned(where, unsupported), (error) => error.code === "answer_form_invalid");
@@ -189,7 +205,7 @@ test("08 coalesce preserves fallback order, zero, unreadable first values and al
     const corpus = corpusFor([condition(first, compare, { comparison: compare === "date" ? dateMeta : numberMeta }), condition(second, compare, { comparison: compare === "date" ? dateMeta : numberMeta })]);
     const data = records.map((record, index) => ({ id: String(index), displayName: String(index), ...record }));
     const preview = await parity({ $coalesce: { fields: [first, second], test } }, data, expected, { corpus });
-    assert.match(preview.view.confirmation.set.conditions_read_as[0], new RegExp(first + ".*" + second));
+    assert.match(readAs(preview.view.confirmation.set)[0], new RegExp(first + ".*" + second));
     await assert.rejects(planned({ $coalesce: { fields: [first, first], test } }, corpus));
   }
 });
@@ -244,7 +260,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const disk = createRunDisk(root);
     const first = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk }));
     const view = await first.handle({ goal: request.goal, answers: request.answers}, context, new AbortController().signal);
-    assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
+    assert.equal(view.status, "needs_confirmation", JSON.stringify(view.error));
     assert.deepEqual(view.confirmation.set.targets.map((target) => [target.id, target.matched_in[0].count, target.matched_in[0].distinct_count]), [["0", 3, 2], ["1", 3, 2]]);
     assert.deepEqual(invoker.sent.filter((entry) => entry.id === operation).map((entry) => entry.values["query:$skip"]), [0, 2, 4, 0, 2, 4]);
     first.close();
@@ -267,7 +283,7 @@ test("07 empty and partial histories use explicit ordering proof and source tie 
   assert.deepEqual((await run(where, parents, options)).ids, []);
   const partial = [{ status: "Failed", startTime: "2026-11-01T00:00:00Z", sequence: 2 }];
   const uncertain = await run(where, parents, { ...options, handlers: { "power-bi/183": () => completed({ value: partial }, { complete: false }) } });
-  assert.equal(uncertain.view.steps[0].undecided, 2);
+  assert.equal(undecidedOf(uncertain), 2);
   const ordered = childCorpus({ newest: true });
   await parity(where, parents, ["0", "1"], { corpus: ordered, handlers: { "power-bi/183": () => completed({ value: partial }, { complete: false }) } });
   await parity(where, parents, ["0", "1"], { corpus: ordered, handlers: { "power-bi/183": () => completed({ value: [...partial, { status: "Completed", startTime: partial[0].startTime, sequence: 1 }] }) } });
@@ -308,11 +324,11 @@ test("05/06 retained windows, lower-bound evidence, missing distinct values and 
   const lower = await parity(where({ at_least: 3 }, true), parents, ["0", "1"], options);
   assert.match(lower.view.confirmation.set.targets[0].matched_in[0].says, /at least 3 observed/u);
   const exact = await run(where({ equal: 3 }, true, true), parents, { ...options, write: false });
-  assert.equal(exact.view.steps[0].undecided, 2);
+  assert.equal(undecidedOf(exact), 2);
   await parity(where({ equal: 4 }, false, true), parents, ["0", "1"], options);
   const failed = await run(where({ at_least: 1 }), parents, { ...options, handlers: { "power-bi/183": () => ({ status: "failed", sent: true, http_status: 503, error: { code: "Unavailable" } }) } });
   assert.equal(failed.view.confirmation, undefined);
-  assert.match(failed.view.stop.detail, /503/u);
+  assert.match(failed.view.error.message, /503/u);
 });
 
 test("06 five jobs for one item count once after filtering successful items", async () => {
@@ -370,7 +386,7 @@ for (const write of [false, true]) {
     for (const [predicate, data, member] of cases) {
       const result = await run({ "power-bi/183": { count_where: { where: predicate, count: { at_least: 1 } } } }, parents, { corpus, write, handlers: { "power-bi/183": () => completed({ value: data }) } });
       assert.deepEqual(result.ids, ["0", "1"]);
-      const evidence = write ? result.view.confirmation.set.targets : result.view.steps.find((step) => step.step === "g1").selection_evidence;
+      const evidence = write ? result.view.confirmation.set.targets : evidenceOf(result);
       const child = evidence[0].matched_in[0].records[0];
       assert.equal(child[member], data[0][member]);
       if (member === "startTime") assert.deepEqual(child.coalesce, [{ fields: ["endTime", "startTime"], supplied_by: "startTime", value: data[0].startTime }]);
@@ -397,7 +413,7 @@ test("QA F6 coalesce accepts membership and exclusions on its selected scalar", 
   await parity({ $coalesce: { fields: ["displayName", "alias"], test: { any_of: ["Test", "wanted"] } } }, data, ["0", "1"], { corpus });
   await parity({ $coalesce: { fields: ["displayName", "alias"], test: { none_of: ["Test", "wanted"] } } }, data, ["2", "3"], { corpus });
   const typo = await run({ $coalesce: { fields: ["displayName", "alias"], test: { none_of: ["Failed"] } } }, data, { corpus });
-  assert.equal(typo.view.stop.reason, "exclusion_unmatched");
+  assert.equal(typo.view.error.code, "exclusion_unmatched");
 });
 
 for (const operation of ["power-bi/183", "power-bi/186"]) {

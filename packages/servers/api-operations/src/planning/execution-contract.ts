@@ -8,9 +8,9 @@ export { normalized, sameName, mapAllowedValue, likelyValues } from "./words.js"
 export { absentValue, excludesValues, fieldOperand } from "./comparison-primitives.js";
 export { fragmentAlso, fragmentSays, testReadings, type TestReading } from "./condition-readings.js";
 export { absentOnly, boundedAfter, conditionLeaves, conditionMembers, countRange, orderedReading, readable, sameReading, testsMet, typedMatch } from "./condition-evaluation.js";
-export { conditionForms, isChildRow } from "./catalog.js";
-export { shownQuestions, uncheckedView, unusedView } from "./view.js";
-export { namedRecords, setLists } from "./question-shape.js";
+export { listsView, uncheckedView } from "./view.js";
+export { ReplyForms, table, tableOf } from "./reply-tables.js";
+export { setLists } from "./question-shape.js";
 export { pathParameter, parentPathParameter } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
 export { atIndex, memberAt, withAt, within } from "./element-answers.js";

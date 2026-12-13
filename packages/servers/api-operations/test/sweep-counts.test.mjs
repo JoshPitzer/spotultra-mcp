@@ -46,7 +46,7 @@ test("a reply that holds fewer records than the list has says how many there are
       const plan = await operationHandlers.operation_plan(api, { goal, answers: {} });
       if (!plan.runnable) continue;
       const run = await settledRun(api, { goal, answers: {} }, signal);
-      assert.equal(run.status, "completed", `${id}: ${JSON.stringify(run.stop)}`);
+      assert.equal(run.status, "completed", `${id}: ${JSON.stringify(run.error)}`);
       assert.equal(run.result.total, size, `${id} run of ${size}`);
       if (run.result.records.length < size) {
         assert.equal(run.result.records_listed, run.result.records.length, `${id} run of ${size}`);

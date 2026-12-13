@@ -9,7 +9,7 @@ import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
-import { inputEntries, optionalEntries } from "./support/plan-groups.mjs";
+import { formOf, inputEntries, optionalEntries, planOf, questionOf, rowsOf } from "./support/plan-groups.mjs";
 
 const secrets = requestsConfig.secrets;
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -103,26 +103,28 @@ test("a plan states the secret inputs of its steps up front by ref, the question
   const sorted = (shown) => ({ ...shown, [reply.members]: [...shown[reply.members]].sort((left, right) => left[reply.ref].localeCompare(right[reply.ref])) });
   assert.deepEqual(sorted(made[reply.secret_inputs]), notice(refs, reply.ref));
   const keys = Object.keys(made);
-  assert.ok(keys.indexOf(reply.secret_inputs) < keys.indexOf("steps") && keys.indexOf(reply.secret_inputs) < keys.indexOf("questions"));
-  const opening = made.questions.find((question) => question.ref === `g1/${credentials("credentialType")}`);
-  assert.deepEqual(sorted(opening[reply.secret_inputs]), notice(refs, reply.ref));
-  const order = Object.keys(opening);
-  assert.ok(order.indexOf(reply.secret_inputs) < order.indexOf("answer_forms"));
-  for (const question of made.questions.filter((entry) => entry !== opening)) assert.equal(question[reply.secret_inputs], undefined, question.ref);
-  assert.deepEqual(made.blocked, []);
+  assert.ok(keys.indexOf(reply.secret_inputs) < keys.indexOf("questions"));
+  assert.ok(questionOf(made, `g1/${credentials("credentialType")}`) !== undefined);
+  assert.equal(JSON.stringify(made.questions).includes(reply.secret_inputs), false);
+  assert.equal(made.blocked, undefined);
   const built = await buildPlan((await sharedRuntime()).planning, parsePlanRequest({ goal: { operations: ["fabric/16"] }, answers: { "g1/choice:body:": { branch: "ShareableCloud" } } }));
+  const opening = built.questions.find((question) => question.ref === `g1/${credentials("credentialType")}`);
+  assert.deepEqual(sorted(opening[reply.secret_inputs]), notice(refs, reply.ref));
+  for (const question of built.questions.filter((entry) => entry !== opening)) assert.equal(question[reply.secret_inputs], undefined, question.ref);
   const dormant = built.unopened.find((choice) => choice.ref === "g1/choice:body:credentialDetails.credentials");
   assert.deepEqual(sorted(dormant[reply.secret_inputs]), notice(refs, reply.ref));
-  assert.equal(optionalEntries(made).some((entry) => entry.ref === dormant.ref), false);
+  assert.equal(optionalEntries(built).some((entry) => entry.ref === dormant.ref), false);
+  assert.equal(rowsOf(made.optional).some((row) => row.ref === dormant.ref), false);
 });
 
 test("a plan's optional input that takes an address states the condition, and a plan with no secret input shows nothing new", async () => {
   const made = await plan("power-bi/195");
   assert.deepEqual(made[reply.secret_inputs], notice([["g1/body:fileUrl", address]], reply.ref));
-  const entries = optionalEntries(made);
+  const entries = rowsOf(made.optional);
   const optional = entries.find((entry) => entry.ref === "g1/body:fileUrl");
-  assert.deepEqual(optional[reply.secret_inputs], notice([["body:fileUrl", address]], reply.ref));
-  for (const entry of entries.filter((candidate) => candidate !== optional)) assert.equal(entry[reply.secret_inputs], undefined, entry.ref);
+  for (const entry of entries) assert.equal(formOf(made, entry.ref)[reply.secret_inputs], undefined, entry.ref);
+  const internal = optionalEntries(await planOf(await sharedRuntime(), { goal: { operations: ["power-bi/195"] }, answers: {} }));
+  assert.deepEqual(internal.find((entry) => entry.ref === "g1/body:fileUrl")[reply.secret_inputs], notice([["g1/body:fileUrl", address]], reply.ref));
   for (const id of ["fabric/15", "power-bi/127"]) assert.equal(JSON.stringify(await plan(id)).includes(reply.secret_inputs), false, id);
 });
 
@@ -173,12 +175,12 @@ test("a body the operation's wire policy never sends is not blocked as a secret,
     "g1/path_parameters:itemRelativePath": { value: "Files/report.csv" },
   };
   const unsent = await operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers }, signal);
-  assert.deepEqual(unsent.blocked, []);
+  assert.equal(unsent.blocked, undefined);
   assert.equal(unsent.runnable, true, JSON.stringify(unsent.questions));
-  assert.equal(inputEntries(unsent).find((input) => input.ref === "g1/body:$root")?.state, "fixed");
+  assert.equal(inputEntries(await planOf(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers })).find((input) => input.ref === "g1/body:$root")?.state, "fixed");
   const { runtime } = await syntheticRuntime(t);
   const withheldSecret = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
-  assert.equal(withheldSecret.blocked.find((entry) => entry.ref === "g1/body:signature")?.detail, planningTexts.blocked_sensitive);
+  assert.equal(rowsOf(withheldSecret.blocked).find((entry) => entry.ref === "g1/body:signature")?.reason, planningTexts.blocked_sensitive);
 });
 
 test("a required input that takes a secret is blocked with the notice, a required address input is asked with its condition, and other questions carry nothing", async (t) => {
@@ -188,13 +190,14 @@ test("a required input that takes a secret is blocked with the notice, a require
   const made = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
   assert.equal(made.runnable, false);
   assert.deepEqual(made[reply.secret_inputs], notice([["g1/body:signature", always], ["g1/body:source", address]], reply.ref));
-  const blocked = made.blocked.find((entry) => entry.ref === "g1/body:signature");
-  assert.equal(blocked.detail, planningTexts.blocked_sensitive);
-  assert.deepEqual(blocked[reply.secret_inputs], notice([["g1/body:signature", always]], reply.ref));
-  const source = made.questions.find((question) => question.ref === "g1/body:source");
-  assert.deepEqual(source[reply.secret_inputs], notice([["g1/body:source", address]], reply.ref));
-  const name = made.questions.find((question) => question.ref === "g1/body:displayName");
-  assert.equal(name[reply.secret_inputs], undefined);
+  const blocked = rowsOf(made.blocked).find((entry) => entry.ref === "g1/body:signature");
+  assert.deepEqual(blocked, { ref: "g1/body:signature", reason: planningTexts.blocked_sensitive });
+  assert.ok(questionOf(made, "g1/body:source") !== undefined && questionOf(made, "g1/body:displayName") !== undefined);
+  assert.equal(JSON.stringify([made.questions, made.forms, made.blocked]).includes(reply.secret_inputs), false);
+  const built = await planOf(runtime, { goal: { operations: ["fabric/91"] }, answers: {} });
+  assert.deepEqual(built.blocked.find((entry) => entry.ref === "g1/body:signature")[reply.secret_inputs], notice([["g1/body:signature", always]], reply.ref));
+  assert.deepEqual(built.questions.find((question) => question.ref === "g1/body:source")[reply.secret_inputs], notice([["g1/body:source", address]], reply.ref));
+  assert.equal(built.questions.find((question) => question.ref === "g1/body:displayName")[reply.secret_inputs], undefined);
   const view = shown.value_sources.members;
   assert.deepEqual(view.filter((entry) => Object.hasOwn(entry, reply.secret_input)).map((entry) => [entry.member, entry[reply.secret_input][reply.when]]), [["body:signature", always], ["body:source", address]]);
   assert.equal(calls.length, 0);

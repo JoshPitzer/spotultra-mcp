@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
-import { planningConfig } from "../dist/src/planning/config.js";
+import { ownerKey } from "@spotultra/server-core";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { candidateRows, runQuestions, settledRunner } from "./support/runs.mjs";
 import { createRunStarter } from "./support/plan-and-start.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 
@@ -33,10 +33,12 @@ function handlers({ record = () => notFound, children = (values) => values["path
 function setup(overrides) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers(overrides));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
+  const store = createRunStore();
+  const runner = settledRunner(createRunner({ corpus, invoker, store, sleep: async () => {} }));
   const start = createRunStarter(corpus, runner, context, signal);
   const call = (request) => runner.handle(request, context, signal);
-  return { corpus, invoker, start, call };
+  const lookup = (result) => store.run(result.run_id, ownerKey(context)).selections.get("g1/path_parameters:gatewayId");
+  return { corpus, invoker, start, call, lookup };
 }
 
 function goal(operations) {
@@ -51,12 +53,8 @@ function sentIds(invoker) {
   return invoker.sent.map((entry) => entry.id);
 }
 
-function lookup(result) {
-  return result.steps.find((step) => step.step === "g1/path_parameters:gatewayId");
-}
-
 test("an ID the list returns is used as before, without reading it again", async () => {
-  const { invoker, start } = setup({ children: () => completed({ value: [] }) });
+  const { invoker, start, lookup } = setup({ children: () => completed({ value: [] }) });
   const result = await start(goal(["power-bi/71"]), gatewayById("gw-own"));
   assert.equal(result.status, "completed");
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/71"]);
@@ -66,7 +64,7 @@ test("an ID the list returns is used as before, without reading it again", async
 });
 
 test("an ID missing from its list is used when its record read returns that ID, and the run says so", async () => {
-  const { invoker, start } = setup({ record: (values) => completed({ id: values["path:gatewayId"], name: "Cloud" }) });
+  const { invoker, start, lookup } = setup({ record: (values) => completed({ id: values["path:gatewayId"], name: "Cloud" }) });
   const result = await start(goal(["power-bi/71"]), gatewayById(cloud));
   assert.equal(result.status, "completed");
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/72", "power-bi/71"]);
@@ -82,7 +80,7 @@ test("an ID missing from its list is used when its record read returns that ID, 
 });
 
 test("a gateway its record read does not know is proven by reading its data sources, which the set then uses without a second read", async () => {
-  const { invoker, start, call } = setup();
+  const { invoker, start, call, lookup } = setup();
   const answers = {
     ...gatewayById(cloud),
     "g1/path_parameters:datasourceId": { set: { where: { datasourceType: "Web" } } },
@@ -117,11 +115,11 @@ test("an ID that no read confirms stops the run with what each read answered and
   };
   const result = await start(goal(["power-bi/73"]), answers);
   assert.equal(result.status, "needs_answer");
-  assert.equal(result.stop.reason, "id_not_confirmed");
+  assert.equal(result.error.code, "id_not_confirmed");
   assert.equal(result.confirmation, undefined);
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/72", "power-bi/71"]);
-  assert.match(result.questions[0].ask, /no read by ID confirmed it: power-bi\/72 HTTP 404, power-bi\/71 HTTP 401\. Nothing was sent\./u);
-  assert.deepEqual(result.questions[0].facts.candidates.map((candidate) => candidate.name), ["Own"]);
+  assert.match(runQuestions(result)[0].ask, /no read by ID confirmed it: power-bi\/72 HTTP 404, power-bi\/71 HTTP 401\. Nothing was sent\./u);
+  assert.deepEqual(candidateRows(result).map((candidate) => candidate.name), ["Own"]);
 });
 
 test("a record a write would change is not accepted outside its list on a read under it alone", async () => {
@@ -129,8 +127,8 @@ test("a record a write would change is not accepted outside its list on a read u
   const rename = { ...gatewayById(cloud), "g1/body:name": { value: "Main" } };
   const result = await refused.start(goal(["power-bi/74"]), rename);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "outside_list_target");
-  assert.match(result.stop.detail, /^gw-cloud is not in the list \/v1\.0\/myorg\/gateways and only a read under it confirmed it, not a read of the record itself \(power-bi\/72 HTTP 404\)\. power-bi\/74 would change it/u);
+  assert.equal(result.error.code, "outside_list_target");
+  assert.match(result.error.message, /^gw-cloud is not in the list \/v1\.0\/myorg\/gateways and only a read under it confirmed it, not a read of the record itself \(power-bi\/72 HTTP 404\)\. power-bi\/74 would change it/u);
   assert.equal(result.confirmation, undefined);
   assert.equal(refused.invoker.sent.filter((entry) => entry.id === "power-bi/74").length, 0);
   const allowed = setup({ record: (values) => completed({ id: values["path:gatewayId"], name: "Cloud" }) });
@@ -144,18 +142,18 @@ test("a name that matches nothing still stops with no match, says an unlisted re
   const { invoker, start } = setup();
   const result = await start(goal(["power-bi/71"]), { "g1/path_parameters:gatewayId": { match: { name: "Cloud" } } });
   assert.equal(result.status, "needs_answer");
-  assert.equal(result.stop.reason, "no_match");
-  assert.match(result.questions[0].ask, /A record that is not in this list can be given only by its ID; the run then checks the ID by reading it\./u);
+  assert.equal(result.error.code, "no_match");
+  assert.match(runQuestions(result)[0].ask, /A record that is not in this list can be given only by its ID; the run then checks the ID by reading it\./u);
   assert.deepEqual(sentIds(invoker), ["power-bi/70"]);
 });
 
 test("a token issued for another list is still refused, and no read by ID is made for it", async () => {
   const { invoker, start } = setup();
   const asked = await start(goal(["power-bi/71"]), { "g1/path_parameters:gatewayId": { match: { name: "Cloud" } } });
-  const gateway = asked.questions[0].facts.candidates[0];
+  const [gateway] = candidateRows(asked);
   const refused = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { token: gateway.token } });
   assert.equal(refused.status, "stopped");
-  assert.equal(refused.stop.reason, "token_unknown");
+  assert.equal(refused.error.code, "token_unknown");
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/71" || entry.id === "fabric/72").length, 0);
 });
 
@@ -166,11 +164,9 @@ test("only a plan with an identity given by ID reads more operations, so other p
   assert.ok(byName.steps.every((step) => step.if_unlisted === undefined));
   const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) }));
   assert.deepEqual(byId.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71", "power-bi/72"]);
-  const shown = planView(byId);
-  const view = stepEntries(shown).find((step) => step.step === "g1/path_parameters:gatewayId");
+  const view = stepEntries(byId).find((step) => step.step === "g1/path_parameters:gatewayId");
   assert.deepEqual(view.if_unlisted.reads.map((read) => [read.operation, read.kind]), [["power-bi/72", "record"], ["power-bi/71", "list"]]);
-  assert.equal(view.if_unlisted.says, undefined);
-  assert.equal(shown.if_unlisted.says, planningConfig.texts.if_unlisted);
+  assert.equal(planView(byId).if_unlisted, undefined);
   assert.equal(planView(byName).if_unlisted, undefined);
   assert.notEqual(byName.plan_sha256, byId.plan_sha256);
 });

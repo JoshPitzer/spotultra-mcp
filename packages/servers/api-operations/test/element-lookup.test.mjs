@@ -7,8 +7,8 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
+import { formOf, inputEntries, planOf, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -209,14 +209,15 @@ async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root
   });
   t.after(() => runtime.close());
   const plan = (request) => operationHandlers.operation_plan(runtime, request, signal);
+  const internal = (request) => planOf(runtime, request);
   const run = (request) => settledRun(runtime, request, signal);
   const sent = async (request) => {
     const pending = await run(request);
-    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
     await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
     return state.sent;
   };
-  return { state, plan, sent, run, runtime };
+  return { state, plan, internal, sent, run, runtime };
 }
 
 const named = (name) => ({ match: { displayName: name } });
@@ -232,16 +233,17 @@ const input = (made, ref) => inputEntries(made).find((entry) => entry.ref === re
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 
 test("an element member with a lookup is asked for each element as a stated value or a record named with match", async (t) => {
-  const { plan } = await setup(t);
-  const asked = (await plan(links([named("lake")]))).questions.find((entry) => entry.ref === "g1/body:requests[].path");
-  assert.deepEqual([asked.answer_forms.value, asked.answer_forms.match, asked.answer_forms.each], [true, ["name"], true]);
-  assert.ok(asked.ask.endsWith(texts.elements_lookup_says));
+  const { plan, internal } = await setup(t);
+  const asked = formOf(await plan(links([named("lake")])), "g1/body:requests[].path");
+  assert.deepEqual([asked.value, asked.match, asked.each], [true, ["name"], true]);
+  const question = (await internal(links([named("lake")]))).questions.find((entry) => entry.ref === "g1/body:requests[].path");
+  assert.ok(question.ask.endsWith(texts.elements_lookup_says));
 });
 
 test("a matched element gets its own lookup step and a stated element is sent as given", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { internal, sent, state } = await setup(t);
   const request = links([named("lake"), named("other")], { each: [table("customer"), { value: "Files/raw" }] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   const lookups = stepEntries(made).filter((step) => step.operation === "fabric/61");
   assert.deepEqual(lookups.map((step) => [step.step, step.role]), [["g1/body:requests[].path/each:0", "lookup"]]);
@@ -254,9 +256,9 @@ test("a matched element gets its own lookup step and a stated element is sent as
 });
 
 test("each matched element is looked up with its own element's context", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { internal, sent, state } = await setup(t);
   const request = links([named("lake"), named("other")], { each: [table("customer"), table("customer")] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).filter((step) => step.operation === "fabric/61").map((step) => step.step), ["g1/body:requests[].path/each:0", "g1/body:requests[].path/each:1"]);
   assert.deepEqual(await sent(request), [{ requests: [{ itemId: lake, path: "Tables/dbo/customer" }, { itemId: other, path: "Tables/customer" }] }]);
@@ -270,18 +272,18 @@ test("elements with the same context share one read", async (t) => {
 });
 
 test("a keyed lookup reads each element's list by that element's kind", async (t) => {
-  const { plan, sent } = await setup(t);
+  const { internal, sent } = await setup(t);
   const request = grants(["User", "Group"], { each: [named("Kelly Jones"), named("Finance")] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]), [["g1/body:principals[].id/each:0", "microsoft-graph/1"], ["g1/body:principals[].id/each:1", "microsoft-graph/2"]]);
   assert.deepEqual(await sent(request), [{ principals: [{ id: kelly, type: "User" }, { id: finance, type: "Group" }] }]);
 });
 
 test("elements that are all stated are sent as given, with no lookup", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { internal, sent, state } = await setup(t);
   const request = links([named("lake"), named("other")], { each: [{ value: "Files/a" }, { value: "Files/b" }] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.deepEqual(input(made, "g1/body:requests[].path").binding, { kind: "value", value: ["Files/a", "Files/b"] });
   assert.deepEqual(stepEntries(made).filter((step) => step.operation === "fabric/61"), []);
   assert.deepEqual(await sent(request), [{ requests: [{ itemId: lake, path: "Files/a" }, { itemId: other, path: "Files/b" }] }]);
@@ -289,18 +291,18 @@ test("elements that are all stated are sent as given, with no lookup", async (t)
 });
 
 test("a member that takes a list resolves each of its entries", async (t) => {
-  const { plan, sent } = await setup(t);
+  const { internal, sent } = await setup(t);
   const request = shares({ each: [table("customer"), { value: "Files/raw" }] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.step), ["g1/body:paths/each:0"]);
   assert.deepEqual(await sent(request), [{ paths: ["Tables/dbo/customer", "Files/raw"] }]);
 });
 
 test("a leaf of a written list may name its record with match", async (t) => {
-  const { plan, sent } = await setup(t);
+  const { internal, sent } = await setup(t);
   const request = rulesOf([{ name: "first", columns: [{ tablePath: table("customer") }, { tablePath: "Files/x" }] }]);
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.step), ["g1/body:rules[].columns[].tablePath/each:0.0"]);
   assert.deepEqual(input(made, "g1/body:rules[].columns[].tablePath").binding.value, [[null, "Files/x"]]);
@@ -324,21 +326,21 @@ test("an element answered in neither form, a match on a member without a lookup,
 });
 
 test("with the lookup off, elements stated as values still plan", async (t) => {
-  const { plan } = await setup(t, []);
-  const made = await plan(grants(["User", "Group"], { each: [{ value: kelly }, { value: finance }] }));
+  const { internal } = await setup(t, []);
+  const made = await internal(grants(["User", "Group"], { each: [{ value: kelly }, { value: finance }] }));
   assert.equal(made.runnable, true);
   assert.deepEqual(input(made, "g1/body:principals[].id").binding, { kind: "value", value: [kelly, finance] });
 });
 
 test("an answer at a matched element's own step ref replaces that element's match, as a run's question for it asks", async (t) => {
-  const { plan, sent } = await setup(t);
+  const { plan, internal, sent } = await setup(t);
   const request = links([named("lake"), named("other")], { each: [table("missing"), { value: "Files/raw" }] });
   request.answers["g1/body:requests[].path/each:0"] = table("customer");
-  const made = await plan(request);
+  const made = await internal(request);
   assert.equal(made.runnable, true);
   assert.deepEqual(input(made, "g1/body:requests[].path").binding.lookups.map(({ match }) => match), [{ "response:value[].name": "customer" }]);
   assert.deepEqual(await sent(request), [{ requests: [{ itemId: lake, path: "Tables/dbo/customer" }, { itemId: other, path: "Files/raw" }] }]);
-  const stated = await plan({ ...request, answers: { ...request.answers, "g1/body:requests[].path/each:0": { value: "Files/x" } } });
+  const stated = await internal({ ...request, answers: { ...request.answers, "g1/body:requests[].path/each:0": { value: "Files/x" } } });
   assert.deepEqual(input(stated, "g1/body:requests[].path").binding, { kind: "value", value: ["Files/x", "Files/raw"] });
   const stray = await refusal(plan({ ...request, answers: { ...request.answers, "g1/body:requests[].path/each:0": { set: "all" } } }));
   assert.equal(stray?.code, errors.form_invalid.code);
@@ -350,13 +352,13 @@ test("a matched element that needs a pick at run time is asked at its own step r
   const { run, state } = await setup(t);
   const request = paged([named("lake"), named("other")], { each: [table("customer"), { value: "Files/raw" }] });
   const pending = await run(request);
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
   assert.equal(question.ref, "g1/body:requests[].path/each:0");
-  const candidate = question.facts.candidates.find((entry) => entry.name === "customer");
+  const candidate = candidateRows(pending, question.ref).find((entry) => entry.name === "customer");
   assert.equal(candidate.id, "Tables/dbo/customer");
   const confirming = await run({ run_id: pending.run_id, answers: { [question.ref]: { token: candidate.token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
   await run({ run_id: pending.run_id, confirm: confirming.confirmation.digest });
   assert.deepEqual(state.sent, [{ requests: [{ itemId: lake, path: "Tables/dbo/customer" }, { itemId: other, path: "Files/raw" }] }]);
 });
@@ -371,10 +373,10 @@ test("an element question survives a restart and is still answered at its step r
   await first.runtime.close();
   const second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: pending.run_id, status: true });
-  assert.equal(restored.questions[0]?.ref, "g1/body:requests[].path/each:0", JSON.stringify(restored.stop ?? restored.questions ?? null));
-  const token = restored.questions[0].facts.candidates.find((entry) => entry.name === "customer").token;
+  assert.equal(runQuestions(restored)[0]?.ref, "g1/body:requests[].path/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));
+  const token = candidateRows(restored, "g1/body:requests[].path/each:0").find((entry) => entry.name === "customer").token;
   const confirming = await second.run({ run_id: pending.run_id, answers: { "g1/body:requests[].path/each:0": { token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
 });
 
 test("after a write, a record picked from the second of two lists for one element keeps its list when the run is restored, and the next element is still asked", async (t) => {
@@ -387,19 +389,19 @@ test("after a write, a record picked from the second of two lists for one elemen
   const first = await setup(t, undefined, runs_root);
   let view = await first.run(request);
   for (let round = 0; view.status === "needs_confirmation" && round < 3; round += 1) view = await first.run({ run_id: view.run_id, confirm: view.confirmation.digest });
-  assert.equal(view.questions?.[0]?.ref, "g2/body:paths/each:0", JSON.stringify(view.stop ?? null));
-  const folder = view.questions[0].facts.candidates.find((entry) => entry.id === "Files/orders");
+  assert.equal(runQuestions(view)[0]?.ref, "g2/body:paths/each:0", JSON.stringify(view.error ?? null));
+  const folder = candidateRows(view, "g2/body:paths/each:0").find((entry) => entry.id === "Files/orders");
   const next = await first.run({ run_id: view.run_id, answers: { "g2/body:paths/each:0": { token: folder.token } } });
-  assert.equal(next.questions?.[0]?.ref, "g2/body:paths/each:1", JSON.stringify(next.stop ?? null));
+  assert.equal(runQuestions(next)[0]?.ref, "g2/body:paths/each:1", JSON.stringify(next.error ?? null));
   await first.runtime.close();
   const second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: view.run_id, status: true });
-  const question = restored.questions?.[0];
-  assert.equal(question?.ref, "g2/body:paths/each:1", JSON.stringify(restored.stop ?? restored.questions ?? null));
-  const sales = question.facts.candidates.find((entry) => entry.id === "Tables/sales/orders");
+  const question = runQuestions(restored)[0];
+  assert.equal(question?.ref, "g2/body:paths/each:1", JSON.stringify(restored.error ?? restored.questions ?? null));
+  const sales = candidateRows(restored, question.ref).find((entry) => entry.id === "Tables/sales/orders");
   const confirming = await second.run({ run_id: view.run_id, answers: { "g2/body:paths/each:1": { token: sales.token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
-  assert.deepEqual(confirming.confirmation.targets.filter((entry) => entry.for === "g2/body:paths").map((entry) => [entry.element, entry.list]), [[[0], folders], [[1], tables]]);
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
+  assert.deepEqual(targetRows(confirming).filter((entry) => entry.ref === "g2/body:paths").map((entry) => [entry.element, entry.id]), [[[0], "Files/orders"], [[1], "Tables/sales/orders"]]);
   await second.run({ run_id: view.run_id, confirm: confirming.confirmation.digest });
   assert.deepEqual(second.state.sent, [{ paths: ["Files/orders", "Tables/sales/orders"] }]);
 });
@@ -412,8 +414,8 @@ test("a list-valued member is checked at its full length, so one matched entry m
 });
 
 test("a written-list element that leaves out a looked-up leaf is not taken for a blank value", async (t) => {
-  const { plan } = await setup(t);
-  const made = await plan(rulesOf([{ name: "first", columns: [{ tablePath: table("customer") }] }, { name: "second" }]));
+  const { internal } = await setup(t);
+  const made = await internal(rulesOf([{ name: "first", columns: [{ tablePath: table("customer") }] }, { name: "second" }]));
   assert.deepEqual(input(made, "g1/body:rules[].columns[].tablePath").binding.value, [[null], null]);
   assert.deepEqual(input(made, "g1/body:rules[].columns[].tablePath").binding.lookups.map(({ at }) => at), [[0, 0]]);
 });
@@ -423,7 +425,7 @@ test("a later element whose kind is not stated, or has no list, is refused", asy
   const unknown = await refusal(plan(grants(["User"], { each: [named("Kelly Jones"), named("Finance")] })));
   assert.equal(unknown?.code, errors.form_invalid.code);
   assert.ok(unknown.message.includes(errors.reasons.lookup_kind_first));
-  assert.ok(unknown.message.includes("g1/body:principals[].id/each:1"));
+  assert.equal(unknown.details.ref, "g1/body:principals[].id/each:1");
   const unlisted = await refusal(plan(grants(["User", "ServicePrincipal"], { each: [named("Kelly Jones"), named("Finance")] })));
   assert.equal(unlisted?.code, errors.form_invalid.code);
   assert.ok(unlisted.message.includes(errors.reasons.lookup_no_list[0] + "ServicePrincipal"));
@@ -436,20 +438,20 @@ test("a source's record match reads each element's own value of the member it eq
 });
 
 test("a context from a member two lists deep takes that element's own value", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { internal, sent, state } = await setup(t);
   const request = { goal: { operations: ["fabric/73"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:groups": { each: [{ requests: [{ itemId: lake, path: table("customer") }, { itemId: other, path: table("customer") }] }] } } };
-  const made = await plan(request);
+  const made = await internal(request);
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.step), ["g1/body:groups[].requests[].path/each:0.0", "g1/body:groups[].requests[].path/each:0.1"]);
   assert.deepEqual(await sent(request), [{ groups: [{ requests: [{ itemId: lake, path: "Tables/dbo/customer" }, { itemId: other, path: "Tables/customer" }] }] }]);
   assert.deepEqual([...state.tableReads].sort(), [lake, other].sort());
 });
 
 test("keyed elements may mix a stated ID with a looked-up one", async (t) => {
-  const { plan, sent } = await setup(t);
-  const asked = (await plan({ goal: { operations: ["fabric/65"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace } } })).questions.find((entry) => entry.ref === "g1/body:principals[].type");
-  assert.equal(asked.answer_forms.each_element, true);
+  const { plan, internal, sent } = await setup(t);
+  const asked = formOf(await plan({ goal: { operations: ["fabric/65"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace } } }), "g1/body:principals[].type");
+  assert.equal(asked.each_element, true);
   const request = grants(["User", "Group"], { each: [{ value: kelly }, named("Finance")] });
-  const made = await plan(request);
+  const made = await internal(request);
   assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]), [["g1/body:principals[].id/each:1", "microsoft-graph/2"]]);
   assert.deepEqual(await sent(request), [{ principals: [{ id: kelly, type: "User" }, { id: finance, type: "Group" }] }]);
 });
@@ -464,19 +466,19 @@ test("after a write, an element question restored from disk still offers its rec
   const first = await setup(t, undefined, runs_root);
   let view = await first.run(request);
   for (let round = 0; view.status === "needs_confirmation" && round < 3; round += 1) view = await first.run({ run_id: view.run_id, confirm: view.confirmation.digest });
-  assert.equal(view.status, "needs_answer", JSON.stringify(view.stop ?? null));
+  assert.equal(view.status, "needs_answer", JSON.stringify(view.error ?? null));
   assert.deepEqual(first.state.sent, [{ displayName: "fresh" }]);
-  assert.equal(view.questions[0].ref, "g2/body:paths/each:0");
+  assert.equal(runQuestions(view)[0].ref, "g2/body:paths/each:0");
   await first.runtime.close();
   const second = await setup(t, undefined, runs_root);
   const restored = await second.run({ run_id: view.run_id, status: true });
-  const question = restored.questions[0];
-  assert.equal(question?.ref, "g2/body:paths/each:0", JSON.stringify(restored.stop ?? restored.questions ?? null));
-  assert.deepEqual([question.answer_forms.value, question.answer_forms.with], [undefined, undefined]);
-  assert.deepEqual(question.facts.candidates.map((entry) => entry.id).sort(), ["Tables/dbo/orders", "Tables/sales/orders"]);
-  const picked = question.facts.candidates.find((entry) => entry.id === "Tables/sales/orders");
+  const question = runQuestions(restored)[0];
+  assert.equal(question?.ref, "g2/body:paths/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));
+  assert.deepEqual([question.form.value, question.form.with], [undefined, undefined]);
+  assert.deepEqual(candidateRows(restored, question.ref).map((entry) => entry.id).sort(), ["Tables/dbo/orders", "Tables/sales/orders"]);
+  const picked = candidateRows(restored, question.ref).find((entry) => entry.id === "Tables/sales/orders");
   let after = await second.run({ run_id: view.run_id, answers: { [question.ref]: { token: picked.token } } });
   for (let round = 0; after.status === "needs_confirmation" && round < 3; round += 1) after = await second.run({ run_id: view.run_id, confirm: after.confirmation.digest });
-  assert.equal(after.status, "completed", JSON.stringify(after.stop ?? after.questions ?? null));
+  assert.equal(after.status, "completed", JSON.stringify(after.error ?? after.questions ?? null));
   assert.deepEqual(second.state.sent, [{ paths: ["Tables/sales/orders", "Files/raw"] }]);
 });

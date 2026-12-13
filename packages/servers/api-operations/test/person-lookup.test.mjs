@@ -7,8 +7,8 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, optionalEntries, stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun } from "./support/runs.mjs";
+import { formOf, inputEntries, optionalEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -134,29 +134,32 @@ const sent = async (t, path) => {
 };
 
 test("a person input with a lookup is asked for a stated value or a record named with match", async (t) => {
-  const { plan } = await setup(t);
-  const asked = (await plan(create())).questions.find((entry) => entry.ref === "g1/body:target.path");
-  assert.equal(asked.answer_forms.value, true);
-  assert.deepEqual(asked.answer_forms.match, ["name"]);
-  assert.equal(asked.ask, [texts.source_lookup_ask[0], "target.path of Links_Create", texts.source_lookup_ask[1], `${tables} (fabric/61)`, texts.source_lookup_ask[2]].join(""));
+  const { plan, runtime } = await setup(t);
+  const asked = questionOf(await plan(create()), "g1/body:target.path");
+  assert.equal(asked.form.value, true);
+  assert.deepEqual(asked.form.match, ["name"]);
+  assert.equal(asked.ask, undefined);
+  const internal = (await planOf(runtime, create())).questions.find((entry) => entry.ref === "g1/body:target.path");
+  assert.equal(internal.ask, [texts.source_lookup_ask[0], "target.path of Links_Create", texts.source_lookup_ask[1], `${tables} (fabric/61)`, texts.source_lookup_ask[2]].join(""));
 });
 
 test("a value the person states is sent exactly and the list is not read", async (t) => {
-  const { plan } = await setup(t);
+  const { plan, runtime } = await setup(t);
   const made = await plan(create({ value: "Files/raw/a.csv" }));
   assert.equal(made.runnable, true);
-  assert.deepEqual(stepEntries(made).map((step) => step.operation), ["fabric/62"]);
+  assert.deepEqual(stepEntries(await planOf(runtime, create({ value: "Files/raw/a.csv" }))).map((step) => step.operation), ["fabric/62"]);
   const { state } = await sent(t, { value: "Files/raw/a.csv" });
   assert.deepEqual(state.sent, [{ target: { path: "Files/raw/a.csv" } }]);
   assert.equal(state.reads, 0);
 });
 
 test("a record named with match is looked up and its location's path is sent from the stated segment on", async (t) => {
-  const { plan } = await setup(t);
+  const { plan, runtime } = await setup(t);
   const made = await plan(create({ match: { name: "Customer" } }));
   assert.equal(made.runnable, true);
-  assert.deepEqual(stepEntries(made).map((step) => [step.step, step.operation, step.role]), [["g1/body:target.path", "fabric/61", "lookup"], ["g1", "fabric/62", "goal"]]);
-  assert.equal(inputEntries(made).find((entry) => entry.ref === "g1/body:target.path").binding.kind, "select");
+  const internal = await planOf(runtime, create({ match: { name: "Customer" } }));
+  assert.deepEqual(stepEntries(internal).map((step) => [step.step, step.operation, step.role]), [["g1/body:target.path", "fabric/61", "lookup"], ["g1", "fabric/62", "goal"]]);
+  assert.equal(inputEntries(internal).find((entry) => entry.ref === "g1/body:target.path").binding.kind, "select");
   for (const [name, path] of [["Customer", "Tables/dbo/Customer"], ["scratch", "Tables/scratch"], ["Spaced", "Tables/dbo/Order Lines"]]) {
     const { state } = await sent(t, { match: { name } });
     assert.deepEqual(state.sent, [{ target: { path } }], name);
@@ -165,9 +168,10 @@ test("a record named with match is looked up and its location's path is sent fro
 
 test("a record whose location has another scheme sends nothing: the run asks for the exact value instead", async (t) => {
   const { status, state, pending } = await sent(t, { match: { name: "Elsewhere" } });
-  assert.equal(status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
-  assert.deepEqual([question.ref, question.kind, question.answer_forms.value], ["g1/body:target.path", "person", true]);
+  assert.equal(status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
+  assert.deepEqual([question.ref, question.form.value, question.form.id], ["g1/body:target.path", true, undefined]);
+  assert.equal(pending.error.code, "identity_unsendable");
   assert.ok(question.ask.includes("Elsewhere"));
   assert.ok(question.ask.includes("abfss://"));
   assert.deepEqual(state.sent, []);
@@ -181,22 +185,23 @@ const offSays = (label, operation) => [texts.source_lookup_off[0], label, texts.
 
 test("with the list's lookup off, the input is asked as a stated value and a match is refused", async (t) => {
   const { plan } = await setup(t);
-  const asked = (await plan(owners())).questions.find((entry) => entry.ref === "g1/body:owner");
+  const asked = questionOf(await plan(owners()), "g1/body:owner");
   assert.equal(asked.ask, offSays("owner of Owners_Set", "microsoft-graph/1"));
-  assert.equal(asked.answer_forms.match, undefined);
+  assert.equal(asked.form.match, undefined);
   const refused = await refusal(plan(owners({ match: { displayName: "Kelly" } })));
   assert.equal(refused?.code, errors.form_invalid.code);
   assert.ok(refused.message.includes(offSays("owner of Owners_Set", "microsoft-graph/1")));
   assert.equal((await plan(owners({ value: "kelly" }))).runnable, true);
   const { plan: granted } = await setup(t, ["User.Read.All"]);
-  assert.deepEqual((await granted(owners())).questions.find((entry) => entry.ref === "g1/body:owner").answer_forms.match, ["displayName"]);
+  assert.deepEqual(formOf(await granted(owners()), "g1/body:owner").match, ["displayName"]);
 });
 
 test("an optional input with a lookup that is not answered is left out, with no question", async (t) => {
-  const { plan } = await setup(t);
+  const { plan, runtime } = await setup(t);
   const made = await plan(create({ value: "Files/raw/a.csv" }));
-  assert.deepEqual(optionalEntries(made).find((entry) => entry.ref === "g1/body:target.alias")?.kind, "person");
-  assert.equal(made.questions.some((entry) => entry.ref === "g1/body:target.alias"), false);
+  assert.deepEqual(optionalEntries(await planOf(runtime, create({ value: "Files/raw/a.csv" }))).find((entry) => entry.ref === "g1/body:target.alias")?.kind, "person");
+  assert.deepEqual(formOf(made, "g1/body:target.alias"), { value: true });
+  assert.equal(rowsOf(made.questions).some((entry) => entry.ref === "g1/body:target.alias"), false);
 });
 
 test("a stated value of an input with a lookup is still checked, and a value the contract refuses points to match", async (t) => {
@@ -212,7 +217,7 @@ test("a stated value of an input with a lookup is still checked, and a value the
 test("a first page without a next page token is the whole list, so one match is taken without a pick", async (t) => {
   const { state, runtime } = await setup(t);
   const pending = await settledRun(runtime, marks({ match: { name: "Customer" } }), signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.deepEqual(state.sent, [{ path: "Tables/dbo/Customer" }]);
 });
@@ -220,19 +225,20 @@ test("a first page without a next page token is the whole list, so one match is 
 test("an input with a source lookup asks for a value or a match, and a record picked from a first page is sent by its path", async (t) => {
   const { plan, state, runtime } = await setup(t);
   state.next = "more";
-  const asked = (await plan(marks())).questions.find((entry) => entry.ref === "g1/body:path");
+  const asked = (await planOf(runtime, marks())).questions.find((entry) => entry.ref === "g1/body:path");
   assert.deepEqual([asked.kind, asked.answer_forms.match], ["person", ["name"]]);
+  assert.deepEqual(formOf(await plan(marks()), "g1/body:path").match, ["name"]);
   assert.equal(asked.ask, [texts.source_lookup_ask[0], "path of Marks_Create", texts.source_lookup_ask[1], `${tables}/page (fabric/65)`, texts.source_lookup_ask[2]].join(""));
   const request = marks({ match: { name: "Customer" } });
   assert.equal((await plan(request)).runnable, true);
   const pending = await settledRun(runtime, request, signal);
   assert.equal(pending.status, "needs_answer");
-  const question = pending.questions[0];
-  assert.deepEqual([question.ref, question.kind, question.answer_forms.value], ["g1/body:path", "person", true]);
-  const candidate = question.facts.candidates.find((entry) => entry.name === "Customer");
+  const [question] = runQuestions(pending);
+  assert.deepEqual([question.ref, question.form.value, question.form.token], ["g1/body:path", true, true]);
+  const candidate = candidateRows(pending, "g1/body:path").find((entry) => entry.name === "Customer");
   assert.equal(candidate.id, "Tables/dbo/Customer");
   const confirming = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:path": { token: candidate.token } } }, signal);
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop));
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error));
   await settledRun(runtime, { run_id: pending.run_id, confirm: confirming.confirmation.digest }, signal);
   assert.deepEqual(state.sent, [{ path: "Tables/dbo/Customer" }]);
 });
@@ -250,17 +256,18 @@ test("an input with a lookup may take the same record as another input reading t
 });
 
 test("an input with a lookup takes the value an earlier goal hands over, without being asked", async (t) => {
-  const { plan } = await setup(t);
-  const made = await plan({ goal: { operations: ["fabric/67", "fabric/68"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:name": { value: "Fresh" }, "g2/path_parameters:workspaceId": { value: workspace } } });
-  assert.equal(made.questions.some((question) => question.ref === "g2/body:table"), false);
-  assert.deepEqual(inputEntries(made).find((entry) => entry.ref === "g2/body:table").binding, { kind: "hand_over", step: "g1", returns: "response:name" });
+  const { plan, runtime } = await setup(t);
+  const request = { goal: { operations: ["fabric/67", "fabric/68"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:name": { value: "Fresh" }, "g2/path_parameters:workspaceId": { value: workspace } } };
+  const made = await plan(request);
+  assert.equal(rowsOf(made.questions).some((question) => question.ref === "g2/body:table"), false);
+  assert.deepEqual(inputEntries(await planOf(runtime, request)).find((entry) => entry.ref === "g2/body:table").binding, { kind: "hand_over", step: "g1", returns: "response:name" });
 });
 
 test("a set whose records include one with no value to send stops and names it", async (t) => {
   const { run, state } = await setup(t);
   const stopped = await run(create({ set: "all" }));
-  assert.equal(stopped.stop?.reason, "identity_unsendable", JSON.stringify(stopped));
-  assert.ok(stopped.stop.detail.includes("Elsewhere"));
+  assert.equal(stopped.error?.code, "identity_unsendable", JSON.stringify(stopped));
+  assert.ok(stopped.error.message.includes("Elsewhere"));
   assert.deepEqual(state.sent, []);
 });
 
@@ -268,18 +275,18 @@ test("a pick offers only records with a value that can be sent", async (t) => {
   const { run, state } = await setup(t);
   state.next = "more";
   const pending = await run(marks({ match: { name: "Elsewhere" } }));
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  assert.equal((pending.questions[0].facts.candidates ?? []).some((entry) => entry.name === "Elsewhere"), false);
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  assert.equal(candidateRows(pending).some((entry) => entry.name === "Elsewhere"), false);
 });
 
 test("a record with no value to send, met while repeating over a set, is asked for that item", async (t) => {
   const { run, state } = await setup(t);
   const pending = await run({ goal: { operations: ["fabric/70"] }, answers: { "g1/path_parameters:workspaceId": { set: "all" }, "g1/body:target.path": { match: { name: "Elsewhere" } } } });
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
   assert.equal(question.ref, "g1/body:target.path");
-  assert.equal(typeof question.facts.request_item, "number");
-  assert.equal(typeof question.facts.selection_scope, "string");
-  assert.deepEqual(question.facts.selection_spec, { match: { "response:value[].name": "Elsewhere" } });
+  assert.equal(pending.error.code, "identity_unsendable");
+  assert.ok(question.ask.includes("Elsewhere") && question.ask.includes("abfss://"), question.ask);
+  assert.deepEqual([question.form.value, question.form.id], [undefined, true]);
   assert.deepEqual(state.sent, []);
 });

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusReader } from "./support/corpus-reader.mjs";
-import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { loadKin } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { candidateRows, itemRows, runQuestions, settledRunner, tableRows, writeRows } from "./support/runs.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 
 const signal = new AbortController().signal;
@@ -70,14 +70,13 @@ test("a set whose records were all found only through the other plane sends noth
   const { invoker, start } = await setup(connectionHandlers());
   const result = await start(goal(["fabric/71"]), every("AnalysisServices"));
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "in_kind_only");
-  assert.equal(result.withheld.count, 2);
-  assert.deepEqual(result.withheld.targets.map((target) => [target.id, target.found_through]), [["c-9", "power-bi/71"], ["c-8", "power-bi/71"]]);
+  assert.equal(result.error.code, "in_kind_only");
+  assert.equal(result.withheld.count, undefined);
+  assert.deepEqual(tableRows(result.withheld, "id").map((target) => [target.id, target.found_through]), [["c-9", "power-bi/71"], ["c-8", "power-bi/71"]]);
+  assert.match(result.withheld.reason, /power-bi\/71/u);
+  assert.match(result.error.message, /2/u);
   assert.equal(result.confirmation, undefined);
   assert.equal(sentTo(invoker, "fabric/71").length, 0);
-  const selection = result.steps.find((step) => step.step === "g1/path_parameters:connectionId");
-  assert.equal(selection.selected_in_kind_only, 2);
-  assert.equal(selection.in_kind[0].failures.length, 1);
 });
 
 test("a mixed set confirms and writes its own plane's records and withholds the rest", async () => {
@@ -87,13 +86,14 @@ test("a mixed set confirms and writes its own plane's records and withholds the 
   assert.equal(pending.confirmation.set.count, 2);
   assert.equal(pending.confirmation.set.sent_to, 1);
   assert.deepEqual(pending.confirmation.set.targets.map((target) => [target.id, target.found_through ?? null, target.withheld ?? false]), [["c-2", null, false], ["c-7", "power-bi/71", true]]);
-  assert.equal(pending.confirmation.withheld.count, 1);
+  assert.deepEqual(tableRows(pending.confirmation.withheld, "id").map((target) => target.id), ["c-7"]);
   assert.equal(pending.confirmation.set.in_kind[0].failures.length, 1);
-  assert.equal(pending.confirmation.writes[0].requests, 1);
+  assert.equal(writeRows(pending).length, 1);
+  assert.equal(pending.confirmation.requests, undefined);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(sentTo(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["c-2"]);
-  assert.deepEqual(done.items.map((item) => item.outcomes.g1), ["completed", "withheld"]);
+  assert.deepEqual(itemRows(done).map((item) => item.outcome), ["completed", "withheld"]);
 });
 
 test("a write declared for in-kind-only records is confirmed with their origin and sent", async () => {
@@ -111,9 +111,9 @@ test("an empty set says what the list holds and that the other plane was read", 
   const { start } = await setup(connectionHandlers());
   const result = await start(goal(["fabric/71"]), every("Analysis Services"));
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "empty_set");
-  assert.match(result.stop.detail, /AnalysisServices/u);
-  assert.match(result.stop.detail, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);
+  assert.equal(result.error.code, "empty_set");
+  assert.match(result.error.message, /AnalysisServices/u);
+  assert.match(result.error.message, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);
 });
 
 test("a condition on a member the other plane does not supply leaves those records out and says so", async () => {
@@ -135,7 +135,7 @@ test("a stated id finds a record only the other plane lists; a read uses it and 
   const writing = await setup(connectionHandlers());
   const refused = await writing.start(goal(["fabric/71"]), byId);
   assert.equal(refused.status, "stopped");
-  assert.equal(refused.stop.reason, "in_kind_only");
+  assert.equal(refused.error.code, "in_kind_only");
   assert.equal(sentTo(writing.invoker, "fabric/71").length, 0);
 });
 
@@ -143,11 +143,11 @@ test("a token for an in-kind-only record keeps its origin when it is used in ano
   const { invoker, start } = await setup(connectionHandlers());
   const asked = await start(goal(["fabric/72"]), { "g1/path_parameters:connectionId": { match: { displayName: "Nope" } } });
   assert.equal(asked.status, "needs_answer");
-  const candidate = asked.questions[0].facts.candidates.find((entry) => entry.id === "c-9");
-  assert.equal(asked.questions[0].facts.in_kind[0].added, 3);
+  const candidate = candidateRows(asked).find((entry) => entry.id === "c-9");
+  assert.match(runQuestions(asked)[0].ask, /power-bi\/71 was also read: 3 records added/u);
   const refused = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { token: candidate.token } });
   assert.equal(refused.status, "stopped");
-  assert.equal(refused.stop.reason, "in_kind_only");
+  assert.equal(refused.error.code, "in_kind_only");
   assert.equal(sentTo(invoker, "fabric/71").length, 0);
 });
 
@@ -165,8 +165,8 @@ test("a throttled in-kind read stops the run instead of being skipped", async ()
   const { start } = await setup(connectionHandlers({ "power-bi/71": () => ({ status: "throttled", sent: true, http_status: 429, retry_after_ms: 1 }) }));
   const result = await start(goal(["fabric/70"]));
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "throttled");
-  assert.match(result.stop.detail, /^While reading the in-kind list power-bi\/71 for gatewayId gw-a: /u);
+  assert.equal(result.error.code, "throttled");
+  assert.match(result.error.message, /^While reading the in-kind list power-bi\/71 for gatewayId gw-a: /u);
 });
 
 test("a refusal before anything is sent ends the fan-out and is not repeated", async () => {
@@ -187,7 +187,7 @@ test("the plan names the in-kind read on its step and its digest covers the join
   const joined = await buildPlan(withKin, request);
   const plain = await buildPlan(without, request);
   assert.notEqual(joined.plan_sha256, plain.plan_sha256);
-  const step = stepEntries(planView(joined)).find((entry) => entry.step === "g1");
+  const step = stepEntries(joined).find((entry) => entry.step === "g1");
   assert.deepEqual(step.in_kind, [{ group: "connections", resource: "Connections and gateway data sources", operation: "power-bi/71", name: "Gateways_GetDatasources", list: "response:value[]", also_reads: ["power-bi/70"], writes: [] }]);
   assert.ok(joined.operations.some((operation) => operation.id === "power-bi/71") && joined.operations.some((operation) => operation.id === "power-bi/70"));
   const other = parsePlanRequest({ goal: goal(["fabric/1"]), answers: {} });
@@ -279,15 +279,16 @@ test("a set that fills a list input leaves in-kind-only records out of the reque
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.confirmation.set.count, 7);
   assert.equal(pending.confirmation.set.sent_to, 4);
-  assert.equal(pending.confirmation.withheld.count, 3);
-  assert.equal(pending.confirmation.writes[0].requests, 2);
+  assert.equal(tableRows(pending.confirmation.withheld, "id").length, 3);
+  assert.equal(pending.confirmation.withheld.count, undefined);
+  assert.equal(writeRows(pending).length, 2);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(sentTo(invoker, "fabric/73").flatMap((entry) => entry.values["body:connections"]), ["c-1", "c-2", "c-3", "c-4"]);
   const none = await setup(connectionHandlers({ "fabric/70": () => completed({ value: [] }), "power-bi/71": (values) => completed({ value: values["path:gatewayId"] === "gw-own" ? [{ id: "c-7", gatewayId: "gw-own", datasourceType: "SharePointList" }] : [] }) }));
   const stopped = await none.start(goal(["fabric/73"]), answers);
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "in_kind_only");
+  assert.equal(stopped.error.code, "in_kind_only");
   assert.equal(sentTo(none.invoker, "fabric/73").length, 0);
 });
 
@@ -300,8 +301,8 @@ test("a value copied from a record stops the run when the other plane does not s
   };
   const result = await start(goal(["fabric/74"]), answers);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "in_kind_member_unmapped");
-  assert.match(result.stop.detail, /connectivityType is not available for a record found only through power-bi\/71/u);
+  assert.equal(result.error.code, "in_kind_member_unmapped");
+  assert.match(result.error.message, /connectivityType is not available for a record found only through power-bi\/71/u);
   assert.equal(sentTo(invoker, "fabric/74").length, 0);
 });
 
@@ -326,7 +327,7 @@ test("a cancelled call is not turned into a skipped in-kind read", async () => {
   const { invoker, start } = await setup(handlers, kinDocument(), { signal: controller.signal });
   const result = await start(goal(["fabric/70"]));
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "failed");
+  assert.equal(result.error.code, "failed");
   assert.equal(sentTo(invoker, "power-bi/71").length, 1);
 });
 
@@ -363,7 +364,7 @@ test("a join whose other operation has no usable value source is shown as unavai
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"]), answers: {} };
   const plan = await buildPlan(corpus, parsePlanRequest(request));
-  assert.match(stepEntries(planView(plan))[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);
+  assert.match(stepEntries(plan)[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);
   const result = await runner.handle({ ...request }, context, signal);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
@@ -374,14 +375,14 @@ test("a token from another list is refused as the target of a write", async () =
   const { invoker, start } = await setup(connectionHandlers());
   const asked = await start(goal(["power-bi/71"]), { "g1/path_parameters:gatewayId": { match: { name: "Nope" } } });
   assert.equal(asked.status, "needs_answer");
-  const gateway = asked.questions[0].facts.candidates[0];
+  const [gateway] = candidateRows(asked);
   const refused = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { token: gateway.token } });
   assert.equal(refused.status, "stopped");
-  assert.equal(refused.stop.reason, "token_unknown");
+  assert.equal(refused.error.code, "token_unknown");
   assert.equal(refused.confirmation, undefined);
   assert.equal(sentTo(invoker, "fabric/71").length, 0);
   const reading = await start(goal(["fabric/72"]), { "g1/path_parameters:connectionId": { token: gateway.token } });
-  assert.equal(reading.stop.reason, "token_unknown");
+  assert.equal(reading.error.code, "token_unknown");
   assert.equal(sentTo(invoker, "fabric/72").length, 0);
 });
 
@@ -393,14 +394,14 @@ test("a read goal still runs for a record whose write is withheld, and the singl
   };
   const result = await start(goal(["fabric/72", "fabric/71"]), answers);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "in_kind_only");
-  assert.deepEqual(result.items.map((item) => [item.outcomes.g1, item.outcomes.g2]), [["completed", "withheld"], ["completed", "withheld"]]);
+  assert.equal(result.error.code, "in_kind_only");
+  assert.deepEqual(itemRows(result).map((item) => [item.outcome.g1, item.outcome.g2]), [["completed", "withheld"], ["completed", "withheld"]]);
   assert.deepEqual(sentTo(invoker, "fabric/72").map((entry) => entry.values["path:connectionId"]), ["c-9", "c-8"]);
   assert.equal(sentTo(invoker, "fabric/71").length, 0);
   const single = await setup(connectionHandlers());
   const byId = await single.start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { id: "c-9" } });
-  assert.equal(byId.stop.reason, "in_kind_only");
-  assert.deepEqual(byId.withheld.targets, [{ name: "c-9", id: "c-9", found_through: "power-bi/71" }]);
+  assert.equal(byId.error.code, "in_kind_only");
+  assert.deepEqual(tableRows(byId.withheld, "id"), [{ name: "c-9", id: "c-9", found_through: "power-bi/71" }]);
   assert.equal(byId.outcome.outcomes.g1, "withheld");
 });
 
@@ -410,8 +411,7 @@ test("a combined list says when the other plane was not fully read, in the resul
   assert.equal(listed.result.list_complete, true);
   assert.equal(listed.result.in_kind_complete, false);
   const asked = await partial.start(goal(["fabric/72"]), { "g1/path_parameters:connectionId": { match: { displayName: "Nope" } } });
-  assert.equal(asked.questions[0].facts.in_kind_complete, false);
-  assert.match(asked.questions[0].ask, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);
+  assert.match(runQuestions(asked)[0].ask, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);
   const whole = await setup(connectionHandlers({ "power-bi/71": () => completed({ value: [] }) }));
   const full = await whole.start(goal(["fabric/70"]));
   assert.equal(full.result.in_kind_complete, true);
@@ -420,11 +420,11 @@ test("a combined list says when the other plane was not fully read, in the resul
 test("a token in a set condition is accepted only from the list that condition names", async () => {
   const { invoker, start } = await setup({ ...listHandlers(), ...connectionHandlers() });
   const asked = await start(goal(["fabric/72"]), { "g1/path_parameters:connectionId": { match: { displayName: "Nope" } } });
-  const connection = asked.questions[0].facts.candidates[0];
+  const [connection] = candidateRows(asked);
   const folder = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/body:items": { set: { where: { folderId: "Q1" } } } };
   const wrong = await start(goal(["fabric/3"]), { ...folder, "g1/body:items/where:folderId": { token: connection.token } });
   assert.equal(wrong.status, "stopped");
-  assert.equal(wrong.stop.reason, "token_unknown");
+  assert.equal(wrong.error.code, "token_unknown");
   assert.equal(sentTo(invoker, "fabric/3").length, 0);
   const corpus = planningCorpus({ kin: await kinFor(kinDocument()) });
   const plain = { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Web" } } }, "g1/path_parameters:connectionId/where:connectionDetails.type": { token: connection.token } };

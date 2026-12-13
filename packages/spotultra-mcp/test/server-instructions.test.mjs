@@ -68,12 +68,17 @@ test("an unknown server_id is refused with the servers", async (t) => {
   }
 });
 
-test("the shipped api-operations index lists every tool with exactly its top-level parameters, and each has its files", async () => {
+test("the shipped api-operations index lists every tool with top-level parameters in schema order, each has its file, and the tool page names every parameter it leaves out", async () => {
   const index = JSON.parse(await readFile(join(shipped, files.index_file), "utf8"));
-  assert.deepEqual(index, Object.fromEntries(apiTools.map((tool) => [tool.name, Object.keys(tool.input_schema.properties)])));
+  assert.deepEqual(Object.keys(index), apiTools.map((tool) => tool.name));
   await readFile(join(shipped, files.server_file + files.extension), "utf8");
-  for (const [tool, parameters] of Object.entries(index)) {
-    for (const name of [files.tool_file, ...parameters]) await readFile(join(shipped, tool, name + files.extension), "utf8");
+  for (const tool of apiTools) {
+    const properties = Object.keys(tool.input_schema.properties);
+    const listed = index[tool.name];
+    assert.deepEqual(listed, properties.filter((name) => listed.includes(name)), tool.name);
+    const page = await readFile(join(shipped, tool.name, files.tool_file + files.extension), "utf8");
+    for (const name of listed) await readFile(join(shipped, tool.name, name + files.extension), "utf8");
+    for (const name of properties.filter((property) => !listed.includes(property))) assert.ok(page.includes(`\`${name}\``) || page.includes(`"${name}":`), `${tool.name} ${name}`);
   }
 });
 

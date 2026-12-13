@@ -49,7 +49,8 @@ test("a search carries no gap answer, and reports a gaps file that could not be 
   const gaps = await loadGaps(corpusReader(file, gapsDocument()), live);
   const result = await operationHandlers.operation_search({ gaps, catalog, sources }, { dimensions: ["share", "connection", "whole", null, "workspace", null, "user"] });
   assert.equal(result.capability_gaps, undefined);
-  assert.deepEqual(result.items, [{ id: "fabric/71" }]);
+  assert.deepEqual(result.items, { columns: ["id"], rows: [["fabric/71"]] });
+  assert.deepEqual([result.filters, result.offset, result.next_offset, result.limit], [undefined, undefined, undefined, 20]);
   assert.equal(result.capability_gaps_unavailable, undefined);
   const broken = await loadGaps(corpusReader(file, "{"), live);
   const refused = await operationHandlers.operation_search({ gaps: broken, catalog, sources }, { dimensions: ["share", "connection", "whole", null, "workspace", null, "user"] });

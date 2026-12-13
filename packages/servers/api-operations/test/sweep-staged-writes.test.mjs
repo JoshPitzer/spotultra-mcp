@@ -5,6 +5,12 @@ import { answered } from "./support/driver.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { planOf } from "./support/plan-groups.mjs";
+import { readFile } from "node:fs/promises";
+
+const runTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
+const missingRequired = runTexts.compose_violations.missing_required.at(-1);
+const uncomposable = runTexts.later_write_refused[2];
 
 function pairs(api) {
   const found = new Map();
@@ -29,19 +35,19 @@ test("a plan of two writes tied by a handed-over value never sends its first wri
     try { made = await answered(api, [producer, consumer], { set: false }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     counts.pairs += 1;
+    const { proposed } = await planOf(api, { goal: made.goal, answers: made.answers });
     const dormant = (valueSourceOf(consumer).choices ?? []).filter((choice) => choice.applies !== "always" && made.answers[`g2/choice:${choice.at}`] === undefined && !Object.keys(made.answers).some((ref) => ref.startsWith(`g2/${choice.at}`)));
-    for (const proposal of made.plan.proposed ?? []) {
+    for (const proposal of proposed) {
       const member = proposal.ref.slice(proposal.ref.indexOf("/") + 1);
       assert.ok(!dormant.some((choice) => member.startsWith(`${choice.at}.`)), `${producer}>${consumer}: ${proposal.ref} is proposed under a choice nobody opened`);
     }
     calls.length = 0;
     const first = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-    if (first.stop?.reason === "compose_refused") {
+    if (first.error?.code === "compose_refused") {
       assert.equal(calls.filter((call) => call.method !== "GET").length, 0, `${producer}>${consumer}: nothing is written`);
-      if (/^Nothing was sent\. The plan sends /u.test(first.stop.detail)) {
-        assert.match(first.stop.detail, new RegExp(`The plan sends ${consumer} after ${producer}`, "u"));
-        assert.deepEqual([first.stop.facts.operation, first.stop.facts.after], [consumer, producer]);
-        assert.ok(first.stop.facts.error.violations.length >= 1 || typeof first.stop.facts.error.code === "string", `${producer}>${consumer} names the input or the refusal`);
+      if (/^Nothing was sent\. The plan sends /u.test(first.error.message)) {
+        assert.match(first.error.message, new RegExp(`The plan sends ${consumer} after ${producer}`, "u"));
+        assert.ok(first.error.message.includes(`${uncomposable}: `) && first.error.message.split(`${uncomposable}: `)[1].trim().length > 0, `${producer}>${consumer} names the input or the refusal`);
         counts.stopped_before_writing += 1;
       }
       continue;
@@ -49,9 +55,9 @@ test("a plan of two writes tied by a handed-over value never sends its first wri
     if (first.status !== "needs_confirmation") continue;
     counts.staged += 1;
     const second = await settledRun(api, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
-    const unreturned = second.stop?.reason === "compose_refused" && (made.plan.proposed ?? []).length > 0 && (second.stop.facts?.error?.violations ?? []).length > 0 && second.stop.facts.error.violations.every((violation) => violation.code === "missing_required");
+    const unreturned = second.error?.code === "compose_refused" && proposed.length > 0 && second.error.message.includes(missingRequired);
     if (unreturned) { counts.not_returned_by_the_generated_service += 1; continue; }
-    assert.notEqual(second.stop?.reason, "compose_refused", `${producer}>${consumer} broke after its first write: ${second.stop?.detail}`);
+    assert.notEqual(second.error?.code, "compose_refused", `${producer}>${consumer} broke after its first write: ${second.error?.message}`);
     if (second.status === "needs_confirmation") counts.second_composed += 1;
   }
   t.diagnostic(JSON.stringify(counts));

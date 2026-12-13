@@ -4,7 +4,7 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { itemRows, readAs, settledRun } from "./support/runs.mjs";
 
 const wanted = "Wanted Text";
 const parents = [guid(1), guid(2)];
@@ -59,22 +59,21 @@ test("a read with a condition on its own records, repeated over a set, reads eve
       return settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     };
     const none = await run([]);
-    if (none.stop?.reason === "compose_refused") { unplanned.push(`${entry.id} compose`); continue; }
-    assert.deepEqual([none.status, none.stop, state.reads.length], ["completed", undefined, 2], entry.id);
+    if (none.error?.code === "compose_refused") { unplanned.push(`${entry.id} compose`); continue; }
+    assert.deepEqual([none.status, none.error, state.reads.length], ["completed", undefined, 2], entry.id);
     assert.deepEqual([none.result.total, none.result.read_for], [0, 2], entry.id);
     assert.ok(none.notes.some((note) => /^No records of .* satisfy the stated conditions\./u.test(note) && /other 0/u.test(note)), `${entry.id} notes the values the parents hold: ${JSON.stringify(none.notes)}`);
     assert.doesNotMatch(JSON.stringify([none.items, none.notes]), /\bsent\b|not_sent|stopped/iu, `${entry.id}: a read that finds nothing says nothing about sending or stopping`);
-    assert.deepEqual(none.items.map((item) => item.outcomes.g1), ["completed", "completed"], `${entry.id}: every parent was read`);
+    assert.deepEqual(itemRows(none).map((item) => item.outcome), ["completed", "completed"], `${entry.id}: every parent was read`);
     for (const [matching, totals] of [[[parents[1]], [0, 1]], [[parents[0]], [1, 0]], [parents, [1, 1]]]) {
       const found = await run(matching);
-      assert.deepEqual([found.status, found.stop, state.reads.length], ["completed", undefined, 2], `${entry.id} ${matching.length} matching: ${JSON.stringify(found.stop)}`);
-      assert.deepEqual(found.items.map((item) => item.reads[0].total), totals, entry.id);
-      assert.deepEqual(found.items.map((item) => item.reads[0].records_read), [2, 2], entry.id);
-      assert.ok(found.items.every((item) => item.reads[0].records.every((record) => record[entry.short] === wanted)), entry.id);
+      assert.deepEqual([found.status, found.error, state.reads.length], ["completed", undefined, 2], `${entry.id} ${matching.length} matching: ${JSON.stringify(found.error)}`);
+      const items = itemRows(found);
+      assert.deepEqual(items.map((item) => item.reads[0].total), totals, entry.id);
+      assert.deepEqual(items.map((item) => item.reads[0].records_read), [2, 2], entry.id);
+      assert.ok(items.every((item) => item.reads[0].records.every((record) => record[entry.short] === wanted)), entry.id);
       assert.deepEqual([found.result.total, found.result.read_for], [matching.length, 2], entry.id);
-      assert.equal(found.conditions_read_as.length, 1, entry.id);
-      const goal = found.steps.find((step) => step.step === "g1");
-      assert.deepEqual([goal.records_read, goal.selected], [4, matching.length], entry.id);
+      assert.equal(readAs(found).length, 1, entry.id);
       const page = await settledRun(api, { run_id: found.run_id, read: { step: "g1" } }, signal);
       assert.equal(page.total, matching.length, entry.id);
       assert.deepEqual(page.records.map((held) => held.parent.id), matching, `${entry.id}: each record is under the parent it was read for`);
@@ -97,12 +96,12 @@ test("a read repeated over a set returns each parent's records and total, the to
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];
     const whole = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-    if (whole.status !== "completed" || whole.items?.[0]?.reads === undefined) continue;
+    if (whole.status !== "completed" || itemRows(whole)[0]?.reads === undefined) continue;
     assert.equal(state.reads.length, 2, entry.id);
-    assert.deepEqual(whole.items.map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].list_complete]), [[2, 2, true], [2, 2, true]], entry.id);
+    assert.deepEqual(itemRows(whole).map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].list_complete]), [[2, 2, true], [2, 2, true]], entry.id);
     assert.deepEqual(whole.result, { step: "g1", total: 4, read_for: 2, records_listed: 4 }, entry.id);
     const cut = await settledRun(api, { goal: made.goal, answers: made.answers, max_items: 3 }, signal);
-    assert.deepEqual(cut.items.map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].records_listed]), [[2, 2, undefined], [2, 1, 1]], entry.id);
+    assert.deepEqual(itemRows(cut).map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].records_listed]), [[2, 2, undefined], [2, 1, 1]], entry.id);
     assert.deepEqual([cut.result.total, cut.result.records_listed], [4, 3], entry.id);
     assert.match(cut.result.rest, /first 3 of 4 records.*"step": "g1", "offset": 3/u, entry.id);
     const rest = await settledRun(api, { run_id: cut.run_id, read: { step: "g1", offset: 3 } }, signal);
@@ -131,8 +130,8 @@ test("a read repeated over a set whose own condition no parent meets ends comple
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];
     const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-    if (run.stop?.reason === "compose_refused") continue;
-    assert.deepEqual([run.status, run.stop, state.reads.length], ["completed", undefined, 0], `${entry.id}: ${JSON.stringify(run.stop)}`);
+    if (run.error?.code === "compose_refused") continue;
+    assert.deepEqual([run.status, run.error, state.reads.length], ["completed", undefined, 0], `${entry.id}: ${JSON.stringify(run.error)}`);
     assert.deepEqual(run.result, { total: 0, read_for: 0, records_listed: 0 }, entry.id);
     assert.ok(run.notes.some((note) => /^No records of .* satisfy the stated conditions\./u.test(note) && note.includes(short)), `${entry.id}: ${JSON.stringify(run.notes)}`);
     assert.doesNotMatch(JSON.stringify(run.notes), /\bsent\b/iu, entry.id);

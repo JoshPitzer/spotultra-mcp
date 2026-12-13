@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completed, listHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { writeRows } from "./support/runs.mjs";
 
 const definitions = {
   "it-1": { parts: [{ path: "definition.pbir", payload: "c2FsZXMtcGJpcg==", payloadType: "InlineBase64" }, { path: "report.json", payload: "c2FsZXMtcmVwb3J0", payloadType: "InlineBase64" }] },
@@ -31,10 +32,8 @@ test("a run reads the definition without asking, stops once for confirmation and
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(writes(invoker, "fabric/365").map((entry) => entry.values), [{ "path:workspaceId": "ws-abc", "path:itemId": "it-1" }]);
   assert.equal(writes(invoker, "fabric/344").length, 0);
-  assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g2"]);
-  assert.deepEqual(pending.confirmation.writes[0].shown[0].body, { "path:workspaceId": "ws-xyz", "body:displayName": "Sales copy", "body:type": "Report", "body:definition.parts": definitions["it-1"].parts });
-  assert.ok(pending.stated.some((entry) => entry.ref === "g1/path_parameters:itemId"));
-  assert.ok(pending.stated.some((entry) => entry.ref === "g2/path_parameters:workspaceId"));
+  assert.deepEqual(writeRows(pending).map((entry) => [entry.operation, entry.body]), [["fabric/344", { "path:workspaceId": "ws-xyz", "body:displayName": "Sales copy", "body:type": "Report", "body:definition.parts": definitions["it-1"].parts }]]);
+  assert.equal(pending.stated, undefined);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "fabric/344").map((entry) => entry.values["body:definition.parts"]), [definitions["it-1"].parts]);
@@ -46,8 +45,8 @@ test("a read that returns no content stops the run before anything is written", 
   const { invoker, start } = setup(copyHandlers({ "fabric/365": () => completed({}) }));
   const stopped = await start(copyGoal, copyOne);
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "handed_value_missing");
-  assert.match(stopped.stop.detail, /g2\/body:definition/u);
+  assert.equal(stopped.error.code, "handed_value_missing");
+  assert.match(stopped.error.message, /g2\/body:definition/u);
   assert.equal(writes(invoker, "fabric/344").length, 0);
 });
 

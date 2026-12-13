@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
-import { confirmedRun, settledRunner } from "./support/runs.mjs";
+import { confirmedRun, settledRunner, writeRows } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const corpus = planningCorpus();
@@ -98,13 +98,13 @@ test("with a one-time write in between, the first confirmation already shows the
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const first = await runner.handle({ goal: tagged, answers: given}, context, signal);
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(first.confirmation.writes.map((write) => write.step), ["g2"]);
+  assert.deepEqual(writeRows(first).map((write) => write.operation), ["fabric/95"]);
   assert.equal(first.confirmation.sets.find((set) => set.ref === "g3/path_parameters:itemId").count, 1);
   const second = await runner.handle({ run_id: first.run_id, confirm: first.confirmation.digest }, context, signal);
   assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(second.confirmation.writes.map((write) => write.step), ["g3"]);
+  assert.deepEqual(writeRows(second).map((write) => write.operation), ["fabric/96"]);
   const done = await runner.handle({ run_id: second.run_id, confirm: second.confirmation.digest }, context, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/96").map((call) => [call.values["path:itemId"], call.values["body:tags"]]), [["w-silver", ["tag-new"]]]);
 });
 
@@ -130,11 +130,13 @@ test("a held item combined with the workspaces of its request's elements is conf
   const made = await buildPlan(corpus, parsePlanRequest({ goal: shortcuts, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const pending = await runner.handle({ goal: shortcuts, answers: given}, context, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  assert.equal(pending.confirmation.writes[0].requests, 1);
-  assert.equal(pending.confirmation.separate_requests, undefined);
-  assert.equal(pending.confirmation.skip_failures?.separate_requests, undefined);
-  assert.equal(pending.confirmation.writes[0].shown[0].item, "West_Silver with West");
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
+  assert.equal(writeRows(pending).length, 1);
+  assert.equal(pending.confirmation.requests, undefined);
+  assert.equal(pending.confirmation.batches, undefined);
+  assert.deepEqual(writeRows(pending)[0].body["path:itemId"], "w-silver");
+  const page = await runner.handle({ run_id: pending.run_id, read: { confirmation: true } }, context, signal);
+  assert.equal(page.writes[0].item, "West_Silver with West");
 });
 
 test("a lookup behind a held input takes a value from the same record as its own context input, so it is sent with the held item's id", async (t) => {
@@ -159,7 +161,7 @@ test("a lookup behind a held input takes a value from the same record as its own
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
   const pending = await runner.handle({ goal: tables, answers: given}, context, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => [call.values["path:itemId"], call.values["query:catalog"]]), [["w-silver", "w-silver"]]);
 });
 
@@ -187,7 +189,7 @@ test("a lookup nested inside the lookup of a held item's input is resolved for e
   assert.deepEqual(made.blocked, []);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const pending = await runner.handle({ goal: tables, answers: given}, context, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => call.values["path:itemId"]), ["w-silver"]);
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/27").map((call) => [call.values["path:itemId"], call.values["query:schema"]]), [["w-silver", "dbo"]]);
 });
@@ -205,7 +207,7 @@ test("a run writes to exactly the records the earlier read selected, in each wor
   t.after(() => runner.close());
   await plan(answers);
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.equal(invoker.sent.filter((call) => call.id === "fabric/98").length, 2);
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/99").map((call) => [call.values["path:workspaceId"], call.values["path:itemId"]]), [["west", "w-silver"], ["east", "e-silver"]]);
 });

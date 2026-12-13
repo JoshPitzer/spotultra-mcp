@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { itemRows, settledRun } from "./support/runs.mjs";
+import { planOf } from "./support/plan-groups.mjs";
 import { guid } from "./support/builders.mjs";
 
 const all = () => ({ set: "all" });
@@ -16,10 +17,11 @@ async function inventory(t, operations, answers, routes, expected = "completed")
     return json(routes.get(path));
   });
   const goal = { operations };
-  const plan = await operationHandlers.operation_plan(api, { goal, answers });
-  assert.equal(plan.runnable, true);
+  const reply = await operationHandlers.operation_plan(api, { goal, answers });
+  assert.equal(reply.runnable, true);
+  const plan = await planOf(api, { goal, answers });
   const run = await settledRun(api, { goal, answers}, signal);
-  assert.equal(run.status, expected, JSON.stringify(run.stop));
+  assert.equal(run.status, expected, JSON.stringify(run.error));
   const read = (step) => settledRun(api, { run_id: run.run_id, read: { step } }, signal);
   return { calls, plan, run, read };
 }
@@ -46,7 +48,7 @@ for (const reports of [[], [{ id: guid(2), name: "Revenue" }, { id: guid(3), nam
     assert.deepEqual(calls, [groups, root + "/reports", root + "/datasets", ...pageReads, history]);
     assert.equal((await read("g1")).total, reports.length);
     assert.equal((await read("g2")).total, 1);
-    assert.deepEqual(run.items.map((item) => item.set), [...reports.map(() => "g1/path_parameters:reportId"), "g2/path_parameters:datasetId"]);
+    assert.deepEqual(itemRows(run).map((item) => item.set), [...reports.map(() => "g1/path_parameters:reportId"), "g2/path_parameters:datasetId"]);
   });
 }
 
@@ -93,7 +95,7 @@ for (const bounded of [false, true]) {
       "g1/path_parameters:datasetId": { set: { where: { "power-bi/183": { where: { status: "Failed", ...(bounded ? { startTime: { after: "2026-11-01" } } : {}) } } } } },
     }, routes, bounded ? "completed" : "stopped");
     if (!bounded) {
-      assert.equal(run.stop.reason, "list_incomplete");
+      assert.equal(run.error.code, "list_incomplete");
       assert.deepEqual(calls, [root, paths[0], paths[0] + "/" + model.id + "/refreshes"]);
       assert.ok(!calls.includes(selected));
       return;
@@ -129,7 +131,7 @@ test("Fabric item selection passes the matching folder ID to each workspace's li
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   const run = await settledRun(api, { goal, answers}, signal);
-  assert.equal(run.status, "completed", JSON.stringify(run.stop ?? run.questions));
+  assert.equal(run.status, "completed", JSON.stringify(run.error ?? run.questions));
   assert.equal(run.item_count, 2);
   assert.deepEqual(queries, groups.map((workspace, index) => [workspace.id, guid(10 + index), "false"]));
 });

@@ -54,7 +54,9 @@ function defined(fields: Record<string, unknown>): Record<string, unknown> {
 
 function table(entries: unknown[], fields: Fields): unknown {
   if (entries.length === 0 || !entries.every(isObject)) return entries.map((entry) => isObject(entry) ? defined(fields(entry)) : entry);
-  return { columns: Object.keys(fields({})), rows: entries.map((entry) => Object.values(fields(entry)).map((value) => value ?? null)) };
+  const values = entries.map((entry) => fields(entry));
+  const columns = Object.keys(fields({})).filter((column, index) => index === 0 || values.some((row) => row[column] !== undefined && row[column] !== null));
+  return { columns, rows: values.map((row) => columns.map((column) => row[column] ?? null)) };
 }
 
 function sharedList(list: unknown, shared: Shared): unknown {
@@ -98,8 +100,8 @@ function lookup<T>(entries: Map<string, T>, view: (entries: Map<string, T>) => R
   return entries.size === 0 ? undefined : view(entries);
 }
 
-function linkedOperation(id: string, linked: Linked, rows: Set<string>): unknown {
-  return rows.has(id) || linked.method === undefined || linked.path === undefined ? linked.operation : [linked.operation, linked.method, linked.path];
+function linkedOperation(linked: Linked): unknown {
+  return linked.method === undefined || linked.path === undefined ? linked.operation : [linked.operation, linked.method, linked.path];
 }
 
 export function compactItems(reply: JsonObject): JsonObject {
@@ -112,6 +114,13 @@ export function compactItems(reply: JsonObject): JsonObject {
   const selectors = lookup(shared.selectors, Object.fromEntries);
   const retired = lookup(shared.retired, Object.fromEntries);
   const by_name = lookup(shared.byName, Object.fromEntries);
-  const linked_operations = lookup(shared.names, (names) => Object.fromEntries([...names].map(([id, linked]) => [id, linkedOperation(id, linked, shared.rows)])));
-  return { ...reply, ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
+  const linked = new Map([...shared.names].filter(([id]) => !shared.rows.has(id)));
+  const linked_operations = lookup(linked, (names) => Object.fromEntries([...names].map(([id, entry]) => [id, linkedOperation(entry)])));
+  const { [compactNames.filters]: filters, [compactNames.offset]: offset, [compactNames.next_offset]: next, ...rest } = reply;
+  const kept = {
+    ...(isObject(filters) && Object.keys(filters).length === 0 ? {} : { [compactNames.filters]: filters }),
+    ...(offset === 0 ? {} : { [compactNames.offset]: offset }),
+    ...(next === null ? {} : { [compactNames.next_offset]: next }),
+  };
+  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
 }

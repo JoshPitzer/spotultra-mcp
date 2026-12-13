@@ -22,10 +22,10 @@ function withoutMember(state) {
 }
 
 function notReturned(run, member, label) {
-  assert.deepEqual([run.status, run.stop?.reason], ["stopped", "member_not_returned"], `${label}: ${JSON.stringify(run.stop).slice(0, 300)}`);
-  assert.match(run.stop.detail, new RegExp(`returns no ${member.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} in any of the \\d+ records read`, "u"), label);
-  assert.doesNotMatch(run.stop.detail, /satisfy|no record matches/iu, label);
-  assert.deepEqual(run.stop.facts.members_not_returned, [member], label);
+  assert.deepEqual([run.status, run.error?.code], ["stopped", "member_not_returned"], `${label}: ${JSON.stringify(run.error).slice(0, 300)}`);
+  assert.match(run.error.message, new RegExp(`returns no ${member.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} in any of the \\d+ records read`, "u"), label);
+  assert.doesNotMatch(run.error.message, /satisfy|no record matches/iu, label);
+  assert.deepEqual(Object.keys(run.error), ["code", "message"], label);
 }
 
 test("a read whose condition is on a member the list returns for no record says the list does not return it, for every list that takes a text condition on its own records", async (t) => {
@@ -71,7 +71,7 @@ test("a set whose condition is on a member the list returns for no record never 
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const start = { goal: made.goal, answers: made.answers };
     const held = await settledRun(api, start, signal);
-    if (held.stop?.reason !== "empty_set") continue;
+    if (held.error?.code !== "empty_set") continue;
     seen.add(operation);
     Object.assign(state, { operation, key: plainKey(list.records), member });
     notReturned(await settledRun(api, start, signal), member, `${operation} -> ${consumer.operation}`);
@@ -134,12 +134,13 @@ test("a child list the service refuses for one parent stops the run naming that 
       Object.assign(state, { operation: condition.child.operation, key: "no such key", member, refuse: guid(2) });
       const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
       Object.assign(state, { refuse: undefined });
-      if (run.stop?.facts?.parent === undefined) continue;
-      assert.equal(run.status, "stopped", `${operation}: ${JSON.stringify(run.stop).slice(0, 200)}`);
-      assert.equal(run.stop.facts.parent.id, guid(2), operation);
-      assert.equal(typeof run.stop.facts.list, "string");
-      assert.ok(run.stop.detail.includes(run.stop.facts.list) && run.stop.detail.includes(String(run.stop.facts.parent.name)) && run.stop.detail.includes(guid(2)), `${operation}: ${run.stop.detail}`);
-      assert.match(run.stop.detail, /OperationNotSupportedForItem|400/u, operation);
+      const named = /^The list (\S+) could not be read for the record of (\S+) named (.+) \(ID ([^)]+)\)/u.exec(run.error?.message ?? "");
+      if (named === null) continue;
+      assert.equal(run.status, "stopped", `${operation}: ${JSON.stringify(run.error).slice(0, 200)}`);
+      const [, listed, , parent, id] = named;
+      assert.equal(id, guid(2), operation);
+      assert.ok(listed.length > 0 && parent.length > 0, `${operation}: ${run.error.message}`);
+      assert.match(run.error.message, /OperationNotSupportedForItem|400/u, operation);
       proven += 1;
       break;
     }

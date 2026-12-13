@@ -3,16 +3,15 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { canonicalJson } from "@spotultra/server-core";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
-import { conditionForms } from "../dist/src/planning/catalog.js";
+import { listsView } from "../dist/src/planning/view.js";
+import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 import { requestAnswers } from "../dist/src/planning/request.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
-import { resolveValues } from "./support/catalog.mjs";
-import { stepEntries } from "./support/plan-groups.mjs";
+import { rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const corpus = planningCorpus();
 const config = async (name) => JSON.parse(await readFile(new URL(`../config/planning/${name}.json`, import.meta.url), "utf8"));
-const texts = await config("texts");
 const limits = await config("limits");
 
 const datasetRef = "g1/path_parameters:datasetId";
@@ -25,6 +24,18 @@ async function view(request) {
   return planView(await buildPlan(corpus, parsed), parsed);
 }
 
+function internal(request) {
+  return buildPlan(corpus, parsePlanRequest(request));
+}
+
+function resolved(reply, rows) {
+  return rows.map(({ values, ...row }) => ({ ...row, ...(values === undefined || values === null ? {} : { values: reply.values[values] }) }));
+}
+
+function childRows(reply, key) {
+  return rowsOf(reply.lists[key].child_lists, "member");
+}
+
 function itemsRequest(word) {
   return {
     goal: { operations: ["fabric/2"] },
@@ -33,17 +44,20 @@ function itemsRequest(word) {
 }
 
 test("expand changes only the view: the inputs, questions, runnable, blocked and steps stay the same", async () => {
-  const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
-  const expanded = await view({ goal: refreshGoal, answers: inGroup, lists: true, expand: [historyChild] });
-  for (const field of ["inputs", "questions", "runnable", "blocked", "steps"]) assert.deepEqual(expanded[field], plain[field], field);
-  const row = (result) => result.lists["power-bi/160"].conditions.find((condition) => condition.member === historyChild.child);
-  assert.deepEqual(row(plain), { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
-  const full = resolveValues([row(expanded)], expanded.value_sets)[0];
-  assert.equal(full.conditions.length, row(plain).conditions);
+  const plainRequest = { goal: refreshGoal, answers: inGroup, lists: true };
+  const plain = await view(plainRequest);
+  const expanded = await view({ ...plainRequest, expand: [historyChild] });
+  for (const field of ["questions", "forms", "runnable", "blocked"]) assert.deepEqual(expanded[field], plain[field], field);
+  const [before, after] = [await internal(plainRequest), await internal({ ...plainRequest, expand: [historyChild] })];
+  for (const field of ["inputs", "questions", "runnable", "blocked", "steps"]) assert.deepEqual(after[field], before[field], field);
+  const row = (result) => childRows(result, "power-bi/160").find((condition) => condition.member === historyChild.child);
+  assert.deepEqual(row(plain), { member: "power-bi/183", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
+  const full = row(expanded).expanded;
+  assert.equal(rowsOf(full.conditions).length, row(plain).conditions);
   assert.deepEqual(full.operators, ["where", "none", "count_where"]);
   assert.ok(Array.isArray(full.count_comparisons) && Array.isArray(full.distinct_by));
-  const others = (result) => result.lists["power-bi/160"].conditions.filter((condition) => condition.member !== historyChild.child);
-  assert.deepEqual(resolveValues(others(expanded), expanded.value_sets), resolveValues(others(plain), plain.value_sets));
+  const others = (result) => resolved(result, rowsOf(result.lists["power-bi/160"].conditions));
+  assert.deepEqual(others(expanded), others(plain));
 });
 
 test("expand is refused for a list the plan does not show and for a member that is not one of its child lists, naming the valid ones with their list names", async () => {
@@ -57,58 +71,61 @@ test("expand is refused for a list the plan does not show and for a member that 
 
 test("the expanded child is the one the unknown-member refusal and the index row offer: exactly the same members, with list names, and none whose list cannot be read", async () => {
   const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
-  const rows = plain.lists["power-bi/160"].conditions.filter((condition) => condition.compare === "child_list");
+  const rows = childRows(plain, "power-bi/160");
   const labels = rows.map((row) => `${row.member} (${row.list})`);
   await assert.rejects(view({ goal: refreshGoal, answers: inGroup, expand: [{ list: "power-bi/160", child: "unknown" }] }), (error) => error.message.endsWith(labels.join(", ")));
-  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { region: "Failed" } } } } }), (error) => error.code === "answer_form_invalid" && canonicalJson(error.message.split(": ").slice(1).join(": ").split(", ").filter((name) => name.includes(" ("))) === canonicalJson(labels));
+  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { region: "Failed" } } } } }), (error) => error.code === "answer_form_invalid" && error.details.ref === datasetRef && canonicalJson(error.message.split(": ").slice(1).join(": ").split(", ").filter((name) => name.includes(" ("))) === canonicalJson(labels));
   assert.ok(!labels.some((label) => label.startsWith("power-bi/185")));
 });
 
 test("a child condition stated without expand plans the same as before, and the list's own conditions come back on the goal step with mapped_from", async () => {
   const stated = await view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
   assert.equal(stated.runnable, true);
-  const dataset = await view(itemsRequest("dataset"));
+  const dataset = await internal(itemsRequest("dataset"));
   assert.equal(dataset.runnable, true);
   assert.deepEqual(stepEntries(dataset).find((step) => step.step === "g1").where, [{ member: "response:value[].type", compare: "fixed_values", applied: "after-reading", ref: "g1/list/where:type", value: "SemanticModel", mapped_from: "dataset" }]);
-  const child = await view({ goal: { operations: ["power-bi/160"] }, answers: { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
+  const child = await internal({ goal: { operations: ["power-bi/160"] }, answers: { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
   assert.equal(child.runnable, true);
   const echoed = stepEntries(child).find((step) => step.step === "g1").where;
   assert.deepEqual(echoed.map((condition) => [condition.ref, condition.compare, condition.child?.operation]), [["g1/list/where:power-bi/183", "child_list", "power-bi/183"]]);
   assert.deepEqual(echoed[0].child.where.map((condition) => [condition.ref, condition.value]), [["g1/list/where:power-bi/183/where:status", "Failed"]]);
-  const unanswered = await view({ goal: { operations: ["fabric/2"] }, answers: {} });
+  const unanswered = await internal({ goal: { operations: ["fabric/2"] }, answers: {} });
   assert.ok(stepEntries(unanswered).every((step) => step.where === undefined));
 });
 
-test("condition_forms names the forms the lists use and points to the operation_plan instructions instead of repeating their texts", async () => {
+test("lists carry only their conditions and child lists: the condition forms they take are named in the operation_plan instructions, not in the reply", async () => {
   const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
-  const forms = plain.condition_forms;
-  assert.deepEqual(Object.keys(forms), ["names", "says"]);
-  assert.equal(forms.says, texts.condition_forms_says);
-  assert.ok(forms.names.length > 0 && forms.names.every((name) => Object.values(plain.lists).some((list) => list.forms.includes(name))));
-  assert.equal(Object.values(plain.lists).some((list) => list.expressions !== undefined), false);
+  assert.equal(plain.condition_forms, undefined);
+  assert.ok(Object.values(plain.lists).every((list) => Object.keys(list).every((key) => ["conditions", "child_lists"].includes(key))));
+  assert.ok(Object.values((await internal({ goal: refreshGoal, answers: inGroup, lists: true })).lists).every((list) => list.forms === undefined));
 });
 
-test("an enumeration repeated in lists is sent once under value_sets, one used once stays inline, and resolving gives back every value and meaning", () => {
+test("an enumeration repeated in lists is sent once under values, each condition names its key, and resolving gives back every value", () => {
   const type = { values: ["Report", "SemanticModel"], meanings: { SemanticModel: ["dataset"] } };
   const state = { values: ["Active", "Removed"] };
   const lists = {
-    a: { list: "A", conditions: [{ member: "type", compare: "fixed_values", ...type }, { member: "state", compare: "fixed_values", ...state }], forms: ["absent"] },
+    a: { list: "A", conditions: [{ member: "type", compare: "fixed_values", ...type }, { member: "state", compare: "fixed_values", ...state }] },
     b: { list: "B", conditions: [{ member: "kind", compare: "fixed_values", ...type }, { member: "x/1", compare: "child_list", list: "X", conditions: [{ member: "type", compare: "fixed_values", ...type }] }] },
   };
-  const shown = conditionForms(lists);
-  assert.deepEqual(shown.value_sets, { v0: type });
-  assert.equal(shown.lists.a.conditions[0].values_in, "v0");
-  assert.equal(shown.lists.a.conditions[0].values, undefined);
-  assert.equal(shown.lists.a.conditions[0].meanings, undefined);
-  assert.deepEqual(shown.lists.a.conditions[1], lists.a.conditions[1]);
-  assert.equal(shown.lists.b.conditions[1].conditions[0].values_in, "v0");
-  for (const key of Object.keys(lists)) assert.deepEqual(resolveValues(shown.lists[key].conditions, shown.value_sets), lists[key].conditions);
-  assert.equal(conditionForms({ a: lists.a }).value_sets, undefined);
+  const forms = new ReplyForms();
+  const shown = listsView(lists, undefined, forms).lists;
+  const { values } = forms.toJson();
+  assert.deepEqual(values, { v1: type.values, v2: state.values });
+  assert.deepEqual(rowsOf(shown.a.conditions), [{ member: "type", compare: "fixed_values", values: "v1" }, { member: "state", compare: "fixed_values", values: "v2" }]);
+  assert.deepEqual(rowsOf(shown.b.conditions), [{ member: "kind", compare: "fixed_values", values: "v1" }]);
+  const [child] = rowsOf(shown.b.child_lists);
+  assert.deepEqual([child.member, child.list, child.conditions], ["x/1", "X", 1]);
+  assert.deepEqual(rowsOf(child.expanded.conditions).map((row) => values[row.values]), [type.values]);
+  assert.doesNotMatch(JSON.stringify(shown), /meanings|dataset/u);
+  const single = new ReplyForms();
+  listsView({ a: lists.a }, undefined, single);
+  assert.deepEqual(Object.keys(single.toJson().values), ["v1", "v2"]);
 });
 
-test("questions never use values_in: answer forms keep their values inline", async () => {
+test("questions never use values_in: answer forms name a values key instead of repeating the values", async () => {
   const asked = await view({ goal: { operations: ["fabric/2"] }, answers: {} });
-  assert.doesNotMatch(JSON.stringify(asked.questions), /values_in/u);
+  assert.doesNotMatch(JSON.stringify(asked), /values_in/u);
+  for (const form of Object.values(asked.forms ?? {})) if (form.values !== undefined) assert.ok(Array.isArray(asked.values[form.values]), JSON.stringify(form));
 });
 
 test("every answer form turns back into the request form it was parsed from, so a request built from parsed answers parses the same", async () => {
@@ -132,19 +149,18 @@ test("every answer form turns back into the request form it was parsed from, so 
   assert.deepEqual(parsePlanRequest({ goal: parsed.goal, answers: back }), parsed);
 });
 
-test("a run re-planned with answers given since it started names its merged answers in expand_with, and that request expands to the run's plan with every condition of its lists", async () => {
+test("a run re-planned with answers given since it started shows its lists, and the plan request with its merged answers expands each child list to every condition", async () => {
   const first = parsePlanRequest({ goal: refreshGoal, answers: {} });
   const merged = parsePlanRequest({ goal: refreshGoal, answers: { ...requestAnswers(first.answers), ...inGroup } });
   const plan = await buildPlan(corpus, merged);
-  const shown = runCatalogView({ plan, request: merged, questions: plan.questions });
-  const route = shown.expand_with;
-  assert.deepEqual(route.request, { goal: refreshGoal, answers: inGroup });
-  assert.equal(Object.hasOwn(route, "plan_sha256"), false);
-  const children = shown.lists["power-bi/160"].conditions.filter((row) => row.compare === "child_list").map((row) => ({ list: "power-bi/160", child: row.member }));
-  const expanded = await view({ ...route.request, expand: children });
-  const full = resolveValues(expanded.lists["power-bi/160"].conditions, expanded.value_sets);
-  const byMember = new Map(full.map((row) => [row.member, row]));
-  assert.ok(children.length > 0 && children.every(({ child }) => Array.isArray(byMember.get(child)?.conditions)));
-  assert.deepEqual(resolveValues(shown.lists["power-bi/160"].conditions, shown.value_sets).map((row) => row.compare === "child_list" ? byMember.get(row.member) : row), full);
-  assert.equal(runCatalogView({ plan, request: merged, questions: [] }).expand_with, undefined);
+  const forms = new ReplyForms();
+  const shown = { ...runCatalogView({ plan, questions: plan.questions }, forms), ...forms.toJson() };
+  assert.equal(shown.expand_with, undefined);
+  assert.deepEqual(requestAnswers(merged.answers), inGroup);
+  const children = rowsOf(shown.lists["power-bi/160"].child_lists).map((row) => ({ list: "power-bi/160", child: row.member }));
+  const expanded = await view({ goal: refreshGoal, answers: requestAnswers(merged.answers), expand: children });
+  const byMember = new Map(childRows(expanded, "power-bi/160").map((row) => [row.member, row]));
+  assert.ok(children.length > 0 && children.every(({ child }) => byMember.get(child)?.expanded !== undefined && rowsOf(byMember.get(child).expanded.conditions).length === byMember.get(child).conditions));
+  assert.deepEqual(resolved(shown, rowsOf(shown.lists["power-bi/160"].conditions)), resolved(expanded, rowsOf(expanded.lists["power-bi/160"].conditions)));
+  assert.deepEqual(runCatalogView({ plan, questions: [] }), {});
 });

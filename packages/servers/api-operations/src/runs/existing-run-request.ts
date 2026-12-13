@@ -74,7 +74,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     const token = run.tokens.get(key);
     const pool = poolMembers(run, step);
     if (token === undefined || token.kind !== tokenKinds.record || listedIn(pool, token) === undefined) refuse(errors.answers_after_writes);
-    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind === bindings.each ? undefined : chosenIn(token, pool), { ref, name: token.name }, () => ({ ref, token: key,
+    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind === bindings.each ? undefined : chosenIn(token, pool), () => ({ ref, token: key,
       ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
     }), step.repeat === undefined ? undefined : item);
     new RunLifecycle(run).resetReview();

@@ -122,8 +122,8 @@ test("snapshots preserve full questions and optional fields while presentation t
     start_token: "start", stopped_at: 90, stop: run.stop, questions: run.questions, result: { value: 7 }, picks: run.picks, on_failure: "skip",
   }));
   const shown = runView(run, deps, 100);
-  assert.equal(shown.questions[0].lookup, undefined);
-  assert.equal(shown.questions[0].facts.candidates.length, runsConfig.limits.candidate_preview_size);
+  assert.equal(JSON.stringify(shown).includes("private"), false);
+  assert.equal(shown.candidates.choice.rows.length, runsConfig.limits.candidate_preview_size);
   assert.equal(records[0].questions[0].facts.candidates.length, candidates.length);
   assert.deepEqual(shown.result, records[0].result);
 });

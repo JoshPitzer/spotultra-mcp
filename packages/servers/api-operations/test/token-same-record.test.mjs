@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { candidateRows, settledRun } from "./support/runs.mjs";
 
 const goal = { operations: ["fabric/381"] };
 const answers = {
@@ -25,11 +25,11 @@ test("a shortcut chosen by token among two with one name is read with its own pa
   const named = { match: { name: "dup" } };
   await plan(named);
   const first = await settledRun(api, { goal, answers: { ...answers, [ref]: named } }, signal);
-  assert.equal(first.stop?.reason, "several_matches", JSON.stringify(first.stop));
-  const token = first.questions[0].facts.candidates.find((candidate) => candidate.id === "/Files/sub").token;
+  assert.equal(first.error?.code, "several_matches", JSON.stringify(first.error));
+  const token = candidateRows(first, ref).find((candidate) => candidate.id === "/Files/sub").token;
   await plan({ token });
   const done = await settledRun(api, { goal, answers: { ...answers, [ref]: { token } } }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.outcome));
+  assert.equal(done.status, "completed", JSON.stringify(done.error ?? done.outcome));
   const read = sent.filter((path) => /\/shortcuts\/.+/u.test(path));
   assert.equal(read.length, 1, JSON.stringify(sent));
   assert.match(read[0], /\/shortcuts\/\/?Files\/sub\/dup$/u);

@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { planOf, questionsOf } from "./support/plan-groups.mjs";
 
 for (const withFolder of [false, true]) {
   test(`nested bulk selection batches the exact reports by workspace with ${withFolder ? "a scoped named folder" : "the workspace root"}`, async (t) => {
@@ -39,12 +40,12 @@ for (const withFolder of [false, true]) {
     };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-    assert.equal(plan.set.read_for_each_record_of, "g1/path_parameters:workspaceId");
+    assert.equal((await planOf(api, { goal, answers })).set.outer, "g1/path_parameters:workspaceId");
     const reviewed = await settledRun(api, { goal, answers}, signal);
-    assert.equal(reviewed.status, "needs_confirmation", JSON.stringify([reviewed.stop, reviewed.questions]));
+    assert.equal(reviewed.status, "needs_confirmation", JSON.stringify([reviewed.error, reviewed.questions]));
     assert.deepEqual(sent, []);
     const done = await settledRun(api, { run_id: reviewed.run_id, confirm: reviewed.confirmation.digest }, signal);
-    assert.equal(done.status, "completed", JSON.stringify([done.stop, done.questions]));
+    assert.equal(done.status, "completed", JSON.stringify([done.error, done.questions]));
     const request = (i, items) => ({ workspaceId: workspaces[i].id, items: items.map((item) => item.id), ...(withFolder ? { targetFolderId: guid(60 + i) } : {}) });
     assert.deepEqual(sent, [request(0, records[0].slice(0, 50)), request(0, records[0].slice(50)), request(1, records[1])]);
     if (withFolder) assert.ok(lookups.includes(workspaces[0].id) && lookups.includes(workspaces[1].id));
@@ -77,7 +78,7 @@ for (const missing of [false, true]) {
       "g1/body:name": { value: "Copy" },
     };
     const ambiguous = await operationHandlers.operation_plan(api, { goal, answers });
-    const question = ambiguous.questions.find((entry) => entry.answer_forms.value?.pairs);
+    const question = questionsOf(ambiguous).find((entry) => entry.form.value?.pairs);
     assert.ok(question, JSON.stringify(ambiguous.questions));
     assert.equal(ambiguous.runnable, false);
     answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: missing ? "Missing" : "East" }] };
@@ -86,13 +87,13 @@ for (const missing of [false, true]) {
     const review = await settledRun(api, { goal, answers}, signal);
     assert.deepEqual(sent, []);
     if (missing) {
-      assert.equal(review.stop?.reason, "relationship_unresolved", JSON.stringify(review.stop));
+      assert.equal(review.error?.code, "relationship_unresolved", JSON.stringify(review.error));
       assert.equal(review.confirmation, undefined);
       return;
     }
-    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
+    assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
     const done = await settledRun(api, { run_id: review.run_id, confirm: review.confirmation.digest }, signal);
-    assert.equal(done.status, "completed", JSON.stringify(done.stop));
+    assert.equal(done.status, "completed", JSON.stringify(done.error));
     assert.deepEqual(sent, [[reports[0].id, groups[2].id], [reports[1].id, groups[1].id]]);
   });
 }
@@ -121,10 +122,10 @@ for (const count of [3, 51]) {
     }
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-    assert.deepEqual(plan.set.collections, selections);
+    assert.deepEqual((await planOf(api, { goal, answers })).set.collections, selections);
     let view = await settledRun(api, { goal, answers}, signal);
     if (count > 50) {
-      assert.equal(view.stop?.reason, "element_limit", JSON.stringify(view.stop));
+      assert.equal(view.error?.code, "element_limit", JSON.stringify(view.error));
       assert.deepEqual(sent, []);
       assert.equal(view.confirmation, undefined);
       return;
@@ -133,7 +134,7 @@ for (const count of [3, 51]) {
       assert.deepEqual(sent, []);
       view = await settledRun(api, { run_id: view.run_id, confirm: view.confirmation.digest }, signal);
     }
-    assert.equal(view.status, "completed", JSON.stringify(view.stop));
+    assert.equal(view.status, "completed", JSON.stringify(view.error));
     assert.deepEqual(sent, [{ datasets: models.map(({ id }) => ({ id })), reports: reports.map(({ id }) => ({ id })) }]);
   });
 }
@@ -160,7 +161,7 @@ test("a selection on a lookup input resolves the named report separately in each
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   let view = await settledRun(api, { goal, answers}, signal);
   if (view.status === "needs_confirmation") view = await settledRun(api, { run_id: view.run_id, confirm: view.confirmation.digest }, signal);
-  assert.equal(view.status, "completed", JSON.stringify(view.stop ?? view.questions));
+  assert.equal(view.status, "completed", JSON.stringify(view.error ?? view.questions));
   assert.deepEqual(sent, [10, 11].map((i) => ({ reports: [{ id: guid(i) }] })));
 });
 
@@ -198,18 +199,18 @@ test("pairing two earlier independent selections leaves both original inventorie
     "g3/body:name": { value: "Copy" },
   };
   const prompt = await operationHandlers.operation_plan(api, { goal, answers });
-  const question = prompt.questions.find((entry) => entry.answer_forms.value?.pairs);
+  const question = questionsOf(prompt).find((entry) => entry.form.value?.pairs);
   assert.ok(question);
   answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: "East" }] };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   const reviewed = await settledRun(api, { goal, answers}, signal);
-  assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.stop));
+  assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.error));
   assert.deepEqual(details, reports.map(({ id }) => id));
   assert.deepEqual(seenGroups, new Set(groups.map(({ id }) => id)));
   assert.deepEqual(sent, []);
   const done = await settledRun(api, { run_id: reviewed.run_id, confirm: reviewed.confirmation.digest }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(sent, [[reports[0].id, groups[2].id], [reports[1].id, groups[1].id]]);
 });
 
@@ -236,6 +237,6 @@ test("reusing a workspace-owned report under a conflicting workspace stops befor
   assert.equal(plan.runnable, true);
   const result = await settledRun(api, { goal, answers}, signal);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop?.reason, "selection_scope_mismatch");
+  assert.equal(result.error?.code, "selection_scope_mismatch");
   assert.equal(result.confirmation, undefined);
 });

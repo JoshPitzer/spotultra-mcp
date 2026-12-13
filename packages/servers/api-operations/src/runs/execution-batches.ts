@@ -154,7 +154,7 @@ export class RunBatches {
           const scope = executionStagedScopes(this.run) ? executionScopes(this.run).find((candidate) => candidate.ref === goal.repeat) : undefined;
           if (scope && !this.run.loadedScopes?.has(scope.ref)) {
             if (stage.phase === phases.review && stage.reviewed.length) break;
-            if (!this.items.scopeReady(scope)) throw new RunStop(stops.handed_value_missing, texts.not_sent, undefined, undefined, { selection: scope.ref, after: [...scope.after ?? []] });
+            if (!this.items.scopeReady(scope)) throw new RunStop(stops.handed_value_missing, interleave(texts.scope_not_ready, [scope.ref, (scope.after ?? []).join(texts.list_separator)]), undefined, undefined, { selection: scope.ref, after: [...scope.after ?? []] });
             await this.items.loadScope(scope);
             stage = this.progress.replaceRecord(this.review.recordStage(items));
           }

@@ -9,7 +9,7 @@ import { createRunDisk, createRunner, createRunStore } from "../dist/src/runs/in
 import { expiresAt } from "../dist/src/runs/lifetime.js";
 import { removeExpired } from "../dist/src/runs/retention.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
-import { running } from "./support/runs.mjs";
+import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
@@ -91,11 +91,10 @@ test("the tokens a run gives out are written with what each refers to", async (t
   const asked = await call({ run_id: started.run_id, status: true });
   assert.equal(asked.status, "needs_answer");
   const tokens = JSON.parse(await readFile(join(root, started.run_id, disk.tokens_file), "utf8"));
-  const candidates = asked.questions[0].facts.candidates;
+  const candidates = candidateRows(asked);
   assert.ok(candidates.length > 0);
   for (const candidate of candidates) assert.equal(tokens[candidate.token].name, candidate.name);
-  const withoutWhy = (questions) => questions.map(({ why, ...question }) => question);
-  assert.deepEqual(withoutWhy((await record(root, started.run_id)).questions), withoutWhy(asked.questions));
+  assert.deepEqual((await record(root, started.run_id)).questions.map((question) => [question.ref, question.note]), runQuestions(asked).map((question) => [question.ref, question.ask]));
 });
 
 test("unloading preserves unfinished checkpoints and expiry cleanup removes only finished runs past retention", async (t) => {
@@ -240,7 +239,7 @@ test("a run that was working when the server ended is taken up by a new server's
   assert.equal(taken.status, running);
   await second.runner.idle();
   const waiting = await second.call({ run_id: started.run_id, status: true });
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(invoker.sent.slice(listsRead).every((entry) => entry.id === "power-bi/11"), true);
   await second.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await second.runner.idle();
@@ -264,7 +263,7 @@ test("a write that was being sent when the server ended is reported as uncertain
   await first.runs.releaseAll();
   const second = await instance(root, invoker);
   const stopped = await second.call({ run_id: started.run_id, status: true });
-  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  assert.deepEqual([stopped.status, stopped.error.code], ["stopped", limits.uncertain_reason]);
   await second.runner.idle();
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0"]);
   const items = await second.call({ run_id: started.run_id, read: { items: true } });
@@ -287,12 +286,12 @@ test("a run that waited for its confirmation when the server ended builds a new 
   await second.runner.idle();
   const renewed = await second.call({ run_id: started.run_id, status: true });
   assert.equal(renewed.status, "needs_confirmation");
-  assert.equal(renewed.confirmation.writes.length, before.confirmation.writes.length);
+  assert.equal(writeRows(renewed).length, writeRows(before).length);
   await assert.rejects(second.call({ run_id: started.run_id, confirm: "0".repeat(64) }), { code: "confirmation_mismatch" });
   const reasked = await second.call({ run_id: asked.run_id, status: true });
   assert.equal(reasked.status, "needs_answer");
-  const said = (questions) => questions.map((entry) => [entry.ref, entry.ask, entry.facts.candidates.map((candidate) => candidate.name)]);
-  assert.deepEqual(said(reasked.questions), said(question.questions));
+  const said = (view) => runQuestions(view).map((entry) => [entry.ref, entry.ask, candidateRows(view, entry.ref).map((candidate) => candidate.name)]);
+  assert.deepEqual(said(reasked), said(question));
   const answered = await second.call({ run_id: asked.run_id, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"] } });
   assert.equal(answered.status, running);
   await second.runner.idle();
@@ -328,7 +327,7 @@ for (const previouslyOfferedNone of [false, true]) {
     assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
     const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
     assert.equal(picked.status, "needs_confirmation");
-    assert.equal(picked.confirmation.writes[0].shown[0].body["path:stageId"], "row-23");
+    assert.equal(writeRows(picked)[0].body["path:stageId"], "row-23");
     assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
     for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(sentTo(invoker, id).length, 1);
     await shutDown(second);
@@ -348,14 +347,14 @@ test("the person's pick after a write is kept on disk, so the new server goes on
   const pending = await first.start(goal, answers);
   const asked = await first.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(asked.status, "needs_answer");
-  const token = asked.questions[0].facts.candidates[1].token;
+  const token = candidateRows(asked)[1].token;
   const chosen = await first.call({ run_id: pending.run_id, answers: { "g2/path_parameters:stageId": { token } } });
   assert.equal(chosen.status, "needs_confirmation");
   await shutDown(first);
   const second = await instance(root, invoker);
   const renewed = await second.call({ run_id: pending.run_id, status: true });
-  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
-  assert.equal(renewed.confirmation.writes[0].shown[0].body["path:stageId"], "st-test");
+  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.error));
+  assert.equal(writeRows(renewed)[0].body["path:stageId"], "st-test");
   const done = await second.call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(sentTo(invoker, "fabric/8").length, 1);
@@ -375,7 +374,7 @@ test("a run's folder is read only for its own account, a plan that changed stops
   const second = await instance(root, invoker);
   await assert.rejects(second.call({ run_id: runs[2].run_id, status: true }, otherContext), { code: "run_unknown" });
   const changed = await second.call({ run_id: runs[1].run_id, status: true });
-  assert.deepEqual([changed.status, changed.stop.reason], ["stopped", "plan_changed"]);
+  assert.deepEqual([changed.status, changed.error.code], ["stopped", "plan_changed"]);
   await second.start();
   await second.runner.idle();
   assert.ok((await readdir(root)).includes(runs[0].run_id));
@@ -403,7 +402,7 @@ test("a write the service had accepted and was still running when the server end
   await shutDown(first);
   const second = await instance(root, invoker);
   const stopped = await second.call({ run_id: started.run_id, status: true });
-  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  assert.deepEqual([stopped.status, stopped.error.code], ["stopped", limits.uncertain_reason]);
   await second.runner.idle();
   await assert.rejects(second.call({ run_id: started.run_id, continue: true }), { code: "run_not_waiting" });
   assert.deepEqual(sentTo(invoker, "power-bi/12").filter((entry) => !entry.resumed).map((entry) => entry.values["path:reportId"]), ["m-0", "m-1"]);
@@ -418,7 +417,7 @@ test("after a restart, a record passed over under the choice to carry on is not 
   const started = await first.start();
   await first.runner.idle();
   const waiting = await first.call({ run_id: started.run_id, status: true });
-  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.skip_failures.digest });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.skip_failures });
   await first.runner.idle();
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-2"]);
   const kept = (await lines(root, started.run_id)).filter((line) => !(line.item === 2 && line.step === "g1"));
@@ -435,17 +434,18 @@ test("after a restart, a record passed over under the choice to carry on is not 
   await second.runner.idle();
   const renewed = await second.call({ run_id: started.run_id, status: true });
   assert.equal(renewed.status, "needs_confirmation");
-  assert.deepEqual(renewed.confirmation.writes.flatMap((write) => write.shown.map((shown) => shown.body["path:reportId"])), ["m-2"]);
+  assert.deepEqual(writeRows(renewed).map((shown) => shown.body["path:reportId"]), ["m-2"]);
   await second.call({ run_id: started.run_id, confirm: renewed.confirmation.digest });
   await second.runner.idle();
-  assert.equal((await second.call({ run_id: started.run_id, status: true })).on_failure !== undefined, true);
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).on_failure, undefined);
+  assert.equal((await record(root, started.run_id)).on_failure, "skip");
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-2", "m-2"]);
   const { on_failure: _skip, ...plain } = stored;
   await rewrite({ ...plain, status: running, on_failure: undefined });
   await shutDown(second);
   const third = await instance(root, invoker);
   const ended = await third.call({ run_id: started.run_id, status: true });
-  assert.deepEqual([ended.status, ended.stop.reason], ["failed", "refused"]);
+  assert.deepEqual([ended.status, ended.error.code], ["failed", "refused"]);
   await third.runner.idle();
   assert.equal(sentTo(invoker, "power-bi/12").length, 4);
 });
@@ -473,19 +473,19 @@ for (const restart of [false, true]) for (const changed of [false, true]) {
     await server.runner.idle();
     const renewed = await server.call({ run_id: id, status: true });
     assert.equal(sentTo(invoker, "power-bi/11").length, readsBefore + 1);
-    assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+    assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.error));
     assert.equal(renewed.run_id, id);
     assert.equal((await server.start(deleteGoal, deleteAll, { start_token: "overnight" })).run_id, id);
     const replaced = restart || changed;
     assert.equal(renewed.confirmation.digest !== before.confirmation.digest, replaced);
-    assert.equal(renewed.confirmation.skip_failures.digest !== before.confirmation.skip_failures.digest, replaced);
-    const targets = renewed.confirmation.writes.flatMap((write) => write.shown.map((entry) => entry.body["path:reportId"]));
+    assert.equal(renewed.confirmation.skip_failures !== before.confirmation.skip_failures, replaced);
+    const targets = writeRows(renewed).map((entry) => entry.body["path:reportId"]);
     assert.deepEqual(targets, current.map((r) => r.id));
-    for (const stale of replaced ? [before.confirmation.digest, before.confirmation.skip_failures.digest] : []) {
+    for (const stale of replaced ? [before.confirmation.digest, before.confirmation.skip_failures] : []) {
       await assert.rejects(server.call({ run_id: id, confirm: stale }), { code: "confirmation_mismatch" });
     }
     assert.equal(sentTo(invoker, "power-bi/12").length, 0);
-    await server.call({ run_id: id, confirm: replaced ? renewed.confirmation.digest : before.confirmation.skip_failures.digest });
+    await server.call({ run_id: id, confirm: replaced ? renewed.confirmation.digest : before.confirmation.skip_failures });
     await server.runner.idle();
     assert.equal((await server.call({ run_id: id, status: true })).status, "completed");
     assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), targets);
@@ -557,7 +557,7 @@ test("a write whose follow was cut when the server ended, the service having acc
   invoker.send = send;
   const second = await instance(root, invoker);
   const stopped = await second.call({ run_id: started.run_id, status: true });
-  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  assert.deepEqual([stopped.status, stopped.error.code], ["stopped", limits.uncertain_reason]);
   await second.runner.idle();
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0"]);
 });
@@ -577,11 +577,11 @@ test("a write not sent because the sign-in could not be used is not uncertain af
   signedIn = true;
   const second = await instance(root, invoker);
   const reloaded = await second.call({ run_id: started.run_id, status: true });
-  assert.deepEqual([reloaded.status, reloaded.stop.reason], ["paused", "delegated_identity_unavailable"]);
+  assert.deepEqual([reloaded.status, reloaded.error.code], ["paused", "delegated_identity_unavailable"]);
   await second.call({ run_id: started.run_id, continue: true });
   await second.runner.idle();
   const renewed = await second.call({ run_id: started.run_id, status: true });
-  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.error));
   await second.call({ run_id: started.run_id, confirm: renewed.confirmation.digest });
   await second.runner.idle();
   assert.equal((await second.call({ run_id: started.run_id, status: true })).status, "completed");
@@ -617,7 +617,7 @@ test("independent report and connection writes retain their own targets, approva
   const done = await first.call({ run_id, status: true });
   assert.equal(done.status, "completed");
   assert.deepEqual(done.counts.records, { completed: 3 });
-  assert.deepEqual(done.items.map((item) => item.outcomes), [{ g1: "completed" }, { g1: "completed" }, { g2: "completed" }]);
+  assert.deepEqual(itemRows(done).map((item) => [item.set, item.outcome]), [["g1/path_parameters:reportId", "completed"], ["g1/path_parameters:reportId", "completed"], ["g2/path_parameters:connectionId", "completed"]]);
   const writes = () => invoker.sent.filter((call) => ["power-bi/12", "fabric/71"].includes(call.id)).map((call) => [call.id, call.values["path:reportId"] ?? call.values["path:connectionId"]]);
   const expected = [["power-bi/12", reports[0].id], ["power-bi/12", reports[1].id], ["fabric/71", connections[0].id]];
   assert.deepEqual(writes(), expected);
@@ -626,7 +626,7 @@ test("independent report and connection writes retain their own targets, approva
   try {
     const restored = await second.call({ run_id, status: true });
     assert.equal(restored.status, "completed");
-    assert.deepEqual(restored.items.map((item) => item.outcomes), done.items.map((item) => item.outcomes));
+    assert.deepEqual(itemRows(restored), itemRows(done));
     assert.deepEqual(writes(), expected);
   } finally { await shutDown(second); }
 });

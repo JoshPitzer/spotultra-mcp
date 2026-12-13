@@ -189,7 +189,7 @@ export class PlanSets {
         const guidance = this.graph.contentReads(key);
         if (guidance && this._groups.length) {
           for (const [index, question] of this.feedback.questions.entries()) {
-            if (this.registry.byRef.get(question.ref)?.step === key) this.feedback.replaceAt(index, { ...question, why: question.why + guidance });
+            if (this.registry.byRef.get(question.ref)?.step === key) this.feedback.replaceAt(index, { ...question, why: question.why + guidance, note: (question.note ?? "") + guidance });
           }
         }
         continue;

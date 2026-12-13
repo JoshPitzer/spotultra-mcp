@@ -4,6 +4,7 @@ import { recordName, recordNaming } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
 import { completed, connectionHandlers, connections as connectionRecords, listHandlers, refreshHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { itemRows, readAs, targetRows, writeRows } from "./support/runs.mjs";
 import { chosen, connectionsBy, itemsBy, workspacesBy, deleteHandlers, namedHandlers } from "./support/run-scenario-builders.mjs";
 import { workspaceAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure, datedConnections, typedConnections, namedWorkspaces, failedRefreshAnswers, buildRefreshGoal, connectionRef, lastUsed, byType } from "./fixtures/run-scenarios.mjs";
 
@@ -67,11 +68,11 @@ test("a record with no name and no match_on value is named by the field the set 
 test("two records of a set with the same name are told apart by the member that differs, in the targets, the items and the records not done", async () => {
   const { start, call } = setup(listHandlers({ "fabric/2": () => completed({ value: lakes }), "fabric/7": (values) => values["path:itemId"] === "lk-2" ? ownedByOther : completed(null) }));
   const pending = await start(goal(["fabric/7"]), moveLakes);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(pending.confirmation.set.targets, [{ name: "C12_Lake", id: "lk-1", show: { type: "Lakehouse" } }, { name: "C12_Lake", id: "lk-2", show: { type: "SemanticModel" } }]);
   assert.equal(pending.confirmation.set.targets_listed, undefined);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.deepEqual(done.items.map((item) => [item.item, item.id, item.show.type]), [["C12_Lake", "lk-1", "Lakehouse"], ["C12_Lake", "lk-2", "SemanticModel"]]);
+  assert.deepEqual(itemRows(done).map((item) => [item.item, item.id, item.show.type]), [["C12_Lake", "lk-1", "Lakehouse"], ["C12_Lake", "lk-2", "SemanticModel"]]);
   assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.id, entry.show.type]), [["C12_Lake", "lk-2", "SemanticModel"]]);
   const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
   assert.equal(page.not_completed[0].show.type, "SemanticModel");
@@ -81,35 +82,31 @@ test("the confirmation of a write to one looked-up record names that record besi
   const { start } = setup(namedHandlers());
   const pending = await start(goal(["fabric/71"]), byType("mysql"));
   assert.equal(pending.confirmation.set, undefined);
-  assert.deepEqual(pending.confirmation.targets, [{ for: connectionRef, list: "/v1/connections", name: "CTU TPCDS", id: "n-1", show: { "connectionDetails.type": "MySql" } }]);
+  assert.deepEqual(targetRows(pending), [{ ref: connectionRef, name: "CTU TPCDS", id: "n-1", records_read: 5 }]);
 });
 
 test("a selected record without a name is marked with the field its text came from, and the set counts such records", async () => {
   const { start } = setup(namedHandlers());
   const pending = await start(goal(["fabric/71"]), { [connectionRef]: { set: { where: { "connectionDetails.type": { none_of: ["SharePoint"] } } } } });
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   const targets = pending.confirmation.set.targets;
   assert.deepEqual(targets.map((target) => [target.name, target.no_name ?? false, target.named_by]), [["CTU TPCDS", false, undefined], ["https://one.example/a", true, "connectionDetails.path"], ["https://one.example/b", true, "connectionDetails.path"], ["Archive", false, undefined]]);
   assert.equal(targets[1].show["connectionDetails.type"], "AzureBlobs");
   assert.match(pending.confirmation.set.unnamed, /^2 of the 4 selected records have no name/u);
-  assert.match(pending.confirmation.set.conditions_read_as[0], /0 of the 4 selected records have no value for it\.$/u);
-  const step = pending.steps.find((entry) => entry.step === connectionRef);
-  assert.deepEqual(step.names, ["CTU TPCDS", "https://one.example/a", "https://one.example/b", "Archive"]);
-  assert.deepEqual([step.no_name_count, step.no_name], [2, [{ name: "https://one.example/a", named_by: "connectionDetails.path" }, { name: "https://one.example/b", named_by: "connectionDetails.path" }]]);
-  assert.match(step.no_name_says, /^2 of the 4 records listed in names have no name/u);
+  assert.match(readAs(pending.confirmation.set)[0], /0 of the 4 selected records have no value for it\.$/u);
 });
 
 test("the records a read goal lists are marked the same way when they have no name, and a list whose records all have names is not marked", async () => {
   const { start } = setup(namedHandlers());
   const listed = await start(goal(["fabric/70"]), {});
-  assert.equal(listed.status, "completed", JSON.stringify(listed.stop));
+  assert.equal(listed.status, "completed", JSON.stringify(listed.error));
   const named = setup(listHandlers());
   const plain = await named.start(goal(["fabric/2"]), abc);
-  for (const step of plain.steps) assert.equal(step.no_name, undefined);
+  assert.equal(JSON.stringify(plain).includes("no_name"), false);
 });
 
 test("every form of a set condition is read back as a sentence in the confirmation", async () => {
-  const said = async (where) => (await chosen(where, dated)).pending.confirmation.set.conditions_read_as;
+  const said = async (where) => readAs((await chosen(where, dated)).pending.confirmation.set);
   assert.deepEqual(await said({ [lastUsed]: { before: "2026-01-01" } }), [`${lastUsed} is earlier than 2026-01-01T00:00:00.000Z, when the day "2026-01-01" begins in UTC. A record without a value that can be read is not selected.`]);
   assert.deepEqual(await said({ [lastUsed]: { after: "2026-01-01" } }), [`${lastUsed} is 2026-01-02T00:00:00.000Z or later, which is after the whole day "2026-01-01" in UTC. A record without a value that can be read is not selected.`]);
   assert.deepEqual(await said({ [lastUsed]: { after: "2025-12-31T00:00:00+02:00", before: "2026-01-01T12:00:00Z" } }), [`${lastUsed} is later than 2025-12-30T22:00:00.000Z (stated as "2025-12-31T00:00:00+02:00"). A value equal to it is not selected. ${lastUsed} is earlier than 2026-01-01T12:00:00.000Z (stated as "2026-01-01T12:00:00Z"). A value equal to it is not selected. A record without a value that can be read is not selected.`]);
@@ -122,68 +119,66 @@ test("every form of a set condition is read back as a sentence in the confirmati
 
 test("a fixed value, a looked-up record and a child-list condition are read back as sentences too", async () => {
   const fixed = await itemsBy({ type: "report" });
-  assert.deepEqual(fixed.view.confirmation.set.conditions_read_as, ['type is exactly "Report". A record without it is not selected.']);
+  assert.deepEqual(readAs(fixed.view.confirmation.set), ['type is exactly "Report". A record without it is not selected.']);
   const inFolder = await itemsBy({ folderId: { match: { displayName: "Archive" } } });
-  assert.deepEqual(inFolder.view.confirmation.set.conditions_read_as, ["folderId is Archive (ID f-2). A record without it is not selected."]);
+  assert.deepEqual(readAs(inFolder.view.confirmation.set), ["folderId is Archive (ID f-2). A record without it is not selected."]);
   const { start } = setup(refreshHandlers());
   const pending = await start(refreshGoal, failedRefresh);
-  assert.deepEqual(pending.confirmation.set.conditions_read_as, ['at least one record of Datasets_GetRefreshHistoryInGroup (power-bi/183) read for the record meets all of this: status equals "Failed" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected. It does not mean the latest record of that list.']);
+  assert.deepEqual(readAs(pending.confirmation.set), ['at least one record of Datasets_GetRefreshHistoryInGroup (power-bi/183) read for the record meets all of this: status equals "Failed" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected. It does not mean the latest record of that list.']);
 });
 
 test("a list of names cut at the limit says how many are listed", async () => {
   const many = Array.from({ length: runLimits.max_names + 5 }, (_, index) => ({ id: `q-${index}`, name: `Report ${index}` }));
   const { start } = setup(listHandlers({ "power-bi/11": () => completed({ value: many }), "power-bi/12": () => completed(null) }));
   const pending = await start(deleteGoal, deleteAll);
-  const step = pending.steps.find((entry) => entry.step === "g1/path_parameters:reportId");
-  assert.deepEqual([step.selected, step.names.length, step.names_listed], [many.length, runLimits.max_names, runLimits.max_names]);
   assert.deepEqual([pending.confirmation.set.count, pending.confirmation.set.targets.length, pending.confirmation.set.targets_listed], [many.length, runLimits.max_names, runLimits.max_names]);
 });
 
-test("a request that cannot be composed stops with the record's name and each violation in words, and keeps the raw violations as facts", async () => {
+test("a request that cannot be composed stops with the record's name and each violation in words, and the error carries only its code and message", async () => {
   const error = { code: "invalid_input", violations: [{ key: "path:reportId", path: "path:reportId", code: "constraint_violated", bound: "format" }, { key: "body:name", path: "body:name", code: "missing_required" }] };
   const { start } = setup({ ...listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": () => completed(null) }), refuseCompose: (id, values) => id === "power-bi/12" && values["path:reportId"] === "m-1" ? error : false });
   const stopped = await start(deleteGoal, deleteAll);
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "compose_refused");
-  assert.equal(stopped.stop.detail, "The request for power-bi/12 could not be composed for Report 1: path:reportId does not have the format its contract asks for. body:name is required and has no value.");
-  assert.deepEqual(stopped.stop.facts, { operation: "power-bi/12", record: "Report 1", error });
+  assert.equal(stopped.error.code, "compose_refused");
+  assert.equal(stopped.error.message, "The request for power-bi/12 could not be composed for Report 1: path:reportId does not have the format its contract asks for. body:name is required and has no value.");
+  assert.deepEqual(Object.keys(stopped.error), ["code", "message"]);
   const plain = setup({ ...listHandlers(), refuseCompose: (id) => id === "fabric/20" });
   const single = await plain.start(goal(["fabric/20"]), { "g1/body:displayName": { value: "Lab" } });
-  assert.equal(single.stop.detail, "The request for fabric/20 could not be composed: the composer answered invalid_input.");
+  assert.equal(single.error.message, "The request for fabric/20 could not be composed: the composer answered invalid_input.");
 });
 
 test("an excluded value no record has says the set would be the records that meet the other conditions, and lists their values first", async () => {
   const alone = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] } }, typed);
-  assert.match(alone.view.stop.detail, /the set would be every record\. Nothing was sent/u);
+  assert.match(alone.view.error.message, /the set would be every record\. Nothing was sent/u);
   const beside = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] }, displayName: "Lake" }, typed);
-  assert.equal(beside.view.stop.reason, "exclusion_unmatched");
-  assert.match(beside.view.stop.detail, /the set would be the 1 records that meet the other stated conditions\. Nothing was sent/u);
-  assert.match(beside.view.stop.detail, /Values of connectionDetails\.type in the list: AzureDataLakeStorage, /u);
+  assert.equal(beside.view.error.code, "exclusion_unmatched");
+  assert.match(beside.view.error.message, /the set would be the 1 records that meet the other stated conditions\. Nothing was sent/u);
+  assert.match(beside.view.error.message, /Values of connectionDetails\.type in the list: AzureDataLakeStorage, /u);
 });
 
 test("an empty set from a plain value that records hold inside a longer text says so, counts them and lists their values first", async () => {
   const part = await workspacesBy({ displayName: "Test" }, named);
-  assert.equal(part.view.stop.reason, "empty_set");
+  assert.equal(part.view.error.code, "empty_set");
   const holding = named.filter((workspace) => typeof workspace.displayName === "string" && workspace.displayName.normalize("NFC").toLowerCase().includes("test")).length;
   assert.ok(holding > 0);
-  assert.match(part.view.stop.detail, new RegExp(`Records read whose displayName contains "Test" inside a longer text: ${holding}\\. A plain value is compared with the whole text, so none of them was selected\\. If the person meant part of the text, state the condition as contains, starts_with or ends_with`, "u"));
+  assert.match(part.view.error.message, new RegExp(`Records read whose displayName contains "Test" inside a longer text: ${holding}\\. A plain value is compared with the whole text, so none of them was selected\\. If the person meant part of the text, state the condition as contains, starts_with or ends_with`, "u"));
   const nothing = await workspacesBy({ displayName: "Zebra" }, named);
-  assert.doesNotMatch(nothing.view.stop.detail, /inside a longer text/u);
+  assert.doesNotMatch(nothing.view.error.message, /inside a longer text/u);
 });
 
 test("a run without a set leaves out the empty item name, and a set confirmation before any write lists targets but not items", async () => {
   const { start, call } = setup(namedHandlers());
   const pending = await start(goal(["fabric/71"]), byType("mysql"));
-  assert.equal("item" in pending.confirmation.writes[0].shown[0], false);
-  assert.equal("item" in pending.outcome, false);
+  assert.equal(pending.confirmation.writes.columns.includes("item"), false);
+  assert.equal(pending.outcome, undefined);
   const set = setup(deleteHandlers([], manyReports, ownedByOther));
   const waiting = await set.start(deleteGoal, deleteAll);
   assert.equal(waiting.items, undefined);
   assert.equal(waiting.item_count, manyReports.length);
   assert.equal(waiting.confirmation.set.targets.length, manyReports.length);
-  assert.equal(waiting.confirmation.writes[0].shown[0].item, "Report 0");
+  assert.equal(writeRows(waiting)[0].item, "Report 0");
   const done = await set.call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
-  assert.equal(done.items.length, manyReports.length);
+  assert.equal(itemRows(done).length, manyReports.length);
   const held = await call({ run_id: pending.run_id, read: { items: true } });
   assert.equal(held.total, 1);
 });
@@ -191,7 +186,7 @@ test("a run without a set leaves out the empty item name, and a set confirmation
 test("a record the operation does not take is left out of a set and named under excluded with the reason, and nothing is sent for it", async () => {
   const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: builtIn }), "fabric/26": () => completed(null) }));
   const pending = await start(goal(["fabric/26"]), removeEvery);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Blob", "Site", "Page"]);
   assert.deepEqual(pending.confirmation.set.excluded, [{ says: 'Records left out because the operation does not take records whose id is one of ["c-0"]: Starter. Why: A test showed the service answers success for the built-in connection and removes nothing.', count: 1, names: ["Starter"] }]);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -204,14 +199,14 @@ test("a record the operation does not take stops the run when the person names i
   const named = setup(handlers());
   const stopped = await named.start(goal(["fabric/26"]), { "g1/path_parameters:connectionId": { match: { displayName: "Starter" } } });
   assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "element_requirement");
-  assert.equal(stopped.stop.detail, 'The operation does not take records whose id is one of ["c-0"]; this named record is one: Starter. Why: A test showed the service answers success for the built-in connection and removes nothing. Nothing was sent.');
+  assert.equal(stopped.error.code, "element_requirement");
+  assert.equal(stopped.error.message, 'The operation does not take records whose id is one of ["c-0"]; this named record is one: Starter. Why: A test showed the service answers success for the built-in connection and removes nothing. Nothing was sent.');
   assert.equal(stopped.confirmation, undefined);
   assert.equal(writes(named.invoker, "fabric/26").length, 0);
   const only = setup(handlers());
   const empty = await only.start(goal(["fabric/26"]), { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Built" } } } });
-  assert.equal(empty.stop.reason, "empty_set");
-  assert.match(empty.stop.detail, /Records left out because the operation does not take records whose id is one of \["c-0"\]: Starter\. Why: A test showed/u);
+  assert.equal(empty.error.code, "empty_set");
+  assert.match(empty.error.message, /Records left out because the operation does not take records whose id is one of \["c-0"\]: Starter\. Why: A test showed/u);
   assert.equal(writes(only.invoker, "fabric/26").length, 0);
   const fine = setup(handlers());
   const allowed = await fine.start(goal(["fabric/26"]), { "g1/path_parameters:connectionId": { match: { displayName: "Blob" } } });
@@ -222,15 +217,13 @@ test("a confirmation shows a few requests in full with each target's ID and says
   const many = Array.from({ length: 200 }, (_, index) => ({ id: `big-${index}`, name: `Report ${index}` }));
   const { start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: many }), "power-bi/12": () => completed(null) }));
   const pending = await start(deleteGoal, deleteAll);
-  const write = pending.confirmation.writes[0];
-  assert.deepEqual([write.requests, write.shown.length, write.shown_count], [200, runLimits.max_shown_writes, runLimits.max_shown_writes]);
-  assert.deepEqual(write.shown.map((entry) => [entry.item, entry.id]), Array.from({ length: runLimits.max_shown_writes }, (_, index) => [`Report ${index}`, `big-${index}`]));
-  assert.match(write.rest, /read \{"confirmation": true\}/u);
+  const shown = writeRows(pending);
+  assert.deepEqual([pending.confirmation.requests, shown.length], [200, runLimits.max_shown_writes]);
+  assert.deepEqual(shown.map((entry) => [entry.item, entry.id]), Array.from({ length: runLimits.max_shown_writes }, (_, index) => [`Report ${index}`, `big-${index}`]));
   assert.equal(pending.confirmation.set.targets.length, runLimits.max_names);
   const page = await call({ run_id: pending.run_id, read: { confirmation: true, offset: 150, limit: 100 } });
   assert.deepEqual([page.total, page.writes.length, page.writes[0].id], [200, 50, "big-150"]);
   assert.ok(JSON.stringify(pending).length < 14000, String(JSON.stringify(pending).length));
   const dropped = await call({ run_id: pending.run_id, discard: true });
-  assert.ok(JSON.stringify(dropped).length < 700, JSON.stringify(dropped));
-  assert.deepEqual([dropped.released, dropped.record_count, dropped.items, dropped.not_completed], [200, 200, undefined, undefined]);
+  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped" });
 });

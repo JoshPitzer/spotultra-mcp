@@ -28,7 +28,7 @@ export async function continuePaused(call, initial, phase) {
     view = await call({ run_id: initial.run_id, continue: true });
     assert.equal(view.run_id, initial.run_id);
   }
-  assert.notEqual(view.status, "paused", JSON.stringify(view.stop));
+  assert.notEqual(view.status, "paused", JSON.stringify(view.error));
   return view;
 }
 

@@ -6,6 +6,7 @@ import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
 import { advertisedSchema } from "./schemas.js";
 import { compactItems } from "./compact.js";
+import { runRequestMembers } from "../protocol/runs.js";
 
 const { errors, identity, result, tools } = serverConfig;
 
@@ -36,7 +37,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
         const signal = context.mcpReq.signal;
         signal.throwIfAborted();
         const reply = await handler(runtime, request, signal);
-        return toolResult(reply, isObject(reply.error), result.content_type as "text");
+        return toolResult(reply, isObject(reply.error) && reply[runRequestMembers.run_id] === undefined, result.content_type as "text");
       } catch (error) {
         return toolResult(apiOperationsErrorResult(error), true, result.content_type as "text");
       }

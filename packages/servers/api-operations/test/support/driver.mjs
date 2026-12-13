@@ -1,6 +1,6 @@
 import { operationHandlers } from "../../dist/src/server/operations.js";
 import { guid, sample } from "./builders.mjs";
-import { optionalEntries, stepEntries } from "./plan-groups.mjs";
+import { optionalEntries, planOf, stepEntries } from "./plan-groups.mjs";
 
 const forms = new Map();
 
@@ -56,7 +56,7 @@ async function answerFor(api, plan, question, setRef) {
 export async function answered(api, operations, { set = true, preset = {} } = {}) {
   const goal = { operations };
   const answers = { ...preset };
-  let plan = await operationHandlers.operation_plan(api, { goal, answers });
+  let plan = await planOf(api, { goal, answers });
   let setRef;
   for (let round = 0; round < 12 && plan.questions.length > 0; round += 1) {
     if (set && setRef === undefined && Object.values(preset).some((answer) => answer.set !== undefined)) setRef = Object.keys(preset).find((key) => preset[key].set !== undefined);
@@ -73,7 +73,7 @@ export async function answered(api, operations, { set = true, preset = {} } = {}
       added += 1;
     }
     if (added === 0) break;
-    try { plan = await operationHandlers.operation_plan(api, { goal, answers }); }
+    try { plan = await planOf(api, { goal, answers }); }
     catch (error) { return { goal, answers, plan, refusal: error, setRef }; }
   }
   return { goal, answers, plan, setRef };

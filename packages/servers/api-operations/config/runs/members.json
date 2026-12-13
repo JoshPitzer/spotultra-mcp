@@ -8,7 +8,36 @@
     "not_completed": "not_completed",
     "targets": "targets",
     "evidence": "evidence",
-    "defaulted": "defaulted"
+    "defaulted": "defaulted",
+    "candidates": "candidates",
+    "records_read": "records_read",
+    "skip_failures": "skip_failures",
+    "batches": "batches",
+    "after": "after",
+    "starts_work": "starts_work",
+    "follow_ups": "follow_ups",
+    "once": "once",
+    "withheld": "withheld",
+    "converted": "converted",
+    "filled_by_earlier_steps": "filled_by_earlier_steps",
+    "requests": "requests",
+    "files": "files",
+    "outcome": "outcome",
+    "error": "error",
+    "conditions_read_as": "conditions_read_as",
+    "name": "name",
+    "found_through": "found_through",
+    "count": "count",
+    "operation": "operation",
+    "from": "from",
+    "note": "note",
+    "returned": "returned",
+    "for": "for",
+    "value": "value",
+    "total": "total",
+    "next_offset": "next_offset",
+    "list_complete": "list_complete",
+    "headers": "headers"
   },
   "held": {
     "record_digest": "record_digest"
@@ -21,5 +50,92 @@
     "message": "message",
     "reason": "reason",
     "detail": "detail"
+  },
+  "tables": {
+    "candidates": [
+      "token",
+      "name",
+      "id",
+      "list"
+    ],
+    "targets": [
+      "ref",
+      "element",
+      "name",
+      "id",
+      "records_read"
+    ],
+    "defaulted": [
+      "ref",
+      "item",
+      "elements",
+      "value",
+      "from"
+    ],
+    "writes": [
+      "step",
+      "item",
+      "id",
+      "operation",
+      "method",
+      "url",
+      "headers",
+      "body"
+    ],
+    "items": [
+      "item",
+      "id",
+      "outcome"
+    ],
+    "withheld": [
+      "name",
+      "id",
+      "found_through"
+    ],
+    "follow_ups": [
+      "step",
+      "operation"
+    ],
+    "once": [
+      "step",
+      "outcome"
+    ],
+    "filled": [
+      "ref",
+      "value",
+      "returned_by",
+      "operation",
+      "name",
+      "given"
+    ],
+    "converted": [
+      "ref",
+      "read",
+      "sent"
+    ]
+  },
+  "table_keys": {
+    "token": "token",
+    "id": "id",
+    "ref": "ref",
+    "step": "step",
+    "item": "item",
+    "element": "element",
+    "elements": "elements",
+    "value": "value",
+    "read": "read",
+    "sent": "sent"
+  },
+  "varying": [
+    "step",
+    "item",
+    "id"
+  ],
+  "headers": {
+    "omitted": [
+      "content-length"
+    ],
+    "json_type": "content-type",
+    "json_value": "application/json"
   }
 }

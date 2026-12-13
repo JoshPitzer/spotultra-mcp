@@ -3,7 +3,8 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { readAs, settledRun } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 
 const groupId = guid(1);
 const records = [{ id: guid(2), name: "first", isRefreshable: true }, { id: guid(3), name: "second", isRefreshable: true }];
@@ -27,13 +28,14 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
   });
   const discovery = await operationHandlers.operation_plan(api, { goal: { operations: ["power-bi/184"] }, answers: group, expand: [{ list: "power-bi/160", child: "power-bi/183" }] });
   const parentSchema = discovery.lists["power-bi/160"];
-  const relationship = parentSchema.conditions.find((entry) => entry.member === "power-bi/183");
+  const child = rowsOf(parentSchema.child_lists, "member").find((entry) => entry.member === "power-bi/183");
+  const relationship = child.expanded;
   assert.ok(relationship.operators.includes("count_where"));
   assert.ok(relationship.operators.includes("latest_where"));
   assert.match(relationship.ordering.basis, /learn.microsoft.com/u);
-  const dates = relationship.conditions.filter((entry) => entry.compare === "date" && !entry.member.includes("[]"));
-  assert.ok(dates.every((entry) => entry.comparison.unit === "UTC instant" && entry.field_operand));
-  assert.ok(discovery.condition_forms.names.includes("expressions"));
+  const dates = rowsOf(relationship.conditions, "member").filter((entry) => entry.compare === "date" && !entry.member.includes("[]"));
+  assert.ok(dates.length > 0 && dates.every((entry) => entry.comparison.unit === "UTC instant" && entry.field_operand));
+  assert.equal(discovery.condition_forms, undefined);
 
   const cases = [
     [{ name: { $or: ["first", "second"] } }, records.map((record) => record.id)],
@@ -125,10 +127,8 @@ for (const write of [false, true]) {
       if (write) assert.equal(view.confirmation, undefined, JSON.stringify(view));
       else {
         assert.deepEqual(view.result.records, []);
-        assert.equal(view.steps.find((step) => step.step === "g1").undecided, 1);
-        const evidence = view.steps.find((step) => step.step === "g1").selection_evidence[0].matched_in[0];
-        assert.equal(evidence.outcome, "undetermined");
-        if (predicate.count_where) assert.equal(evidence.upper_bound, null);
+        assert.equal(view.result.total, 0);
+        assert.match(view.notes.join(" "), /\b1 records have conditions that remain undetermined/u);
       }
     }
     const lower = await execute(count({ at_least: 2 }));
@@ -157,7 +157,12 @@ for (const write of [false, true]) for (const reverse of [false, true]) {
     const view = await settledRun(api, { goal, answers}, signal);
     const selected = write ? view.confirmation.set.targets : view.result.records;
     assert.deepEqual(selected.map((record) => record.id), [records[0].id]);
-    const evidence = (write ? view.confirmation.set.targets : view.steps.find((step) => step.step === "g1").selection_evidence)[0].matched_in;
+    if (!write) {
+      assert.equal(view.steps, undefined);
+      assert.equal(readAs(view).length, 1);
+      return;
+    }
+    const evidence = view.confirmation.set.targets[0].matched_in;
     assert.equal(evidence.length, 2);
     assert.equal(new Set(evidence.map((entry) => entry.condition_ref)).size, 2);
     evidence.forEach((entry, index) => {
@@ -191,7 +196,7 @@ for (const write of [false, true]) for (const empty of [false, true]) for (const
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
       const view = await settledRun(api, { goal, answers}, signal);
       assert.deepEqual((write ? view.confirmation.set.targets : view.result.records).map((record) => record.id), [records[0].id]);
-      const descriptions = write ? view.confirmation.set.conditions_read_as : view.conditions_read_as;
+      const descriptions = write ? readAs(view.confirmation.set) : readAs(view);
       assert.equal(descriptions.length, 1);
       const description = descriptions[0];
       assert.ok(description.includes(expectedSubject + " " + phrase), description);

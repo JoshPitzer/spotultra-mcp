@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { repeatsPerRecord } from "../dist/src/planning/repeats.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus } from "./fixtures/chains.mjs";
-import { running } from "./support/runs.mjs";
+import { itemRows, readAs, running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
-const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const reports = [{ id: "m-0", name: "Report 0" }, { id: "m-1", name: "Report 1" }, { id: "m-2", name: "Report 2" }];
 const deleteGoal = { operations: ["power-bi/12"] };
 const deleteAll = {
@@ -180,10 +180,10 @@ test("a read-only run that completes returns its goal's results in the reply fro
   const started = await runner.handle({ goal, answers }, context, signal);
   assert.equal(started.status, "completed");
   const expected = await runner.handle({ run_id: started.run_id, read: { step: "g1" } }, context, signal);
-  const { run_id: _id, ...page } = expected;
-  assert.deepEqual(started.goal_results, [page]);
-  assert.deepEqual(page.results.map((entry) => [entry.item, entry.outcome]), [["Development", "completed"], ["Test", "completed"]]);
-  assert.deepEqual((await runner.handle({ run_id: started.run_id, wait: true }, context, signal)).goal_results, [page]);
+  const page = { total: expected.total, records: expected.records ?? expected.results };
+  assert.deepEqual(started.goal_results, { g1: page });
+  assert.deepEqual(expected.results.map((entry) => [entry.item, entry.outcome]), [["Development", "completed"], ["Test", "completed"]]);
+  assert.deepEqual((await runner.handle({ run_id: started.run_id, wait: true }, context, signal)).goal_results, { g1: page });
   assert.equal((await runner.handle({ run_id: started.run_id, status: true }, context, signal)).goal_results, undefined);
 });
 
@@ -243,7 +243,7 @@ test("cancel ends the run's work at its next request: the run ends stopped with 
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await reached.opened;
   const cancelled = await call({ run_id: started.run_id, cancel: true });
-  assert.deepEqual([cancelled.status, cancelled.stop.reason, cancelled.wait_seconds], ["stopped", limits.cancelled_reason, undefined]);
+  assert.deepEqual([cancelled.status, cancelled.error.code, cancelled.wait_seconds], ["stopped", limits.cancelled_reason, undefined]);
   assert.match(JSON.stringify(cancelled), /uncertain/u);
   assert.deepEqual(deleted(invoker), ["m-0"]);
   await assert.rejects(call({ run_id: started.run_id, continue: true }), { code: "run_not_waiting" });
@@ -317,7 +317,7 @@ test("cancel on a run waiting for the person ends it stopped with the reason can
   const waiting = await call({ run_id: started.run_id, status: true });
   assert.equal(waiting.status, "needs_confirmation");
   const cancelled = await call({ run_id: started.run_id, cancel: true });
-  assert.deepEqual([cancelled.status, cancelled.stop.reason, cancelled.confirmation], ["stopped", limits.cancelled_reason, undefined]);
+  assert.deepEqual([cancelled.status, cancelled.error.code, cancelled.confirmation], ["stopped", limits.cancelled_reason, undefined]);
   await assert.rejects(call({ run_id: started.run_id, confirm: waiting.confirmation.digest }), { code: "confirmation_mismatch" });
   assert.deepEqual(await call({ run_id: started.run_id, cancel: true }), cancelled);
   assert.deepEqual(deleted(invoker), []);
@@ -325,7 +325,7 @@ test("cancel on a run waiting for the person ends it stopped with the reason can
   await runner.idle();
   assert.equal((await call({ run_id: asked.run_id, status: true })).status, "needs_answer");
   const ended = await call({ run_id: asked.run_id, cancel: true });
-  assert.deepEqual([ended.status, ended.stop.reason, ended.questions], ["stopped", limits.cancelled_reason, undefined]);
+  assert.deepEqual([ended.status, ended.error.code, ended.questions], ["stopped", limits.cancelled_reason, undefined]);
 });
 
 test("an error the run's work does not expect pauses the run with the error, and continue takes it up again", async () => {
@@ -334,14 +334,14 @@ test("an error the run's work does not expect pauses the run with the error, and
   const started = await start();
   await runner.idle();
   const paused = await call({ run_id: started.run_id, status: true });
-  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "run_work_failed"]);
-  assert.match(paused.stop.detail, /continue the run/u);
+  assert.deepEqual([paused.status, paused.error.code], ["paused", "run_work_failed"]);
+  assert.match(paused.error.message, /continue the run/u);
   failing = false;
   const resumed = await call({ run_id: started.run_id, continue: true });
   assert.equal(resumed.status, running);
   await runner.idle();
   const waiting = await call({ run_id: started.run_id, status: true });
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await runner.idle();
   assert.equal((await call({ run_id: started.run_id, status: true })).status, "completed");
@@ -350,12 +350,14 @@ test("an error the run's work does not expect pauses the run with the error, and
 
 test("the plan of a run that repeats its goal for each record says the run is carried outside the call, and a plan without a set says nothing of it", async () => {
   const { corpus } = setup();
-  const repeated = planView(await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll })));
-  assert.equal(repeated.set.repeats_goal, true);
-  assert.equal(repeated.set.outside_the_call, planningTexts.set_outside_the_call);
+  const repeated = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+  assert.equal(repeated.set.fills, false);
+  assert.equal(repeatsPerRecord(repeated), true);
+  assert.equal(planView(repeated).set, undefined);
   const one = { operations: ["power-bi/12"] };
-  const single = planView(await buildPlan(corpus, parsePlanRequest({ goal: one, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { match: { name: "Report 1" } } } })));
+  const single = await buildPlan(corpus, parsePlanRequest({ goal: one, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { match: { name: "Report 1" } } } }));
   assert.equal(single.set, undefined);
+  assert.equal(repeatsPerRecord(single), false);
 });
 
 async function stageRun(handlers) {
@@ -366,7 +368,7 @@ async function stageRun(handlers) {
   const goal = { operations: ["fabric/45"] };
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  assert.equal(planView(plan).set.repeats_goal, true);
+  assert.equal(plan.set.fills, false);
   const started = await runner.handle({ goal, answers }, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, runner, sleeps, started, call };
@@ -381,7 +383,7 @@ test("a read that the service answers in progress, with an operation to follow, 
   assert.equal(started.status, running);
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45" && !entry.resumed).length, 2);
   assert.ok(sleeps.filter((milliseconds) => milliseconds === limits.state_poll_delay_ms).length >= 2);
 });
@@ -396,12 +398,13 @@ test("while the run follows a job, its view names the step and the record it is 
   await reached.opened;
   const working = await call({ run_id: started.run_id, status: true });
   assert.equal(working.status, running);
-  assert.equal(working.waiting_on?.step, "g1", JSON.stringify(working));
+  assert.equal(working.waiting_on, undefined);
+  assert.equal(itemRows(working).filter((item) => item.outcome === "in_progress").length, 1, JSON.stringify(working));
   held.open();
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
-  assert.equal(done.waiting_on, undefined);
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
+  assert.equal(itemRows(done).some((item) => item.outcome === "in_progress"), false);
 });
 
 test("a read that the service answers in progress with nothing to follow is read again by the run itself, after the configured wait each time, until it completes", async () => {
@@ -412,7 +415,7 @@ test("a read that the service answers in progress with nothing to follow is read
   assert.equal(started.status, running);
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45").length, 6);
   assert.ok(limits.state_poll_delay_ms > 0);
   assert.equal(sleeps.filter((milliseconds) => milliseconds === limits.state_poll_delay_ms).length, 4);
@@ -423,7 +426,7 @@ test("a read that stays in progress is read again with no cap on how many times,
   const { invoker, runner, started, call } = await stageRun({ "fabric/45": () => ({ status: "in_progress", sent: true, http_status: 202 }) });
   while (invoker.sent.filter((entry) => entry.id === "fabric/45").length < 50) await new Promise((resolve) => setImmediate(resolve));
   const cancelled = await call({ run_id: started.run_id, cancel: true });
-  assert.deepEqual([cancelled.status, cancelled.stop.reason], ["stopped", limits.cancelled_reason]);
+  assert.deepEqual([cancelled.status, cancelled.error.code], ["stopped", limits.cancelled_reason]);
   await runner.idle();
 });
 
@@ -435,11 +438,11 @@ test("while a run works, a record not yet reached is not_started and the record 
   const waiting = await call({ run_id: started.run_id, status: true });
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   let working = await call({ run_id: started.run_id, status: true });
-  while (working.items.find((item) => item.item === "Report 1").outcomes.g1 !== "in_progress") {
+  while (itemRows(working).find((item) => item.item === "Report 1").outcome !== "in_progress") {
     await new Promise((resolve) => setImmediate(resolve));
     working = await call({ run_id: started.run_id, status: true });
   }
-  assert.deepEqual(working.items.map((item) => item.outcomes.g1), ["completed", "in_progress", "not_started"]);
+  assert.deepEqual(itemRows(working).map((item) => item.outcome), ["completed", "in_progress", "not_started"]);
   assert.equal(JSON.stringify(working).includes("awaiting_confirmation"), false);
   assert.deepEqual(working.counts.steps.g1, { completed: 1, in_progress: 1, not_started: 1 });
   held.open();
@@ -472,7 +475,7 @@ test("a cancel that arrives while the run waits to follow an operation releases 
   await runner.handle({ run_id: started.run_id, confirm: waiting.confirmation.digest }, context, signal);
   await pause;
   const cancelled = await runner.handle({ run_id: started.run_id, cancel: true }, context, signal);
-  assert.deepEqual([cancelled.status, cancelled.stop.reason], ["stopped", limits.cancelled_reason]);
+  assert.deepEqual([cancelled.status, cancelled.error.code], ["stopped", limits.cancelled_reason]);
   const items = await runner.handle({ run_id: started.run_id, read: { items: true } }, context, signal);
   assert.deepEqual(items.items.map((item) => item.outcomes.g1), ["in_progress", "not_sent", "not_sent"]);
   assert.equal(JSON.stringify(items).includes("awaiting_confirmation"), false);
@@ -503,8 +506,8 @@ test("a sign-in that cannot be used for a read pauses the run with its code, and
   const started = await start();
   await runner.idle();
   const paused = await call({ run_id: started.run_id, status: true });
-  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "delegated_identity_unavailable"]);
-  assert.match(paused.stop.detail, /sign in again/u);
+  assert.deepEqual([paused.status, paused.error.code], ["paused", "delegated_identity_unavailable"]);
+  assert.match(paused.error.message, /sign in again/u);
   signedIn = true;
   assert.equal((await call({ run_id: started.run_id, continue: true })).status, running);
   await runner.idle();
@@ -521,12 +524,12 @@ test("a sign-in that cannot be used for a confirmed write pauses the run, keeps 
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await runner.idle();
   const paused = await call({ run_id: started.run_id, status: true });
-  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "delegated_identity_unavailable"]);
+  assert.deepEqual([paused.status, paused.error.code], ["paused", "delegated_identity_unavailable"]);
   signedIn = true;
   await call({ run_id: started.run_id, continue: true });
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] !== "m-1").map((entry) => entry.values["path:reportId"]), ["m-0", "m-2"]);
   assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] === "m-1").length, 2);
 });
@@ -539,6 +542,6 @@ test("a read repeated over a set reads back the conditions on its own list in it
   await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   const first = await runner.handle({ goal, answers }, context, signal);
   assert.equal(first.status, "running");
-  assert.deepEqual(first.conditions_read_as, ["displayName contains \"Sales\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
+  assert.deepEqual(readAs(first), ["displayName contains \"Sales\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
   await runner.close();
 });

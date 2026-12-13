@@ -28,4 +28,4 @@ Use it after `operation_search` gives an `id` and before that operation's first 
 | `secret_inputs` | Inputs that can hold a secret: send none; follow its `instruction`. |
 | `value_sources.members[]` | Where each input's value comes from, by `kind`: `identity` (look it up in `source.operation` by a `match_on` path, take `source.identity`), `fixed_values` (one of `source.values`), `person` (the person states it), `option` (your choice), `runtime` (paging), `same_record`, `gap` (no list has it: the person states it). Member `path_parameters:x` is slot `path:x`. |
 
-Errors: `operation_not_found`: no such id. `operation_retired`: use the id in `details.retired.replaced_by`.
+Errors: `operation_not_found`: no such id. `operation_retired`: use the id in `error.retired.replaced_by`.

@@ -1,10 +1,11 @@
-import { ApiOperationsError, KEYS, catalogConfig, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { plannedConditions } from "../runs/condition-sentences.js";
 import { operationChain } from "../planning/chain.js";
+import { compactItems } from "./compact.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
@@ -80,9 +81,7 @@ async function withChains(runtime: ApiOperationsRuntime, found: JsonObject): Pro
   const entries = runtime.catalog.list();
   const enabled = (operation: string) => runtime.planning.lookupEnabled(operation);
   const items = await Promise.all(found.items.map(async (item) => isObject(item) && typeof item.id === "string" ? { ...item, ...await operationChain(runtime.sources, entries, item.id, enabled) } : item));
-  const { plan_first: planFirst } = result;
-  const plans = items.some((item) => isObject(item) && item.effect === catalogConfig.effects.write && (item.sources !== undefined || item.by_name !== undefined));
-  return { ...found, items, ...(plans ? { [planFirst.key]: planFirst.says } : {}) };
+  return { ...found, items };
 }
 
 function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
@@ -93,7 +92,8 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
     const { [names.dimensions]: dimensions, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
     const found = await runtime.catalog.search(dimensions, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
-    return withGaps(runtime, await withChains(runtime, found));
+    const reply = withGaps(runtime, await withChains(runtime, found));
+    return dimensions === undefined ? reply : compactItems(reply);
   },
   operation_hierarchy(runtime, request) {
     return runtime.catalog.hierarchy(request as CatalogFilters);

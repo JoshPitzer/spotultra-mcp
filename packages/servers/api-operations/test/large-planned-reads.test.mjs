@@ -49,7 +49,7 @@ for (const scenario of [
       assert.deepEqual(reportPaths, []);
       return;
     }
-    assert.equal(result.status, "completed", JSON.stringify(result.stop));
+    assert.equal(result.status, "completed", JSON.stringify(result.error));
     assert.deepEqual(reportPaths, [`/v1.0/myorg/groups/${guid(scenario.matches[0] + 1)}/reports`]);
     assert.equal(result.result.total, 1);
   });
@@ -74,7 +74,7 @@ test("Fabric follows the token after 100,000 records and uses the workspace on t
     return json({ value: [{ id: guid(300000), displayName: "Quarterly sales", type: "Report", workspaceId: guid(formerLimit + 1) }] });
   });
   const result = await inSales(api, "fabric/343", "g1/path_parameters:workspaceId", "displayName");
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   assert.deepEqual(pageStarts, Array.from({ length: formerLimit / pageSize + 1 }, (_, index) => index * pageSize));
   assert.deepEqual(itemPaths, [`/v1/workspaces/${guid(formerLimit + 1)}/items`]);
   assert.equal(result.result.total, 1);
@@ -118,7 +118,7 @@ for (const scenario of ["unique", "duplicate on the last page", "last page refus
     assert.equal(pages, count / size);
     assert.ok(bytes > 128 * 1024 * 1024);
     if (scenario === "unique") {
-      assert.equal(result.status, "completed", JSON.stringify(result.stop));
+      assert.equal(result.status, "completed", JSON.stringify(result.error));
       assert.equal(result.result.total, 1);
       assert.deepEqual(itemPaths, [`/v1/workspaces/${guid(1)}/items`]);
       const saved = await createRunDisk(runsRoot).load(result.run_id);
@@ -132,8 +132,8 @@ for (const scenario of ["unique", "duplicate on the last page", "last page refus
         assert.equal(result.status, "needs_answer");
       } else {
         assert.equal(result.status, "stopped");
-        assert.equal(result.stop.reason, "list_incomplete");
-        assert.equal(result.stop.facts.stop_reason, "page_refused");
+        assert.equal(result.error.code, "list_incomplete");
+        assert.match(result.error.message, /Microsoft refused a later page/u);
       }
     }
   });

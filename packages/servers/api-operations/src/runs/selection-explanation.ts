@@ -3,7 +3,7 @@ import { runsConfig } from "./config.js";
 import { excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
 import { kinSummary, probeText, statusText } from "./match-question.js";
 import { hasIdentity, recordName, sendsDerived, sentRecordIdentity } from "./match.js";
-import type { Gone, ListRead, OutsideList, Unreadable } from "./types.js";
+import type { Gone, ListRead, OutsideList, Unreadable, UnverifiedLookup } from "./types.js";
 import type { Matching, ObservedCondition, UnmatchedCondition } from "./selection-evidence.js";
 
 const { limits, texts } = runsConfig;
@@ -17,7 +17,7 @@ export function emptySelectionExplanation(source: IdentitySource, read: ListRead
   const left = (found.excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
     + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
   const missingRest = () => (callerScoped ? texts.caller_scope : "") + kinSummary(read) + left;
-  const none = () => (found.unverified?.length ? texts.no_verified_matches : interleave(texts.empty_set, [source[KEYS.collection]])) + (callerScoped ? texts.caller_scope : "") + kinSummary(read) + (found.undecided.length ? interleave(texts.undecided, [String(found.undecided.length)]) : "") + left + seen;
+  const none = () => (found.unverified?.length ? texts.no_verified_matches : interleave(texts.empty_set, [source[KEYS.collection]])) + (callerScoped ? texts.caller_scope : "") + kinSummary(read) + undecidedExplanation(found.undecided.length) + left + seen;
   return { missingRest, none };
 }
 
@@ -47,7 +47,7 @@ export function unlistedNameExplanation(id: JsonValue): string {
 }
 
 export function undecidedExplanation(count: number): string {
-  return interleave(texts.undecided, [String(count)]);
+  return count ? interleave(texts.undecided, [String(count)]) : "";
 }
 
 export function ambiguousConditionExplanation(name: string, resource: IdentitySource, candidates: readonly unknown[]): string {
@@ -75,4 +75,10 @@ export function nestedItemName(name: string, parent: string): string {
 
 export function childCountExplanation(minimum: number, maximum: number | undefined): string {
   return interleave(minimum === maximum ? texts.condition_says.exact_count : texts.condition_says.lower_bound, [String(minimum)]);
+}
+
+export function unverifiedSay(entries: readonly UnverifiedLookup[]): string {
+  if (!entries.length) return "";
+  const named = entries.slice(0, limits.max_names).map((entry) => interleave(texts.unverified_record, [(entry.record ?? entry.owner).name, String((entry.record ?? entry.owner).id), entry.operation, String(entry.http_status)]));
+  return interleave(texts.unverified_records, [named.join(texts.list_separator)]);
 }

@@ -5,6 +5,7 @@ import { contractsConfig, executionConfig, executorSettings, loadOperationContra
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { questionOf } from "./support/plan-groups.mjs";
 
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
@@ -215,10 +216,10 @@ test("a plan takes the marker as the answer for a declared field and names the f
   const { runtime } = await setup(t);
   const plan = (answers) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/127"] }, answers });
   const asked = await plan({});
-  const question = asked.questions.find((candidate) => candidate.ref === "g1/body:credentialDetails.credentials");
-  assert.deepEqual(question.answer_forms.sql_token, { marker, says: sqlToken.says });
+  const question = questionOf(asked, "g1/body:credentialDetails.credentials");
+  assert.deepEqual(question.form.sql_token, { marker, says: sqlToken.says });
   const answered = await plan({ "g1/body:credentialDetails.credentials": { value: marker} });
-  assert.equal(answered.questions.some((candidate) => candidate.ref === "g1/body:credentialDetails.credentials"), false);
+  assert.equal(questionOf(answered, "g1/body:credentialDetails.credentials"), undefined);
   assert.equal(leaks(answered), false);
 });
 
@@ -353,7 +354,7 @@ test("item 1: the plan fixes the settings the fill declares and refuses a differ
   const goal = { operations: ["power-bi/127"] };
   const fill = { "g1/body:credentialDetails.credentials": { value: marker } };
   const asked = await operationHandlers.operation_plan(runtime, { goal, answers: fill });
-  assert.equal(asked.questions.some((question) => question.ref === "g1/body:credentialDetails.credentialType"), false);
+  assert.equal(questionOf(asked, "g1/body:credentialDetails.credentialType"), undefined);
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
   const refused = await refusal(operationHandlers.operation_plan(runtime, { goal, answers: { ...fill, "g1/body:credentialDetails.credentialType": { value: "Basic" } } }));
   assert.equal(refused?.code, "answer_form_invalid");

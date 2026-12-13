@@ -1,6 +1,11 @@
 {
   "selection_scope_mismatch": "This request names a different owner from the one used to select its records. Use the selected owner or choose records from the requested owner.",
-  "relationship_unresolved": "A requested pairing could not be uniquely matched to the selected records. Check the pair against the selected names or IDs before continuing.",
+  "relationship_unresolved": [
+    "A requested pairing of ",
+    " with ",
+    " could not be uniquely matched to the selected records",
+    ". Check the pair against the selected names or IDs before continuing."
+  ],
   "zero_match": [
     "No record of ",
     " has ",
@@ -29,34 +34,16 @@
     " satisfy the stated conditions, so nothing was sent.",
     ""
   ],
-  "record_review_changed": "The request or its target evidence changed after review. The request was not sent.",
+  "record_review_changed": [
+    "The request of ",
+    " for ",
+    " or its target evidence changed after review. The request was not sent."
+  ],
   "requires_excluded": [
     "Records left out because the operation accepts only records whose ",
     " is one of ",
     ": "
   ],
-  "conditional": [
-    "Sent for a record only if ",
-    " completed for it."
-  ],
-  "conditional_several": [
-    "Sent for a record only if every one of these earlier steps completed for it: ",
-    "."
-  ],
-  "separate_requests": [
-    "The set is sent as ",
-    " separate requests of at most ",
-    " each. Each has its own outcome; if one does not complete, the later ones are not sent and the earlier ones stay done."
-  ],
-  "separate_requests_skip": [
-    "The set is sent as ",
-    " separate requests of at most ",
-    " each. Each has its own outcome; one that is refused is reported with its reason and the later ones are still sent. A request is counted as one record."
-  ],
-  "on_failure_stop": "The run stops at the first record that does not complete, and the records after it are not sent.",
-  "failure_question": "If an item fails, should I stop there or keep working on the other items and tell you which ones failed? If I cannot tell whether a change went through, I will stop and tell you.",
-  "on_failure_skip": "An item that definitely failed is passed over. Its remaining steps are skipped. The other items go ahead, and the result names the failed items and explains why. If it is unclear whether a change went through, the run stops.",
-  "skip_failures_choice": " Use this choice only when the user explicitly chooses to continue past known failures.",
   "record_skipped": "Not sent, because an earlier step for this record did not complete.",
   "records_failed": [
     "",
@@ -102,9 +89,7 @@
   "not_sent_cancelled": "Not sent, because the run was cancelled.",
   "sign_in_paused": "The run paused because the signed-in account could not be used for its next request (the sign-in may have expired). Nothing more was sent. Have the person sign in again (spotultra_status says how), then continue the run; nothing already sent is sent again.",
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
-  "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. Nothing already sent is sent again, and nothing already written is removed.",
   "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
-  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Ask which record the person means. Give their name, ID or chosen token; the run then goes on without sending anything again. No other answer can change now.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
   "steps_after_accepted": [
@@ -307,8 +292,6 @@
     "?"
   ],
   "all_listed": " Every record of the list is offered as a candidate; the person must choose one.",
-  "candidates_all": "all_records",
-  "candidates_matching": "matching_records",
   "why_step": [
     "Needed to decide which records step ",
     " covers."
@@ -391,10 +374,6 @@
     ", asking to wait ",
     " ms"
   ],
-  "follow_up_reads": {
-    "member": "instruction",
-    "text": "Once the run has followed this step, each record's own result_read, with the identifiers its job returned, is on the step's page: call operation_run with this run_id and read {\"step\": <this step>}. Call operation_call with each result_read as given there."
-  },
   "list_incomplete_remedy": " This run cannot continue past this stop: narrow the request with a condition the list can filter on, or plan and run it again later.",
   "stop_reasons": {
     "page_refused": "Microsoft refused a later page",
@@ -469,11 +448,6 @@
       "of_a_write": "Not sent:",
       "of_a_read": "Not read:"
     }
-  ],
-  "unnamed_names": [
-    "",
-    " of the ",
-    " records listed in names have no name. Each stands there under the value of another of its fields; no_name gives each with the field in named_by. Do not present that value as the record's name."
   ],
   "unnamed_targets": [
     "",
@@ -701,6 +675,7 @@
   ],
   "compose_code": [
     "the composer answered ",
+    "",
     "."
   ],
   "sentence_separator": " ",
@@ -800,19 +775,10 @@
     " ",
     ""
   ],
-  "starts_work": "The service only accepts this request: each one starts work that goes on after the service answers. This run sees whether the work was started, not whether it finishes or succeeds; a failure of the work itself is never reported here, and is read from the service afterwards.",
-  "on_failure_skip_accepted": " For these requests, a record is passed over only when the service refuses to start the work; work that was started and fails later is not seen by this run and is not counted.",
   "accepted_read_from": [
     " The operation that reads what this one starts is ",
     " (",
     "), on the same path."
-  ],
-  "not_listed_client": "Page through the records with read on the step named under read, or ask the person for the record's ID.",
-  "candidates_cut_client": "Ask which record the person means. Search by their name or ID in this run. If they want the full choices, use read with choices set to true.",
-  "mapped_from": [
-    "",
-    " (from the word ",
-    ")"
   ],
   "member_not_returned": [
     " The list returns no ",
@@ -844,8 +810,6 @@
     "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
   ],
   "repeated_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record the list was read for.",
-  "file_review_rest": "Read all reviewed requests with read {\"confirmation\": true} and follow next_offset to finish reviewing this stage before confirming.",
-  "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
   "message_cut": " \u2026",
   "compared_as": {
@@ -884,11 +848,6 @@
   "records_changed": "The server restarted, and the records this run had reached are no longer the ones its lists now give, so it was not carried on. Nothing was sent again. Plan the remaining work as a new run.",
   "uncertain_restart": "The server stopped while a write of this run was being sent, or while the operation the service had accepted for it was being followed, so its outcome is uncertain. It is never sent again; read the current state before doing anything further.",
   "restarted_confirmation": "The server restarted while this run waited for its confirmation, and a confirmation is not kept across a restart. Continue the run for a new confirmation and show it to the person; nothing already sent is sent again.",
-  "expand_with": {
-    "tool": "operation_plan",
-    "says": "To see the conditions of a child_list entry under lists, call this tool with this request and expand: [{\"list\": \"<key under lists>\", \"child\": \"<member>\"}]. The request carries this run's goal and every answer given so far."
-  },
-  "planned_conditions_says": "How the run will read each condition this plan states, by the ref it was stated on: tell the person before running, because a fragment, none_of or a missing value can select records they do not expect. The run shows the same sentences, as one list, under conditions_read_as.",
   "lookup_value_ask": " Or state the exact value with value.",
   "identity_unsendable_record": [
     "The record ",
@@ -935,7 +894,6 @@
     " has no ",
     ". "
   ],
-  "defaulted_says": "These inputs were filled by default from the record named under record (in a run over a set, once for each record named under item), not stated by the person. Before confirming, answer an input with value to send another.",
   "default_other_list": [
     "No default is filled for ",
     ": ",
@@ -947,5 +905,40 @@
     " at elements ",
     ""
   ],
-  "default_kept_says": "The elements listed under elements still take their default. Answer with value as a list: null at each of those elements keeps its default, and the elements named above take the value the person states."
+  "relationship_pair": [
+    ": ",
+    " with ",
+    ""
+  ],
+  "scope_not_ready": [
+    "The records of ",
+    " were not sent, because the earlier steps ",
+    " did not complete for them."
+  ],
+  "file_changed_for": [
+    "",
+    " (",
+    ", ",
+    ")"
+  ],
+  "compose_details": [
+    ": ",
+    ""
+  ],
+  "compose_detail": [
+    "",
+    " ",
+    ""
+  ],
+  "unverified_records": [
+    " Not verified: ",
+    "."
+  ],
+  "unverified_record": [
+    "",
+    " (",
+    ", ",
+    " answered HTTP ",
+    ")"
+  ]
 }

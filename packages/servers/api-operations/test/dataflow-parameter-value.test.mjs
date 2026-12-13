@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { settledRun, writeRows } from "./support/runs.mjs";
 
 const goal = { operations: ["fabric/223"] };
 const parameters = [{ name: "Region", type: "String", isRequired: false, defaultValue: "north" }, { name: "Amount", type: "Number", isRequired: false, defaultValue: 10 }];
@@ -26,7 +26,7 @@ for (const [name, value] of [["Region", "west"], ["Amount", 25]]) {
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]).slice(0, 400));
     const run = await settledRun(api, { goal, answers }, signal);
-    assert.equal(run.status, "needs_confirmation", JSON.stringify(run.stop));
-    assert.deepEqual(run.confirmation.writes[0].shown[0].body, { executionData: { parameters: [{ parameterName: name, type: "Automatic", value }] } });
+    assert.equal(run.status, "needs_confirmation", JSON.stringify(run.error));
+    assert.deepEqual(writeRows(run)[0].body, { executionData: { parameters: [{ parameterName: name, type: "Automatic", value }] } });
   });
 }

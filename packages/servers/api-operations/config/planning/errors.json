@@ -25,15 +25,13 @@
   "ref_unknown": {
     "code": "answer_ref_unknown",
     "parts": [
-      "No input in this plan has the ref ",
-      ". details.valid_refs lists the refs of this plan with the answers given, each with its kind and, where it is asked, its answer forms. An answer can add refs (a lookup's own inputs, a condition's where: and each: refs, the inputs behind a choice), so that list is not final: plan again with the answers that hold to see them."
+      "No input in this plan has this ref."
     ]
   },
   "form_invalid": {
     "code": "answer_form_invalid",
     "parts": [
-      "The answer for ",
-      " does not fit that input: ",
+      "",
       ""
     ]
   },

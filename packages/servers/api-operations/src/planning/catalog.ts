@@ -1,20 +1,14 @@
-import { canonicalJson, compareModes, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { compareModes, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { requestInvalid } from "./request.js";
-import type { ListChild, Plan } from "./types.js";
+import type { ListChild } from "./types.js";
 
 type Rows = Readonly<Record<string, JsonObject>>;
 type ChildRows = ReadonlyMap<string, ReadonlyMap<string, JsonObject>>;
 
-const { answers, errors, limits, refs, texts, where } = planningConfig;
-const formNames = refs.condition_forms;
-const formOrder: readonly string[] = Object.values(formNames);
+const { answers, errors, refs, texts, where } = planningConfig;
 
-interface CatalogOptions {
-  readonly expanded?: Plan["expanded"];
-}
-
-export function isChildRow(row: JsonObject): boolean {
+function isChildRow(row: JsonObject): boolean {
   return row.compare === compareModes.child_list;
 }
 
@@ -61,52 +55,4 @@ export function expandedRows(lists: Rows, children: ChildRows, expand: readonly 
     expanded[entry.list] = { ...expanded[entry.list], [entry.child]: row! };
   }
   return expanded;
-}
-
-function withExpanded(list: JsonObject, rows: Rows | undefined): JsonObject {
-  return rows === undefined ? list : { ...list, conditions: rowsOf(list.conditions).map((row) => rows[String(row.member)] ?? row) };
-}
-
-function enumerationKey(row: JsonObject): string | undefined {
-  return Array.isArray(row.values) ? canonicalJson({ values: row.values, meanings: row.meanings ?? null }) : undefined;
-}
-
-function enumerations(rows: readonly JsonObject[]): JsonObject[] {
-  return rows.flatMap((row) => [...(enumerationKey(row) === undefined ? [] : [row]), ...enumerations(rowsOf(row.conditions))]);
-}
-
-function sharedValueSets(lists: Rows): { readonly lists: Rows; readonly value_sets: Rows } {
-  const all = Object.values(lists).flatMap((list) => enumerations(rowsOf(list.conditions)));
-  const uses = new Map<string, JsonObject[]>();
-  for (const row of all) uses.set(enumerationKey(row)!, [...uses.get(enumerationKey(row)!) ?? [], row]);
-  const shared = [...uses].filter(([, rows]) => rows.length >= limits.value_set_min_uses);
-  const ids = new Map(shared.map(([key], index) => [key, refs.value_set_prefix + String(index)]));
-  const value_sets = Object.fromEntries(shared.map(([key, [row]]) => [ids.get(key)!, { values: row!.values!, ...(row!.meanings === undefined ? {} : { meanings: row!.meanings }) }]));
-  const rewrite = (row: JsonObject): JsonObject => {
-    const nested = Array.isArray(row.conditions) ? { conditions: rowsOf(row.conditions).map(rewrite) } : {};
-    const key = enumerationKey(row);
-    const id = key === undefined ? undefined : ids.get(key);
-    if (id === undefined) return { ...row, ...nested };
-    const { values: _values, meanings: _meanings, ...rest } = row;
-    return { ...rest, ...nested, values_in: id };
-  };
-  return { lists: Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, { ...list, conditions: rowsOf(list.conditions).map(rewrite) }])), value_sets };
-}
-
-function formsView(lists: Rows): JsonObject {
-  const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms.map(String) : []));
-  const names = formOrder.filter((name) => used.has(name));
-  if (!names.length) return {};
-  return { condition_forms: { names, [refs.replies.says]: texts.condition_forms_says } };
-}
-
-export function conditionForms(lists: Rows, options: CatalogOptions = {}): JsonObject {
-  if (!Object.keys(lists).length) return {};
-  const shown = Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, withExpanded(list, options.expanded?.[key])]));
-  const shared = sharedValueSets(shown);
-  return {
-    lists: shared.lists as unknown as JsonValue,
-    ...(Object.keys(shared.value_sets).length ? { value_sets: shared.value_sets as unknown as JsonValue } : {}),
-    ...formsView(lists),
-  };
 }

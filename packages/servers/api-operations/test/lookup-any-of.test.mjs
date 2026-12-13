@@ -7,8 +7,8 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
+import { inputEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -150,32 +150,44 @@ async function setup(t, variant = {}) {
   const run = (request) => settledRun(runtime, request, signal);
   const sent = async (request) => {
     let view = await run(request);
-    assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop ?? view.questions ?? null));
+    assert.equal(view.status, "needs_confirmation", JSON.stringify(view.error ?? view.questions ?? null));
     view = await run({ run_id: view.run_id, confirm: view.confirmation.digest });
     return state.sent;
   };
-  return { state, plan, run, sent };
+  const steps = async (request) => stepEntries(await planOf(runtime, request));
+  const inputs = async (request) => inputEntries(await planOf(runtime, request));
+  return { state, plan, run, sent, runtime, steps, inputs };
 }
 
 const tablesKey = "fabric/61 response:tables[]";
 const filesKey = "fabric/72 response:paths[]";
 const link = (path, extra = {}) => ({ goal: { operations: ["fabric/62"] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:target.itemId": { value: lake }, ...(path === undefined ? {} : { "g1/body:target.path": path }), ...extra } });
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
+const refsOf = (reply) => rowsOf(reply.questions).map((entry) => entry.ref);
+const incomplete = (view, reason, pages) => {
+  assert.equal(view.error?.code, "list_incomplete", JSON.stringify(view.error ?? view.questions ?? null));
+  assert.ok(view.error.message.includes(runTexts.stop_reasons[reason]), view.error.message);
+  if (pages !== undefined) assert.ok(view.error.message.includes(`${runTexts.list_incomplete[2]}${pages}${runTexts.list_incomplete[3]}`), view.error.message);
+};
+const failedRead = (view) => assert.deepEqual([view.status, view.error], ["stopped", { code: "failed", message: "Reading fabric/61 failed: HTTP 500, code Busy." }], JSON.stringify(view));
+const firstPageAsked = (view) => assert.ok(runQuestions(view)[0].ask.includes(runTexts.first_page_only), runQuestions(view)[0].ask);
 
 test("an unanswered lookup over several lists offers every list's match members", async (t) => {
-  const { plan } = await setup(t);
-  const asked = (await plan(link())).questions.find((entry) => entry.ref === "g1/body:target.path");
-  assert.equal(asked.answer_forms.match, undefined);
-  assert.deepEqual(asked.answer_forms.match_by_list, { [tablesKey]: ["name", "schema_name", "storage_location"], [filesKey]: ["name", "lastModified"] });
-  assert.ok(asked.ask.startsWith(texts.any_of_lookup_ask[0] + "target.path of Links_Create" + texts.any_of_lookup_ask[1]));
+  const { plan, runtime } = await setup(t);
+  const asked = questionOf(await plan(link()), "g1/body:target.path");
+  assert.equal(asked.form.match, undefined);
+  assert.deepEqual(asked.form.match_by_list, { [tablesKey]: ["name", "schema_name", "storage_location"], [filesKey]: ["name", "lastModified"] });
+  assert.equal(asked.ask, undefined);
+  const internal = (await planOf(runtime, link())).questions.find((entry) => entry.ref === "g1/body:target.path");
+  assert.ok(internal.ask.startsWith(texts.any_of_lookup_ask[0] + "target.path of Links_Create" + texts.any_of_lookup_ask[1]));
 });
 
 test("a match that states a member only the tables list has reads that list once, with the stated schema, and needs no pick", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { plan, sent, state, steps } = await setup(t);
   const request = link({ match: { name: "customer", schema_name: "dbo" } });
   const made = await plan(request);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.operation), ["fabric/61"]);
+  assert.deepEqual((await steps(request)).filter((step) => step.role === "lookup").map((step) => step.operation), ["fabric/61"]);
   assert.deepEqual(await sent(request), [{ target: { itemId: lake, path: "Tables/dbo/customer" } }]);
   assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`]);
 });
@@ -185,13 +197,13 @@ const fileReads = [`/v1/workspaces/${workspace}/files?directory=${directory}&rec
 const schema = { "g1/body:target.path/query_parameters:schema_name": { value: "dbo" } };
 
 test("a match that fits several lists asks no list question: the run reads each list and uses the one record found", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { plan, sent, state, steps } = await setup(t);
   const request = link({ match: { name: "Files/landing/sales.csv" } }, schema);
   const made = await plan(request);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.equal(made.questions.some((entry) => entry.ref.endsWith("/list:")), false);
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]).sort(), [["g1/body:target.path", "fabric/61"], [`g1/body:target.path/list:${filesKey}`, "fabric/72"]]);
-  assert.deepEqual(made.searched.inputs.map((entry) => [entry.ref, entry.lists.length]), [["g1/body:target.path", 2]]);
+  assert.equal(made.questions, undefined);
+  assert.deepEqual((await steps(request)).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]).sort(), [["g1/body:target.path", "fabric/61"], [`g1/body:target.path/list:${filesKey}`, "fabric/72"]]);
+  assert.equal(made.searched, undefined);
   assert.deepEqual(await sent(request), [{ target: { itemId: lake, path: "Files/landing/Sales.csv" } }]);
   assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`, ...fileReads]);
 });
@@ -199,18 +211,18 @@ test("a match that fits several lists asks no list question: the run reads each 
 test("a match that fits several lists, with a record in only one of them, takes that record and shows its own list", async (t) => {
   const { run, state } = await setup(t);
   const pending = await run(link({ match: { name: "customer" } }, schema));
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
-  const target = pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
-  assert.deepEqual([target.id, target.list], ["Tables/dbo/customer", tables]);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
+  const target = targetRows(pending).find((entry) => entry.ref === "g1/body:target.path");
+  assert.deepEqual([target.id, target.list], ["Tables/dbo/customer", undefined]);
   assert.deepEqual(state.reads, [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=dbo`, ...fileReads]);
 });
 
 test("a branch answer still chooses the list explicitly, and an unknown branch is refused", async (t) => {
-  const { plan, sent, state } = await setup(t);
+  const { plan, sent, state, steps } = await setup(t);
   const request = link({ match: { name: "Files/landing/sales.csv" } }, { "g1/body:target.path/list:": { branch: filesKey } });
   const made = await plan(request);
   assert.equal(made.runnable, true);
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.operation), ["fabric/72"]);
+  assert.deepEqual((await steps(request)).filter((step) => step.role === "lookup").map((step) => step.operation), ["fabric/72"]);
   assert.deepEqual(await sent(request), [{ target: { itemId: lake, path: "Files/landing/Sales.csv" } }]);
   assert.deepEqual(state.reads, fileReads);
   const wrong = await refusal(plan(link({ match: { name: "x" } }, { "g1/body:target.path/list:": { branch: "fabric/9" } })));
@@ -226,59 +238,59 @@ test("a match on a member no list holds is refused, naming each list's members",
 test("without the schema in the match, the tables list's schema is asked on its own step", async (t) => {
   const { plan } = await setup(t);
   const made = await plan(link({ match: { name: "customer", storage_location: "Tables/dbo/customer" } }));
-  assert.ok(made.questions.some((entry) => entry.ref === "g1/body:target.path/query_parameters:schema_name"));
+  assert.ok(refsOf(made).includes("g1/body:target.path/query_parameters:schema_name"));
 });
 
 test("a pick on a first page of a lookup over several lists keeps its list when only the token is sent back", async (t) => {
   const { run, state } = await setup(t);
   state.nextPage = "more";
   const pending = await run(link({ match: { name: "customer", schema_name: "dbo" } }));
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
-  assert.deepEqual([question.ref, question.kind, question.answer_forms.value, question.answer_forms.with], ["g1/body:target.path", "person", true, undefined]);
-  const token = question.facts.candidates[0].token;
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
+  assert.deepEqual([question.ref, question.form.value, question.form.with], ["g1/body:target.path", true, undefined]);
+  const [{ token }] = candidateRows(pending, "g1/body:target.path");
   const confirming = await run({ run_id: pending.run_id, answers: { "g1/body:target.path": { token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
 });
 
 test("elements choose their lists one by one, and an answer for the lookup's own inputs at the member covers every element", async (t) => {
-  const { plan } = await setup(t);
+  const { plan, steps, inputs } = await setup(t);
   const request = (extra) => ({
     goal: { operations: ["fabric/63"] },
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:requests": { each: [{ itemId: lake, path: { match: { name: "customer", storage_location: "Tables/dbo/customer" } } }, { itemId: lake, path: { match: { name: "landing" } } }, { itemId: lake, path: { match: { lastModified: "y" } } }] }, ...extra },
   });
   const asked = await plan(request({}));
-  assert.deepEqual(asked.questions.map((entry) => entry.ref).sort(), ["g1/body:requests[].path/each:0/query_parameters:schema_name", "g1/body:requests[].path/each:1/query_parameters:schema_name"]);
+  assert.deepEqual(refsOf(asked).sort(), ["g1/body:requests[].path/each:0/query_parameters:schema_name", "g1/body:requests[].path/each:1/query_parameters:schema_name"]);
   const pooled = await plan(request({ "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } }));
   assert.equal(pooled.runnable, true, JSON.stringify(pooled.questions));
-  assert.deepEqual(stepEntries(pooled).filter((step) => step.role === "lookup" && step.step.includes("/each:1")).map((step) => [step.step, step.operation]).sort(), [["g1/body:requests[].path/each:1", "fabric/61"], [`g1/body:requests[].path/each:1/list:${filesKey}`, "fabric/72"]]);
-  const made = await plan(request({ "g1/body:requests[].path/each:1/list:": { branch: filesKey }, "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } }));
+  assert.deepEqual((await steps(request({ "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } }))).filter((step) => step.role === "lookup" && step.step.includes("/each:1")).map((step) => [step.step, step.operation]).sort(), [["g1/body:requests[].path/each:1", "fabric/61"], [`g1/body:requests[].path/each:1/list:${filesKey}`, "fabric/72"]]);
+  const pinned = request({ "g1/body:requests[].path/each:1/list:": { branch: filesKey }, "g1/body:requests[].path/query_parameters:schema_name": { value: "dbo" } });
+  const made = await plan(pinned);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]), [["g1/body:requests[].path/each:0", "fabric/61"], ["g1/body:requests[].path/each:1", "fabric/72"], ["g1/body:requests[].path/each:2", "fabric/72"]]);
-  assert.equal(inputEntries(made).find((entry) => entry.ref === "g1/body:requests[].path/each:0/query_parameters:schema_name")?.binding?.value, "dbo");
+  assert.deepEqual((await steps(pinned)).filter((step) => step.role === "lookup").map((step) => [step.step, step.operation]), [["g1/body:requests[].path/each:0", "fabric/61"], ["g1/body:requests[].path/each:1", "fabric/72"], ["g1/body:requests[].path/each:2", "fabric/72"]]);
+  assert.equal((await inputs(pinned)).find((entry) => entry.ref === "g1/body:requests[].path/each:0/query_parameters:schema_name")?.binding?.value, "dbo");
 });
 
 test("a list that hands back a continuation it already gave is read as incomplete, not followed again", async (t) => {
   const { run, state } = await setup(t);
   state.loop = true;
   const stopped = await run(link({ match: { name: "Files/landing" } }, { "g1/body:target.path/list:": { branch: filesKey } }));
-  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped));
-  assert.equal(stopped.stop.facts.stop_reason, "repeated_pagination_continuation");
+  incomplete(stopped, "repeated_pagination_continuation");
   assert.equal(state.reads.length, 2);
 });
 
 test("a set over several lists is fitted by each list's own conditions, not only by its match members", async (t) => {
-  const { plan } = await setup(t);
+  const { plan, steps } = await setup(t);
   const made = await plan(link({ set: { where: { isDirectory: false } } }));
-  assert.equal(made.questions.some((entry) => entry.ref === "g1/body:target.path/list:"), false, JSON.stringify(made.questions));
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "selection").map((step) => step.operation), ["fabric/72"]);
+  assert.equal(refsOf(made).includes("g1/body:target.path/list:"), false, JSON.stringify(made.questions));
+  assert.deepEqual((await steps(link({ set: { where: { isDirectory: false } } }))).filter((step) => step.role === "selection").map((step) => step.operation), ["fabric/72"]);
 });
 
 test("a list read stops at the page cap as incomplete", async (t) => {
   const { run, state } = await setup(t);
   state.endless = true;
   const stopped = await run(link({ match: { name: "Files/p1.csv" } }, { "g1/body:target.path/list:": { branch: filesKey } }));
-  assert.equal(stopped.stop?.facts?.stop_reason, "max_pages", JSON.stringify(stopped.stop));
+  incomplete(stopped, "max_pages", 1000);
   assert.equal(state.reads.length, 1000);
 });
 
@@ -286,8 +298,7 @@ test("a later page that fails ends the read as incomplete, keeping the pages rea
   const { run, state } = await setup(t);
   state.failLater = true;
   const stopped = await run(link({ match: { name: "Files/landing" } }, { "g1/body:target.path/list:": { branch: filesKey } }));
-  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop));
-  assert.deepEqual([stopped.stop.facts.stop_reason, stopped.stop.facts.pages_read], ["page_refused", 1]);
+  incomplete(stopped, "page_refused", 1);
 });
 
 const sameNames = ["Files/raw/sales.csv", "Files/other/sales.csv"];
@@ -297,9 +308,9 @@ test("a Files entry is found by a trailing run of whole segments of its path, co
     const { run, state } = await setup(t);
     state.paths = sameNames;
     const pending = await run(link({ match: { name } }, schema));
-    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
-    const target = pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
-    assert.deepEqual([target.id, target.list], ["Files/raw/sales.csv", files], name);
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
+    const target = targetRows(pending).find((entry) => entry.ref === "g1/body:target.path");
+    assert.deepEqual([target.id, target.list], ["Files/raw/sales.csv", undefined], name);
   }
 });
 
@@ -307,14 +318,13 @@ test("a trailing name that fits several Files entries gives them as candidates, 
   const { run, state } = await setup(t);
   state.paths = sameNames;
   const several = await run(link({ match: { name: "sales.csv" } }, schema));
-  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
-  const [question] = several.questions;
-  assert.equal(question.ref, "g1/body:target.path");
-  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id).sort(), ["Files/other/sales.csv", "Files/raw/sales.csv"]);
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.error ?? null));
+  assert.deepEqual(runQuestions(several).map((question) => question.ref), ["g1/body:target.path"]);
+  assert.deepEqual(candidateRows(several, "g1/body:target.path").map((candidate) => candidate.id).sort(), ["Files/other/sales.csv", "Files/raw/sales.csv"]);
   const partial = await run(link({ match: { name: "ales.csv" } }, schema));
-  assert.equal(partial.status, "needs_answer", JSON.stringify(partial.stop ?? null));
-  assert.equal(partial.stop.reason, "no_match");
-  assert.equal(partial.questions[0].facts.candidates, undefined);
+  assert.equal(partial.status, "needs_answer", JSON.stringify(partial.error ?? null));
+  assert.equal(partial.error.code, "no_match");
+  assert.equal(partial.candidates, undefined);
   assert.deepEqual(state.sent, []);
 });
 
@@ -329,25 +339,25 @@ test("a table named without its schema is searched in every schema the schemas l
   const { run, state } = await setup(t, { search: true });
   state.tables = { dbo: [], sales: ["customer"] };
   const pending = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
-  assert.equal(pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id, "Tables/sales/customer");
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
+  assert.equal(targetRows(pending).find((entry) => entry.ref === "g1/body:target.path").id, "Tables/sales/customer");
   assert.equal(schemaReads(state).length, 1);
   assert.deepEqual(tableReads(state).map((read) => new URL(read, "https://x").searchParams.get("schema_name")), ["dbo", "sales"]);
 });
 
-const joined = (parts, values) => parts.map((part, index) => part + (values[index] ?? "")).join("");
 const schemaOf = (read) => new URL(read, "https://x").searchParams.get("schema_name");
 const searchOrder = (state) => state.reads.filter((read) => read.includes("/schemas") || read.includes("/tables")).map((read) => read.includes("/schemas") ? "schemas" : schemaOf(read));
-const targetOf = (view) => view.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id;
+const targetOf = (view) => targetRows(view).find((entry) => entry.ref === "g1/body:target.path").id;
 
 test("with first_value, a table that fits in the first schema is taken from that read alone: the schemas list and the other schemas are not read, and the plan says so", async (t) => {
-  const { plan, run, state } = await setup(t, { search: true, first: "dbo" });
+  const { plan, run, state, inputs } = await setup(t, { search: true, first: "dbo" });
   state.tables = { dbo: ["customer"], sales: ["customer"] };
   const request = link({ match: { name: "customer" } }, tablesOnly);
   const made = await plan(request);
-  assert.deepEqual(made.searched.inputs[0].for_each.map((entry) => [entry.input, entry.first]), [[schemaRef, joined(texts.searched_first, ["schema_name", JSON.stringify("dbo")])]]);
+  assert.equal(made.searched, undefined);
+  assert.deepEqual((await inputs(request)).filter((entry) => entry.binding?.kind === "searched").map((entry) => [entry.ref, entry.binding.first_value]), [[schemaRef, "dbo"]]);
   const pending = await run(request);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   assert.equal(targetOf(pending), "Tables/dbo/customer");
   assert.deepEqual(searchOrder(state), ["dbo"]);
 });
@@ -357,7 +367,7 @@ test("with first_value, a table absent there reads the first schema, then the sc
   state.schemas = ["sales", "dbo", "staging"];
   state.tables = { sales: ["customer"], dbo: ["orders"] };
   const pending = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   assert.equal(targetOf(pending), "Tables/sales/customer");
   assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales", "staging"]);
 });
@@ -367,9 +377,9 @@ test("with first_value, a table absent there and found in two other schemas give
   state.schemas = ["dbo", "sales", "staging"];
   state.tables = { dbo: ["orders"], sales: ["customer"], staging: ["customer"] };
   const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.equal(asked.stop.reason, "several_matches");
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.equal(asked.error.code, "several_matches");
+  assert.deepEqual(candidateRows(asked).map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
   assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales", "staging"]);
 });
 
@@ -377,16 +387,16 @@ test("with first_value, a failed first read stops the run as before, and a first
   const failing = await setup(t, { search: true, first: "dbo" });
   failing.state.tablesFail = "dbo";
   const stopped = await failing.run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts], ["stopped", "failed", { operation: "fabric/61", http_status: 500, error_code: "Busy", resumable: false }], JSON.stringify(stopped));
+  failedRead(stopped);
   assert.deepEqual(searchOrder(failing.state), ["dbo"]);
   assert.deepEqual(failing.state.sent, []);
   const partial = await setup(t, { search: true, first: "dbo" });
   partial.state.tables = { dbo: ["customer"], sales: [] };
   partial.state.nextPage = "more";
   const asked = await partial.run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/dbo/customer"]);
-  assert.equal(asked.questions[0].facts.list_complete, false);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.deepEqual(candidateRows(asked).map((candidate) => candidate.id), ["Tables/dbo/customer"]);
+  firstPageAsked(asked);
   assert.deepEqual(searchOrder(partial.state), ["dbo"]);
 });
 
@@ -395,9 +405,9 @@ test("with first_value, a first page of the first schema with no fit is asked ab
   state.tables = { dbo: ["orders"], sales: ["customer"] };
   state.nextPage = "more";
   const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.equal(asked.questions[0].facts.list_complete, false);
-  assert.equal(asked.questions[0].facts.candidates, undefined);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  firstPageAsked(asked);
+  assert.equal(asked.candidates, undefined);
   assert.deepEqual(searchOrder(state), ["dbo"]);
   assert.deepEqual(state.sent, []);
 });
@@ -408,11 +418,11 @@ test("with first_value, a correction after a name that fits nowhere is looked fo
     state.tables = { dbo: ["customer"], sales: ["customer"] };
     state.paths = ["Files/landing"];
     const asked = await run(link({ match: { name: "custmer" } }, pin));
-    assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-    assert.equal(asked.stop.reason, "no_match");
+    assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+    assert.equal(asked.error.code, "no_match");
     assert.deepEqual(searchOrder(state), ["dbo", "schemas", "sales"]);
     const corrected = await run({ run_id: asked.run_id, answers: { "g1/body:target.path": { match: { name: "customer" } } } });
-    assert.equal(corrected.status, "needs_confirmation", JSON.stringify([pin, corrected.stop ?? corrected.questions ?? null]));
+    assert.equal(corrected.status, "needs_confirmation", JSON.stringify([pin, corrected.error ?? corrected.questions ?? null]));
     assert.equal(targetOf(corrected), "Tables/dbo/customer");
   }
 });
@@ -424,14 +434,14 @@ test("with first_value, several names in one answer each take their fit in the f
   state.schemas = ["dbo", "history", "sales"];
   state.tables = { dbo: ["customer"], history: ["customer", "events"], sales: ["orders", "events"] };
   const pending = await run(tableLinks(["customer", "orders"]));
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   assert.deepEqual(searchOrder(state), ["dbo", "schemas", "history", "sales"]);
   await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.deepEqual(state.sent, [{ paths: ["Tables/dbo/customer", "Tables/sales/orders"] }]);
   const asked = await run(tableLinks(["customer", "orders", "events"]));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.equal(asked.stop.reason, "several_matches");
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/history/events", "Tables/sales/events"]);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.equal(asked.error.code, "several_matches");
+  assert.deepEqual(candidateRows(asked).map((candidate) => candidate.id), ["Tables/history/events", "Tables/sales/events"]);
   assert.deepEqual(state.sent, [{ paths: ["Tables/dbo/customer", "Tables/sales/orders"] }]);
 });
 
@@ -440,36 +450,39 @@ test("with first_value over several lists, a fit in the first schema is pooled w
   state.tables = { dbo: ["customer"], sales: ["customer"] };
   state.paths = ["Files/customer"];
   const asked = await run(link({ match: { name: "customer" } }));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => [candidate.id, candidate.list]), [["Tables/dbo/customer", tablesLabel], ["Files/customer", filesLabel]]);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.deepEqual(candidateRows(asked).map((candidate) => [candidate.id, candidate.list]), [["Tables/dbo/customer", tablesLabel], ["Files/customer", filesLabel]]);
   assert.deepEqual(searchOrder(state), ["dbo"]);
   assert.equal(state.reads.filter((read) => read.includes("/files")).length, 1);
 });
 
 test("an answer at the searched input is used instead of the search: the tables list is read for that schema alone", async (t) => {
-  const { plan, run, state } = await setup(t, { search: true });
+  const { plan, run, state, steps, inputs } = await setup(t, { search: true });
   state.tables = { dbo: ["customer"], sales: ["customer"] };
   const request = link({ match: { name: "customer" } }, { ...tablesOnly, [schemaRef]: { match: { name: "sales" } } });
   const made = await plan(request);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.equal(stepEntries(made).some((step) => step.role === "search"), false);
-  assert.equal(made.searched, undefined);
-  assert.equal(inputEntries(made).find((entry) => entry.ref === schemaRef)?.state, "stated");
+  assert.equal((await steps(request)).some((step) => step.role === "search"), false);
+  assert.equal((await inputs(request)).some((entry) => entry.binding?.kind === "searched"), false);
+  assert.equal((await inputs(request)).find((entry) => entry.ref === schemaRef)?.state, "stated");
   const pending = await run(request);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
-  assert.equal(pending.confirmation.targets.find((entry) => entry.for === "g1/body:target.path").id, "Tables/sales/customer");
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
+  assert.equal(targetRows(pending).find((entry) => entry.ref === "g1/body:target.path").id, "Tables/sales/customer");
   assert.deepEqual(tableReads(state), [`/v1/workspaces/${workspace}/items/${lake}/tables?schema_name=sales`]);
 });
 
 test("search-each on an input that is not an identity with a list is blocked when required and left out when optional", async (t) => {
-  const { plan } = await setup(t, { search: true, schema: "invalid" });
-  const blocked = await plan(link({ match: { name: "customer" } }, tablesOnly));
+  const { plan, runtime } = await setup(t, { search: true, schema: "invalid" });
+  const request = link({ match: { name: "customer" } }, tablesOnly);
+  const blocked = await plan(request);
   assert.equal(blocked.runnable, false);
-  assert.deepEqual(blocked.blocked.filter((entry) => entry.ref === schemaRef).map((entry) => entry.reason), ["when_absent_search_each_invalid"]);
-  const { plan: optional } = await setup(t, { search: true, schema: "invalid", schemaRequired: false });
-  const made = await optional(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(made.blocked.some((entry) => entry.ref === schemaRef), false, JSON.stringify(made.blocked));
-  assert.equal(inputEntries(made).find((entry) => entry.ref === schemaRef)?.state, "left_out");
+  const internal = (await planOf(runtime, request)).blocked.filter((entry) => entry.ref === schemaRef);
+  assert.deepEqual(internal.map((entry) => entry.reason), ["when_absent_search_each_invalid"]);
+  assert.deepEqual(rowsOf(blocked.blocked).filter((entry) => entry.ref === schemaRef).map((entry) => entry.reason), internal.map((entry) => entry.detail));
+  const { plan: optional, inputs } = await setup(t, { search: true, schema: "invalid", schemaRequired: false });
+  const made = await optional(request);
+  assert.equal(rowsOf(made.blocked).some((entry) => entry.ref === schemaRef), false, JSON.stringify(made.blocked));
+  assert.equal((await inputs(request)).find((entry) => entry.ref === schemaRef)?.state, "left_out");
 });
 
 test("a search whose schemas list fails on a later page stops as an incomplete read, even beside a first-page-only tables read", async (t) => {
@@ -477,8 +490,7 @@ test("a search whose schemas list fails on a later page stops as an incomplete r
   state.schemasFailLater = true;
   state.nextPage = "more";
   const stopped = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop ?? stopped.questions ?? null));
-  assert.equal(stopped.stop.facts.stop_reason, "page_refused");
+  incomplete(stopped, "page_refused");
   assert.deepEqual(state.sent, []);
 });
 
@@ -487,15 +499,15 @@ test("a search whose tables reads are only first pages asks about the one fit, s
   state.tables = { dbo: ["customer"], sales: [] };
   state.nextPage = "more";
   const asked = await run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["Tables/dbo/customer"]);
-  assert.equal(asked.questions[0].facts.list_complete, false);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.deepEqual(candidateRows(asked).map((candidate) => candidate.id), ["Tables/dbo/customer"]);
+  firstPageAsked(asked);
   const failing = await setup(t, { search: true });
   failing.state.tables = { dbo: ["customer"], sales: [] };
   failing.state.tablesFail = "sales";
   const stopped = await failing.run(link({ match: { name: "customer" } }, tablesOnly));
-  assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts], ["stopped", "failed", { operation: "fabric/61", http_status: 500, error_code: "Busy", resumable: false }], JSON.stringify(stopped));
-  assert.equal(stopped.questions?.length ?? 0, 0, JSON.stringify(stopped.questions));
+  failedRead(stopped);
+  assert.equal(stopped.questions, undefined, JSON.stringify(stopped.questions));
   assert.deepEqual(failing.state.sent, []);
 });
 
@@ -504,8 +516,8 @@ test("over several lists, a Files list that fails on a later page stops as an in
   state.failLater = true;
   state.nextPage = "more";
   const stopped = await run(link({ match: { name: "Files/landing/Sales.csv" } }, schema));
-  assert.equal(stopped.stop?.reason, "list_incomplete", JSON.stringify(stopped.stop ?? stopped.questions ?? null));
-  assert.deepEqual([stopped.stop.facts.list, stopped.stop.facts.stop_reason], [filesLabel, "page_refused"]);
+  incomplete(stopped, "page_refused");
+  assert.ok(stopped.error.message.startsWith(`${runTexts.list_incomplete[0]}${filesLabel}${runTexts.list_incomplete[1]}`), stopped.error.message);
   assert.deepEqual(state.sent, []);
 });
 
@@ -513,10 +525,11 @@ test("over several lists, a fit in one list beside a first-page-only read of ano
   const { run, state } = await setup(t);
   state.nextPage = "more";
   const asked = await run(link({ match: { name: "Files/landing/Sales.csv" } }, schema));
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  const [question] = asked.questions;
-  assert.deepEqual(question.facts.candidates.map((candidate) => [candidate.id, candidate.list]), [["Files/landing/Sales.csv", filesLabel]]);
-  assert.deepEqual(question.facts.lists.map((list) => [list.list, list.list_complete]), [[tablesLabel, false], [filesLabel, true]]);
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  const [question] = runQuestions(asked);
+  assert.deepEqual(candidateRows(asked, question.ref).map((candidate) => [candidate.id, candidate.list]), [["Files/landing/Sales.csv", filesLabel]]);
+  assert.equal(asked.candidates[question.ref].records_read, 3);
+  assert.ok(question.ask.includes(`${tablesLabel}${runTexts.list_separator}${filesLabel}`), question.ask);
   assert.ok(question.ask.includes(runTexts.first_page_only), question.ask);
 });
 
@@ -525,13 +538,13 @@ test("a pooled candidate's token sent back pins its own list on the replan, and 
   state.paths = ["Files/customer"];
   state.tables = { dbo: ["customer"], sales: [] };
   const several = await run(link({ match: { name: "customer" } }));
-  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
-  const file = several.questions[0].facts.candidates.find((candidate) => candidate.list === filesLabel);
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.error ?? null));
+  const file = candidateRows(several).find((candidate) => candidate.list === filesLabel);
   const reads = state.reads.length;
   const confirming = await run({ run_id: several.run_id, answers: { "g1/body:target.path": { token: file.token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
-  const target = confirming.confirmation.targets.find((entry) => entry.for === "g1/body:target.path");
-  assert.deepEqual([target.id, target.list], ["Files/customer", files]);
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
+  const target = targetRows(confirming).find((entry) => entry.ref === "g1/body:target.path");
+  assert.deepEqual([target.id, target.list], ["Files/customer", undefined]);
   assert.equal(state.reads.slice(reads).some((read) => read.includes("/tables")), false);
   await run({ run_id: several.run_id, confirm: confirming.confirmation.digest });
   assert.deepEqual(state.sent, [{ target: { itemId: lake, path: "Files/customer" } }]);
@@ -542,19 +555,18 @@ test("every answer sent again with a Files pick drops the tables list's schema, 
   state.paths = ["Files/customer"];
   const request = link({ match: { name: "customer" } }, schema);
   const several = await run(request);
-  assert.equal(several.status, "needs_answer", JSON.stringify(several.stop ?? null));
-  const file = several.questions[0].facts.candidates.find((candidate) => candidate.list === filesLabel);
+  assert.equal(several.status, "needs_answer", JSON.stringify(several.error ?? null));
+  const file = candidateRows(several).find((candidate) => candidate.list === filesLabel);
   const confirming = await run({ run_id: several.run_id, answers: { ...request.answers, "g1/body:target.path": { token: file.token } } });
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
-  assert.deepEqual(confirming.unused_answers.inputs, Object.keys(schema));
-  assert.equal(confirming.unused_answers.says, texts.unused_says);
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
+  assert.equal(confirming.unused_answers, undefined);
   const pinned = await plan(link({ match: { name: "customer" } }, { ...schema, "g1/body:target.path/list:": { branch: filesKey } }));
   assert.equal(pinned.runnable, true, JSON.stringify(pinned.questions));
-  assert.deepEqual(pinned.unused_answers.inputs, Object.keys(schema));
+  assert.deepEqual(pinned.unused_answers, Object.keys(schema));
   const filesInput = `g1/body:target.path/list:${filesKey}/query_parameters:directory`;
   const tablesPinned = await plan(link({ match: { name: "customer" } }, { ...schema, ...tablesOnly, [filesInput]: { value: "Files/raw" } }));
   assert.equal(tablesPinned.runnable, true, JSON.stringify(tablesPinned.questions));
-  assert.deepEqual(tablesPinned.unused_answers.inputs, [filesInput]);
+  assert.deepEqual(tablesPinned.unused_answers, [filesInput]);
   const unknown = await refusal(plan(link({ match: { name: "customer" } }, { ...schema, "g1/body:target.path/list:": { branch: filesKey }, "g1/body:target.path/query_parameters:nothing": { value: "x" } })));
   assert.equal(unknown?.code, errors.ref_unknown.code);
   await run({ run_id: several.run_id, confirm: confirming.confirmation.digest });
@@ -566,7 +578,7 @@ test("a list without match_tail takes only the whole name, not a trailing run of
   state.paths = sameNames;
   const filesOnly = { "g1/body:target.path/list:": { branch: filesKey } };
   const tail = await run(link({ match: { name: "raw/sales.csv" } }, filesOnly));
-  assert.equal(tail.stop?.reason, "no_match", JSON.stringify(tail.stop ?? null));
+  assert.equal(tail.error?.code, "no_match", JSON.stringify(tail.error ?? null));
   const whole = await run(link({ match: { name: "Files/raw/sales.csv" } }, filesOnly));
-  assert.equal(whole.status, "needs_confirmation", JSON.stringify(whole.stop ?? whole.questions ?? null));
+  assert.equal(whole.status, "needs_confirmation", JSON.stringify(whole.error ?? whole.questions ?? null));
 });

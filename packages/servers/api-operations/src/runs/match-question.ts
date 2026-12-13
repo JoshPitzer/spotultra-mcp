@@ -63,8 +63,9 @@ function reasonFor(step: PlanStep, needing: PlanStep | undefined): string {
 export function unsendableQuestion(step: PlanStep, source: IdentitySource, record: unknown, name: string, served: ServedLookup, needing: PlanStep | undefined): Question {
   const part = source[KEYS.identity_part]?.[KEYS.member] ?? source[KEYS.identity];
   const held = memberValue(record, source[KEYS.records], part);
+  const ask = interleave(takesValue(served) ? texts.identity_unsendable : texts.identity_unsendable_record, [name, listLabel(source), shortMember(source[KEYS.records], part), JSON.stringify(held ?? null)]);
   return {
-    ref: questionRef(step), kind: served.kind, ask: interleave(takesValue(served) ? texts.identity_unsendable : texts.identity_unsendable_record, [name, listLabel(source), shortMember(source[KEYS.records], part), JSON.stringify(held ?? null)]),
+    ref: questionRef(step), kind: served.kind, ask, note: ask,
     why: reasonFor(step, needing),
     answer_forms: { match: source[KEYS.match_on].map((member) => shortMember(source[KEYS.records], member)), ...(takesValue(served) ? { [answerModes.value]: true } : { [recordForms.id]: true }) },
   };
@@ -97,12 +98,12 @@ export function pooledQuestion({ step, lists, spec, shown, count, offered, needi
   const ask = interleave(askFor(count), [labels, first === undefined ? "" : givenText(first.source, spec), qualification]) + (count === 0 && takesValue(served) ? texts.lookup_value_ask : "");
   const match = [...new Set(lists.flatMap((list) => list.source[KEYS.match_on].map((member) => shortMember(list.source[KEYS.records], member))))];
   return {
-    ref: questionRef(step), kind: served.kind, ask, why: reasonFor(step, needing),
+    ref: questionRef(step), kind: served.kind, ask, note: ask, why: reasonFor(step, needing),
     answer_forms: { id: true, token: shown.length > 0, match, ...servedForms(served) },
     facts: {
       records_read: lists.reduce((total, list) => total + list.read.records.length, 0), list_complete: lists.every((list) => list.read.complete),
       lists: lists.map((list) => ({ list: listLabel(list.source), records_read: list.read.records.length, list_complete: list.read.complete })),
-      ...(shown.length ? { candidates: shown.map((entry) => ({ ...entry })), candidate_count: offered, candidates_cut_short: shown.length < offered, candidates_are: texts.candidates_matching } : {}),
+      ...(shown.length ? { candidates: shown.map((entry) => ({ ...entry })), candidate_count: offered } : {}),
     },
   };
 }
@@ -125,16 +126,15 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
   const shortened = preview < offeredCount;
   const more = shortened ? interleave(texts.candidates_cut, [String(offeredCount), String(preview)])
     : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
-  const client = shortened ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
   const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
   const ask = interleave(askFor(candidateCount), [label, given, qualification]) + missing + more + (suggestion === undefined ? "" : interleave(texts.suggest_record, [suggestion])) + (kinComplete(read) ? "" : kinSummary(read)) + (candidateCount === 0 && takesValue(served) ? texts.lookup_value_ask : "");
   const why = reasonFor(step, needing);
   return {
-    ref, kind: served.kind, ask, why,
+    ref, kind: served.kind, ask, note: ask, why,
     answer_forms: { id: true, token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)), ...servedForms(served) },
     facts: {
-      records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: shortened ? { choices: true } : { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
-      ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offeredCount, candidates_cut_short: shortened, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
+      records_read: read.records.length, list_complete: read.complete, ...(shortened || unlisted ? { read: shortened ? { choices: true } : { step: step.key } } : {}), ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
+      ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offeredCount } : {}),
     },
   };
 }

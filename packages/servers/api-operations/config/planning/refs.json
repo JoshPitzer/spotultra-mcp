@@ -1,47 +1,49 @@
 {
   "separator": "/",
-  "binding_refs": [
-    "step",
-    "ref",
-    "set",
-    "identity_from"
-  ],
-  "binding_elements": "elements",
-  "binding_lookups": "lookups",
-  "binding_pool": "pool",
-  "all_goals": "all",
-  "grouped": {
-    "steps": "steps",
-    "inputs": "inputs"
-  },
   "replies": {
     "member_forms": "member_forms",
-    "answer_forms_as": "answer_forms_as",
+    "narrow_by": "narrow_by",
     "match_also": "match_also",
     "optional": "optional",
     "match_by_list": "match_by_list",
-    "named_records": "named_records",
     "unchecked": "unchecked",
     "says": "says",
     "ref": "ref",
     "value": "value",
-    "remedy": "remedy",
     "lists": "lists",
     "default": "default",
-    "defaulted": "defaulted",
     "list": "list",
-    "identity_from": "identity_from",
-    "parts": "parts",
-    "separator": "separator",
-    "elements": "elements",
-    "searched": "searched",
-    "for_each": "for_each",
-    "record_of": "record_of",
-    "first": "first",
     "input": "input",
-    "unused": "unused_answers"
+    "unused": "unused_answers",
+    "questions": "questions",
+    "forms": "forms",
+    "values": "values",
+    "columns": "columns",
+    "rows": "rows",
+    "under": "under",
+    "members": "members",
+    "member": "member",
+    "files": "files",
+    "opened_by": "opened_by",
+    "format": "format",
+    "default_when": "default_when",
+    "default_elements": "default_elements",
+    "read_as": "read_as",
+    "word": "word",
+    "valid_refs": "valid_refs",
+    "blocked": "blocked",
+    "reason": "reason",
+    "child_lists": "child_lists",
+    "conditions": "conditions",
+    "ask": "ask",
+    "form": "form",
+    "runnable": "runnable",
+    "without_content": "without_content",
+    "read_conditions": "read_conditions",
+    "written_lists": "written_lists",
+    "expanded": "expanded",
+    "reply": "reply"
   },
-  "goal_step": "goal",
   "goal_prefix": "g",
   "choice_marker": "choice:",
   "relationship_fields": [
@@ -82,7 +84,115 @@
     "complete_below",
     "retained_from"
   ],
-  "binding_ref_lists": [
-    "parts"
-  ]
+  "form_prefix": "f",
+  "branch_placeholder": "{branch}",
+  "under_ends": [
+    ".",
+    ":"
+  ],
+  "tables": {
+    "questions": [
+      "ref",
+      "ask",
+      "form"
+    ],
+    "optional": [
+      "ref",
+      "form"
+    ],
+    "branch": [
+      "branch",
+      "members",
+      "optional",
+      "forms"
+    ],
+    "read_as": [
+      "ref",
+      "value",
+      "word"
+    ],
+    "unchecked": [
+      "ref",
+      "value",
+      "lists"
+    ],
+    "read_conditions": [
+      "ref",
+      "list"
+    ],
+    "written_lists": [
+      "ref",
+      "members",
+      "files"
+    ],
+    "blocked": [
+      "ref",
+      "reason"
+    ],
+    "conditions": [
+      "member",
+      "compare",
+      "operators",
+      "values"
+    ],
+    "child_lists": [
+      "member",
+      "list",
+      "conditions",
+      "latest",
+      "incomplete"
+    ]
+  },
+  "table_keys": {
+    "ref": "ref",
+    "member": "member",
+    "branch": "branch"
+  },
+  "form_view": {
+    "dropped": [
+      "same_as",
+      "existing",
+      "gap",
+      "clarify",
+      "meanings",
+      "deprecated_values",
+      "fills_list",
+      "max_items_per_request"
+    ],
+    "flags": [
+      "file",
+      "set_of_files"
+    ],
+    "values": "values",
+    "format": "form",
+    "named": "named",
+    "conditions_in": "conditions_in",
+    "name": "name",
+    "value": "value",
+    "list": "list",
+    "match": "match",
+    "member": "member",
+    "deprecated": "deprecated",
+    "instruction": "instruction",
+    "conditions": "conditions",
+    "operators": "operators",
+    "compare": "compare",
+    "answer_forms": "answer_forms",
+    "condition_dropped": [
+      "or_absent",
+      "groups",
+      "meanings",
+      "deprecated_values",
+      "gap",
+      "says"
+    ],
+    "expanded_kept": [
+      "operators",
+      "count_comparisons",
+      "distinct_by",
+      "ordering",
+      "coverage"
+    ],
+    "lookup": "lookup"
+  }
 }

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
-import { stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun, targetRows, writeRows } from "./support/runs.mjs";
+import { planOf, stepEntries } from "./support/plan-groups.mjs";
 
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 const runTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
@@ -62,27 +62,29 @@ const perLakehouse = {
 
 async function askedPerLakehouse(runtime, request = perLakehouse) {
   const first = await settledRun(runtime, request, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  const [question] = first.questions;
-  assert.deepEqual([question.ref, question.facts.request_item], [targetPath, 0]);
-  return { first, question };
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  assert.deepEqual(runQuestions(first).map((question) => question.ref), [targetPath]);
+  const candidates = candidateRows(first, targetPath);
+  assert.ok(candidates.length > 0);
+  return { first, candidates };
 }
 
 async function pickedFile(runtime) {
-  const { first, question } = await askedPerLakehouse(runtime);
-  const file = question.facts.candidates.find((candidate) => candidate.list.includes("onelake/72"));
+  const { first, candidates } = await askedPerLakehouse(runtime);
+  const file = candidates.find((candidate) => candidate.list.includes("onelake/72"));
   const picked = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: file.token } } }, signal);
   return { first, picked };
 }
 
 function folderAsked(view) {
-  assert.equal(view.status, "needs_answer", JSON.stringify(view.stop ?? null));
-  assert.equal(view.stop.reason, "default_unavailable");
-  assert.equal(view.questions[0].ref, "g1/body:path");
-  assert.match(view.questions[0].ask, /was found in the list of onelake\/72/u);
+  assert.equal(view.status, "needs_answer", JSON.stringify(view.error ?? null));
+  assert.equal(view.error.code, "default_unavailable");
+  const [question] = runQuestions(view);
+  assert.equal(question.ref, "g1/body:path");
+  assert.match(question.ask, /was found in the list of onelake\/72/u);
 }
 
-const sentBodies = (view) => view.confirmation.writes.flatMap((write) => write.shown.map((shown) => shown.body));
+const sentBodies = (view) => writeRows(view).map((write) => write.body);
 const salesAndHistory = { tables: { dbo: [], sales: ["customer"], history: ["customer"] }, files: [] };
 const namedLakehouse = {
   goal: { operations: ["fabric/378"] },
@@ -91,12 +93,12 @@ const namedLakehouse = {
 
 async function pickedSalesTable(runtime) {
   const asked = await settledRun(runtime, namedLakehouse, signal);
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop ?? null));
-  assert.equal(asked.stop.reason, "several_matches");
-  const [question] = asked.questions;
-  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/history/customer"]);
-  const picked = await settledRun(runtime, { run_id: asked.run_id, answers: { [targetPath]: { token: question.facts.candidates[0].token } } }, signal);
-  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop ?? picked.questions ?? null));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error ?? null));
+  assert.equal(asked.error.code, "several_matches");
+  const candidates = candidateRows(asked, targetPath);
+  assert.deepEqual(candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/history/customer"]);
+  const picked = await settledRun(runtime, { run_id: asked.run_id, answers: { [targetPath]: { token: candidates[0].token } } }, signal);
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.error ?? picked.questions ?? null));
   return picked;
 }
 
@@ -104,12 +106,12 @@ async function reviewRechecked(runtime, runId) {
   await settledRun(runtime, { run_id: runId, status: true }, signal);
   await runtime.runner.idle();
   const rechecked = await settledRun(runtime, { run_id: runId, status: true }, signal);
-  assert.equal(rechecked.status, "needs_confirmation", JSON.stringify(rechecked.stop ?? rechecked.questions ?? null));
+  assert.equal(rechecked.status, "needs_confirmation", JSON.stringify(rechecked.error ?? rechecked.questions ?? null));
   return rechecked;
 }
 
 function salesTableSent(view) {
-  assert.deepEqual(view.confirmation.targets.filter((target) => target.for === targetPath).map((target) => [target.id, target.chosen]), [["Tables/sales/customer", true]]);
+  assert.deepEqual(targetRows(view).filter((target) => target.ref === targetPath).map((target) => [target.id, target.chosen]), [["Tables/sales/customer", undefined]]);
   assert.deepEqual(sentBodies(view).map((body) => body.target.oneLake.path), ["Tables/sales/customer"]);
 }
 
@@ -125,7 +127,7 @@ test("a Files record picked for one lakehouse of a set keeps its list after a re
   const restored = await settledRun(restarted, { run_id: first.run_id, status: true }, signal);
   folderAsked(restored);
   const answered = await settledRun(restarted, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
-  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.stop ?? answered.questions ?? null));
+  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.error ?? answered.questions ?? null));
   assert.equal(answered.confirmation.defaulted, undefined);
   assert.deepEqual(sentBodies(answered).map((body) => [body.path, body.target.oneLake.path]), [["Files", "customer"]]);
 });
@@ -138,7 +140,7 @@ test("a Files record picked for one lakehouse of a set is read again in the File
   const { first, picked } = await pickedFile(runtime);
   folderAsked(picked);
   const pending = await settledRun(runtime, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   clock += limits.review_recheck_ms;
   const before = calls.length;
   const rechecked = await reviewRechecked(runtime, first.run_id);
@@ -153,12 +155,12 @@ test("an ID or a match answering a question over several lists is looked for in 
   for (const answer of [{ id: "raw/customer" }, { match: { name: "raw/customer" } }]) {
     const calls = [];
     const runtime = await corpusRuntime(t, service(calls, { files: ["customer", "raw/customer"] }));
-    const { first, question } = await askedPerLakehouse(runtime);
-    assert.equal(question.facts.candidates.length, 3);
+    const { first, candidates } = await askedPerLakehouse(runtime);
+    assert.equal(candidates.length, 3);
     const answered = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: answer } }, signal);
     folderAsked(answered);
     const done = await settledRun(runtime, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
-    assert.equal(done.status, "needs_confirmation", JSON.stringify(done.stop ?? done.questions ?? null));
+    assert.equal(done.status, "needs_confirmation", JSON.stringify(done.error ?? done.questions ?? null));
     assert.deepEqual(sentBodies(done).map((body) => body.target.oneLake.path), ["raw/customer"], JSON.stringify(answer));
   }
   const runtime = await corpusRuntime(t, service([], { files: ["customer", "raw/customer"] }));
@@ -185,11 +187,11 @@ test("each element of a bulk shortcut searches its own lists at run time: a tabl
   };
   const made = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const steps = stepEntries(made);
+  const steps = stepEntries(await planOf(runtime, request));
   assert.deepEqual(steps.filter((step) => step.role === "search").map((step) => step.operation), ["onelake/62", "onelake/62"]);
   assert.deepEqual(steps.filter((step) => step.role === "lookup" && step.operation.startsWith("onelake/")).map((step) => step.operation).sort(), ["onelake/64", "onelake/64", "onelake/72", "onelake/72"]);
   const pending = await settledRun(runtime, request, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   assert.deepEqual(sentBodies(pending)[0].createShortcutRequests.map((entry) => entry.target.oneLake.path), ["Tables/sales/customer", "landing"]);
   assert.equal(schemaReads(calls).length, 1);
   assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "sales"]);
@@ -214,13 +216,15 @@ test("a shortcut list filtered by a target table named without its schema search
       };
       const made = await operationHandlers.operation_plan(runtime, request, signal);
       assert.equal(made.runnable, true, JSON.stringify([label, made.questions, made.blocked]));
-      const steps = stepEntries(made);
+      const internal = await planOf(runtime, request);
+      const steps = stepEntries(internal);
       const condition = "g1/list/where:target.oneLake.path";
       assert.deepEqual(steps.filter((step) => step.role === "search").map((step) => [step.step, step.operation]), [[`${condition}/query_parameters:schema_name`, "onelake/62"]], label);
       assert.deepEqual(steps.filter((step) => step.role === "condition" && step.operation === "onelake/64").map((step) => step.step), [condition], label);
-      assert.deepEqual(made.searched.inputs.map((entry) => [entry.ref, entry.for_each.map((each) => each.input)]), [[condition, [`${condition}/query_parameters:schema_name`]]], label);
+      assert.deepEqual(internal.inputs.filter((entry) => entry.binding?.kind === "searched").map((entry) => [entry.ref, entry.binding.step]), [[`${condition}/query_parameters:schema_name`, `${condition}/query_parameters:schema_name`]], label);
+      assert.equal(made.searched, undefined, label);
       const done = await settledRun(runtime, request, signal);
-      assert.equal(done.status, "completed", JSON.stringify([label, done.stop ?? done.questions ?? null]));
+      assert.equal(done.status, "completed", JSON.stringify([label, done.error ?? done.questions ?? null]));
       assert.deepEqual(done.result.records.map((record) => record.name), ["customer"], label);
       assert.deepEqual(schemaReads(calls).map((call) => call.query.catalog_name), [erpLake], label);
       assert.deepEqual(tableReads(calls).map((call) => [call.query.catalog_name, call.query.schema_name]), [[erpLake, "dbo"], [erpLake, "sales"]], label);
@@ -245,12 +249,12 @@ test("a target table the search finds in several schemas, or in none, is decided
       answers: { "g1/path_parameters:workspaceId": { id: crm }, "g1/path_parameters:itemId": { id: crmLake }, "g1/list": { set: { where: { ...targetConditions[form], "target.oneLake.path": { match: { name: "customer" } } } } } },
     };
     const done = await settledRun(runtime, request, signal);
-    const label = JSON.stringify([form, done.stop ?? null]);
+    const label = JSON.stringify([form, done.error ?? null]);
     assert.equal(done.status, expected.status, label);
-    if (expected.reason !== undefined) assert.equal(done.stop.reason, expected.reason, label);
-    if (expected.named !== undefined) assert.ok(done.stop.detail.endsWith(expected.named.join(runTexts.list_separator)), label);
+    if (expected.reason !== undefined) assert.equal(done.error.code, expected.reason, label);
+    if (expected.named !== undefined) assert.ok(done.error.message.endsWith(expected.named.join(runTexts.list_separator)), label);
     if (expected.records !== undefined) assert.deepEqual(done.result.records, expected.records, label);
-    if (expected.candidates !== undefined) assert.deepEqual(done.questions.map((question) => [question.ref, question.facts.candidates.map((candidate) => candidate.id)]), [["g1/list/where:target.oneLake.path", expected.candidates]], label);
+    if (expected.candidates !== undefined) assert.deepEqual(runQuestions(done).map((question) => [question.ref, candidateRows(done, question.ref).map((candidate) => candidate.id)]), [["g1/list/where:target.oneLake.path", expected.candidates]], label);
     if (tables === several) assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "sales", "staging"], label);
   }
 });
@@ -270,7 +274,7 @@ test("a set over the target tables without a schema reads every schema's tables 
   const made = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
   const pending = await settledRun(runtime, request, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   assert.deepEqual(sentBodies(pending).map((body) => [body.name, body.target.oneLake.path]).sort(), [["customer", "Tables/sales/customer"], ["orders", "Tables/dbo/orders"]]);
   assert.equal(schemaReads(calls).length, 1);
   assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "sales"]);
@@ -284,12 +288,14 @@ test("a table picked by token among the fits of a name searched in every schema 
 test("a plan for a table answered by token does not describe the search that found it, while the same plan answered by name does", async (t) => {
   const runtime = await corpusRuntime(t, service([], salesAndHistory));
   const asked = await settledRun(runtime, namedLakehouse, signal);
-  const token = asked.questions[0].facts.candidates[0].token;
+  const [{ token }] = candidateRows(asked, targetPath);
   const searched = await operationHandlers.operation_plan(runtime, namedLakehouse, signal);
-  assert.deepEqual(searched.searched.inputs.map((entry) => entry.ref), [targetPath]);
-  const answered = await operationHandlers.operation_plan(runtime, { ...namedLakehouse, answers: { ...namedLakehouse.answers, [targetPath]: { token }, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } } }, signal);
-  assert.deepEqual(stepEntries(answered).filter((step) => step.role === "search").map((step) => step.step), [`${targetPath}/query_parameters:schema_name`]);
-  assert.equal(answered.searched, undefined);
+  const named = await planOf(runtime, namedLakehouse);
+  assert.ok(named.inputs.some((entry) => entry.binding?.kind === "searched" && entry.ref.startsWith(targetPath)));
+  const request = { ...namedLakehouse, answers: { ...namedLakehouse.answers, [targetPath]: { token }, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } } };
+  const answered = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.deepEqual(stepEntries(await planOf(runtime, request)).filter((step) => step.role === "search").map((step) => step.step), [`${targetPath}/query_parameters:schema_name`]);
+  assert.deepEqual([searched.searched, answered.searched], [undefined, undefined]);
 });
 
 test("a table picked by token for a target lakehouse named by a match is searched again in its schemas with that lakehouse when the review is rechecked, and the picked path is sent", async (t) => {
@@ -326,10 +332,10 @@ test("a table picked from a schema other than dbo for one lakehouse of a set is 
   t.mock.method(Date, "now", () => clock);
   const calls = [];
   const runtime = await corpusRuntime(t, service(calls, salesAndHistory));
-  const { first, question } = await askedPerLakehouse(runtime);
-  const sales = question.facts.candidates.find((candidate) => candidate.id === "Tables/sales/customer");
+  const { first, candidates } = await askedPerLakehouse(runtime);
+  const sales = candidates.find((candidate) => candidate.id === "Tables/sales/customer");
   const pending = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: sales.token } } }, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   clock += limits.review_recheck_ms;
   const before = calls.length;
   const rechecked = await reviewRechecked(runtime, first.run_id);
@@ -354,7 +360,7 @@ test("each table named for a new semantic model takes its own dbo-first search: 
   const made = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
   const pending = await settledRun(runtime, request, signal);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
   const location = (schema, name) => `https://onelake.dfs.fabric.microsoft.com/${erp}/${erpLake}/Tables/${schema}/${name}`;
   assert.deepEqual(sentBodies(pending)[0].creationPayload.oneLakeTables, [location("dbo", "customer"), location("sales", "orders")]);
   assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo", "history", "sales"]);

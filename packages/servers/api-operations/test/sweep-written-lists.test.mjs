@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
-import { inputEntries, optionalEntries, writtenListEntries } from "./support/plan-groups.mjs";
+import { inputEntries, optionalEntries, planOf, rowsOf, writtenListEntries } from "./support/plan-groups.mjs";
 import { contractOf, liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { settledRun, writeRows } from "./support/runs.mjs";
 
 const writes = liveOperations.filter((id) => contractOf(id).method !== "GET" && valueSourceOf(id).members.some((member) => member.member.startsWith("body:") && member.member.includes("[].")));
 
@@ -25,8 +25,10 @@ test("every list of a request body whose elements a person writes is offered as 
   const api = await corpusRuntime(t, fakeService(calls), { files_root: files });
   const counts = { operations: 0, lists: 0, planned: 0, confirmed: 0, with_file: 0, refused: {} };
   for (const id of writes) {
-    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
+    const bare = await planOf(api, { goal: { operations: [id] }, answers: {} });
     const offered = writtenListEntries(bare);
+    const shown = rowsOf(planView(bare).written_lists);
+    assert.deepEqual(shown.map((entry) => [entry.ref, entry.members]), offered.map((entry) => [entry.ref, [...entry.members]]), id);
     if (offered.length === 0) continue;
     counts.operations += 1;
     const form = await operationHandlers.operation_form(api, { id });
@@ -57,9 +59,9 @@ test("every list of a request body whose elements a person writes is offered as 
       assert.ok(!writtenListEntries(made.plan).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
       if (!made.plan.runnable) continue;
       const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-      assert.notEqual(run.stop?.reason, "value_unplaceable", `${id} ${list.ref}: ${run.stop?.detail}`);
+      assert.notEqual(run.error?.code, "value_unplaceable", `${id} ${list.ref}: ${run.error?.message}`);
       if (run.status !== "needs_confirmation") continue;
-      const body = run.confirmation.writes[0].shown[0].body;
+      const body = writeRows(run)[0].body;
       const sent = address.slice("body:".length).split(".").reduce((value, key) => value?.[key], body);
       assert.equal(sent?.length, 2, `${id} ${list.ref}: ${JSON.stringify(body).slice(0, 300)}`);
       if ((list.files ?? []).some((member) => Object.hasOwn(elements[0], member.split(".")[0]))) {
@@ -80,14 +82,15 @@ test("a write planned with nothing for the input that holds its content says so,
   let noted = 0;
   for (const id of content) {
     const request = { goal: { operations: [id] }, answers: {} };
+    const internal = await buildPlan(api.planning, parsePlanRequest(request));
     const plan = await operationHandlers.operation_plan(api, request);
-    const notChosen = new Set((await buildPlan(api.planning, parsePlanRequest(request))).inputs.filter((input) => input.state === "not_chosen").map((input) => input.ref));
+    const notChosen = new Set(internal.inputs.filter((input) => input.state === "not_chosen").map((input) => input.ref));
     for (const entry of valueSourceOf(id).content) {
       const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
-      const optional = new Set(optionalEntries(plan).map((input) => input.ref));
-      if (!refs.length || inputEntries(plan).some((input) => refs.includes(input.ref)) || refs.some((ref) => notChosen.has(ref)) || !refs.some((ref) => optional.has(ref))) continue;
-      const note = (plan.without_content ?? []).find((candidate) => candidate.ref === `g1/${entry.input}`);
-      assert.match(note?.says ?? "", /sent without it/u, `${id} ${entry.input}`);
+      const optional = new Set(optionalEntries(internal).map((input) => input.ref));
+      if (!refs.length || inputEntries(internal).some((input) => refs.includes(input.ref)) || refs.some((ref) => notChosen.has(ref)) || !refs.some((ref) => optional.has(ref))) continue;
+      assert.ok((plan.without_content ?? []).includes(`g1/${entry.input}`), `${id} ${entry.input}`);
+      assert.ok(plan.without_content.every((ref) => typeof ref === "string"), id);
       noted += 1;
     }
   }

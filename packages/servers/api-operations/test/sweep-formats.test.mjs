@@ -6,7 +6,7 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
 import { contractOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { settledRun, tableRows } from "./support/runs.mjs";
 
 const fits = JSON.parse(readFileSync(new URL("../config/planning/formats.json", import.meta.url), "utf8")).fits;
 
@@ -85,22 +85,22 @@ test("a value handed from a list into an input of another format is converted wh
     calls.length = 0;
     const pending = await settledRun(runtime, { goal: made.goal, answers: made.answers }, signal);
     const read = contractOf(pair.id).method === "GET";
-    assert.equal(pending.status, read ? "completed" : "needs_confirmation", `${pair.id}: ${JSON.stringify(pending.stop)}`);
+    assert.equal(pending.status, read ? "completed" : "needs_confirmation", `${pair.id}: ${JSON.stringify(pending.error)}`);
     assert.ok(pending.notes.some((note) => /a date and time.*takes a date.*"2026-03-04" is sent/u.test(note)), `${pair.id}: ${JSON.stringify(pending.notes)}`);
-    if (!read) assert.ok(pending.confirmation.converted.some((entry) => entry.ref === ref && entry.read === "2026-03-04T00:00:00Z" && entry.sent === "2026-03-04"), `${pair.id}: ${JSON.stringify(pending.confirmation.converted)}`);
+    if (!read) assert.ok(tableRows(pending.confirmation.converted, "ref").some((entry) => entry.ref === ref && entry.read === "2026-03-04T00:00:00Z" && entry.sent === "2026-03-04"), `${pair.id}: ${JSON.stringify(pending.confirmation.converted)}`);
     const done = read ? pending : await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
     const sent = calls.filter((call) => call.id === pair.id);
     assert.ok(sent.length > 0 && sent.every((call) => decodeURIComponent(call.path).includes("2026-03-04") && !decodeURIComponent(call.path).includes("T00")), `${pair.id}: ${done.status} ${sent.map((call) => call.path).join(" ")}`);
     state.value = "2026-03-04T10:30:00Z";
     const stopped = await settledRun(runtime, { goal: made.goal, answers: made.answers }, signal);
     if (whole) {
-      assert.equal(stopped.stop?.reason, "format_misfit", `${pair.id}: ${JSON.stringify(stopped.stop)}`);
-      assert.match(stopped.stop.detail, /is a date and time, and the input .* takes a date/u);
+      assert.equal(stopped.error?.code, "format_misfit", `${pair.id}: ${JSON.stringify(stopped.error)}`);
+      assert.match(stopped.error.message, /is a date and time, and the input .* takes a date/u);
     } else assert.equal(stopped.status, "needs_answer", `${pair.id}: a stated day matches no record that holds a time of day`);
     state.value = "2026-03-04T00:00:00.000Z";
     const stated = { ...made.answers, [ref]: { id: "2026-03-04" } };
     const one = await operationHandlers.operation_plan(runtime, { goal: made.goal, answers: stated });
-    assert.equal(one.runnable, true, `${pair.id}: a stated date is taken: ${JSON.stringify(one.questions).slice(0, 300)}`);
+    assert.equal(one.runnable, true, `${pair.id}: a stated date is taken: ${JSON.stringify([one.questions, one.forms, one.blocked]).slice(0, 600)}`);
     const single = await settledRun(runtime, { goal: made.goal, answers: stated }, signal);
     assert.ok(["needs_confirmation", "completed"].includes(single.status), `${pair.id}: ${JSON.stringify(single).slice(0, 900)}`);
     if (single.status === "completed") assert.ok(calls.filter((call) => call.id === pair.id).at(-1).path.endsWith("2026-03-04") || decodeURIComponent(calls.filter((call) => call.id === pair.id).at(-1).path).includes("2026-03-04"), pair.id);

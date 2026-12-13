@@ -59,7 +59,7 @@ export async function traverseNestedSelection(inner: string, outer: string, step
 
 export function relateSelections(relation: NonNullable<NonNullable<Plan["set"]>["relations"]>[number], selected: Selection | undefined, parents: Selection | undefined, sourceRef: (ref: string) => string): Selection {
   const { parent, child } = relation;
-  const unresolved = (pair?: { readonly parent: string; readonly child: string }): RunStop => new RunStop(stops.relationship_unresolved, texts.relationship_unresolved, undefined, undefined, { parent, child, ...(pair === undefined ? {} : { pair }) });
+  const unresolved = (pair?: { readonly parent: string; readonly child: string }): RunStop => new RunStop(stops.relationship_unresolved, interleave(texts.relationship_unresolved, [parent, child, pair === undefined ? "" : interleave(texts.relationship_pair, [pair.parent, pair.child])]), undefined, undefined, { parent, child, ...(pair === undefined ? {} : { pair }) });
   if (selected === undefined || parents === undefined) throw unresolved();
   const ownerValues = (owner: OuterRecord | undefined): Map<string, JsonValue> => {
     const values = new Map<string, JsonValue>();

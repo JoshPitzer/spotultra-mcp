@@ -3,12 +3,14 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, memberFormsOf, optionalEntries, stepEntries } from "./support/plan-groups.mjs";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { candidateRows, defaultedRows, runQuestions, settledRun, targetRows, writeRows } from "./support/runs.mjs";
+import { apiOperationsErrorResult } from "../dist/src/server/errors.js";
+import { branchMembersOf, formKeyOf, formOf, inputEntries, narrowValues, optionalEntries, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { valueSourceOf } from "./support/generate.mjs";
 import { joinParts } from "../dist/src/runs/joined-parts.js";
 import { createRunFactory } from "../dist/src/runs/run-creation.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
+import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 import { compactItems } from "../dist/src/server/compact.js";
 
 const crmWorkspace = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -17,7 +19,6 @@ const crmLakehouse = "bbbbbbbb-0000-4000-8000-000000000001";
 const erpLakehouse = "bbbbbbbb-0000-4000-8000-000000000002";
 const goal = { operations: ["fabric/378"] };
 const targetPath = "g1/body:target.oneLake.path";
-const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const searchResult = JSON.parse(await readFile(new URL("../config/server/result.json", import.meta.url), "utf8"));
 const answers = {
   "g1/path_parameters:workspaceId": { match: { displayName: "CRM Data Products [Dev]" } },
@@ -32,6 +33,23 @@ const answers = {
 const filesKey = "onelake/72 response:paths[]";
 const lakehouses = { [crmWorkspace]: [{ id: crmLakehouse, displayName: "CRM_Silver", type: "Lakehouse", properties: { oneLakeTablesPath: "https://onelake/Tables", defaultSchema: "dbo" } }] };
 const { "g1/body:path": _path, ...unstated } = answers;
+
+function resolvedForm(reply, ref) {
+  const form = formOf(reply, ref);
+  if (form === undefined) return undefined;
+  const resolved = { ...form };
+  if (form.narrow_by !== undefined) resolved.narrow_by = Object.fromEntries(Object.entries(form.narrow_by).map(([member, key]) => [member, reply.values[key]]));
+  if (typeof form.values === "string") resolved.values = reply.values[form.values];
+  return resolved;
+}
+
+function questionRefs(reply) {
+  return rowsOf(reply.questions).map((row) => row.ref);
+}
+
+function inputRow(plan, member) {
+  return inputEntries(plan).find((entry) => entry.ref === `g1/${member}`);
+}
 
 function service(calls, held = lakehouses) {
   return async (address, init) => {
@@ -52,7 +70,7 @@ test("question 03 plans from names alone: one lookup of the target's tables list
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers }, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const lookups = stepEntries(made).filter((step) => step.role === "lookup");
+  const lookups = stepEntries(await planOf(runtime, { goal, answers })).filter((step) => step.role === "lookup");
   assert.deepEqual(lookups.map((step) => step.operation).sort(), ["fabric/106", "fabric/106", "fabric/343", "fabric/343", "onelake/64"]);
 });
 
@@ -60,9 +78,9 @@ test("question 03 runs with the fewest calls: one tables read, no schema read, n
   const calls = [];
   const runtime = await corpusRuntime(t, service(calls));
   let view = await settledRun(runtime, { goal, answers }, signal);
-  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop ?? view.questions ?? null));
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.error ?? view.questions ?? null));
   view = await settledRun(runtime, { run_id: view.run_id, confirm: view.confirmation.digest }, signal);
-  assert.equal(view.status, "completed", JSON.stringify(view.stop ?? null));
+  assert.equal(view.status, "completed", JSON.stringify(view.error ?? null));
   const tables = calls.filter((call) => call.path.endsWith("/unity-catalog/tables"));
   assert.equal(tables.length, 1);
   assert.deepEqual([tables[0].path, tables[0].query.catalog_name, tables[0].query.schema_name], [`/delta/${erpWorkspace}/${erpLakehouse}/api/2.1/unity-catalog/tables`, erpLakehouse, "dbo"]);
@@ -79,89 +97,81 @@ test("question 03 runs with the fewest calls: one tables read, no schema read, n
 test("question 03's first plan carries the target's list forms in the unanswered choice, and no awaiting_choice rows the choice already lists", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
-  const choice = made.questions.find((question) => question.kind === "choice");
-  const [oneLake, ...others] = choice.answer_forms.branch;
-  const members = ["body:target.oneLake.itemId", "body:target.oneLake.workspaceId", targetPath.slice("g1/".length)];
-  assert.deepEqual(Object.keys(oneLake.member_forms), members);
-  const forms = oneLake.member_forms[targetPath.slice("g1/".length)].answer_forms;
+  const members = ["g1/body:target.oneLake.itemId", "g1/body:target.oneLake.workspaceId", targetPath];
+  assert.deepEqual(branchMembersOf(made, "g1/choice:body:target", "oneLake").filter((entry) => entry.form !== undefined).map((entry) => entry.ref), members);
+  const forms = formOf(made, targetPath);
   assert.deepEqual(Object.keys(forms.match_by_list).map((key) => key.split(" ")[0]), ["onelake/64", "onelake/72"]);
   assert.ok(forms.match_by_list[Object.keys(forms.match_by_list)[0]].includes("schema_name"));
   assert.equal(forms.value, true);
-  assert.ok(others.every((branch) => Object.keys(branch.member_forms ?? {}).every((member) => branch.members.includes(member) && !(branch.optional ?? []).includes(member))));
-  assert.deepEqual(oneLake.optional, ["body:target.oneLake.connectionId"]);
-  assert.ok([oneLake, ...others].every((branch) => branch.required === undefined));
+  const rows = rowsOf(formOf(made, "g1/choice:body:target").branch);
+  assert.ok(rows.every((row) => Object.keys(row.forms ?? {}).every((member) => row.members.includes(member) && !(row.optional ?? []).includes(member))));
+  assert.deepEqual(rows[0].optional, ["connectionId"]);
+  assert.ok(rows.every((row) => row.required === undefined));
   const chosen = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/choice:body:target": { branch: "oneLake" } } }, signal);
   for (const member of members) {
-    const own = chosen.questions.find((question) => question.ref === `g1/${member}`);
-    const shown = memberFormsOf(made, choice, member);
-    assert.deepEqual(shown.answer_forms, own.answer_forms, member);
-    if (shown.ask !== undefined) assert.equal(shown.ask, own.ask, member);
+    assert.ok(questionRefs(chosen).includes(member), member);
+    assert.deepEqual(resolvedForm(made, member), resolvedForm(chosen, member), member);
   }
-  const rows = made.inputs.flatMap((group) => group.inputs);
-  assert.equal(rows.some((row) => row.state === "awaiting_choice"), false);
-  assert.equal(chosen.inputs.flatMap((group) => group.inputs).some((row) => row.state === "not_chosen"), false);
-  assert.equal(made.named_records.says, planningTexts.named_records_says);
-  assert.equal(made.questions.some((question) => question.why !== undefined), false);
+  assert.equal(made.inputs, undefined);
+  assert.equal(inputEntries(await planOf(runtime, { goal })).some((row) => row.state === "awaiting_choice"), false);
+  assert.equal(inputEntries(await planOf(runtime, { goal, answers: { "g1/choice:body:target": { branch: "oneLake" } } })).some((row) => row.state === "not_chosen"), false);
+  assert.equal(made.questions.columns.includes("ask"), false);
 });
 
-test("question 03's target workspace refers to its own question's forms, and the target lakehouse, which takes only shortcut target types, carries its own", async (t) => {
+test("question 03's target workspace shares its own question's form, and the target lakehouse has its own: the destination leaves out the types it does not take, and the target lists only the types it takes", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
-  const { member_forms: forms } = made.questions.find((question) => question.kind === "choice").answer_forms.branch[0];
-  assert.deepEqual(forms["body:target.oneLake.workspaceId"], { answer_forms_as: "g1/path_parameters:workspaceId", answer_forms: { same_as: ["g1/path_parameters:workspaceId"] } });
-  const destination = made.questions.find((question) => question.ref === "g1/path_parameters:itemId").answer_forms;
-  const target = forms["body:target.oneLake.itemId"];
-  assert.equal(target.answer_forms_as, undefined);
-  assert.deepEqual(target.answer_forms.same_as, ["g1/path_parameters:itemId"]);
-  assert.deepEqual(target.answer_forms.narrow_by, destination.narrow_by);
-  const [takes] = target.answer_forms.records_not_taken.says;
-  const [refuses] = destination.records_not_taken.says;
-  assert.ok(takes.startsWith(planningTexts.records_required[0]) && takes.includes('"Lakehouse"') && !takes.includes('"SQLEndpoint"'), takes);
-  assert.ok(refuses.startsWith(planningTexts.records_excluded[0]) && refuses.includes('"SQLEndpoint"') && !refuses.includes('"Lakehouse"'), refuses);
+  assert.equal(formKeyOf(made, "g1/body:target.oneLake.workspaceId"), formKeyOf(made, "g1/path_parameters:workspaceId"));
+  assert.notEqual(formKeyOf(made, "g1/body:target.oneLake.itemId"), formKeyOf(made, "g1/path_parameters:itemId"));
+  const rules = valueSourceOf("fabric/378").members;
+  const [required] = rules.find((entry) => entry.member === "body:target.oneLake.itemId").records.requires;
+  const [excluded] = rules.find((entry) => entry.member === "path_parameters:itemId").records.excludes;
+  const takes = narrowValues(made, formOf(made, "g1/body:target.oneLake.itemId"), "type");
+  const refuses = narrowValues(made, formOf(made, "g1/path_parameters:itemId"), "type");
+  assert.deepEqual([...takes].sort(), [...required.values].sort());
+  assert.ok(refuses.includes("Lakehouse") && !refuses.includes("SQLEndpoint"), JSON.stringify(refuses));
+  assert.ok(refuses.every((value) => !excluded.values.includes(value)));
+  assert.equal(JSON.stringify(made).includes("records_not_taken"), false);
+  assert.equal(JSON.stringify(made).includes("meanings"), false);
 });
 
-test("question 03's branch names its target workspace and lakehouse with match first, as their own questions do, and the target path's lookup ask comes with its forms", async (t) => {
+test("question 03's branch names its target workspace and lakehouse with match first, as their own questions do, and the target path's forms say how to look it up without a template ask", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
-  const choice = made.questions.find((question) => question.kind === "choice");
-  const formsOf = (member) => memberFormsOf(made, choice, member).answer_forms;
-  for (const member of ["body:target.oneLake.workspaceId", "body:target.oneLake.itemId"]) {
-    assert.equal(Object.keys(formsOf(member))[0], "match", member);
-    assert.deepEqual(formsOf(member).match, ["displayName"], member);
-    assert.equal(formsOf(member).set.conditions_in, member.endsWith("workspaceId") ? "fabric/106" : "fabric/343");
+  for (const member of ["g1/body:target.oneLake.workspaceId", "g1/body:target.oneLake.itemId"]) {
+    const form = formOf(made, member);
+    assert.equal(Object.keys(form)[0], "match", member);
+    assert.deepEqual(form.match, ["displayName"], member);
+    assert.equal(form.set, member.endsWith("workspaceId") ? "fabric/106" : "fabric/343");
   }
-  assert.ok(formsOf("body:target.oneLake.itemId").narrow_by.some((entry) => entry.member === "type" && entry.values.includes("Lakehouse")));
-  const path = choice.answer_forms.branch[0].member_forms[targetPath.slice("g1/".length)];
-  assert.deepEqual(Object.keys(path.answer_forms).slice(0, 2), ["match_by_list", "value"]);
-  assert.match(path.ask, /match_by_list/u);
-  assert.ok(path.ask.startsWith(planningTexts.any_of_lookup_ask[0]));
+  assert.ok(narrowValues(made, formOf(made, "g1/body:target.oneLake.itemId"), "type").includes("Lakehouse"));
+  assert.deepEqual(Object.keys(formOf(made, targetPath)).slice(0, 2), ["match_by_list", "value"]);
+  assert.equal(JSON.stringify(made).includes("ask"), false);
 });
 
-test("question 03's first plan leaves lists out, and each set form says how to see them", async (t) => {
+test("question 03's first plan leaves lists out, and each set form names its list", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
   assert.equal(made.lists, undefined);
   assert.equal(made.condition_forms, undefined);
-  const workspace = made.questions.find((question) => question.ref === "g1/path_parameters:workspaceId");
-  assert.deepEqual(workspace.answer_forms.set, { conditions_in: "fabric/106" });
-  assert.equal(made.named_records.set, planningTexts.set_lists_says.join(JSON.stringify({ lists: true })));
-  assert.equal(made.named_records.match_also, planningTexts.match_also_says);
-  assert.equal(JSON.stringify(made.questions).includes(planningTexts.match_also_says), false);
+  assert.equal(made.named_records, undefined);
+  assert.equal(formOf(made, "g1/path_parameters:workspaceId").set, "fabric/106");
   const listed = await operationHandlers.operation_plan(runtime, { goal, lists: true }, signal);
   assert.deepEqual(Object.keys(listed.lists).sort(), ["fabric/106", "fabric/15", "fabric/343"]);
-  assert.deepEqual(listed.condition_forms.says, planningTexts.condition_forms_says);
-  assert.deepEqual(listed.questions.find((question) => question.ref === workspace.ref).answer_forms.set, { conditions_in: "fabric/106" });
-  assert.equal(listed.named_records.set, undefined);
-  for (const field of ["plan_sha256", "inputs", "runnable", "blocked", "steps"]) assert.deepEqual(listed[field], made[field], field);
+  assert.equal(listed.condition_forms, undefined);
+  assert.equal(formOf(listed, "g1/path_parameters:workspaceId").set, "fabric/106");
+  for (const field of ["questions", "runnable", "blocked", "optional"]) assert.deepEqual(listed[field], made[field], field);
+  const [plain, withLists] = [await planOf(runtime, { goal }), await planOf(runtime, { goal, lists: true })];
+  for (const field of ["plan_sha256", "inputs", "runnable", "blocked", "steps"]) assert.deepEqual(withLists[field], plain[field], field);
 });
 
 test("a set answer on a list shows that list while another question still reads it, and no other list", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/path_parameters:workspaceId": { set: { where: { displayName: { starts_with: "CRM" } } } }, "g1/choice:body:target": { branch: "oneLake" } } }, signal);
-  assert.ok(made.questions.some((question) => question.ref === "g1/body:target.oneLake.workspaceId"));
-  assert.ok(made.questions.some((question) => question.ref === "g1/path_parameters:itemId"));
+  assert.ok(questionRefs(made).includes("g1/body:target.oneLake.workspaceId"));
+  assert.ok(questionRefs(made).includes("g1/path_parameters:itemId"));
   assert.deepEqual(Object.keys(made.lists), ["fabric/106"]);
-  assert.ok(made.lists["fabric/106"].conditions.some((condition) => condition.member === "displayName"));
+  assert.ok(rowsOf(made.lists["fabric/106"].conditions).some((condition) => condition.member === "displayName"));
 });
 
 test("operation_plan takes lists only as a boolean", async (t) => {
@@ -170,29 +180,28 @@ test("operation_plan takes lists only as a boolean", async (t) => {
   assert.equal((await operationHandlers.operation_plan(runtime, { goal, lists: false }, signal)).lists, undefined);
 });
 
-test("a target path stated as a plain value still runs, and the plan and the confirmation list it as unchecked with the match remedy and its lists", async (t) => {
+test("a target path stated as a plain value still runs, and the plan and the confirmation list it as unchecked with its lists", async (t) => {
   const stated = { ...answers, [targetPath]: { value: "Tables/dbo/customer" } };
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: stated }, signal);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.equal(made.unchecked.says, planningTexts.unchecked_says);
-  assert.deepEqual(made.unchecked.inputs.map((entry) => [entry.ref, entry.value]), [[targetPath, "Tables/dbo/customer"]]);
-  const [entry] = made.unchecked.inputs;
-  assert.match(entry.remedy, /^To name the record instead of stating the value, answer with match on one of: .*schema_name/u);
+  const [entry, ...rest] = rowsOf(made.unchecked);
+  assert.deepEqual([entry.ref, entry.value, rest.length], [targetPath, "Tables/dbo/customer", 0]);
+  assert.equal(entry.remedy, undefined);
   assert.deepEqual(entry.lists.map((list) => list.split(" ")[0]), ["onelake/64", "onelake/72"]);
   const matched = await operationHandlers.operation_plan(runtime, { goal, answers }, signal);
   assert.equal(matched.unchecked, undefined);
   const calls = [];
   const view = await settledRun(await corpusRuntime(t, service(calls)), { goal, answers: stated }, signal);
-  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop ?? view.questions ?? null));
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.error ?? view.questions ?? null));
   assert.deepEqual(view.confirmation.unchecked, made.unchecked);
   assert.equal(calls.some((call) => call.path.endsWith("/unity-catalog/tables")), false);
 });
 
-test("an existing location stated as a value, with no list to read it, is listed as unchecked with the confirm remedy and no lists", async (t) => {
+test("an existing location stated as a value, with no list to read it, is listed as unchecked with no lists", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/choice:body:target": { branch: "amazonS3" }, "g1/body:target.amazonS3.location": { value: "https://bucket.s3.amazonaws.com" } } }, signal);
-  assert.deepEqual(made.unchecked.inputs, [{ ref: "g1/body:target.amazonS3.location", value: "https://bucket.s3.amazonaws.com", remedy: planningTexts.unchecked_remedy }]);
+  assert.deepEqual(rowsOf(made.unchecked), [{ ref: "g1/body:target.amazonS3.location", value: "https://bucket.s3.amazonaws.com" }]);
 });
 
 test("in a list of shortcuts, a target path stated as a value beside one taken from a match is listed as unchecked with only the stated value", async (t) => {
@@ -210,11 +219,11 @@ test("in a list of shortcuts, a target path stated as a value beside one taken f
   const matched = answers[targetPath];
   const mixed = await plan([matched, { value: "Files/raw" }]);
   assert.equal(mixed.runnable, true, JSON.stringify(mixed.questions));
-  assert.deepEqual(mixed.unchecked.inputs.map((entry) => [entry.ref, entry.value]), [[`${element}target.oneLake.path`, ["Files/raw"]]]);
+  assert.deepEqual(rowsOf(mixed.unchecked).map((entry) => [entry.ref, entry.value]), [[`${element}target.oneLake.path`, ["Files/raw"]]]);
   assert.equal((await plan([matched, matched])).unchecked, undefined);
   const replaced = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/379"] }, answers: { ...listed([matched, matched]), [`${element}target.oneLake.path/each:1`]: { value: "Files/raw" } } }, signal);
   assert.equal(replaced.runnable, true, JSON.stringify(replaced.questions));
-  assert.deepEqual(replaced.unchecked.inputs.map((entry) => [entry.ref, entry.value]), [[`${element}target.oneLake.path`, ["Files/raw"]]]);
+  assert.deepEqual(rowsOf(replaced.unchecked).map((entry) => [entry.ref, entry.value]), [[`${element}target.oneLake.path`, ["Files/raw"]]]);
 });
 
 async function defaultedRun(t, held, given = unstated) {
@@ -228,15 +237,16 @@ test("question 03 left without a folder defaults it from the destination lakehou
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: unstated }, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const row = made.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:path");
+  assert.equal(made.defaulted, undefined);
+  const internal = await planOf(runtime, { goal, answers: unstated });
+  const row = inputRow(internal, "body:path");
   assert.equal(row.state, "defaulted");
-  assert.deepEqual(made.defaulted.inputs, [{ ref: "g1/body:path", list: "/v1/workspaces/{workspaceId}/lakehouses (fabric/410)", identity_from: "g1/path_parameters:itemId", parts: [{ literal: "Tables" }, { field: "properties.defaultSchema", optional: true }], separator: "/" }]);
-  assert.equal(made.defaulted.says, planningTexts.defaulted_says);
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "lookup").map((step) => step.operation).sort(), ["fabric/106", "fabric/106", "fabric/343", "fabric/343", "fabric/410", "onelake/64"]);
+  assert.deepEqual([row.binding.identity_from, row.binding.parts, row.binding.separator], ["g1/path_parameters:itemId", [{ literal: "Tables" }, { field: "response:value[].properties.defaultSchema", optional: true }], "/"]);
+  assert.deepEqual(stepEntries(internal).filter((step) => step.role === "lookup").map((step) => step.operation).sort(), ["fabric/106", "fabric/106", "fabric/343", "fabric/343", "fabric/410", "onelake/64"]);
   const { calls, view: first } = await defaultedRun(t, lakehouses);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
-  assert.deepEqual(first.confirmation.defaulted.inputs, [{ ref: "g1/body:path", value: "Tables/dbo", list: "/v1/workspaces/{workspaceId}/lakehouses (fabric/410)", record: "CRM_Silver" }]);
-  assert.equal(first.confirmation.targets.some((target) => target.for === "g1/body:path"), false);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
+  assert.deepEqual(defaultedRows(first), [{ ref: "g1/body:path", value: "Tables/dbo", from: "CRM_Silver" }]);
+  assert.equal(targetRows(first).some((target) => target.ref === "g1/body:path"), false);
   const reads = calls.map((call) => call.path);
   assert.equal(reads.filter((path) => path === "/v1/workspaces").length, 1);
   assert.equal(reads.filter((path) => path.endsWith("/items")).length, 2);
@@ -249,9 +259,9 @@ test("question 03's defaulted folder is sent as Tables/dbo after confirmation, a
   for (const [schema, sent] of [["dbo", "Tables/dbo"], [undefined, "Tables"]]) {
     const held = { [crmWorkspace]: [{ ...lakehouses[crmWorkspace][0], properties: schema === undefined ? { oneLakeTablesPath: "https://onelake/Tables" } : { defaultSchema: schema } }] };
     const { calls, view: first, runtime } = await defaultedRun(t, held);
-    assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+    assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
     const view = await settledRun(runtime, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
-    assert.equal(view.status, "completed", JSON.stringify(view.stop ?? null));
+    assert.equal(view.status, "completed", JSON.stringify(view.error ?? null));
     const writes = calls.filter((call) => call.method !== "GET");
     assert.equal(writes.length, 1);
     assert.equal(writes[0].body.path, sent);
@@ -262,16 +272,17 @@ test("question 03's defaulted folder is sent as Tables/dbo after confirmation, a
 test("question 03 asks for the folder when the destination is not in the lakehouses list, with the folder's own question", async (t) => {
   const { view, runtime, calls } = await defaultedRun(t, {});
   assert.equal(view.status, "needs_answer", JSON.stringify(view));
-  const [question] = view.questions;
+  const [question] = runQuestions(view);
   assert.equal(question.ref, "g1/body:path");
-  assert.equal(question.answer_forms.value, true);
-  assert.equal(question.answer_forms.form.named, "onelake-item-path");
+  assert.equal(question.form.value, true);
+  assert.equal(question.form.format, "onelake-item-path");
   assert.match(question.ask, /^No default is filled for g1\/body:path/u);
+  assert.deepEqual(view.error, { code: "default_unavailable" });
   const answered = await settledRun(runtime, { run_id: view.run_id, answers: { "g1/body:path": { value: "Tables" } } }, signal);
-  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.stop ?? answered.questions ?? null));
+  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.error ?? answered.questions ?? null));
   assert.equal(answered.confirmation.defaulted, undefined);
   const done = await settledRun(runtime, { run_id: view.run_id, confirm: answered.confirmation.digest }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop ?? null));
+  assert.equal(done.status, "completed", JSON.stringify(done.error ?? null));
   assert.equal(calls.find((call) => call.method !== "GET").body.path, "Tables");
 });
 
@@ -279,16 +290,13 @@ test("question 03 asks for the folder when the target path is stated, not matche
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: { ...unstated, [targetPath]: { value: "Tables/dbo/customer" } } }, signal);
   assert.equal(made.runnable, false);
-  assert.equal(made.defaulted, undefined);
-  const question = made.questions.find((entry) => entry.ref === "g1/body:path");
-  assert.equal(question.answer_forms.value, true);
-  assert.equal(question.answer_forms.default, undefined);
+  const question = formOf(made, "g1/body:path");
+  assert.ok(questionRefs(made).includes("g1/body:path"));
+  assert.equal(question.value, true);
+  assert.equal(question.default_when, undefined);
   const first = await operationHandlers.operation_plan(runtime, { goal }, signal);
-  const pending = first.questions.find((entry) => entry.ref === "g1/body:path");
-  assert.equal(pending.answer_forms.default.list, "/v1/workspaces/{workspaceId}/lakehouses (fabric/410)");
-  const stated = await operationHandlers.operation_plan(runtime, { goal, answers }, signal);
-  assert.equal(stated.defaulted, undefined);
-  assert.equal(stated.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:path").state, "stated");
+  assert.equal(formOf(first, "g1/body:path").default_when, targetPath);
+  assert.equal(inputRow(await planOf(runtime, { goal, answers }), "body:path").state, "stated");
 });
 
 test("in a list of shortcuts, each element whose target is a table of the tables list defaults its folder from the one destination lakehouse", async (t) => {
@@ -305,29 +313,30 @@ test("in a list of shortcuts, each element whose target is a table of the tables
   const bulk = { operations: ["fabric/379"] };
   const made = await operationHandlers.operation_plan(runtime, { goal: bulk, answers: given }, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const row = made.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:createShortcutRequests[].path");
+  const internal = await planOf(runtime, { goal: bulk, answers: given });
+  const row = inputRow(internal, "body:createShortcutRequests[].path");
   assert.equal(row.state, "defaulted");
   assert.deepEqual(row.binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
-  assert.equal(stepEntries(made).filter((step) => step.operation === "fabric/410").length, 1);
+  assert.equal(stepEntries(internal).filter((step) => step.operation === "fabric/410").length, 1);
   const mixedTargets = { ...given, [`${element}target.oneLake.path`]: { each: [answers[targetPath], { value: "Files/raw" }] } };
   const mixed = await operationHandlers.operation_plan(runtime, { goal: bulk, answers: mixedTargets }, signal);
-  const asked = mixed.questions.find((question) => question.ref === `${element}path`);
-  assert.deepEqual(asked.answer_forms.default.elements, [[0]]);
-  assert.equal(asked.answer_forms.default.says, planningTexts.default_elements_says);
+  assert.ok(questionRefs(mixed).includes(`${element}path`));
+  assert.deepEqual(formOf(mixed, `${element}path`).default_elements, [[0]]);
   assert.equal(mixed.defaulted, undefined);
-  const partly = await operationHandlers.operation_plan(runtime, { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: [null, "Files"] } } }, signal);
+  const partlyRequest = { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: [null, "Files"] } } };
+  const partly = await operationHandlers.operation_plan(runtime, partlyRequest, signal);
   assert.equal(partly.runnable, true, JSON.stringify([partly.questions, partly.blocked]));
-  const partRow = partly.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:createShortcutRequests[].path");
+  assert.equal(partly.defaulted, undefined);
+  const partRow = inputRow(await planOf(runtime, partlyRequest), "body:createShortcutRequests[].path");
   assert.equal(partRow.state, "defaulted");
   assert.deepEqual([partRow.binding.value, partRow.binding.lookups.map((lookup) => lookup.at)], [[null, "Files"], [[0]]]);
-  assert.deepEqual(partly.defaulted.inputs.map((entry) => entry.elements), [[[0]]]);
   await assert.rejects(operationHandlers.operation_plan(runtime, { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: ["Tables/dbo", null] } } }, signal), (error) => error.code === "answer_form_invalid" && error.message.includes("[[0]]"));
   const calls = [];
   const tables = service(calls);
   const listed = async (address, init) => new URL(String(address)).pathname.endsWith("/unity-catalog/tables") ? json({ tables: ["customer", "orders"].map((name) => ({ name, catalog_name: erpLakehouse, schema_name: "dbo", table_type: "EXTERNAL", storage_location: `https://onelake.dfs.fabric.microsoft.com/${erpWorkspace}/${erpLakehouse}/Tables/dbo/${name}` })) }) : tables(address, init);
   const first = await settledRun(await corpusRuntime(t, listed), { goal: bulk, answers: given }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
-  assert.deepEqual(first.confirmation.defaulted.inputs, [{ ref: `${element}path`, elements: [[0], [1]], value: "Tables/dbo", list: "/v1/workspaces/{workspaceId}/lakehouses (fabric/410)", record: "CRM_Silver" }]);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
+  assert.deepEqual(defaultedRows(first), [{ ref: `${element}path`, elements: [[0], [1]], value: "Tables/dbo", from: "CRM_Silver" }]);
   assert.equal(calls.filter((call) => call.path.endsWith("/lakehouses")).length, 1);
 });
 
@@ -345,8 +354,8 @@ test("in a list of shortcuts, a folder left null where the target is a table is 
   const calls = [];
   const runtime = await corpusRuntime(t, service(calls));
   const first = await settledRun(runtime, { goal: { operations: ["fabric/379"] }, answers: given }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
-  assert.deepEqual(first.confirmation.defaulted.inputs.map((entry) => [entry.ref, entry.elements, entry.value]), [[`${element}path`, [[0]], "Tables/dbo"]]);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
+  assert.deepEqual(defaultedRows(first).map((entry) => [entry.ref, entry.elements, entry.value]), [[`${element}path`, [[0]], "Tables/dbo"]]);
   await settledRun(runtime, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
   const [write] = calls.filter((call) => call.method !== "GET");
   assert.deepEqual(write.body.createShortcutRequests.map((request) => request.path), ["Tables/dbo", "Files"]);
@@ -363,11 +372,11 @@ test("question 03 over every lakehouse of a workspace defaults each shortcut's f
   const given = { ...unstated, "g1/path_parameters:itemId": { set: "all" } };
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: given }, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  const defaultStep = stepEntries(made).find((step) => step.operation === "fabric/410");
+  const defaultStep = stepEntries(await planOf(runtime, { goal, answers: given })).find((step) => step.operation === "fabric/410");
   assert.ok(defaultStep.repeat !== undefined, JSON.stringify(defaultStep));
   const first = await settledRun(runtime, { goal, answers: given }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
-  assert.deepEqual(first.confirmation.defaulted.inputs.map((entry) => [entry.item, entry.value, entry.record]).sort(), [["CRM_Bronze", "Tables", "CRM_Bronze"], ["CRM_Silver", "Tables/dbo", "CRM_Silver"]]);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
+  assert.deepEqual(defaultedRows(first).map((entry) => [entry.item, entry.value, entry.from]).sort(), [["CRM_Bronze", "Tables", "CRM_Bronze"], ["CRM_Silver", "Tables/dbo", "CRM_Silver"]]);
   await settledRun(runtime, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
   const writes = calls.filter((call) => call.method !== "GET");
   assert.deepEqual(writes.map((call) => [call.path.split("/")[5], call.body.path]).sort(), [[crmLakehouse, "Tables/dbo"], [bronze, "Tables"]]);
@@ -376,26 +385,26 @@ test("question 03 over every lakehouse of a workspace defaults each shortcut's f
 test("question 03 asks for the folder when the target is named in the item's Files list, not its tables list", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const named = { ...unstated, [targetPath]: { match: { name: "raw" } } };
-  const made = await operationHandlers.operation_plan(runtime, { goal, answers: { ...named, [`${targetPath}/list:`]: { branch: filesKey } } }, signal);
-  assert.ok(stepEntries(made).some((step) => step.operation === "onelake/72"));
-  assert.equal(made.defaulted, undefined);
-  const question = made.questions.find((entry) => entry.ref === "g1/body:path");
-  assert.equal(question.answer_forms.value, true);
-  assert.equal(question.answer_forms.default, undefined);
+  const request = { goal, answers: { ...named, [`${targetPath}/list:`]: { branch: filesKey } } };
+  const made = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.ok(stepEntries(await planOf(runtime, request)).some((step) => step.operation === "onelake/72"));
+  assert.ok(questionRefs(made).includes("g1/body:path"));
+  assert.equal(formOf(made, "g1/body:path").value, true);
+  assert.equal(formOf(made, "g1/body:path").default_when, undefined);
 });
 
 test("question 03 over a set of the target's tables defaults the folder for each record the set selects", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
-  const made = await operationHandlers.operation_plan(runtime, { goal, answers: { ...unstated, [targetPath]: { set: { where: { schema_name: "dbo" } } } } }, signal);
-  const row = made.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:path");
-  assert.equal(row.state, "defaulted", JSON.stringify([made.questions, made.blocked]));
+  const request = { goal, answers: { ...unstated, [targetPath]: { set: { where: { schema_name: "dbo" } } } } };
+  const made = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.equal(inputRow(await planOf(runtime, request), "body:path").state, "defaulted", JSON.stringify([made.questions, made.blocked]));
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
   const every = { ...unstated, [targetPath]: { set: "all" } };
-  const choice = (await operationHandlers.operation_plan(runtime, { goal, answers: every }, signal)).questions.find((question) => question.ref.startsWith(`${targetPath}/list:`));
-  const files = choice.answer_forms.branch.find((branch) => branch.value.startsWith("onelake/72"));
-  const listed = await operationHandlers.operation_plan(runtime, { goal, answers: { ...every, [choice.ref]: { branch: files.value } } }, signal);
-  assert.equal(listed.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === "body:path").state, "unresolved");
-  assert.equal(listed.defaulted, undefined);
+  const asked = await operationHandlers.operation_plan(runtime, { goal, answers: every }, signal);
+  const choiceRef = questionRefs(asked).find((ref) => ref.startsWith(`${targetPath}/list:`));
+  const files = rowsOf(formOf(asked, choiceRef).branch).find((row) => row.branch.startsWith("onelake/72"));
+  const listedRequest = { goal, answers: { ...every, [choiceRef]: { branch: files.branch } } };
+  assert.equal(inputRow(await planOf(runtime, listedRequest), "body:path").state, "unresolved");
 });
 
 test("default parts join in order, drop an absent optional field with its separator, and stop on a lacking field, a waiting input or an empty join", () => {
@@ -411,34 +420,31 @@ test("default parts join in order, drop an absent optional field with its separa
   assert.throws(() => joinParts("g1/body:path", [{ literal: "Tables" }, field("nested")], "/", values), (error) => error.reason === "joined_part_not_scalar");
 });
 
-test("question 03's first plan gives the connection entries' forms once, and each later entry points to the first", async (t) => {
+test("question 03's first plan gives every connection entry one shared form, the form its own question shows once its branch is chosen", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal }, signal);
-  const branches = made.questions.find((question) => question.kind === "choice").answer_forms.branch;
-  const entries = branches.flatMap((branch) => Object.entries(branch.member_forms ?? {}).filter(([member]) => member.endsWith(".connectionId")).map(([member, entry]) => ({ branch: branch.value ?? branch.name, member, entry })));
-  const [first, ...later] = entries;
-  assert.equal(first.member, "body:target.amazonS3.connectionId");
-  assert.ok(later.length >= 6, JSON.stringify(entries.map((entry) => entry.member)));
-  assert.ok(first.entry.answer_forms !== undefined);
-  for (const { member, entry } of later) assert.deepEqual(Object.keys(entry), ["answer_forms_as"], member);
-  for (const { entry } of later) assert.equal(entry.answer_forms_as, first.member);
+  const entries = branchMembersOf(made, "g1/choice:body:target").filter((entry) => entry.ref.endsWith(".connectionId") && entry.form !== undefined);
+  assert.ok(entries.length >= 7, JSON.stringify(entries.map((entry) => entry.ref)));
+  assert.equal(new Set(entries.map((entry) => entry.form)).size, 1);
+  const [first] = entries;
+  assert.equal(first.ref, "g1/body:target.amazonS3.connectionId");
   const chosen = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/choice:body:target": { branch: first.branch } } }, signal);
-  const own = chosen.questions.find((question) => question.ref === `g1/${first.member}`);
-  assert.deepEqual(first.entry, { ask: own.ask, answer_forms: own.answer_forms });
+  assert.deepEqual(resolvedForm(made, first.ref), resolvedForm(chosen, first.ref));
 });
 
-test("a search whose writes take names or need other operations' records says to plan them before any lookup, and reads say nothing, even one that needs an ID", async (t) => {
+test("a search reply carries no plan-first text: the rule is in the instructions, and by_name marks the writes that take names", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const found = await operationHandlers.operation_search(runtime, { method: "POST", path: "/v1/workspaces/{}/items/{}/shortcuts" }, signal);
   assert.ok(found.items.some((item) => item.id === "fabric/378" && item.effect === "write" && item.by_name !== undefined));
-  assert.equal(found[searchResult.plan_first.key], searchResult.plan_first.says);
-  assert.equal(compactItems(found)[searchResult.plan_first.key], searchResult.plan_first.says);
+  assert.equal(found.next, undefined);
+  assert.equal(compactItems(found).next, undefined);
+  assert.equal(searchResult.plan_first, undefined);
   const plain = await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/workspaces" }, signal);
   assert.ok(plain.items.length > 0);
-  assert.equal(Object.hasOwn(plain, searchResult.plan_first.key), false);
+  assert.equal(Object.hasOwn(plain, "next"), false);
   const read = await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/workspaces/{}/items" }, signal);
   assert.ok(read.items.length > 0 && read.items.every((item) => item.effect === "read" && item.sources !== undefined), JSON.stringify(read.items));
-  assert.equal(Object.hasOwn(read, searchResult.plan_first.key), false);
+  assert.equal(Object.hasOwn(read, "next"), false);
 });
 
 test("a run's own plans show every list a set may use, the branch entries' lists among them, and no pointer to lists", async (t) => {
@@ -446,38 +452,35 @@ test("a run's own plans show every list a set may use, the branch entries' lists
   const { plan, request } = await createRunFactory({ corpus: runtime.planning }).plan({ goal });
   assert.equal(plan.runnable, false);
   assert.equal(request.lists, true);
-  assert.equal(JSON.stringify(plan.questions).includes(planningTexts.set_lists_says[0]), false);
-  const view = runCatalogView({ plan, questions: [...plan.questions], request });
+  const view = runCatalogView({ plan, questions: [...plan.questions] }, new ReplyForms());
   assert.deepEqual(Object.keys(view.lists).sort(), ["fabric/106", "fabric/15", "fabric/343"]);
-  assert.deepEqual(view.named_records, { says: planningTexts.named_records_says, match_also: planningTexts.match_also_says });
+  assert.equal(view.named_records, undefined);
 });
 
-test("a reply points to lists once, and only while a set form offers a list it does not show", async (t) => {
+test("a set form names its list key, and the reply shows a list's conditions only once a set answer reads it", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const answers = { "g1/path_parameters:workspaceId": { set: { where: { displayName: { starts_with: "CRM" } } } }, "g1/choice:body:target": { branch: "oneLake" } };
   const made = await operationHandlers.operation_plan(runtime, { goal, answers }, signal);
-  assert.deepEqual(made.questions.find((question) => question.ref === "g1/body:target.oneLake.workspaceId").answer_forms.set, { conditions_in: "fabric/106" });
-  assert.equal(made.named_records.set, planningTexts.set_lists_says.join(JSON.stringify({ lists: true })));
+  assert.equal(formOf(made, "g1/body:target.oneLake.workspaceId").set, "fabric/106");
+  assert.deepEqual(Object.keys(made.lists), ["fabric/106"]);
+  assert.equal(made.named_records, undefined);
   const items = { ...answers, "g1/path_parameters:itemId": { set: { where: { type: "Lakehouse" } } } };
   const shown = await operationHandlers.operation_plan(runtime, { goal, answers: items }, signal);
-  assert.ok(shown.questions.some((question) => question.answer_forms.set !== undefined));
-  assert.equal(shown.named_records.set, undefined);
+  assert.ok(Object.values(shown.forms).some((form) => form.set !== undefined));
+  assert.deepEqual(Object.keys(shown.lists).sort(), ["fabric/106", "fabric/343"]);
+  assert.equal(shown.named_records, undefined);
 });
 
-test("a connection's two gateway inputs show, before the branch is chosen, the same forms their own questions show after", async (t) => {
+test("a connection's two gateway inputs show the same set, so one may answer same_as the other, before the branch is chosen and in their own questions after", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const connection = { operations: ["fabric/16"] };
   const made = await operationHandlers.operation_plan(runtime, { goal: connection }, signal);
-  const choice = made.questions.find((question) => question.ref === "g1/choice:body:");
-  const members = ["body:gatewayId", "body:credentialDetails.credentials.values[].gatewayId"];
-  assert.deepEqual(memberFormsOf(made, choice, members[1]).answer_forms.same_as, ["g1/body:gatewayId"]);
+  const members = ["g1/body:gatewayId", "g1/body:credentialDetails.credentials.values[].gatewayId"];
+  assert.ok(members.every((member) => formKeyOf(made, member) !== undefined), JSON.stringify(branchMembersOf(made, "g1/choice:body:")));
+  assert.deepEqual(formOf(made, members[1]), { ...formOf(made, members[0]), each: true });
+  assert.equal(formOf(made, members[1]).set, formOf(made, members[0]).set);
   const chosen = await operationHandlers.operation_plan(runtime, { goal: connection, answers: { "g1/choice:body:": { branch: "OnPremisesGateway" } } }, signal);
-  for (const member of members) {
-    const own = chosen.questions.find((question) => question.ref === `g1/${member}`);
-    const shown = memberFormsOf(made, choice, member);
-    assert.deepEqual(shown.answer_forms, own.answer_forms, member);
-    if (shown.ask !== undefined) assert.equal(shown.ask, own.ask, member);
-  }
+  for (const member of members) assert.deepEqual(resolvedForm(made, member), resolvedForm(chosen, member), member);
 });
 
 const schemas = ["dbo", "sales", "staging"];
@@ -521,35 +524,32 @@ const readSequence = (calls) => readsOf(calls).map((call) => {
   return call.host === "api.onelake.fabric.microsoft.com" ? "onelake/72" : call.path;
 });
 
-test("question 03 with the target table named alone plans with no question: the plan shows the path searched in the tables list for each schema and in the Files list", async (t) => {
+test("question 03 with the target table named alone plans with no question: the plan searches the path in the tables list for each schema and in the Files list", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const made = await operationHandlers.operation_plan(runtime, { goal, answers: bareName }, signal);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  assert.deepEqual(made.questions, []);
-  const steps = stepEntries(made);
+  assert.equal(made.questions, undefined);
+  assert.equal(made.searched, undefined);
+  const internal = await planOf(runtime, { goal, answers: bareName });
+  const steps = stepEntries(internal);
   assert.deepEqual(steps.filter((step) => step.role === "lookup").map((step) => step.operation).sort(), ["fabric/106", "fabric/106", "fabric/343", "fabric/343", "fabric/410", "onelake/64", "onelake/72"]);
   assert.deepEqual(steps.filter((step) => step.role === "search").map((step) => [step.step, step.operation]), [["g1/body:target.oneLake.path/query_parameters:schema_name", "onelake/62"]]);
-  const [entry] = made.searched.inputs;
-  assert.equal(made.searched.says, planningTexts.searched_says);
-  assert.equal(entry.ref, targetPath);
-  assert.deepEqual(entry.lists.map((list) => list.split(" (")[1]), ["onelake/64)", "onelake/72)"]);
-  assert.deepEqual(entry.for_each.map((each) => [each.list.split(" (")[1], each.record_of.split(" (")[1], each.input]), [["onelake/64)", "onelake/62)", "g1/body:target.oneLake.path/query_parameters:schema_name"]]);
-  assert.deepEqual(entry.for_each.map((each) => each.first), [planningTexts.searched_first.map((part, index) => part + (["schema_name", JSON.stringify("dbo")][index] ?? "")).join("")]);
-  const row = made.inputs.flatMap((group) => group.inputs).find((input) => input.member === "body:path");
-  assert.equal(row.state, "defaulted");
+  const searched = inputEntries(internal).find((entry) => entry.binding?.kind === "searched");
+  assert.deepEqual([searched.ref, searched.binding.step, searched.binding.first_value], ["g1/body:target.oneLake.path/query_parameters:schema_name", "g1/body:target.oneLake.path/query_parameters:schema_name", "dbo"]);
+  assert.equal(inputRow(internal, "body:path").state, "defaulted");
 });
 
 test("question 03 with the target table named alone, in dbo and in history, reads dbo's tables first and takes the dbo table: no schemas list, no other schema, no pick", async (t) => {
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["Customer"], history: ["Customer"] }, names: ["dbo", "history"] }));
   const first = await settledRun(runtime, { goal, answers: { ...unstated, [targetPath]: { match: { name: "customer" } } } }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
   assert.deepEqual(readSequence(calls), ["fabric/106", "fabric/343", "fabric/343", "onelake/64 dbo", "onelake/72", "fabric/410"]);
-  assert.deepEqual(first.confirmation.defaulted.inputs.map((input) => [input.ref, input.value]), [["g1/body:path", "Tables/dbo"]]);
-  const targets = first.confirmation.targets.filter((entry) => entry.for === targetPath);
+  assert.deepEqual(defaultedRows(first).map((input) => [input.ref, input.value]), [["g1/body:path", "Tables/dbo"]]);
+  const targets = targetRows(first).filter((entry) => entry.ref === targetPath);
   assert.deepEqual(targets.map((target) => [target.id, target.chosen]), [["Tables/dbo/Customer", undefined]]);
   const done = await settledRun(runtime, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop ?? null));
+  assert.equal(done.status, "completed", JSON.stringify(done.error ?? null));
   const writes = calls.filter((call) => call.method !== "GET");
   assert.equal(writes.length, 1);
   assert.equal(writes[0].body.path, "Tables/dbo");
@@ -560,10 +560,10 @@ test("question 03 with the target table named alone and absent from dbo reads db
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["orders"], sales: ["customer"] } }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
   assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo", "onelake/62", "onelake/64 sales", "onelake/64 staging"]);
   assert.equal(readSequence(calls).filter((read) => read === "onelake/72").length, 1);
-  assert.equal(first.confirmation.targets.find((entry) => entry.for === targetPath).id, "Tables/sales/customer");
+  assert.equal(targetRows(first).find((entry) => entry.ref === targetPath).id, "Tables/sales/customer");
 });
 
 test("a shortcut list filtered by a target table named alone keeps the shortcut to the dbo table, reading only dbo's tables, whether the target item comes from each shortcut or is given", async (t) => {
@@ -580,7 +580,7 @@ test("a shortcut list filtered by a target table named alone keeps the shortcut 
       answers: { "g1/path_parameters:workspaceId": { id: crmWorkspace }, "g1/path_parameters:itemId": { id: crmLakehouse }, "g1/list": { set: { where: { ...target, "target.oneLake.path": { match: { name: "customer" } } } } } },
     };
     const done = await settledRun(runtime, request, signal);
-    assert.equal(done.status, "completed", JSON.stringify([form, done.stop ?? done.questions ?? null]));
+    assert.equal(done.status, "completed", JSON.stringify([form, done.error ?? done.questions ?? null]));
     assert.deepEqual(done.result.records.map((record) => record.name), ["in_dbo"], form);
     assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo"], form);
   }
@@ -590,14 +590,14 @@ test("question 03 with the target table named alone gives candidates when the na
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: { sales: ["customer"], staging: ["customer"] } }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  const [question] = first.questions;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  const [question] = runQuestions(first);
   assert.equal(question.ref, targetPath);
-  assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
+  assert.deepEqual(candidateRows(first, targetPath).map((candidate) => candidate.id), ["Tables/sales/customer", "Tables/staging/customer"]);
   assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo", "onelake/62", "onelake/64 sales", "onelake/64 staging"]);
-  const sales = question.facts.candidates.find((candidate) => candidate.id === "Tables/sales/customer");
+  const sales = candidateRows(first, targetPath).find((candidate) => candidate.id === "Tables/sales/customer");
   const confirming = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: sales.token } } }, signal);
-  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.stop ?? confirming.questions ?? null));
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
   await settledRun(runtime, { run_id: first.run_id, confirm: confirming.confirmation.digest }, signal);
   assert.equal(calls.find((call) => call.method !== "GET").body.target.oneLake.path, "Tables/sales/customer");
 });
@@ -606,39 +606,40 @@ test("question 03 with the target named alone gives candidates from both lists w
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { files: ["customer"] }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  const [question] = first.questions;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  const [question] = runQuestions(first);
   assert.equal(question.ref, targetPath);
-  assert.deepEqual(question.facts.candidates.map((candidate) => [candidate.id, candidate.list.split(" (")[1]]), [["Tables/dbo/Customer", "onelake/64)"], ["customer", "onelake/72)"]]);
-  assert.deepEqual(question.facts.lists.map((list) => list.list.split(" (")[1]), ["onelake/64)", "onelake/72)"]);
-  const file = question.facts.candidates.find((candidate) => candidate.list.includes("onelake/72"));
+  const candidates = candidateRows(first, targetPath);
+  assert.deepEqual(candidates.map((candidate) => [candidate.id, candidate.list.split(" (")[1]]), [["Tables/dbo/Customer", "onelake/64)"], ["customer", "onelake/72)"]]);
+  assert.ok(question.ask.includes("onelake/64") && question.ask.includes("onelake/72"), question.ask);
+  const file = candidates.find((candidate) => candidate.list.includes("onelake/72"));
   const answered = await settledRun(runtime, { run_id: first.run_id, answers: { [targetPath]: { token: file.token } } }, signal);
-  assert.equal(answered.status, "needs_answer", JSON.stringify(answered.stop ?? null));
-  assert.equal(answered.questions[0].ref, "g1/body:path");
+  assert.equal(answered.status, "needs_answer", JSON.stringify(answered.error ?? null));
+  assert.equal(runQuestions(answered)[0].ref, "g1/body:path");
 });
 
 test("question 03 with the target named alone asks when it fits no list", async (t) => {
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: { dbo: ["orders"] } }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  assert.equal(first.stop.reason, "no_match");
-  const [question] = first.questions;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  assert.deepEqual(first.error, { code: "no_match" });
+  const [question] = runQuestions(first);
   assert.equal(question.ref, targetPath);
-  assert.equal(question.kind, "person");
-  assert.equal(question.answer_forms.value, true);
-  assert.equal(question.facts.candidates, undefined);
+  assert.equal(question.form.value, true);
+  assert.equal(question.form.token, undefined);
+  assert.equal(first.candidates, undefined);
   assert.equal(calls.some((call) => call.method !== "GET"), false);
 });
 
 test("question 03 with the table's schema in the match reads only that schema's tables, as before", async (t) => {
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls));
-  const made = await operationHandlers.operation_plan(runtime, { goal, answers: { ...unstated, [targetPath]: { match: { name: "customer", schema_name: "dbo" } } } }, signal);
-  assert.equal(made.searched, undefined);
-  assert.equal(stepEntries(made).some((step) => step.role === "search"), false);
+  const internal = await planOf(runtime, { goal, answers: { ...unstated, [targetPath]: { match: { name: "customer", schema_name: "dbo" } } } });
+  assert.equal(inputEntries(internal).some((entry) => entry.binding?.kind === "searched"), false);
+  assert.equal(stepEntries(internal).some((step) => step.role === "search"), false);
   const first = await settledRun(runtime, { goal, answers: { ...unstated, [targetPath]: { match: { name: "customer", schema_name: "dbo" } } } }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
   assert.deepEqual(tableReads(calls).map((call) => call.query.schema_name), ["dbo"]);
   assert.equal(calls.some((call) => call.path.endsWith("/unity-catalog/schemas") || call.host === "api.onelake.fabric.microsoft.com"), false);
 });
@@ -649,9 +650,9 @@ test("question 03 still takes a branch answer as the person's choice of list, an
   const answers = { ...bareName, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } };
   const made = await operationHandlers.operation_plan(runtime, { goal, answers }, signal);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.equal(stepEntries(made).some((step) => step.operation === "onelake/72"), false);
+  assert.equal(stepEntries(await planOf(runtime, { goal, answers })).some((step) => step.operation === "onelake/72"), false);
   const first = await settledRun(runtime, { goal, answers }, signal);
-  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop ?? first.questions ?? null));
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
   assert.equal(calls.some((call) => call.host === "api.onelake.fabric.microsoft.com"), false);
   assert.deepEqual(readSequence(calls).filter((read) => read.startsWith("onelake/6")), ["onelake/64 dbo"]);
 });
@@ -660,9 +661,9 @@ test("question 03 with the target named alone and found only in the Files list f
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: {}, files: ["customer"] }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  assert.equal(first.stop.reason, "default_unavailable");
-  const [question] = first.questions;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  assert.deepEqual(first.error, { code: "default_unavailable" });
+  const [question] = runQuestions(first);
   assert.equal(question.ref, "g1/body:path");
   assert.match(question.ask, /^No default is filled for g1\/body:path: g1\/body:target\.oneLake\.path was found in the list of onelake\/72/u);
   assert.equal(calls.some((call) => call.method !== "GET"), false);
@@ -672,26 +673,31 @@ test("question 03 with the target named alone takes a Files folder whose last se
   const calls = [];
   const runtime = await corpusRuntime(t, searching(calls, { tables: {}, folders: ["Files/customer"] }));
   const first = await settledRun(runtime, { goal, answers: bareName }, signal);
-  assert.equal(first.status, "needs_answer", JSON.stringify(first.stop ?? null));
-  assert.equal(first.stop.reason, "default_unavailable");
-  const [question] = first.questions;
+  assert.equal(first.status, "needs_answer", JSON.stringify(first.error ?? null));
+  assert.deepEqual(first.error, { code: "default_unavailable" });
+  const [question] = runQuestions(first);
   assert.equal(question.ref, "g1/body:path");
-  assert.equal(question.answer_forms.default, undefined);
+  assert.equal(question.form.default_when, undefined);
   assert.match(question.ask, /^No default is filled for g1\/body:path: g1\/body:target\.oneLake\.path was found in the list of onelake\/72/u);
   const answered = await settledRun(runtime, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
-  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.stop ?? answered.questions ?? null));
-  const target = answered.confirmation.targets.find((entry) => entry.for === targetPath);
+  assert.equal(answered.status, "needs_confirmation", JSON.stringify(answered.error ?? answered.questions ?? null));
+  const target = targetRows(answered).find((entry) => entry.ref === targetPath);
   assert.equal(target.id, "Files/customer");
   assert.equal(answered.confirmation.defaulted, undefined);
   assert.equal(calls.some((call) => call.method !== "GET"), false);
 });
 
-test("an unknown ref is refused with the valid refs and the notes their forms need", async (t) => {
+test("an unknown ref is refused naming it, with the valid refs and the forms they take", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const refused = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/nope": { value: "x" } } }, signal).then(() => undefined, (error) => error);
   assert.equal(refused?.code, "answer_ref_unknown");
-  assert.ok(refused.details.valid_refs.some((entry) => entry.ref === "g1/path_parameters:workspaceId"));
-  assert.deepEqual(refused.details.named_records, { says: planningTexts.named_records_says, match_also: planningTexts.match_also_says, set: planningTexts.set_lists_says.join(JSON.stringify({ lists: true })) });
+  assert.equal(refused.details.ref, "g1/nope");
+  const reply = refused.details.reply;
+  assert.ok(rowsOf(reply.valid_refs).some((entry) => entry.ref === "g1/path_parameters:workspaceId"));
+  assert.deepEqual(formOf(reply, "g1/path_parameters:workspaceId").match, ["displayName"]);
+  assert.equal(reply.named_records, undefined);
+  assert.equal(apiOperationsErrorResult(refused).error.ref, "g1/nope");
+  assert.deepEqual(apiOperationsErrorResult(refused).valid_refs, reply.valid_refs);
 });
 
 test("a when-present choice not yet open is listed once under optional with its branches and the members that open it, and answering one of them, or its branch, opens it", async (t) => {
@@ -700,21 +706,71 @@ test("a when-present choice not yet open is listed once under optional with its 
   const members = ["body:itemReference.itemId", "body:itemReference.workspaceId"];
   const choiceRef = "g1/choice:body:itemReference";
   const made = await operationHandlers.operation_plan(runtime, request, signal);
-  assert.deepEqual(optionalEntries(made).find((entry) => entry.ref === choiceRef), { ref: choiceRef, kind: "choice", branches: ["ById"], members });
-  assert.ok(inputEntries(made).every((row) => !members.includes(row.ref.slice("g1/".length))));
-  const built = await buildPlan(runtime.planning, parsePlanRequest(request));
+  assert.deepEqual(rowsOf(made.optional).filter((row) => row.ref === choiceRef).length, 1);
+  assert.deepEqual(formOf(made, choiceRef), { branch: { columns: ["branch"], rows: [["ById"]] }, members: members.map((member) => `g1/${member}`) });
+  const built = await planOf(runtime, request);
+  assert.deepEqual(optionalEntries(built).find((entry) => entry.ref === choiceRef), { ref: choiceRef, kind: "choice", branches: ["ById"], members });
+  assert.ok(inputEntries(built).every((row) => !members.includes(row.ref.slice("g1/".length))));
   assert.deepEqual(members.map((member) => built.inputs.find((input) => input.ref === `g1/${member}`)?.state), ["not_chosen", "not_chosen"]);
   const opened = await operationHandlers.operation_plan(runtime, { ...request, answers: { [`g1/${members[0]}`]: { match: { displayName: "Sales" } } } }, signal);
-  assert.equal(optionalEntries(opened).some((entry) => entry.ref === choiceRef), false);
-  assert.ok(opened.questions.some((question) => question.ref === `g1/${members[1]}`), JSON.stringify(opened.questions.map((question) => question.ref)));
+  assert.equal(rowsOf(opened.optional).some((entry) => entry.ref === choiceRef), false);
+  assert.ok(questionRefs(opened).includes(`g1/${members[1]}`), JSON.stringify(questionRefs(opened)));
   const branched = await operationHandlers.operation_plan(runtime, { ...request, answers: { [choiceRef]: { branch: "ById" } } }, signal);
-  assert.equal(optionalEntries(branched).some((entry) => entry.ref === choiceRef), false);
-  assert.ok(members.every((member) => branched.questions.some((question) => question.ref === `g1/${member}`)), JSON.stringify(branched.questions.map((question) => question.ref)));
+  assert.equal(rowsOf(branched.optional).some((entry) => entry.ref === choiceRef), false);
+  assert.ok(members.every((member) => questionRefs(branched).includes(`g1/${member}`)), JSON.stringify(questionRefs(branched)));
 });
 
-test("a question keeps its why where it is not the one goal's own reason: every question of a two-goal plan has it", async (t) => {
+test("a question's reason stays in the plan, and the reply shows no ask where the ref and form say all: every question of a two-goal plan keeps its why", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
-  const made = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/378", "fabric/378"] } }, signal);
-  assert.ok(made.questions.some((question) => question.ref.startsWith("g2/")));
-  for (const question of made.questions) assert.match(question.why ?? "", /fabric\/378/u, question.ref);
+  const request = { goal: { operations: ["fabric/378", "fabric/378"] } };
+  const made = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.ok(questionRefs(made).some((ref) => ref.startsWith("g2/")));
+  assert.equal(made.questions.columns.includes("ask"), false);
+  assert.equal(formKeyOf(made, "g1/path_parameters:workspaceId"), formKeyOf(made, "g2/path_parameters:workspaceId"));
+  assert.equal(formKeyOf(made, "g1/choice:body:target"), formKeyOf(made, "g2/choice:body:target"));
+  for (const question of (await planOf(runtime, request)).questions) assert.match(question.why ?? "", /fabric\/378/u, question.ref);
+});
+
+test("question 03's replies stay within their size budgets, and every field the agents used is still there", async (t) => {
+  const size = (reply) => JSON.stringify(reply).length;
+  const plan = (request) => operationHandlers.operation_plan(runtime, { goal, ...request }, signal).catch(apiOperationsErrorResult);
+  const runtime = await corpusRuntime(t, service([]));
+  const first = await plan({});
+  const chosen = await plan({ answers: { "g1/choice:body:target": { branch: "oneLake" } } });
+  const runnable = await plan({ answers });
+  const refused = await plan({ answers: { "g1/path:workspaceId": answers["g1/path_parameters:workspaceId"] } });
+  const confirming = await settledRun(runtime, { goal, answers: unstated }, signal);
+  const discarded = await operationHandlers.operation_run(runtime, { run_id: confirming.run_id, discard: true }, signal);
+  const asking = await settledRun(await corpusRuntime(t, searching([], { tables: { sales: ["customer"], history: ["customer"] }, names: ["dbo", "sales", "history"] })), { goal, answers: { ...bareName, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } } }, signal);
+  const found = await operationHandlers.operation_search(runtime, { dimensions: ["create", "shortcut", "whole", "lakehouse", "workspace", null, "user"], limit: 10 }, signal);
+  const sizes = { first: size(first), chosen: size(chosen), runnable: size(runnable), refused: size(refused), confirming: size(confirming), asking: size(asking), discarded: size(discarded), found: size(found) };
+  t.diagnostic(JSON.stringify(sizes));
+  const budgets = { first: 3800, chosen: 2500, runnable: 400, refused: 3900, confirming: 1300, asking: 1200, discarded: 70, found: 1300 };
+  for (const [name, budget] of Object.entries(budgets)) assert.ok(sizes[name] <= budget, `${name}: ${sizes[name]} > ${budget}`);
+  assert.deepEqual(rowsOf(first.questions).map((row) => row.ref), ["g1/choice:body:target", "g1/path_parameters:workspaceId", "g1/path_parameters:itemId", "g1/body:name", "g1/body:path"]);
+  assert.deepEqual(formOf(first, "g1/path_parameters:workspaceId").match, ["displayName"]);
+  assert.ok(formOf(first, targetPath).match_by_list["onelake/64 response:tables[]"].includes("schema_name"));
+  for (const ref of ["g1/path_parameters:itemId", "g1/body:target.oneLake.itemId"]) assert.ok(narrowValues(first, formOf(first, ref), "type").includes("Lakehouse"), ref);
+  const [oneLake] = rowsOf(formOf(first, "g1/choice:body:target").branch);
+  assert.deepEqual([oneLake.branch, oneLake.members], ["oneLake", ["itemId", "workspaceId", "path", "connectionId"]]);
+  assert.equal(formOf(first, "g1/body:path").default_when, targetPath);
+  for (const reply of [first, chosen, runnable]) assert.ok(rowsOf(reply.optional).some((row) => row.ref === "g1/query_parameters:shortcutConflictPolicy"));
+  assert.equal(runnable.runnable, true);
+  assert.equal(confirming.status, "needs_confirmation", JSON.stringify(confirming.error ?? confirming.questions ?? null));
+  assert.equal(typeof confirming.run_id, "string");
+  assert.equal(typeof confirming.confirmation.digest, "string");
+  assert.deepEqual(targetRows(confirming).map((row) => [row.ref, row.name, typeof row.id, row.records_read]), [
+    ["g1/path_parameters:workspaceId", "CRM Data Products [Dev]", "string", 2], ["g1/path_parameters:itemId", "CRM_Silver", "string", 1],
+    ["g1/body:target.oneLake.workspaceId", "ERP Data Products [Dev]", "string", 2], ["g1/body:target.oneLake.itemId", "ERP_Silver", "string", 1],
+    [targetPath, "customer", "string", 1],
+  ]);
+  assert.deepEqual(defaultedRows(confirming), [{ ref: "g1/body:path", value: "Tables/dbo", from: "CRM_Silver" }]);
+  assert.deepEqual(writeRows(confirming).map((row) => [row.operation, row.method, row.url.endsWith("/shortcuts"), row.body.target.oneLake.path]), [["fabric/378", "POST", true, "Tables/dbo/customer"]]);
+  assert.deepEqual(discarded, { run_id: confirming.run_id, status: "stopped" });
+  assert.deepEqual(asking.error, { code: "several_matches" });
+  assert.deepEqual(candidateRows(asking, targetPath).map((row) => row.id).sort(), ["Tables/history/customer", "Tables/sales/customer"]);
+  assert.equal(found.next, undefined);
+  assert.deepEqual(found.items.columns, ["id", "operation", "method", "path", "sources"]);
+  assert.ok(found.by_name["fabric/378"].includes("body:target.oneLake.path"));
+  assert.ok(Object.keys(found.linked_operations).every((id) => !found.items.rows.some((row) => row[0] === id)));
 });

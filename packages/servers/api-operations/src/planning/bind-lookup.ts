@@ -231,7 +231,7 @@ export class LookupBindings {
   private unanswered(context: StepContext, member: ValueMember, required: boolean, exact: boolean, known: Known, found: Resolution, prompt: ElementPrompt): void {
     const offered = this.offered(context, member, found, prompt);
     if (offered !== undefined) { this.ports.person(context, member, required, exact, offered); return; }
-    if (found.off !== undefined) { this.ports.person(context, member, required, exact, { ask: found.off }); return; }
+    if (found.off !== undefined) { this.ports.person(context, member, required, exact, { ask: found.off, note: found.off }); return; }
     if (found.unknown !== undefined && required && this.awaited(context, found.unknown, known)) { this.ports.registry.record(baseInput(context, member, required, states.awaiting_choice)); return; }
     this.ports.person(context, member, required, exact);
   }

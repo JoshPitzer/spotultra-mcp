@@ -74,7 +74,7 @@ test("in a run, select takes a member by its short name or its full address and 
     if (whole.result.records[0][short] === undefined) continue;
     for (const name of [short, full]) {
       const run = await settledRun(api, { ...start, select: [name] }, signal);
-      assert.equal(run.status, "completed", `${id} ${name}: ${JSON.stringify(run.stop)}`);
+      assert.equal(run.status, "completed", `${id} ${name}: ${JSON.stringify(run.error)}`);
       assert.deepEqual(run.result.records, whole.result.records.map((record) => ({ [short]: record[short] })), `${id} ${name}`);
     }
     calls.length = 0;

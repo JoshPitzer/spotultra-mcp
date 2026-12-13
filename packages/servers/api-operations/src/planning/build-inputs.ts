@@ -263,7 +263,7 @@ export class PlanInputPlanner {
     const source = ownSource(context.operation.id, context.operation.path, list);
     const answer = this.answers.answer(key);
     const listed = answer === undefined ? await this.forms.listConditions(source, list) : await this.forms.answeredConditions(source, list);
-    if (answer === undefined) { this._readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }
+    if (answer === undefined) { this._readConditions.push({ ref: key, step: context.key, conditions_in: listed }); return; }
     this._answeredReads.push({ ref: key, conditions_in: listed });
     if (!selectedSet(answer.set)) formInvalid(key, reasons.own_list_form);
     const stated = answer.set === wholeSet ? [] : await this.compiler.conditions(key, list[KEYS.conditions], list, answer.set.where, context.depth, false, context.key);

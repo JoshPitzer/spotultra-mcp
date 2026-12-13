@@ -8,6 +8,7 @@ import type { Question } from "./types.js";
 import { fittingValues, mapAllowedValue, sameWritten, type ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
+import { clarifyNote } from "./question-shape.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { leaves, reshaped, baseInput } from "./input-facts.js";
@@ -54,7 +55,8 @@ export class FixedBindings {
       if (open.length > 0) {
         const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.ports.registry.record(baseInput(context, member, required, states.unresolved));
-        this.ports.feedback.ask({ ...question(), why: inputReason(context), answer_forms: { ...this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
+        const clarified = this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown);
+        this.ports.feedback.ask({ ...question(), why: inputReason(context), note: clarifyNote(clarified.clarify)!, answer_forms: { ...clarified, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? reshaped(given, [...mapped as JsonValue[]]) : mapped[0]!;

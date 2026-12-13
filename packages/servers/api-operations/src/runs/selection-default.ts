@@ -64,7 +64,7 @@ export class RunDefaultSelection {
   private unavailable(step: PlanStep, input: PlanInput, binding: DefaultedBinding, detail: string): RunStop {
     const question = input.fallback;
     const kept = binding.lookups.filter((lookup) => lookup.step !== step.key).map((lookup) => [...lookup.at]);
-    const forms = kept.length ? { [replyMembers.default]: { [replyMembers.says]: texts.default_kept_says, [replyMembers.elements]: kept } } : {};
-    return new RunStop(codes.stop_reasons.default_unavailable, detail, question === undefined ? undefined : { ...question, ask: detail + question.ask, answer_forms: { ...question.answer_forms, ...forms } });
+    const forms = kept.length ? { [replyMembers.default]: { [replyMembers.default_elements]: kept } } : {};
+    return new RunStop(codes.stop_reasons.default_unavailable, detail, question === undefined ? undefined : { ...question, ask: detail + question.ask, note: detail + (question.note ?? ""), answer_forms: { ...question.answer_forms, ...forms } });
   }
 }

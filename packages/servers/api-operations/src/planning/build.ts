@@ -14,6 +14,7 @@ import { PlanInputPlanner } from "./build-inputs.js";
 import { PlanResultBuilder } from "./build-result.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { tokenBound } from "./references.js";
+import { validRefsView } from "./view.js";
 
 const { errors, refs } = planningConfig;
 
@@ -79,8 +80,9 @@ class Planner {
     for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, this.answers.writtenListQuestion(question));
     const unused = this.answers.unused;
     const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key) && !unused.includes(key));
-    if (unknown !== undefined) refuse(errors.ref_unknown, [unknown], this.forms.validRefs(this.registry.inputs, this.inputPlanner.proposals, this.feedback.questions, this.inputPlanner.readConditions, this.inputPlanner.answeredReads));
-    return this.output.result(unused);
+    const plan = this.output.result(unused);
+    if (unknown !== undefined) refuse(errors.ref_unknown, [], { [refs.replies.ref]: unknown, [refs.replies.reply]: validRefsView(plan, this.forms.refRows(this.registry.inputs, this.inputPlanner.proposals, this.inputPlanner.readConditions, this.inputPlanner.answeredReads)) });
+    return plan;
   }
 }
 

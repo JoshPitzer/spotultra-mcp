@@ -111,7 +111,7 @@ test("state owners preserve item, record, map, stage and weak-map identity", () 
   assert.equal(owner.tokens.view.tokens.get("token").record, record);
 });
 
-test("selection ownership preserves lazy map identity and records a choice before computing its scope", () => {
+test("selection ownership preserves lazy map identity and keeps the selection before computing its pick", () => {
   const run = fresh();
   const owner = new RunStateOwner(run);
   const item = { index: 0, name: "target", steps: new Map() };
@@ -122,9 +122,8 @@ test("selection ownership preserves lazy map identity and records a choice befor
   assert.ok(item.selections instanceof Map);
   const selections = item.selections;
   const selection = { records: [], identities: [], names: [], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
-  owner.selection.accept("lookup", selection, { ref: "input", name: "chosen" }, () => {
+  owner.selection.accept("lookup", selection, () => {
     assert.equal(item.selections.get("lookup"), selection);
-    assert.equal(run.chosen.at(-1).name, "chosen");
     assert.equal(run.picks.length, 0);
     return { ref: "input", token: "token", scope: "scope" };
   }, item);

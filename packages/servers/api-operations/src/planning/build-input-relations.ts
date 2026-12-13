@@ -122,7 +122,8 @@ export class PlanInputRelations {
       });
       if (!supplied.length) continue;
       this.registry.replace({ ...input, state: states.unresolved });
-      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)]), entry.prompt) });
+      const why = interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)]);
+      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: { ...personQuestion(entry.context, entry.member, why, entry.prompt), note: why } });
     }
   }
 }

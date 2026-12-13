@@ -9,7 +9,7 @@ import { RunStop } from "./run-errors.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { kinComplete, recordName, sendsDerived, sentIdentity } from "./match.js";
-import type { Fits, ListRead, OuterRecord, OutsideList, Pick as RunPick, ProbeRead, RecordToken, Selection } from "./types.js";
+import type { Fits, ListRead, OuterRecord, OutsideList, ProbeRead, RecordToken, Selection } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosenIn, RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
@@ -17,7 +17,7 @@ import { type RunInputs, Waiting } from "./execution-inputs.js";
 import { firstFitting, unitedRead, type RunLists } from "./execution-lists.js";
 import type { RunTransport } from "./execution-transport.js";
 import { observedConditions } from "./selection-evidence.js";
-import { emptySelectionExplanation, membersNotReturnedExplanation, outsideListExplanation, unlistedNameExplanation } from "./selection-explanation.js";
+import { emptySelectionExplanation, membersNotReturnedExplanation, outsideListExplanation, undecidedExplanation, unlistedNameExplanation, unverifiedSay } from "./selection-explanation.js";
 import { RunSelectionLookup } from "./selection-lookup.js";
 import { RunDefaultSelection } from "./selection-default.js";
 import { executionInput, executionHeld, executionGoals, executionSelections } from "./execution-facts.js";
@@ -126,7 +126,7 @@ export class RunSelection {
     if (held !== undefined && step.repeat === undefined && !this.run.recheckTargets) { this.keep(step, item, chosenIn(held.token, pool)); return; }
     if (pool.length > 1) {
       const lists = held !== undefined ? [{ step: held.step, spec: heldSpec(held.token) }] : correcting ? this.corrected(step, pool, correction) : pool.map((entry) => ({ step: entry, spec: stepSpec(binding, entry.key) ?? {} }));
-      this.kept(step, item, keptPick, await this.pooled(step, lists, item, correcting));
+      this.keep(step, item, await this.pooled(step, lists, item, correcting));
       return;
     }
     const source = step.source;
@@ -158,18 +158,11 @@ export class RunSelection {
     }
     const consumerMany = consumerMember?.[KEYS.many];
     if (binding?.kind === bindings.each && consumerMany !== undefined) this.inputs.checkElements(served!, consumerMany, selected, this.inputs.splittable(served!));
-    this.kept(step, item, keptPick, { ...this.chosenRecords(step, step, selected, read, specs, item), ...(outside.length ? { outside_list: outside } : {}) });
+    this.keep(step, item, { ...this.chosenRecords(step, step, selected, read, specs, item), ...(outside.length ? { outside_list: outside } : {}) });
   }
 
   private keep(step: PlanStep, item: RunItemView | undefined, selection: Selection): void {
     executionSelections(this.run, step, this.state.item(item)).set(step.key, selection);
-  }
-
-  private kept(step: PlanStep, item: RunItemView | undefined, keptPick: RunPick | undefined, selection: Selection): void {
-    this.keep(step, item, selection);
-    if (keptPick && selection.names.length === 1) {
-      this.run.chosen = this.run.chosen.map((choice) => choice.ref === keptPick.ref ? { ...choice, name: selection.names[0]! } : choice);
-    }
   }
 
   async listRead(step: PlanStep, item: RunItemView | undefined, cached: boolean, fits?: Fits): Promise<ListRead> {
@@ -317,13 +310,15 @@ export class RunSelection {
       const none = explanation.none();
       const scope = this.run.plan.sets?.find((set) => set.ref === step.key || set.outer === step.key || set.ancestors?.includes(step.key));
       const independent = (this.run.plan.sets?.length ?? 0) > 1 && read.complete && kinComplete(read) && !unverified?.length && undecided.length === 0;
-      if (!independent && executionGoals(this.run).some((goal) => goal.effect === effects.write && (!scope || goal.repeat === scope.ref))) throw new RunStop(stops.empty_set, none, undefined, undefined, unverified?.length ? { unverified: [...unverified] } : undefined);
+      if (!independent && executionGoals(this.run).some((goal) => goal.effect === effects.write && (!scope || goal.repeat === scope.ref))) throw new RunStop(stops.empty_set, none + unverifiedSay(unverified ?? []), undefined, undefined, unverified?.length ? { unverified: [...unverified] } : undefined);
       this.run.notes.push(none);
       return { records, identities: [], names: [], read, ...(unverified?.length ? { unverified } : {}), ...(undecided.length ? { undecided } : {}) };
     }
     const identities = records.map((record) => sentIdentity(source, (member) => this.inputs.bound(record, source[KEYS.records], member, step.key)) ?? null);
     const unsendable = sendsDerived(source) ? records.filter((_, index) => identities[index] === null) : [];
     if (unsendable.length) throw new RunStop(stops.identity_unsendable, interleave(texts.identity_unsendable_set, [listLabel(source), unsendable.map((record) => recordName(record, source)).join(texts.list_separator)]));
+    const left = undecidedExplanation(undecided.length) + unverifiedSay(unverified ?? []);
+    if (left.length && !executionGoals(this.run).some((goal) => goal.effect === effects.write)) this.run.notes.push(left.trim());
     return {
       records, identities,
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(unverified?.length ? { unverified } : {}), ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),

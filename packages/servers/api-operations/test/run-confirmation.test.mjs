@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows } from "./support/runs.mjs";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { readFile } from "node:fs/promises";
@@ -56,9 +57,10 @@ test("a set write stops for confirmation, is split at the element limit and runs
   const confirmation = pending.confirmation;
   assert.equal(confirmation.set.count, 3);
   assert.deepEqual(confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
-  assert.equal(confirmation.writes[0].requests, 2);
-  assert.match(confirmation.separate_requests, /2 separate requests of at most 2/u);
-  assert.ok(pending.stated.some((entry) => entry.ref === "g1/body:items"));
+  assert.equal(writeRows(pending).length, 2);
+  assert.equal(confirmation.requests, undefined);
+  assert.deepEqual(confirmation.batches, [2, 2]);
+  assert.equal(pending.stated, undefined);
   assert.equal(confirmation.stated, undefined);
   await assert.rejects(call({ run_id: pending.run_id, confirm: "0".repeat(64) }), { code: "confirmation_mismatch" });
   assert.equal(writes(invoker, "fabric/3").length, 0);
@@ -80,15 +82,14 @@ test("several operations per record run in order, each later step only after its
   const pending = await start(goal(["power-bi/10", "power-bi/12"]), cloneDelete);
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/13").map((entry) => entry.values["query:$skip"]), [0, 2]);
-  const steps = Object.fromEntries(pending.confirmation.writes.map((entry) => [entry.step, entry]));
-  assert.equal(steps.g1.requests, 3);
-  assert.equal(steps.g2.requests, 3);
-  assert.match(steps.g2.condition, /g1/u);
-  assert.deepEqual(steps.g1.shown.map((entry) => entry.body["body:name"]), ["Sales", "Costs", "Margins"]);
+  const rows = writeRows(pending);
+  assert.deepEqual(["g1", "g2"].map((step) => rows.filter((row) => row.step === step).length), [3, 3]);
+  assert.deepEqual(pending.confirmation.after, { g2: ["g1"] });
+  assert.deepEqual(rows.filter((row) => row.step === "g1").map((entry) => entry.body["body:name"]), ["Sales", "Costs", "Margins"]);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "failed");
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/12", "r-1"], ["power-bi/10", "r-2"]]);
-  assert.deepEqual(done.items.map((item) => [item.item, item.outcomes.g1, item.outcomes.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "not_sent", "not_sent"]]);
+  assert.deepEqual(itemRows(done).map((item) => [item.item, item.outcome.g1, item.outcome.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "not_sent", "not_sent"]]);
   assert.equal(invoker.sent.find((entry) => entry.id === "power-bi/10").values["body:targetWorkspaceId"], "g-xyz");
 });
 
@@ -101,9 +102,7 @@ test("a third write per record names every earlier write it waits for, not only 
   };
   const pending = await start(goal(["power-bi/10", "power-bi/12", "power-bi/12"]), answers);
   assert.equal(pending.status, "needs_confirmation");
-  const steps = Object.fromEntries(pending.confirmation.writes.map((entry) => [entry.step, entry]));
-  assert.equal(steps.g2.condition, "Sent for a record only if g1 completed for it.");
-  assert.match(steps.g3.condition, /: g1, g2\.$/u);
+  assert.deepEqual(pending.confirmation.after, { g2: ["g1"], g3: ["g1", "g2"] });
   const page = await call({ run_id: pending.run_id, read: { confirmation: true, limit: 100 } });
   assert.deepEqual(page.writes.map((entry) => [entry.step, entry.after]), Array.from({ length: 3 }, () => [["g1", undefined], ["g2", ["g1"]], ["g3", ["g1", "g2"]]]).flat());
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -124,11 +123,12 @@ test("one plan carries 104 goals of four answers each to a single confirmation",
     ];
   }).flat());
   const pending = await start(goal(Array.from({ length: goals }, () => "power-bi/10")), answers);
-  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  assert.equal(pending.confirmation.writes.length, goals);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
+  assert.equal(writeRows(pending).length, goals);
   assert.equal(writes(invoker, "power-bi/10").length, 0);
   const dropped = await call({ run_id: pending.run_id, discard: true });
-  assert.equal(dropped.released, goals);
+  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped" });
+  assert.equal(invoker.released.filter((id) => id === "power-bi/10").length, goals);
 });
 
 test("records a write cannot take are left out and shown by name in the confirmation", async () => {
@@ -137,14 +137,14 @@ test("records a write cannot take are left out and shown by name in the confirma
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.confirmation.set.count, 3);
   assert.deepEqual(pending.confirmation.set.excluded, [{ says: 'Records left out because the operation accepts only records whose type is one of ["Report"]: Model. Why: Only reports are supported.', count: 1, names: ["Model"] }]);
-  assert.deepEqual(pending.confirmation.writes[0].shown[0].body["body:items"], ["it-1", "it-2", "it-4"]);
+  assert.deepEqual(writeRows(pending)[0].body["body:items"], ["it-1", "it-2", "it-4"]);
 });
 
 test("an empty set stops and a large array selection completes in bounded requests", async () => {
   const empty = setup(listHandlers({ "fabric/3": () => completed(null) }));
   const none = await empty.start(goal(["fabric/3"]), { ...move, "g1/body:items": { set: { where: { type: "lakehouse" } } } });
   assert.equal(none.status, "stopped");
-  assert.equal(none.stop.reason, "empty_set");
+  assert.equal(none.error.code, "empty_set");
   assert.equal(writes(empty.invoker, "fabric/3").length, 0);
   const many = Array.from({ length: largeSet + 17 }, (_, index) => ({ id: `it-${index}`, displayName: `Item ${index}`, type: "Report" }));
   const large = setup(listHandlers({ "fabric/2": () => completed({ value: many }), "fabric/3": () => completed(null) }));
@@ -173,11 +173,11 @@ test("a write that depends on an earlier write's result is confirmed separately 
   const { invoker, start, call } = setup({ "fabric/20": () => completed({ id: "ws-new" }), "fabric/21": () => completed(null) });
   const first = await start(goal(["fabric/20", "fabric/21"]), { "g1/body:displayName": { value: "Lab" } });
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(first.confirmation.writes.map((entry) => entry.step), ["g1"]);
+  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/20"]);
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(second.confirmation.writes.map((entry) => entry.step), ["g2"]);
-  assert.equal(second.confirmation.writes[0].shown[0].body["path:workspaceId"], "ws-new");
+  assert.deepEqual(writeRows(second).map((entry) => entry.operation), ["fabric/21"]);
+  assert.equal(writeRows(second)[0].body["path:workspaceId"], "ws-new");
   assert.equal(writes(invoker, "fabric/21").length, 0);
   const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
   assert.equal(done.status, "completed");
@@ -188,16 +188,16 @@ test("named elements are split at the per-request limit like a set and held to t
   const limited = setup(listHandlers({ "fabric/3": () => completed(null) }));
   const tooMany = await limited.start(goal(["fabric/3"]), { ...abc, "g1/body:items": { each: ["Sales", "Costs", "Margins"].map((name) => ({ match: { displayName: name } })) } });
   assert.equal(tooMany.status, "needs_confirmation");
-  assert.equal(tooMany.confirmation.writes[0].requests, 2);
-  assert.match(tooMany.confirmation.separate_requests, /2 separate requests of at most 2/u);
+  assert.equal(writeRows(tooMany).length, 2);
+  assert.deepEqual(tooMany.confirmation.batches, [2, 2]);
   const split = await limited.call({ run_id: tooMany.run_id, confirm: tooMany.confirmation.digest });
   assert.equal(split.status, "completed");
   assert.deepEqual(writes(limited.invoker, "fabric/3").map((entry) => entry.values["body:items"]), [["it-1", "it-2"], ["it-4"]]);
   const required = setup(listHandlers({ "fabric/5": () => completed(null) }));
   const wrong = await required.start(goal(["fabric/5"]), { ...abc, "g1/body:items": { each: [{ match: { displayName: "Model" } }] } });
   assert.equal(wrong.status, "stopped");
-  assert.equal(wrong.stop.reason, "element_requirement");
-  assert.match(wrong.stop.detail, /Model/u);
+  assert.equal(wrong.error.code, "element_requirement");
+  assert.match(wrong.error.message, /Model/u);
   assert.equal(writes(required.invoker, "fabric/5").length, 0);
 });
 
@@ -205,10 +205,10 @@ test("a value copied from the selected record must be one the consumer allows, a
   const { invoker, start } = setup(listHandlers({ "fabric/50": () => completed(null) }));
   const allowed = await start(goal(["fabric/50"]), { ...abc, "g1/body:items[].id": { each: [{ match: { displayName: "Sales" } }] } });
   assert.equal(allowed.status, "needs_confirmation");
-  assert.deepEqual(allowed.confirmation.writes[0].shown[0].body["body:items"], [{ id: "it-1", type: "Report" }]);
+  assert.deepEqual(writeRows(allowed)[0].body["body:items"], [{ id: "it-1", type: "Report" }]);
   const refused = await start(goal(["fabric/50"]), { ...abc, "g1/body:items[].id": { each: [{ match: { displayName: "Model" } }] } });
   assert.equal(refused.status, "stopped");
-  assert.equal(refused.stop.reason, "not_allowed_copy");
+  assert.equal(refused.error.code, "not_allowed_copy");
   assert.equal(writes(invoker, "fabric/50").length, 0);
 });
 
@@ -220,7 +220,7 @@ test("a set cannot be split when the inputs sharing its limit already fill a req
     "g1/body:others": { each: [{ match: { displayName: "Sales" } }, { match: { displayName: "Costs" } }] },
   });
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "element_limit");
+  assert.equal(result.error.code, "element_limit");
   assert.equal(writes(invoker, "fabric/52").length, 0);
 });
 
@@ -229,13 +229,9 @@ test("a pending confirmation can be discarded: nothing is sent, its writes are r
   const pending = await start(deleteGoal, deleteAll);
   await assert.rejects(call({ run_id: pending.run_id, discard: true, continue: true }), { code: "run_request_invalid" });
   const dropped = await call({ run_id: pending.run_id, discard: true });
-  assert.equal(dropped.status, "stopped");
-  assert.equal(dropped.stop.reason, "discarded");
-  assert.match(dropped.stop.detail, /Nothing was sent/u);
-  assert.equal(dropped.confirmation, undefined);
+  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped" });
   assert.equal(deletedReports(invoker).length, 0);
   assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, manyReports.length);
-  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped", stop: dropped.stop, released: manyReports.length, record_count: manyReports.length });
   assert.equal((await call({ run_id: pending.run_id, read: { not_completed: true } })).total, 0);
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
   await assert.rejects(call({ run_id: pending.run_id, discard: true }), { code: "run_not_waiting" });
@@ -248,8 +244,7 @@ test("discarding the second confirmation of a staged run leaves the first stage'
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   const dropped = await call({ run_id: first.run_id, discard: true });
   assert.equal(dropped.status, "stopped");
-  assert.match(dropped.stop.detail, /Writes this run sent earlier are done and stay as they are/u);
-  assert.equal(dropped.once[0].outcome, "completed");
+  assert.deepEqual(tableRows(dropped.once).map((row) => [row.step, row.outcome]), [["g1", "completed"]]);
   assert.equal(writes(invoker, "fabric/3").length, 0);
   await assert.rejects(call({ run_id: first.run_id, confirm: second.confirmation.digest }), { code: "confirmation_mismatch" });
 });
@@ -270,7 +265,8 @@ test("a retained stage digest cannot dispatch a request that changes on revalida
     ? { ...target, values: { ...target.values, "path:reportId": "changed" } }
     : target);
   const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.deepEqual([stopped.status, stopped.stop.reason, stopped.stop.facts.record], ["stopped", "compose_refused", records[0].name]);
+  assert.deepEqual([stopped.status, stopped.error.code], ["stopped", "compose_refused"]);
+  assert.ok(stopped.error.message.includes(records[0].name), stopped.error.message);
   assert.deepEqual(deletedReports(invoker), []);
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
 });
@@ -290,6 +286,6 @@ test("an ambiguous replacement selection invalidates pending approval and a with
     ...abc,
     "g1/body:items": { set: { where: { type: "lakehouse" } } },
   } });
-  assert.deepEqual([withdrawn.status, withdrawn.stop.reason, withdrawn.confirmation], ["stopped", "empty_set", undefined]);
+  assert.deepEqual([withdrawn.status, withdrawn.error.code, withdrawn.confirmation], ["stopped", "empty_set", undefined]);
   assert.deepEqual(writes(invoker, "fabric/3"), []);
 });

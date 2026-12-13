@@ -1,4 +1,4 @@
-import { KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isObject, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isObject, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
@@ -144,36 +144,39 @@ function matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObjec
   return { [refs.replies.match_also]: by };
 }
 
-function recordRules(source: IdentitySource, rules: RecordRules): JsonObject {
-  const says = [
-    ...(rules[KEYS.requires] ?? []).map((rule) => interleave(texts.records_required, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
-    ...(rules[KEYS.excludes] ?? []).map((rule) => interleave(texts.records_excluded, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
-  ];
-  return { says, reason: rules[KEYS.reason], effect: texts.records_effect };
+function ruleAllows(member: string, rules: RecordRules | undefined): (value: JsonValue) => boolean {
+  const ruled = (list: readonly RecordRequirement[] | undefined) => (list ?? []).filter((rule) => rule[KEYS.member] === member).map((rule) => rule[KEYS.values].map(String));
+  const requires = ruled(rules?.[KEYS.requires]);
+  const excludes = ruled(rules?.[KEYS.excludes]);
+  return (value) => requires.every((values) => values.includes(String(value))) && !excludes.some((values) => values.includes(String(value)));
+}
+
+function allowedChoices(choices: EnumChoices, allows: (value: JsonValue) => boolean): EnumChoices {
+  const deprecated = choices.deprecated_values?.filter((entry) => allows(entry.value));
+  return { values: choices.values.filter(allows), ...(deprecated?.length ? { deprecated_values: deprecated } : {}) };
 }
 
 export function identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource, facts: QuestionFacts): Question {
   const { list, candidates, listed } = facts;
   const narrow = (source[KEYS.select_by] ?? []).map((entry, index) => {
     const meanings = list?.[KEYS.conditions].find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
-    return { member: shortMember(source[KEYS.records], entry[KEYS.member]), ...enumChoicesView(facts.enumChoices[index]!), ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) };
+    const allows = ruleAllows(entry[KEYS.member], member[KEYS.records]);
+    return { member: shortMember(source[KEYS.records], entry[KEYS.member]), ...enumChoicesView(allowedChoices(facts.enumChoices[index]!, allows)), ...(meanings === undefined ? {} : { meanings: namesOf(Object.fromEntries(Object.entries(meanings).filter(([value]) => allows(value)))) }) };
   });
   const many = member[KEYS.many];
   const maxItems = many?.[KEYS.max_items];
-  const rules = member[KEYS.records];
   return {
     ref: ref(context.key, member[KEYS.member]), kind: valueKinds.identity,
     ask: interleave(many !== undefined ? texts.identity_set_ask : texts.identity_ask, [listLabel(source), inputLabel(context, member[KEYS.member])]),
     why: inputReason(context),
     answer_forms: {
       match: matchNames(source),
-      ...(narrow.length ? { narrow_by: narrow } : {}),
+      ...(narrow.length ? { [refs.replies.narrow_by]: narrow } : {}),
       ...matchAs(source, list),
       id: shortMember(source[KEYS.records], source[KEYS.identity]),
       set: { ...(listed === undefined ? { conditions: [] } : listed), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
       ...(many !== undefined ? { each: true } : {}),
       ...(candidates.length ? { same_as: candidates } : {}),
-      ...(rules === undefined ? {} : { records_not_taken: recordRules(source, rules) }),
     },
   };
 }

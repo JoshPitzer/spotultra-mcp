@@ -32,5 +32,9 @@
   },
   "answer_forms": {
     "written_list": "written_list"
+  },
+  "clarify": {
+    "why": "why",
+    "ask_the_person": "ask_the_person"
   }
 }

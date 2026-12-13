@@ -1,63 +1,11 @@
-Answers by ref, as the tool instructions define refs: each ref maps to exactly one form. Inputs in state `supplied_by_step` need no answer.
+Forms used less often. The others are in the tool instructions.
 
-## Forms
-
-`match`: one record named by the person. Keys from `answer_forms.match`, `match_also` or `narrow_by`; they differ by API (`displayName` in Fabric, `name` in Power BI). Whole value; case and outer spaces ignored.
-```json
-{"match":{"displayName":"Silver","type":"Lakehouse"}}
-```
-
-`id`: one record by an ID the person gave. A record the person named takes `match`, even when you hold its ID. An ID for an input with `kind: gap` is a `value`.
-```json
-{"id":"<workspace id>"}
-```
-
-`set`: many records; later operations repeat for each. Conditions from `lists[answer_forms.set.conditions_in].conditions`, with their forms, in the `lists` instructions (`"parameter":["lists"]`).
-```json
-{"set":"all"}
-{"set":{"where":{"displayName":{"starts_with":"Test"},"type":{"any_of":["Report","Dashboard"]}}}}
-```
-Where `answer_forms` has `set_of_files`: `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`, paths in `files_to_send`, one request per file.
-
-`each`: only where `answer_forms` has `each` (an input that holds several IDs), or for a list under `written_lists`: one object per element, `{"file":"<path>"}` for a file member.
-```json
-{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}
-{"each":[{"path":"notebook-content.ipynb","payload":{"file":"loader.ipynb"},"payloadType":"InlineBase64"}]}
-```
-
-`same_as`: the same record(s) as another input.
-```json
-{"same_as":"g1/path_parameters:workspaceId"}
-```
-
-`value`: text, number, boolean, object, or an allowed value (case ignored).
-```json
-{"value":"Quarterly sales"}
-```
-
-`file`: content from a file in `files_to_send`, where `answer_forms` has `file`.
-```json
-{"file":"definition.json"}
-```
-
-`branch`: for a `g<N>/choice:<member>` ref, one entry of `answer_forms.branch`. Its members are required unless listed under `optional`; answer them in the same call. `member_forms` gives, for each required member looked up in a list, the `ask` and `answer_forms` its own question would show. Where those are shown elsewhere in the reply, the entry gives `answer_forms_as` instead: an earlier member of this question (possibly the same member, in an earlier branch) or another question's ref, with any `answer_forms` beside it added, or replacing the same key.
-```json
-{"g1/choice:body:principal":{"branch":"User"},"g1/body:principal.id":{"match":{"userPrincipalName":"<sign-in name>"}}}
-```
-
-`from_record`: per record of a set, copy one of its members. `set` and `member` from `answer_forms.from_record`.
-```json
-{"g1/body:description":{"from_record":{"set":"g1/path_parameters:notebookId","member":"displayName"}}}
-```
-
-`token`: a candidate an `operation_run` reply listed; send it on that run.
-
-## Other keys in `answer_forms`
-
-- `match_by_list`: the lists a `match` can name the record in, each with the members a match may state. A set, id or token that fits several lists is asked about at `<ref>/list:` (`g1/body:target.oneLake.path/list:`), answered with `branch`.
-```json
-{"match":{"name":"customer","schema_name":"dbo"}}
-```
-- `existing`: the value names a thing that already exists, of the kind given (`onelake-path`). A `value` is used as stated and listed under `unchecked`; where `match` or `match_by_list` is offered, name the record instead.
-- `default`: the plan fills this input once the input named in `says` is answered with `match` in the list named there: leave it unanswered then. The run reads `list`, takes the record whose identity is the value of `identity_from`, joins `parts` with `separator` (a `field` part with `optional` drops out where the record lacks it), and shows the value for confirmation. Answer with `value` only where the person states the value. Where `default` lists `elements`, only those elements are filled: answer with `value` as a list, `null` at each of them.
-- `form`: the shape a `value` must take. `evidence` quotes the source; `named` is a known format, such as `onelake-item-path`: a path under the item's root, beneath `Files`, `Tables` or a user-created folder, for example `Files/raw/sales.csv`.
+- `each` (an input holding several IDs, or a `written_lists` list): one object per element. `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`. A file member takes `{"file":"<path>"}`: `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"loader.ipynb"},"payloadType":"InlineBase64"}]}`
+- `file`: the content of a file in `files_to_send`. `{"file":"definition.json"}`
+- `set_of_files`: one request per file in `files_to_send`. `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`
+- `from_record` `{set, members}`: for each record of that set, copy one of those members. `{"from_record":{"set":"g1/path_parameters:notebookId","member":"displayName"}}`
+- `default_elements` (beside `default_when`): only those list elements are filled. Answer `value` as a list: `null` at each of them, the person's value at every other element.
+- `one_of` `[refs]`: the request needs at least one of them: answer those the person's words cover.
+- `accepts`: the forms a `value` must take, such as `guid`; a name is not one of them, so ask the person for the value.
+- `each_element`: the allowed values apply to each element of a list value.
+- `members` and `opened_by` beside a `branch` under `optional`: a choice not yet open. Answering `opened_by`, the choice's ref with a `branch`, or one of `members` opens it.

@@ -4,7 +4,7 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { allLists, consumersOf, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { readAs, settledRun } from "./support/runs.mjs";
 
 const lists = allLists();
 const isWrite = (api, id) => api.catalog.entry(id).effect === "write";
@@ -42,17 +42,13 @@ for (const size of [1, 2, 3]) {
       if (proven >= 3) break;
       calls.length = 0;
       const { run } = await started(api, entry.consumer, { [entry.child.operation]: { where: { [entry.inner]: `${entry.inner} 1` } } });
-      tried.push(`${entry.operation} -> ${entry.child.operation}: ${run?.status ?? "not runnable"} ${run?.stop?.reason ?? ""}`);
+      tried.push(`${entry.operation} -> ${entry.child.operation}: ${run?.status ?? "not runnable"} ${run?.error?.code ?? ""}`);
       if (run?.status !== "needs_confirmation") continue;
-      const step = run.steps.find((candidate) => candidate.role === "child_list" && candidate.operation === entry.child.operation);
       const reads = calls.filter((call) => call.id === entry.child.operation);
-      assert.equal(step.reads, 2, tried.at(-1));
-      assert.equal(step.parents_read, 2);
-      assert.equal(step.parents_matched, 2);
-      assert.equal(reads.length, 2);
+      assert.equal(reads.length, 2, tried.at(-1));
       assert.equal(new Set(reads.map((call) => call.path)).size, 2, `each parent's own child list is read: ${reads.map((call) => call.path)}`);
       assert.equal(run.confirmation.set.count, 2);
-      assert.match(run.confirmation.set.conditions_read_as[0], /^at least one record of /u);
+      assert.match(readAs(run.confirmation.set)[0], /^at least one record of /u);
       proven += 1;
     }
     assert.ok(proven >= 1, `no child list bound by ${size} inputs could be run: ${tried.slice(0, 8).join("; ")}`);
@@ -71,12 +67,11 @@ for (const [kind, pages, expected] of [["continuation", true, 4], ["none", false
       if (proven >= 5) break;
       calls.length = 0;
       const { run, ref } = await started(api, entry.consumer);
-      tried.push(`${entry.operation}: ${run?.status ?? "not runnable"} ${run?.stop?.reason ?? ""}`);
+      tried.push(`${entry.operation}: ${run?.status ?? "not runnable"} ${run?.error?.code ?? ""}`);
       if (run?.status !== "needs_confirmation") continue;
-      const step = run.steps.find((candidate) => candidate.step === ref);
-      assert.equal(step.list_complete, true, tried.at(-1));
-      assert.equal(step.selected, expected, `${tried.at(-1)}: ${calls.filter((call) => call.id === entry.operation).length} reads`);
-      assert.equal(run.confirmation.set.count, expected);
+      assert.equal(run.confirmation.set.records_read, expected, tried.at(-1));
+      assert.equal(run.confirmation.set.count, expected, `${tried.at(-1)}: ${calls.filter((call) => call.id === entry.operation).length} reads`);
+      assert.equal((await settledRun(api, { run_id: run.run_id, read: { step: ref } }, signal)).total, expected);
       proven += 1;
     }
     assert.ok(proven >= 1, `no list paged by ${kind} could be run: ${tried.slice(0, 8).join("; ")}`);

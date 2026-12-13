@@ -6,7 +6,6 @@ import type { Plan, PlanningCorpus, PlanSet, PlanRequest, SetCondition } from ".
 import { fieldOperand } from "./where.js";
 import { namesOf } from "./words.js";
 import { expandedRows } from "./catalog.js";
-import { sharedForms } from "./question-shape.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -80,7 +79,7 @@ export class PlanResultBuilder {
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional), unopened: Object.freeze(this.answers.unopened.filter((choice) => goals.has(choice.step)).map((choice) => this.answers.credentials.withSecretNotice(choice))), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
       ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.map((entry) => this.answers.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.graph.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(sharedForms(this.feedback.questions).map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
       secret_inputs: Object.freeze(this.answers.credentials.secretInputsForPlan()),
       ...(sets.length ? { set: { ...sets[0]!, ...(this.sets.once.length ? { once: this.sets.once } : {}) } } : {}),
       ...(sets.length > 1 ? { sets } : {}),

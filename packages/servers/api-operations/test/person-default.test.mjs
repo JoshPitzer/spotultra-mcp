@@ -7,13 +7,12 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { interleave, sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { stepEntries } from "./support/plan-groups.mjs";
+import { defaultedRows, runQuestions, settledRun } from "./support/runs.mjs";
+import { formOf, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const runsTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 const planningErrors = JSON.parse(await readFile(new URL("../config/planning/errors.json", import.meta.url), "utf8"));
-const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const tenant = "11111111-2222-4333-8444-555555555555";
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const signal = new AbortController().signal;
@@ -155,17 +154,23 @@ async function setup(t, granted = ["User.Read.All"]) {
   });
   t.after(() => runtime.close());
   const plan = (goal, answers) => operationHandlers.operation_plan(runtime, { goal: { operations: [goal] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, ...answers } }, signal);
+  const internal = (goal, answers) => planOf(runtime, { goal: { operations: [goal] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, ...answers } });
   const run = (request) => settledRun(runtime, request, signal);
   const start = (goal, answers) => run({ goal: { operations: [goal] }, answers: { "g1/path_parameters:workspaceId": { value: workspace }, ...answers } });
   const confirmed = async (pending) => {
-    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions ?? null));
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions ?? null));
     await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
     return state.sent.at(-1);
   };
-  return { state, plan, run, start, confirmed };
+  return { state, plan, internal, run, start, confirmed };
 }
 
-const row = (made, name) => made.inputs.flatMap((group) => group.inputs).find((entry) => entry.member === name);
+const row = (made, name) => made.inputs.find((entry) => entry.member === name);
+const asked = (view, ref) => {
+  assert.equal(view.status, "needs_answer", JSON.stringify(view));
+  assert.equal(view.error.message, undefined);
+  return runQuestions(view).find((question) => question.ref === ref).ask;
+};
 const each = (holders) => ({
   "g1/body:requests[].name": { value: holders.map((_, index) => `link${index}`) },
   "g1/body:requests[].target": { each: holders.map(() => ({ match: { name: "customer" } })) },
@@ -173,13 +178,14 @@ const each = (holders) => ({
 });
 
 test("a default read from each element's own record looks each element up, and fills every element", async (t) => {
-  const { plan, start, confirmed } = await setup(t);
+  const { plan, internal, start, confirmed } = await setup(t);
   const made = await plan("fabric/71", each(["h1", "h2"]));
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  assert.deepEqual(row(made, "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
-  assert.equal(stepEntries(made).filter((step) => step.operation === "fabric/63").length, 2);
+  const inner = await internal("fabric/71", each(["h1", "h2"]));
+  assert.deepEqual(row(inner, "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
+  assert.equal(stepEntries(inner).filter((step) => step.operation === "fabric/63").length, 2);
   const pending = await start("fabric/71", each(["h1", "h2"]));
-  assert.deepEqual(pending.confirmation.defaulted.inputs.map((entry) => [entry.elements, entry.value, entry.record]), [[[[0]], "Tables/dbo", "One"], [[[1]], "Tables", "Two"]]);
+  assert.deepEqual(defaultedRows(pending).map((entry) => [entry.elements, entry.value, entry.from]), [[[[0]], "Tables/dbo", "One"], [[[1]], "Tables", "Two"]]);
   assert.deepEqual((await confirmed(pending)).requests.map((entry) => entry.folder), ["Tables/dbo", "Tables"]);
 });
 
@@ -187,84 +193,86 @@ test("an element whose record is missing at run time is asked alone, and the oth
   const { start, run, confirmed } = await setup(t);
   const stopped = await start("fabric/71", each(["h1", "gone"]));
   assert.equal(stopped.status, "needs_answer", JSON.stringify(stopped));
-  assert.equal(stopped.stop.reason, "default_unavailable");
+  assert.equal(stopped.error.code, "default_unavailable");
   const label = "g1/body:requests[].folder" + interleave(runsTexts.default_elements, [JSON.stringify([[1]])]);
-  assert.equal(stopped.stop.detail, interleave(runsTexts.default_records, [label, "/v1/workspaces/{workspaceId}/folders (fabric/63)", JSON.stringify("gone"), "0"]));
-  const [question] = stopped.questions;
+  assert.equal(asked(stopped, "g1/body:requests[].folder"), interleave(runsTexts.default_records, [label, "/v1/workspaces/{workspaceId}/folders (fabric/63)", JSON.stringify("gone"), "0"]));
+  const [question] = runQuestions(stopped);
   assert.equal(question.ref, "g1/body:requests[].folder");
-  assert.deepEqual(question.answer_forms.default, { says: runsTexts.default_kept_says, elements: [[0]] });
+  assert.deepEqual(question.form.default_elements, [[0]]);
+  assert.equal(question.form.value, true);
   const answered = await run({ run_id: stopped.run_id, answers: { "g1/body:requests[].folder": { value: [null, "Files/raw"] } } });
-  assert.deepEqual(answered.confirmation.defaulted.inputs.map((entry) => [entry.elements, entry.value]), [[[[0]], "Tables/dbo"]]);
+  assert.deepEqual(defaultedRows(answered).map((entry) => [entry.elements, entry.value]), [[[[0]], "Tables/dbo"]]);
   assert.deepEqual((await confirmed(answered)).requests.map((entry) => entry.folder), ["Tables/dbo", "Files/raw"]);
 });
 
 test("no default is filled where more than one record has the identity, and the stop says how many it found", async (t) => {
   const { start } = await setup(t);
   const stopped = await start("fabric/71", each(["dup"]));
-  assert.equal(stopped.stop.reason, "default_unavailable", JSON.stringify(stopped));
-  assert.equal(stopped.stop.detail, interleave(runsTexts.default_records, ["g1/body:requests[].folder" + interleave(runsTexts.default_elements, [JSON.stringify([[0]])]), "/v1/workspaces/{workspaceId}/folders (fabric/63)", JSON.stringify("dup"), "2"]));
-  assert.equal(stopped.questions[0].answer_forms.default, undefined);
+  assert.equal(stopped.error.code, "default_unavailable", JSON.stringify(stopped));
+  assert.equal(asked(stopped, "g1/body:requests[].folder"), interleave(runsTexts.default_records, ["g1/body:requests[].folder" + interleave(runsTexts.default_elements, [JSON.stringify([[0]])]), "/v1/workspaces/{workspaceId}/folders (fabric/63)", JSON.stringify("dup"), "2"]));
+  assert.equal(runQuestions(stopped)[0].form.default_elements, undefined);
 });
 
 test("a default without when fills every element of the request's list, joining a field and an input part", async (t) => {
-  const { plan, start, confirmed } = await setup(t);
+  const { plan, internal, start, confirmed } = await setup(t);
   const answers = { "g1/body:holder": { value: "h1" }, "g1/body:tag": { value: "x" }, "g1/body:requests[].name": { value: ["a", "b"] } };
   const made = await plan("fabric/72", answers);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  assert.deepEqual(row(made, "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
+  assert.deepEqual(row(await internal("fabric/72", answers), "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
   assert.deepEqual((await confirmed(await start("fabric/72", answers))).requests.map((entry) => entry.folder), ["one-x", "one-x"]);
 });
 
 test("a required field the record lacks fills no default, and the stop names the field", async (t) => {
   const { start } = await setup(t);
   const stopped = await start("fabric/72", { "g1/body:holder": { value: "h3" }, "g1/body:tag": { value: "x" }, "g1/body:requests[].name": { value: ["a"] } });
-  assert.equal(stopped.stop.reason, "default_unavailable", JSON.stringify(stopped));
-  assert.equal(stopped.stop.detail, interleave(runsTexts.default_field, ["g1/body:requests[].folder" + interleave(runsTexts.default_elements, [JSON.stringify([[0]])]), "Three", "/v1/workspaces/{workspaceId}/folders (fabric/63)", "label"]));
+  assert.equal(stopped.error.code, "default_unavailable", JSON.stringify(stopped));
+  assert.equal(asked(stopped, "g1/body:requests[].folder"), interleave(runsTexts.default_field, ["g1/body:requests[].folder" + interleave(runsTexts.default_elements, [JSON.stringify([[0]])]), "Three", "/v1/workspaces/{workspaceId}/folders (fabric/63)", "label"]));
 });
 
 test("every optional field absent joins to nothing, so no default is filled and the input is asked", async (t) => {
   const { start, confirmed } = await setup(t);
   const stopped = await start("fabric/74", { "g1/body:holder": { value: "h4" } });
-  assert.equal(stopped.stop.reason, "default_unavailable", JSON.stringify(stopped));
-  assert.equal(stopped.stop.detail, interleave(runsTexts.default_field, ["g1/body:folder", "Four", "/v1/workspaces/{workspaceId}/folders (fabric/63)", "schema, label"]));
+  assert.equal(stopped.error.code, "default_unavailable", JSON.stringify(stopped));
+  assert.equal(asked(stopped, "g1/body:folder"), interleave(runsTexts.default_field, ["g1/body:folder", "Four", "/v1/workspaces/{workspaceId}/folders (fabric/63)", "schema, label"]));
   assert.equal((await confirmed(await start("fabric/74", { "g1/body:holder": { value: "h1" } }))).folder, "dbo/one");
 });
 
 test("a when outside the list applies to every element once that input is named in its list", async (t) => {
-  const { plan, start, confirmed } = await setup(t);
+  const { plan, internal, start, confirmed } = await setup(t);
   const answers = { "g1/body:target": { match: { name: "orders" } }, "g1/body:holder": { value: "h2" }, "g1/body:requests[].name": { value: ["a", "b"] } };
   const made = await plan("fabric/73", answers);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  assert.deepEqual(row(made, "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
+  assert.deepEqual(row(await internal("fabric/73", answers), "body:requests[].folder").binding.lookups.map((lookup) => lookup.at), [[0], [1]]);
   assert.deepEqual((await confirmed(await start("fabric/73", answers))).requests.map((entry) => entry.folder), ["Tables", "Tables"]);
-  const stated = await plan("fabric/73", { ...answers, "g1/body:target": { value: "orders" } });
+  const stated = await internal("fabric/73", { ...answers, "g1/body:target": { value: "orders" } });
   assert.equal(row(stated, "body:requests[].folder").state, "unresolved");
 });
 
 test("with its list's lookup off, a default is neither filled nor offered", async (t) => {
   const off = await setup(t, []);
-  const pending = (await off.plan("fabric/75", { "g1/body:holder": { value: "u1" } })).questions.find((entry) => entry.ref === "g1/body:folder");
-  assert.equal(pending.answer_forms.default, undefined);
-  const named = await off.plan("fabric/75", { "g1/body:holder": { value: "u1" }, "g1/body:target": { match: { name: "orders" } } });
+  const pending = formOf(await off.plan("fabric/75", { "g1/body:holder": { value: "u1" } }), "g1/body:folder");
+  assert.equal(pending.default_when, undefined);
+  const named = await off.internal("fabric/75", { "g1/body:holder": { value: "u1" }, "g1/body:target": { match: { name: "orders" } } });
   assert.equal(row(named, "body:folder").state, "unresolved");
   const on = await setup(t);
-  assert.equal((await on.plan("fabric/75", { "g1/body:holder": { value: "u1" } })).questions.find((entry) => entry.ref === "g1/body:folder").answer_forms.default.list, "/v1.0/users (microsoft-graph/1)");
-  assert.equal(row(await on.plan("fabric/75", { "g1/body:holder": { value: "u1" }, "g1/body:target": { match: { name: "orders" } } }), "body:folder").state, "defaulted");
+  assert.equal(formOf(await on.plan("fabric/75", { "g1/body:holder": { value: "u1" } }), "g1/body:folder").default_when, "g1/body:target");
+  assert.equal(row(await on.internal("fabric/75", { "g1/body:holder": { value: "u1" }, "g1/body:target": { match: { name: "orders" } } }), "body:folder").state, "defaulted");
 });
 
 test("a list read only in part fills no default, even for the one record found, and the stop says the list was not read to its end", async (t) => {
   const { start } = await setup(t);
   const stopped = await start("fabric/77", { "g1/body:holder": { value: "h1" } });
-  assert.equal(stopped.stop.reason, "default_unavailable", JSON.stringify(stopped));
-  assert.equal(stopped.stop.detail, interleave(runsTexts.default_incomplete, ["g1/body:folder", "/v1/workspaces/{workspaceId}/folders/page (fabric/76)", JSON.stringify("h1"), "1"]));
+  assert.equal(stopped.error.code, "default_unavailable", JSON.stringify(stopped));
+  assert.equal(asked(stopped, "g1/body:folder"), interleave(runsTexts.default_incomplete, ["g1/body:folder", "/v1/workspaces/{workspaceId}/folders/page (fabric/76)", JSON.stringify("h1"), "1"]));
 });
 
 test("a value stated beside a default on a looked-up input is listed as unchecked, and with the default's list off a null element is refused as off", async (t) => {
   const answers = { "g1/body:holder": { value: "u1" }, "g1/body:requests[].name": { value: ["a", "b"] }, "g1/body:requests[].folder": { value: [null, "Files"] } };
-  const made = await (await setup(t)).plan("fabric/78", answers);
+  const on = await setup(t);
+  const made = await on.plan("fabric/78", answers);
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
-  assert.equal(row(made, "body:requests[].folder").state, "defaulted");
-  assert.deepEqual(made.unchecked.inputs, [{ ref: "g1/body:requests[].folder", value: ["Files"], remedy: planningTexts.unchecked_remedy }]);
+  assert.equal(row(await on.internal("fabric/78", answers), "body:requests[].folder").state, "defaulted");
+  assert.deepEqual(rowsOf(made.unchecked), [{ ref: "g1/body:requests[].folder", value: ["Files"] }]);
   const off = await setup(t, []);
   await assert.rejects(off.plan("fabric/78", answers), (error) => error.code === "answer_form_invalid" && error.message.includes(interleave(planningErrors.reasons.default_off, ["/v1.0/users (microsoft-graph/1)"])));
 });

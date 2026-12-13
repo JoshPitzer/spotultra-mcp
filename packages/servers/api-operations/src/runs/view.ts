@@ -1,182 +1,138 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { planRequestMembers, bindings, conditionForms, isChildRow, namedRecords, ownListRef, requestAnswers, roles, setLists, shownQuestions, unusedView, type PlanStep } from "../planning/execution-contract.js";
+import { ReplyForms, listsView, roles, setLists, table, tableOf, type Question } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
-import { absentSelected, bytePage, capped, conditionsReadAs, itemView, json, kinView, outsideView, pageBytes, readOnly, repeatedSteps, sentenceContext, setTargets, skipSays, withheldView, worded } from "./view-common.js";
+import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntry, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
 import { progress } from "./view-progress.js";
 import { confirmationView } from "./view-confirmation.js";
-import { usedMembers } from "./target-evidence.js";
 import { outcomeOf } from "./progress.js";
-import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
-import { KEYS, catalogConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { catalogConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { conditionSays } from "./condition-sentences.js";
-import { recordIdentity, recordNaming } from "./match.js";
-import type { ListRead, RunState, Selection } from "./types.js";
+import { conditionsView } from "./condition-sentences.js";
+import type { RunState } from "./types.js";
 
-const { codes, limits, members, texts } = runsConfig;
-const requestNames = planRequestMembers;
+const { codes, limits, members } = runsConfig;
 const statuses = codes.statuses;
 const phases = codes.phases;
 const effects = catalogConfig.effects;
 const sections = members.sections;
+const columns = members.tables;
+const keys = members.table_keys;
 const readNames = runReadMembers;
-
-const unnamedSummaries = new WeakMap<Selection, JsonObject>();
-
-function cutNames(total: number): JsonObject {
-  return total > limits.max_names ? { names_listed: limits.max_names } : {};
-}
-
-function unnamedNames(run: RunView, step: PlanStep, selection: Selection): JsonObject {
-  const source = step.source ?? step.own?.source;
-  if (source === undefined) return {};
-  const held = run.recordRun === undefined ? undefined : unnamedSummaries.get(selection);
-  if (held !== undefined) return held;
-  const used = step.own === undefined ? usedMembers(run, step) : evidenceMembers(step.own.where);
-  const unnamed = selection.records.flatMap((record, index) => {
-    const naming = recordNaming(record, source, used);
-    return naming.unnamed ? [{ name: selection.names[index] ?? naming.name, named_by: shortMember(source[KEYS.records], naming.member) }] : [];
-  });
-  const summary: JsonObject = unnamed.length ? { no_name_count: unnamed.length, no_name: capped(unnamed), no_name_says: interleave(texts.unnamed_names, [String(unnamed.length), String(selection.records.length)]) } : {};
-  if (run.recordRun !== undefined) unnamedSummaries.set(selection, summary);
-  return summary;
-}
-
-function readFacts(read: ListRead): JsonObject {
-  return {
-    pages_read: read.pages,
-    ...(read.duplicates === undefined ? {} : { duplicates_dropped: read.duplicates }),
-    ...(read.stop === undefined ? {} : { list_stop: json(read.stop) }),
-  };
-}
 
 function onceView(run: RunView): JsonObject {
   const once = run.plan.set?.once ?? [];
-  if (!once.length) return {};
-  return {
-    once: once.map((key) => {
-      const step = run.plan.steps.find((candidate) => candidate.key === key);
-      const result = run.once?.steps.get(key);
-      return {
-        step: key, operation: step?.operation ?? "", name: step?.name ?? "", outcome: outcomeOf(run, run.once, key),
-        ...(result?.http_status === undefined ? {} : { http_status: result.http_status }), ...(result?.error === undefined ? {} : { error: json(result.error) }), ...(result?.note === undefined ? {} : { note: result.note }),
-        ...(result?.returned === undefined ? {} : { returned: result.returned.map((entry) => ({ for: entry.ref, value: entry.value })) }),
-      };
-    }),
-  };
-}
-
-function statedView(run: RunView): JsonObject[] {
-  return [
-    ...run.plan.inputs.filter((input) => input.answered === true).map((input) => ({ ref: input.ref, binding: json(input.binding?.kind === bindings.set && input.binding.files !== undefined && "files" in input.binding.files
-      ? { ...input.binding, files: { count: input.binding.files.files.length } }
-      : input.binding ?? null), ...(input.mapped_from === undefined || input.binding?.kind !== bindings.value ? {} : { read_as: interleave(texts.mapped_from, [JSON.stringify(input.binding.value), JSON.stringify(input.mapped_from)]) }) })),
-    ...run.plan.steps.flatMap((step) => step.own === undefined ? [] : [{ ref: ownListRef(step.key), binding: json({ kind: bindings.set, step: ownListRef(step.key), where: step.own.where }) }]),
-    ...run.chosen.map((entry) => ({ ref: entry.ref, chosen: entry.name })),
-  ];
-}
-
-function stageView(run: RunView): JsonObject {
-  if (!run.sent) return {};
-  if (run.status === statuses.needs_answer) return { between_stages: texts.stage_needs_answer };
-  if (run.status !== statuses.needs_confirmation || run.confirmation === undefined) return {};
-  return { between_stages: texts.stage_needs_confirmation };
-}
-
-function waitingOn(run: RunView): JsonObject {
-  const flight = run.in_flight;
-  if (flight === undefined) return {};
-  const item = flight.item;
-  return { waiting_on: { step: flight.step, ...(item.name.length ? { item: item.name } : {}), ...(item.identity === undefined ? {} : { id: json(item.identity) }) } };
+  return tableOf(sections.once, once.map((key) => {
+    const result = run.once?.steps.get(key);
+    return {
+      [keys.step]: key, [sections.outcome]: outcomeOf(run, run.once, key),
+      ...(result?.http_status === undefined ? {} : { [members.error.http_status]: result.http_status }), ...(result?.error === undefined ? {} : { [sections.error]: json(result.error) }), ...(result?.note === undefined ? {} : { [sections.note]: result.note }),
+      ...(result?.returned === undefined ? {} : { [sections.returned]: result.returned.map(returnedEntry) }),
+    };
+  }), columns.once, keys.step);
 }
 
 function readAs(run: RunView, confirmed: boolean): JsonObject {
-  const own = run.plan.steps.flatMap((step) => {
-    const selection = run.selections.get(step.key);
-    if (step.own === undefined) return [];
-    const records = step.own.source[KEYS.records];
-    return step.own.where.map((condition) => conditionSays(sentenceContext(run), records, condition) + (selection === undefined ? "" : absentSelected(selection, records, condition)));
-  });
-  const set = confirmed || run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : conditionsReadAs(run).conditions_read_as as string[] | undefined ?? [];
-  const sentences = [...own, ...set];
-  return sentences.length ? { conditions_read_as: sentences } : {};
+  const set = confirmed || run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : setReadAs(run);
+  return conditionsView([...ownReadAs(run), ...set]);
 }
 
-function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
-  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: requestAnswers(run.request.answers) }, says: texts.expand_with.says };
-}
-
-export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly questions: RunView["questions"]; readonly request: RunState["request"] }): JsonObject {
+export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly questions: readonly Question[] }, forms: ReplyForms): JsonObject {
   const offered = new Set(run.questions.flatMap(setLists));
-  const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => offered.has(key)));
-  const children = Object.values(lists).some((list) => Array.isArray(list.conditions) && list.conditions.some((row) => isObject(row) && isChildRow(row)));
-  return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}), ...namedRecords(run.questions, offered, false) };
+  return listsView(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => offered.has(key))), undefined, forms);
+}
+
+function candidatesView(questions: readonly Question[]): JsonObject {
+  const shown = questions.flatMap((question) => {
+    const facts = question.facts;
+    const candidates = Array.isArray(facts?.candidates) ? facts.candidates.filter(isObject).slice(0, limits.candidate_preview_size) : [];
+    const listed = table(candidates, columns.candidates, keys.token);
+    return listed === undefined ? [] : [[question.ref, { [sections.records_read]: facts?.records_read ?? null, ...listed }] as const];
+  });
+  return shown.length ? { [sections.candidates]: Object.fromEntries(shown) } : {};
+}
+
+function questionsView(run: RunView, forms: ReplyForms): JsonObject {
+  if (!run.questions.length) return {};
+  const questions = forms.questions(run.questions);
+  const lists = runCatalogView(run, forms);
+  return { ...questions, ...forms.toJson(), ...lists, ...candidatesView(run.questions) };
+}
+
+function errorView(run: RunView): JsonObject {
+  const stop = run.stop;
+  if (stop === undefined) return {};
+  return { [sections.error]: { [members.error.code]: stop.reason, ...(run.status === statuses.needs_answer ? {} : { [members.error.message]: worded(run, stop.detail) }) } };
+}
+
+function singleOutcome(outcomes: JsonValue | undefined): JsonValue {
+  const entries = isObject(outcomes) ? Object.values(outcomes) : [];
+  return entries.length === 1 ? entries[0]! : outcomes ?? null;
+}
+
+function itemRow(view: JsonObject): JsonObject {
+  const { outcomes, ...rest } = view;
+  return { ...rest, [sections.outcome]: singleOutcome(outcomes) };
+}
+
+function outcomeShown(run: RunView, view: JsonObject): boolean {
+  const { outcomes, ...rest } = view;
+  const plain: readonly string[] = columns.items;
+  if (Object.keys(rest).some((key) => !plain.includes(key))) return true;
+  return Object.entries(isObject(outcomes) ? outcomes : {}).some(([step, outcome]) => outcome !== run.status && outcome !== outcomeOf(run, undefined, step));
+}
+
+function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, per: Parameters<typeof itemView>[3]): JsonObject {
+  const items = run.items ?? [];
+  if (items.length > 1 || run.plan.set !== undefined) {
+    const shown = capped(items).map((item) => itemRow(itemView(run, item, targets, per)));
+    const paged = run.fileRun === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run));
+    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets) };
+  }
+  if (items.length !== 1) return {};
+  const view = itemView(run, items[0]!, targets);
+  return outcomeShown(run, view) ? { [sections.outcome]: view } : {};
+}
+
+function followUps(run: RunView): JsonObject {
+  return tableOf(sections.follow_ups, run.plan.follow_ups.map((entry) => ({ [keys.step]: entry.step, [sections.operation]: entry.result_operation })), columns.follow_ups, keys.step);
 }
 
 export function goalResults(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
   const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key)).map((step) => {
-    const { run_id: _id, ...page } = readView(run, { [readNames.step]: step.key });
-    return page;
+    const page = readView(run, { [readNames.step]: step.key });
+    return [step.key, {
+      [sections.total]: page[sections.total] ?? null, [sections.records]: page[sections.records] ?? page[sections.results] ?? [],
+      ...(page[sections.next_offset] === undefined ? {} : { [sections.next_offset]: page[sections.next_offset]! }),
+      ...(page[sections.list_complete] === false ? { [sections.list_complete]: false } : {}),
+    }] as const;
   });
-  return pages.length ? { [sections.goal_results]: pages } : {};
+  return pages.length ? { [sections.goal_results]: Object.fromEntries(pages) } : {};
 }
 
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
-  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
-  const items = run.items ?? [];
+  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };
   const targets = setTargets(run);
   const confirmation = confirmationView(run, targets);
-  const { repeated, result, questions } = runProjection(run);
-  const steps = run.plan.steps.map((step) => {
-    const selection = run.selections.get(step.key);
-    const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;
-    const child = run.childReads.get(step.key);
-    const where = step.own?.where ?? [];
-    const evidence = selection === undefined ? [] : selection.read.records.flatMap((record) => {
-      const matched = record !== null && typeof record === "object" ? run.matched.get(record) : undefined;
-      const fallback = fallbackEvidence(record, step.own?.source[KEYS.records] ?? step.source?.[KEYS.records] ?? "", where);
-      if (!matched?.some((entry) => entry.lower_bound !== undefined || entry.ordering !== undefined) && !fallback.length) return [];
-      const source = step.own?.source ?? step.source;
-      return [{ id: source === undefined ? null : json(recordIdentity(record, source) ?? null), ...(matched === undefined ? {} : { matched_in: matched.map((entry) => ({ ...entry, records: [...entry.records] })) }), ...(fallback.length ? { coalesce: fallback } : {}) }];
-    });
-    return {
-      step: step.key, operation: step.operation, name: step.name, role: step.role, effect: step.effect,
-      ...(evidence.length ? { selection_evidence: capped(evidence), evidence_count: evidence.length } : {}),
-      ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names), ...cutNames(selection.names.length), ...unnamedNames(run, step, selection), ...readFacts(selection.read), ...kinView(run, selection.read, selection), ...outsideView(selection) }),
-      ...(lookup === undefined ? {} : { records_read: lookup.records.length, list_complete: lookup.complete, ...readFacts(lookup) }),
-      ...(child === undefined ? {} : { reads: child.reads, records_read: child.records_read, parents_read: child.parents_read, parents_matched: child.parents_matched }),
-    };
-  });
-  const shown = capped(items).map((item) => itemView(run, item, targets, repeated.per));
+  const { repeated, result } = runProjection(run);
   const file = run.fileRun;
   return {
-    run_id: run.id, status: run.status, steps,
-    ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? items.length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
-    stated: statedView(run),
-    ...unusedView(run.plan),
-    ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
-    ...stageView(run),
+    run_id: run.id, status: run.status,
+    ...errorView(run),
+    ...questionsView(run, new ReplyForms()),
+    ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? (run.items ?? []).length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
-    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { [sections.items]: file === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
-    ...(questions ? { questions: json(shownQuestions(run.plan, run.questions).map(({ lookup: _lookup, ...question }) => {
-      const candidates = question.facts?.candidates;
-      return Array.isArray(candidates) && candidates.length > limits.candidate_preview_size
-        ? { ...question, facts: { ...question.facts, candidates: candidates.slice(0, limits.candidate_preview_size) } } : question;
-    })) } : {}),
-    ...runCatalogView(run),
+    ...itemsView(run, targets, repeated.per),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),
-    ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: worded(run, run.stop.detail), ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),
     ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
-    ...waitingOn(run),
-    ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups.map((entry) => ({ ...entry, [texts.follow_up_reads.member]: texts.follow_up_reads.text }))) } : {}),
+    ...followUps(run),
   };
 }

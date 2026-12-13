@@ -35,7 +35,7 @@ export type SelectionTraversalCapability = RunCapability<"items" | "on_failure" 
 
 
 export class RunSelectionState {
-  constructor(private readonly run: RunCapability<"plan", "selections" | "chosen" | "picks">) {}
+  constructor(private readonly run: RunCapability<"plan", "selections" | "picks">) {}
 
   selectedAt(ref: string, item?: RunItemView): Selection | undefined {
     const step = this.run.plan.steps.find((candidate) => candidate.key === ref);
@@ -54,14 +54,13 @@ export class RunSelectionState {
     return selection;
   }
 
-  accept(step: string, selection: Selection | undefined, choice: RunState["chosen"][number], pick: () => RunPick, item?: RunItemView): void {
+  accept(step: string, selection: Selection | undefined, pick: () => RunPick, item?: RunItemView): void {
     if (item === undefined) { if (selection !== undefined) this.run.selections.set(step, selection); }
     else {
       const target = this.item(item)!;
       if (selection === undefined) target.selections?.delete(step);
       else (target.selections ??= new Map()).set(step, selection);
     }
-    this.run.chosen.push(choice);
     this.run.picks.push(pick());
   }
 }
@@ -102,7 +101,7 @@ export class RunStateOwner {
   readonly progress: RunProgressState;
 
   constructor(private readonly run: RunState) {
-    this.selection = new RunSelectionState(this.capability({ plan: "read", selections: "write", chosen: "write", picks: "write" }));
+    this.selection = new RunSelectionState(this.capability({ plan: "read", selections: "write", picks: "write" }));
     this.tokens = new RunTokenState(this.capability({ id: "read", owner: "read", plan: "read", tokens: "read" }), run.tokens);
     this.progress = new RunProgressState(this.capability({ items: "write", once: "write", loadedScopes: "write", in_flight: "write", sent: "write", withheld: "write", fileRun: "write", recordRun: "write" }));
   }
@@ -111,7 +110,7 @@ export class RunStateOwner {
   transport() { return this.capability({ fileRun: "read", projection: "read", recordRun: "read", notes: "write" }); }
   inputs() { return this.capability({ items: "read", once: "read", origins: "read", plan: "read", selections: "read", unlisted: "read", conversions: "write", notes: "write" }); }
   lists() { return this.capability({ id: "read", plan: "read", kinFailures: "write", notes: "write", origins: "write", unions: "write", offsetReads: "write", reads: "write" }); }
-  selecting() { return this.capability({ items: "read", on_failure: "read", once: "read", origins: "read", ownReads: "read", picks: "read", plan: "read", recheckTargets: "read", sent: "read", selections: "write", lookups: "write", chosen: "write", unlisted: "write", notes: "write", childMatches: "write", recordConditions: "write", nestedSelection: "write", goneParents: "write", gone: "write", unreadable: "write", matched: "write", childReads: "write" }); }
+  selecting() { return this.capability({ items: "read", on_failure: "read", once: "read", origins: "read", ownReads: "read", picks: "read", plan: "read", recheckTargets: "read", sent: "read", selections: "write", lookups: "write", unlisted: "write", notes: "write", childMatches: "write", recordConditions: "write", nestedSelection: "write", goneParents: "write", gone: "write", unreadable: "write", matched: "write", childReads: "write" }); }
   items() { return this.capability({ items: "read", loadedScopes: "read", notes: "read", on_failure: "read", once: "read", origins: "read", plan: "read", selections: "read", withheld: "read" }); }
   dispatch() { return this.capability({ confirmed: "read", fileRun: "read", id: "read", items: "read", on_failure: "read", once: "read", plan: "read", projection: "read", recordRun: "read", sent: "read", ownReads: "write", origins: "write", notes: "write" }); }
   batches() { return this.capability({ items: "read", loadedScopes: "read", on_failure: "read", once: "read", plan: "read", status: "read", withheld: "read" }); }

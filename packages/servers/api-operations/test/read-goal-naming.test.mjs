@@ -26,9 +26,7 @@ test("a read goal on tenant settings names its records by title and identifies t
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]).slice(0, 300));
   const run = await settledRun(api, { goal, answers, select: ["response:value[].settingName", "response:value[].enabled"] }, signal);
-  assert.equal(run.status, "completed", JSON.stringify(run.stop));
-  const step = run.steps.find((entry) => entry.step === "g1");
-  assert.deepEqual(step.names, chosen.map((setting) => setting.title));
-  assert.equal(step.no_name_count, undefined, JSON.stringify(step.no_name));
-  assert.equal(step.no_name_says, undefined);
+  assert.equal(run.status, "completed", JSON.stringify(run.error));
+  assert.deepEqual(run.result.records, chosen.map((setting) => ({ settingName: setting.settingName, enabled: setting.enabled })));
+  assert.equal(JSON.stringify(run).includes("no_name"), false);
 });

@@ -6,7 +6,6 @@ import { planningConfig } from "./config.js";
 import { checkStated, personQuestion } from "./input-forms.js";
 import { baseInput } from "./input-facts.js";
 import { atIndex, elementLevels, statedLeaves, within } from "./element-answers.js";
-import { defaultFacts } from "./default-facts.js";
 import { uncheckedInput } from "./bind-person.js";
 import { listLabel } from "./identity-inputs.js";
 import { formInvalid } from "./request.js";
@@ -16,7 +15,7 @@ import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
 import type { Answer, Binding, DefaultWhen, PlanInput, PlanningCorpus, SelectSpec } from "./types.js";
 
-const { errors, refs, texts } = planningConfig;
+const { errors, refs } = planningConfig;
 const reasons = errors.reasons;
 const unset: readonly string[] = [states.left_out, states.not_chosen];
 const answered = { answered: true } as const;
@@ -104,7 +103,7 @@ export class DefaultBindings {
     const filled = open.filter((at) => fits.some((position) => same(position, at)));
     if (given !== undefined && (!filled.length || filled.length < open.length)) formInvalid(key, interleave(reasons.default_elements, [JSON.stringify(fits)]));
     if (!filled.length) return { bound: false };
-    if (filled.length < open.length) return { bound: false, form: this.elementsForm(context, rule, filled) };
+    if (filled.length < open.length) return { bound: false, form: this.elementsForm(filled) };
     const stated = given?.value === undefined ? [] : statedLeaves(given.value, filled.map((at) => ({ at })));
     if (given?.value !== undefined) {
       this.ports.answers.markUsed(key);
@@ -165,17 +164,11 @@ export class DefaultBindings {
     return [];
   }
 
-  private facts(context: StepContext, rule: PersonDefault): JsonObject {
-    const record = rule[KEYS.record];
-    return defaultFacts(record[KEYS.source], ref(context.key, record[KEYS.identity_from]), partRefs(context.key, rule[KEYS.parts]), rule[KEYS.separator]);
-  }
-
   private pendingForm(context: StepContext, rule: PersonDefault): JsonObject {
-    const when = rule[KEYS.when]!;
-    return { [refs.replies.says]: interleave(texts.default_pending_says, [ref(context.key, when[KEYS.member]), when[KEYS.resolved_by]]), ...this.facts(context, rule) };
+    return { [refs.replies.default_when]: ref(context.key, rule[KEYS.when]![KEYS.member]) };
   }
 
-  private elementsForm(context: StepContext, rule: PersonDefault, filled: readonly Position[]): JsonObject {
-    return { [refs.replies.says]: texts.default_elements_says, [refs.replies.elements]: filled.map((at) => [...at]), ...this.facts(context, rule) };
+  private elementsForm(filled: readonly Position[]): JsonObject {
+    return { [refs.replies.default_elements]: filled.map((at) => [...at]) };
   }
 }

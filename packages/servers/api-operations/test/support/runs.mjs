@@ -34,3 +34,42 @@ export async function confirmedRun(runner, request, context, signal) {
   while (view.status === codes.statuses.needs_confirmation) view = await runner.handle({ run_id: view.run_id, confirm: view.confirmation.digest }, context, signal);
   return view;
 }
+
+export function tableRows(table, key = table?.columns?.[0]) {
+  if (table === undefined || table === null) return [];
+  const { columns, rows, ...rare } = table;
+  return rows.map((row) => {
+    const entry = Object.fromEntries(columns.map((column, index) => [column, row[index]]));
+    const extra = Object.fromEntries(Object.entries(rare).filter(([, values]) => values !== null && typeof values === "object" && !Array.isArray(values) && Object.hasOwn(values, String(entry[key]))).map(([field, values]) => [field, values[String(entry[key])]]));
+    return { ...entry, ...extra };
+  });
+}
+
+export function targetRows(view) {
+  return tableRows(view.confirmation?.targets, "ref");
+}
+
+export function writeRows(view) {
+  return tableRows(view.confirmation?.writes);
+}
+
+export function defaultedRows(view) {
+  return tableRows(view.confirmation?.defaulted, "ref");
+}
+
+export function itemRows(view) {
+  return tableRows(view.items, "id");
+}
+
+export function candidateRows(view, ref) {
+  const held = ref === undefined ? Object.values(view.candidates ?? {})[0] : view.candidates?.[ref];
+  return tableRows(held, "token");
+}
+
+export function runQuestions(view) {
+  return tableRows(view.questions, "ref").map((row) => ({ ...row, key: row.form, form: view.forms?.[row.form] }));
+}
+
+export function readAs(holder) {
+  return Object.values(holder?.conditions_read_as ?? {}).flat();
+}

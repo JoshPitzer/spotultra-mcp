@@ -9,7 +9,9 @@ import { runsConfig } from "../dist/src/runs/config.js";
 import { answered } from "./support/driver.mjs";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun } from "./support/runs.mjs";
+import { settledRun, tableRows, targetRows, writeRows } from "./support/runs.mjs";
+
+const entriesOf = (value) => Array.isArray(value) ? value : tableRows(value, "id");
 import { context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
 test("run status and paged reads use the same configured item and unfinished collection names", async (t) => {
@@ -40,7 +42,7 @@ test("run status and paged reads use the same configured item and unfinished col
       assert.equal(Object.hasOwn(page, name), false);
       assert.equal(Object.hasOwn(status, name), false);
       assert.deepEqual(status[keys[name]], original[name]);
-      assert.deepEqual(page[keys[name]], original[name].slice(1));
+      assert.deepEqual(page[keys[name]].map((entry) => entry.item), entriesOf(original[name]).slice(1).map((entry) => entry.item));
     }
   }
 });
@@ -50,7 +52,7 @@ test("confirmation status and its read page serialize the configured collection 
   const { goal, answers } = await answered(runtime, ["power-bi/195"], { set: false });
   const before = await settledRun(runtime, { goal, answers }, signal);
   assert.equal(before.status, "needs_confirmation");
-  assert.ok(before.confirmation.writes.length && before.confirmation.targets.length);
+  assert.ok(writeRows(before).length && targetRows(before).length);
   const page = () => settledRun(runtime, { run_id: before.run_id, read: { confirmation: true } }, signal);
   const originalPage = await page();
   const sections = runsConfig.members.sections;

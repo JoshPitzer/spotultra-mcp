@@ -4,6 +4,7 @@ import { completed, connectionHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
 import { chosen } from "./support/run-scenario-builders.mjs";
 import { datedConnections, lastUsed, used } from "./fixtures/run-scenarios.mjs";
+import { readAs } from "./support/runs.mjs";
 
 const dated = datedConnections();
 
@@ -21,8 +22,8 @@ test("a date bound selects only records before or after it, compared as instants
   assert.equal(writes(before.invoker, "fabric/71").length, 0);
   assert.deepEqual(before.invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.deepEqual(before.invoker.sent[0].values, {});
-  const stated = before.pending.stated.find((entry) => entry.ref === "g1/path_parameters:connectionId");
-  assert.deepEqual(stated.binding.where[0].tests, [{ operator: "before", operand: "2026-01-01" }]);
+  assert.equal(before.pending.stated, undefined);
+  assert.match(readAs(before.pending.confirmation.set)[0], /is earlier than 2026-01-01T00:00:00.000Z, when the day "2026-01-01" begins in UTC/u);
   assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01" } }, dated)).names, ["Next"]);
   assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01T00:00:00Z" } }, dated)).names, ["Late", "Next"]);
   assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01T00:00:00+02:00" } }, dated)).names, ["Old"]);
@@ -47,7 +48,7 @@ test("a date inside an array is met by any element, and a bound nothing meets st
   assert.deepEqual((await chosen({ "bindings[].boundDateTime": { before: "2025-01-01" } }, dated)).names, ["Offset"]);
   const none = await chosen({ [lastUsed]: { before: "2020-01-01" } }, dated);
   assert.equal(none.pending.status, "stopped");
-  assert.equal(none.pending.stop.reason, "empty_set");
+  assert.equal(none.pending.error.code, "empty_set");
   assert.equal(writes(none.invoker, "fabric/71").length, 0);
 });
 
@@ -74,8 +75,8 @@ test("a date in any ISO form is compared, and a value in any other form is never
   assert.deepEqual(names(await pick({ [lastUsed]: { absent: true } })), ["None"]);
   assert.deepEqual(names(await pick({ [lastUsed]: { before: "2026-01-01", or_absent: true } })), [...readableNames, "None"]);
   const none = await pick({ [lastUsed]: { before: "2000-01-01" } });
-  assert.equal(none.stop.reason, "empty_set");
-  assert.match(none.stop.detail, new RegExp(`${unreadable} of the ${forms.length} records that have a value for`, "u"));
+  assert.equal(none.error.code, "empty_set");
+  assert.match(none.error.message, new RegExp(`${unreadable} of the ${forms.length} records that have a value for`, "u"));
 });
 
 test("when every value of a date or number field is in a form that cannot be compared, the run stops and says so with an example instead of selecting nothing or everything", async () => {
@@ -87,11 +88,11 @@ test("when every value of a date or number field is in a form that cannot be com
   for (const where of [{ [lastUsed]: { before: "2026-01-01" } }, { [lastUsed]: { before: "2026-01-01", or_absent: true } }, { [lastUsed]: { absent: true } }]) {
     const { invoker, view } = await pick(where);
     assert.equal(view.status, "stopped");
-    assert.equal(view.stop.reason, "values_unreadable", JSON.stringify(where));
-    assert.equal(view.stop.detail, `The values of ${lastUsed} in /v1/connections are not dates this server can compare: all 2 records that have one hold a value like "/Date(1748772000000)/". Nothing was selected and nothing was sent. The condition cannot be used on this list; select the records another way.`);
+    assert.equal(view.error.code, "values_unreadable", JSON.stringify(where));
+    assert.equal(view.error.message, `The values of ${lastUsed} in /v1/connections are not dates this server can compare: all 2 records that have one hold a value like "/Date(1748772000000)/". Nothing was selected and nothing was sent. The condition cannot be used on this list; select the records another way.`);
     assert.equal(writes(invoker, "fabric/71").length, 0);
   }
   const number = await pick({ usageCount: { above: 3 } });
-  assert.equal(number.view.stop.reason, "values_unreadable");
-  assert.match(number.view.stop.detail, /are not numbers this server can compare: all 2 records that have one hold a value like "many"/u);
+  assert.equal(number.view.error.code, "values_unreadable");
+  assert.match(number.view.error.message, /are not numbers this server can compare: all 2 records that have one hold a value like "many"/u);
 });

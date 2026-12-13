@@ -11,11 +11,17 @@ export function executionFirstLine(message: string): string {
   return line.length > limits.max_message_length ? line.slice(0, limits.max_message_length) + texts.message_cut : line;
 }
 
+function composeCode(error: Readonly<Record<string, unknown>>): string {
+  const { [errorMembers.code]: code, [errorMembers.message]: _message, ...rest } = error;
+  const details = Object.entries(rest).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => interleave(texts.compose_detail, [key, String(value)]));
+  return interleave(texts.compose_code, [String(code ?? texts.no_code), details.length ? interleave(texts.compose_details, [details.join(texts.list_separator)]) : ""]);
+}
+
 export function executionViolationsSay(error: Readonly<Record<string, unknown>>): string {
   const says: Readonly<Record<string, readonly string[]>> = texts.compose_violations;
   const bounds: Readonly<Record<string, string>> = texts.compose_bounds;
   const violations = Array.isArray(error.violations) ? error.violations.filter(isObject) : [];
-  if (!violations.length) return interleave(texts.compose_code, [String(error[errorMembers.code] ?? texts.no_code)]);
+  if (!violations.length) return composeCode(error);
   return violations.slice(0, limits.max_values_seen).map((violation) => {
     const known = says[String(violation.code)];
     const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : Array.isArray(violation.members) ? violation.members.map(String).join(texts.list_separator) : "";

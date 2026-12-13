@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun } from "./support/runs.mjs";
+import { inputEntries, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const lakehouse = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -31,7 +31,7 @@ function service(calls, extra = () => undefined) {
 async function completed(runtime, request) {
   let view = await settledRun(runtime, request, signal);
   for (let round = 0; view.status === "needs_confirmation" && round < 4; round += 1) view = await settledRun(runtime, { run_id: view.run_id, confirm: view.confirmation.digest }, signal);
-  assert.equal(view.status, "completed", JSON.stringify(view.stop ?? view.questions ?? null) + JSON.stringify(view).slice(0, 3000));
+  assert.equal(view.status, "completed", JSON.stringify(view.error ?? view.questions ?? null) + JSON.stringify(view).slice(0, 3000));
   return view;
 }
 
@@ -50,8 +50,8 @@ test("F: a data access role's item member path is joined from the request's own 
   };
   const made = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.equal(made.questions.some((question) => question.ref.includes("sourcePath")), false);
-  assert.deepEqual(inputEntries(made).find((input) => input.ref === "g1/body:members.fabricItemMembers[].sourcePath").binding, { kind: "joined", parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: "/" });
+  assert.equal(made.questions, undefined);
+  assert.deepEqual(inputEntries(await planOf(runtime, request)).find((input) => input.ref === "g1/body:members.fabricItemMembers[].sourcePath").binding, { kind: "joined", parts: ["g1/path_parameters:workspaceId", "g1/path_parameters:itemId"], separator: "/" });
   await completed(runtime, request);
   assert.deepEqual(writes(calls).find((call) => call.path.endsWith("/dataAccessRoles")).body.members.fabricItemMembers, [{ itemAccess: ["ReadAll"], sourcePath: `${workspace}/${lakehouse}` }]);
   const refused = await operationHandlers.operation_plan(runtime, { ...request, answers: { ...request.answers, "g1/body:members.fabricItemMembers[].sourcePath": { value: "x/y" } } }, signal).catch((error) => error);
@@ -115,7 +115,7 @@ test("G: each Direct Lake table is named from its lakehouse's tables list and se
   };
   const made = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
-  assert.deepEqual(stepEntries(made).filter((step) => step.operation === "onelake/64").map((step) => step.step), ["g1/body:creationPayload.oneLakeTables/each:0", "g1/body:creationPayload.oneLakeTables/each:1"]);
+  assert.deepEqual(stepEntries(await planOf(runtime, request)).filter((step) => step.operation === "onelake/64").map((step) => step.step), ["g1/body:creationPayload.oneLakeTables/each:0", "g1/body:creationPayload.oneLakeTables/each:1"]);
   await completed(runtime, request);
   assert.deepEqual(writes(calls)[0].body.creationPayload.oneLakeTables, [location("customer"), location("orders")]);
   assert.equal(calls.filter((call) => call.path.endsWith("/unity-catalog/tables")).length, 1);
@@ -165,10 +165,10 @@ test("D: a named target table that needs a pick is asked at its condition and ta
   const runtime = await corpusRuntime(t, service(calls, paged));
   const request = filtered({ "target.oneLake.workspaceId": sourceWorkspace, "target.oneLake.itemId": sourceLakehouse, "target.oneLake.path": { match: { name: "customer", schema_name: "dbo" } } });
   const pending = await settledRun(runtime, request, signal);
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
   assert.equal(question.ref, "g1/list/where:target.oneLake.path");
-  const candidate = question.facts.candidates.find((entry) => entry.name === "customer");
+  const candidate = candidateRows(pending, question.ref).find((entry) => entry.name === "customer");
   assert.equal(candidate.id, "Tables/dbo/customer");
   const view = await completed(runtime, { run_id: pending.run_id, answers: { [question.ref]: { token: candidate.token } } });
   assert.deepEqual([...new Set(JSON.stringify(view).match(/Tables\/dbo\/(customer|orders)/gu))], ["Tables/dbo/customer"]);
@@ -209,9 +209,9 @@ test("an element of a bulk shortcut that matches no table may be answered with a
     },
   };
   const pending = await settledRun(runtime, request, signal);
-  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.stop ?? null));
-  const question = pending.questions[0];
-  assert.deepEqual([question.ref, question.answer_forms.value], ["g1/body:createShortcutRequests[].target.oneLake.path/each:0", true]);
+  assert.equal(pending.status, "needs_answer", JSON.stringify(pending.error ?? null));
+  const [question] = runQuestions(pending);
+  assert.deepEqual([question.ref, question.form.value], ["g1/body:createShortcutRequests[].target.oneLake.path/each:0", true]);
   await completed(runtime, { run_id: pending.run_id, answers: { [question.ref]: { value: "Files/raw" } } });
   assert.deepEqual(writes(calls)[0].body.createShortcutRequests.map((entry) => entry.target.oneLake.path), ["Files/raw"]);
 });
@@ -229,6 +229,6 @@ test("C: a set over the target lookup fits its list by every condition its where
     },
   };
   const made = await operationHandlers.operation_plan(runtime, request, signal);
-  assert.equal(made.questions.some((question) => question.ref.endsWith("/list:")), false);
-  assert.deepEqual(stepEntries(made).filter((step) => step.role === "selection").map((step) => step.operation), ["onelake/64"]);
+  assert.equal(rowsOf(made.questions).some((question) => question.ref.endsWith("/list:")), false);
+  assert.deepEqual(stepEntries(await planOf(runtime, request)).filter((step) => step.role === "selection").map((step) => step.operation), ["onelake/64"]);
 });

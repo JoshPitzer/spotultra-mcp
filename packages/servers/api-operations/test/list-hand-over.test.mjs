@@ -43,7 +43,7 @@ test("a run sends every id the producer returned as the list input of the later 
   const goal = { operations: ["fabric/95", "fabric/96"] };
   await plan(goal.operations, applyAnswers);
   const result = await confirmedRun(runner, { goal, answers: applyAnswers}, context, signal);
-  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.equal(result.status, "completed", JSON.stringify(result.error));
   const applied = invoker.sent.filter((call) => call.id === "fabric/96");
   assert.equal(applied.length, 1);
   assert.deepEqual(applied[0].values["body:tags"], ["tag-a", "tag-b"]);

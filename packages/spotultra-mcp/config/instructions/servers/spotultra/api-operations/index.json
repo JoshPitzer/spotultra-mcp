@@ -25,26 +25,15 @@
     "id"
   ],
   "operation_plan": [
-    "goal",
     "answers",
     "expand",
     "lists"
   ],
   "operation_run": [
-    "goal",
-    "answers",
     "select",
     "max_items",
     "max_bytes",
-    "start_token",
-    "run_id",
-    "confirm",
-    "continue",
-    "discard",
-    "read",
-    "status",
-    "wait",
-    "cancel"
+    "read"
   ],
   "operation_call": [
     "id",

@@ -11,7 +11,8 @@ import { answered } from "./support/driver.mjs";
 import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { executionConfig, storageConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
+import { settledRun, writeRows } from "./support/runs.mjs";
+import { formOf } from "./support/plan-groups.mjs";
 
 const settings = executionConfig.settings;
 const limits = settings.limits;
@@ -247,8 +248,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   let planned = 0;
   for (const { id } of direct) {
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
-    const question = bare.questions.find((entry) => entry.ref === `g1/${root}`);
-    assert.notEqual(question?.answer_forms.file, undefined, `${id}: ${JSON.stringify(question)}`);
+    assert.equal(formOf(bare, `g1/${root}`)?.file, true, `${id}: ${JSON.stringify(bare.questions)}`);
     planned += 1;
   }
   assert.ok(planned === direct.length && planned >= 7, `${planned} of ${direct.length}`);
@@ -264,19 +264,19 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   assert.equal(made.refusal, undefined, made.refusal?.message);
   assert.ok(made.plan.runnable, JSON.stringify(made.plan.questions));
   const waiting = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(calls.length, 0);
-  const shown = waiting.confirmation.writes.map((write) => write.shown[0].body.data);
+  const shown = writeRows(waiting).map((write) => write.body.data);
   assert.deepEqual(shown, within.map((name) => { const bytes = content(sizes[name], sizes[name]); return { file: name, bytes: bytes.length, sha256: sha256(bytes), file_bytes: bytes.length, file_sha256: sha256(bytes) }; }));
   const done = await settledRun(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, signal);
-  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(calls.map((call) => [call.streamed, sha256(call.body)]), within.map((name) => [true, sha256(content(sizes[name], sizes[name]))]));
   calls.length = 0;
   const over = await plan(["small.csv", "large.csv", "empty.csv"]);
   assert.ok(over.plan.runnable, JSON.stringify(over.plan.questions));
   const stopped = await settledRun(api, { goal: over.goal, answers: over.answers }, signal);
   assert.equal(stopped.status, "stopped", JSON.stringify(stopped.confirmation));
-  assert.equal(stopped.stop.reason, "compose_refused");
-  assert.deepEqual([stopped.stop.facts.error.code, stopped.stop.facts.error.file, stopped.stop.facts.error.bytes, stopped.stop.facts.error.limit], ["file_too_large", "large.csv", limit + 1, limit]);
+  assert.equal(stopped.error.code, "compose_refused");
+  for (const fact of ["file_too_large", "large.csv", String(limit + 1), String(limit)]) assert.ok(stopped.error.message.includes(fact), `${fact}: ${stopped.error.message}`);
   assert.equal(calls.length, 0);
 });

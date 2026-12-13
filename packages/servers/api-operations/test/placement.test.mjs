@@ -5,7 +5,7 @@ import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
 import { scopeAdvice } from "@spotultra/server-core";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { candidateRows, settledRunner, writeRows } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 
@@ -45,7 +45,7 @@ test("a value stated once for every element of a filled list is placed in each e
   const result = await start(goal(["power-bi/81"]), change);
   assert.equal(result.status, "needs_confirmation");
   const expected = { "body:updateDetails": [{ name: "ServerName", newValue: "prod-sql01" }, { name: "ReportServer", newValue: "prod-sql01" }] };
-  assert.deepEqual(result.confirmation.writes[0].shown[0].body, expected);
+  assert.deepEqual(writeRows(result)[0].body, expected);
   await call({ run_id: result.run_id, confirm: result.confirmation.digest });
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/81").map((entry) => entry.values), [expected]);
 });
@@ -70,9 +70,9 @@ test("a lookup that takes its context from the elements of a filled list is read
   const planned = await plan(goal(["fabric/12"]), answers);
   assert.equal(planned.runnable, true, JSON.stringify([planned.questions, planned.blocked]));
   const result = await start(goal(["fabric/12"]), answers);
-  assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop));
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result.error));
   assert.deepEqual(invoker.composed.filter((entry) => entry.id === "fabric/2").map((entry) => entry.values["path:workspaceId"]), ["ws-abc"]);
-  assert.deepEqual(result.confirmation.writes[0].shown[0].body["body:requests"], [{ name: "Shortcut", target: { itemId: "it-1", workspaceId: "ws-abc" } }]);
+  assert.deepEqual(writeRows(result)[0].body["body:requests"], [{ name: "Shortcut", target: { itemId: "it-1", workspaceId: "ws-abc" } }]);
 });
 
 test("an input whose source composes its value from members of the selected record is sent the composed value, whether matched or picked by token", async () => {
@@ -80,15 +80,15 @@ test("an input whose source composes its value from members of the selected reco
   const { invoker, plan, start, call } = setup(listHandlers({ "fabric/17": () => completed({ tables }), "fabric/18": () => completed(null) }));
   const workspace = { "g1/path_parameters:workspaceId": { id: "ws-abc" } };
   const matched = await start(goal(["fabric/18"]), { ...workspace, "g1/path_parameters:table": { match: { name: "returns" } } });
-  assert.equal(matched.status, "needs_confirmation", JSON.stringify(matched.stop));
+  assert.equal(matched.status, "needs_confirmation", JSON.stringify(matched.error));
   await call({ run_id: matched.run_id, confirm: matched.confirmation.digest });
   const asked = await start(goal(["fabric/18"]), { ...workspace, "g1/path_parameters:table": { match: { name: "orders" } } });
-  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop));
-  const answers = { ...workspace, "g1/path_parameters:table": { token: asked.questions[0].facts.candidates[1].token } };
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.error));
+  const answers = { ...workspace, "g1/path_parameters:table": { token: candidateRows(asked)[1].token } };
   const made = await plan(goal(["fabric/18"]), answers);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const picked = await start(goal(["fabric/18"]), answers);
-  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop));
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.error));
   await call({ run_id: picked.run_id, confirm: picked.confirmation.digest });
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/18").map((entry) => entry.values["path:table"]), ["Sales.dbo.returns", "Sales.raw.orders"]);
 });
@@ -161,8 +161,8 @@ test("a set from an unfiltered list that was not read to its end stops and never
   const { invoker, start } = setup(adminHandlers({ "fabric/91": () => completed({ itemEntities: adminItems }, { status: "in_progress", complete: false }) }));
   const result = await start(goal(["fabric/92"]), created);
   assert.equal(result.status, "stopped");
-  assert.equal(result.stop.reason, "list_incomplete");
-  assert.match(result.stop.detail, /\/v1\/admin\/items/u);
+  assert.equal(result.error.code, "list_incomplete");
+  assert.match(result.error.message, /\/v1\/admin\/items/u);
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/92").length, 0);
 });
 

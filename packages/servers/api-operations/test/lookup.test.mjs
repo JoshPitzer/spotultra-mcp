@@ -7,8 +7,8 @@ import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
-import { settledRun } from "./support/runs.mjs";
-import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
+import { candidateRows, runQuestions, settledRun, writeRows } from "./support/runs.mjs";
+import { formOf, inputEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -173,40 +173,46 @@ const grant = (answers = {}) => ({
 const asKind = (kind, principal) => ({ "g1/body:principal.type": { value: kind }, ...(principal === undefined ? {} : { "g1/body:principal.id": principal }) });
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 const both = ["User.ReadBasic.All", "GroupMember.Read.All"];
-const question = (plan, ref) => plan.questions.find((entry) => entry.ref === ref);
-const input = (plan, ref) => inputEntries(plan).find((entry) => entry.ref === ref);
+const question = (plan, ref) => questionOf(plan, ref);
+const input = async (runtime, request, ref) => inputEntries(await planOf(runtime, request)).find((entry) => entry.ref === ref);
 
 test("with the lookup chosen, a principal's ID waits for its type and only the type is asked", async (t) => {
-  const { plan } = await setup(t, both);
+  const { plan, runtime } = await setup(t, both);
   const made = await plan(grant());
-  assert.deepEqual(made.questions.map((entry) => entry.ref), ["g1/choice:body:principal"]);
-  assert.equal(input(made, "g1/body:principal.id").state, "awaiting_choice");
+  assert.deepEqual(rowsOf(made.questions).map((entry) => entry.ref), ["g1/choice:body:principal"]);
+  assert.equal((await input(runtime, grant(), "g1/body:principal.id")).state, "awaiting_choice");
 });
 
 test("rows a choice question does not list stay in inputs while the choice is open: the discriminator and an ID waiting on its kind", async (t) => {
-  const { plan } = await setup(t, both);
+  const { plan, runtime } = await setup(t, both);
   const made = await plan(grant());
-  assert.ok(made.questions[0].answer_forms.branch.every((branch) => branch.members.length === 0));
-  assert.deepEqual(["g1/body:principal.type", "g1/body:principal.id"].map((ref) => input(made, ref)?.state), ["awaiting_choice", "awaiting_choice"]);
+  const branches = rowsOf(formOf(made, "g1/choice:body:principal").branch);
+  assert.ok(branches.length > 0 && branches.every((branch) => branch.members.length === 0));
+  const states = [];
+  for (const ref of ["g1/body:principal.type", "g1/body:principal.id"]) states.push((await input(runtime, grant(), ref))?.state);
+  assert.deepEqual(states, ["awaiting_choice", "awaiting_choice"]);
 });
 
 test("with the lookup chosen, the question for a user's ID offers a match on sign-in name, mail and display name, or the stated ID", async (t) => {
-  const { plan } = await setup(t, both);
+  const { plan, runtime } = await setup(t, both);
   const made = await plan(grant(asKind("User")));
   const asked = question(made, "g1/body:principal.id");
-  assert.deepEqual(asked.answer_forms, { match: ["displayName", "userPrincipalName", "mail"], value: true, gap: "external:microsoft-entra" });
-  assert.equal(asked.ask, [texts.lookup_ask[0], "User", texts.lookup_ask[1], "principal.id of Connections_AddConnectionRoleAssignment", texts.lookup_ask[2], "/v1.0/users (microsoft-graph/1)", texts.lookup_ask[3]].join(""));
-  assert.deepEqual(question(await plan(grant(asKind("Group"))), "g1/body:principal.id").answer_forms.match, ["displayName", "mail"]);
+  assert.deepEqual(asked.form, { match: ["displayName", "userPrincipalName", "mail"], value: true });
+  assert.equal(asked.ask, undefined);
+  const internal = (await planOf(runtime, grant(asKind("User")))).questions.find((entry) => entry.ref === "g1/body:principal.id");
+  assert.equal(internal.answer_forms.gap, "external:microsoft-entra");
+  assert.equal(internal.ask, [texts.lookup_ask[0], "User", texts.lookup_ask[1], "principal.id of Connections_AddConnectionRoleAssignment", texts.lookup_ask[2], "/v1.0/users (microsoft-graph/1)", texts.lookup_ask[3]].join(""));
+  assert.deepEqual(question(await plan(grant(asKind("Group"))), "g1/body:principal.id").form.match, ["displayName", "mail"]);
 });
 
 test("with the lookup chosen, a sign-in name resolves the object ID through the user list, sent as that list's own filter", async (t) => {
-  const { plan, run, state } = await setup(t, both);
+  const { plan, run, state, runtime } = await setup(t, both);
   const request = grant(asKind("User", { match: { userPrincipalName: "kelly@example.com" } }));
   const made = await plan(request);
-  assert.deepEqual([made.questions, made.blocked], [[], []]);
+  assert.deepEqual([made.questions, made.blocked], [undefined, undefined]);
   assert.equal(made.runnable, true);
-  assert.deepEqual(stepEntries(made).map((step) => [step.step, step.operation, step.role]), [["g1/body:principal.id", "microsoft-graph/1", "lookup"], ["g1", "fabric/22", "goal"]]);
-  assert.equal(input(made, "g1/body:principal.id/query_parameters:$filter").binding.value, "userPrincipalName eq 'kelly@example.com'");
+  assert.deepEqual(stepEntries(await planOf(runtime, request)).map((step) => [step.step, step.operation, step.role]), [["g1/body:principal.id", "microsoft-graph/1", "lookup"], ["g1", "fabric/22", "goal"]]);
+  assert.equal((await input(runtime, request, "g1/body:principal.id/query_parameters:$filter")).binding.value, "userPrincipalName eq 'kelly@example.com'");
   const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(state.directory, [{ path: "/v1.0/users", filter: "userPrincipalName eq 'kelly@example.com'", select: "id,displayName,userPrincipalName,mail" }]);
@@ -223,7 +229,7 @@ test("a single quote in a name is doubled in the filter, and the record is still
   const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.directory[0].filter, "displayName eq 'Pat O''Brien'");
-  assert.equal(pending.confirmation.writes[0].shown[0].body.principal.id, obrien);
+  assert.equal(writeRows(pending)[0].body.principal.id, obrien);
 });
 
 test("several groups with one name stop the run with the candidates, and nothing is sent", async (t) => {
@@ -233,9 +239,9 @@ test("several groups with one name stop the run with the candidates, and nothing
   assert.equal(made.runnable, true);
   const asked = await run({ ...request });
   assert.equal(asked.status, "needs_answer");
-  assert.equal(asked.questions[0].ref, "g1/body:principal.id");
-  assert.equal(asked.questions[0].facts.candidates_are, "matching_records");
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.name), ["Finance Analysts", "Finance Analysts"]);
+  assert.deepEqual(runQuestions(asked).map((entry) => entry.ref), ["g1/body:principal.id"]);
+  assert.equal(asked.error.code, "several_matches");
+  assert.deepEqual(candidateRows(asked, "g1/body:principal.id").map((candidate) => candidate.name), ["Finance Analysts", "Finance Analysts"]);
   assert.deepEqual(state.directory, [{ path: "/v1.0/groups", filter: "displayName eq 'Finance Analysts'", select: "id,displayName,mail" }]);
   assert.equal(state.sent.length, 0);
 });
@@ -252,11 +258,11 @@ test("a name no principal carries stops the run and nothing is sent", async (t) 
 });
 
 test("with the lookup chosen, an object ID the person states is used as stated and the directory is not read", async (t) => {
-  const { plan, run, state } = await setup(t, both);
+  const { plan, run, state, runtime } = await setup(t, both);
   const request = grant(asKind("User", { value: stated }));
   const made = await plan(request);
   assert.equal(made.runnable, true);
-  assert.deepEqual(stepEntries(made).map((step) => step.operation), ["fabric/22"]);
+  assert.deepEqual(stepEntries(await planOf(runtime, request)).map((step) => step.operation), ["fabric/22"]);
   const pending = await run({ ...request });
   await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.deepEqual(state.sent, [{ principal: { id: stated, type: "User" }, role: "Owner" }]);
@@ -267,7 +273,7 @@ test("a kind with no directory list keeps the plain gap question and refuses a n
   const { plan } = await setup(t, both);
   const asked = question(await plan(grant(asKind("EntireTenant"))), "g1/body:principal.id");
   assert.equal(asked.ask, [texts.gap_external_ask[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_external_ask[1], "external:microsoft-entra", texts.gap_external_ask[2]].join(""));
-  assert.equal(asked.answer_forms.match, undefined);
+  assert.equal(asked.form.match, undefined);
   const refused = await refusal(plan(grant(asKind("EntireTenant", { match: { displayName: "Finance Analysts" } }))));
   assert.equal(refused.code, "answer_form_invalid");
   assert.match(refused.message, /no directory list holds a EntireTenant; a name is looked up only for: User, Group/u);
@@ -294,9 +300,9 @@ test("with the lookup declined, the question names the operation that takes a si
   assert.equal(group.ask, [texts.gap_lookup_off[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_lookup_off[1], "Group", texts.gap_lookup_off[2]].join(""));
   assert.match(group.ask, /There are two ways forward/u);
   assert.doesNotMatch(group.ask, /sign-in name/u);
-  assert.equal(asked.answer_forms.match, undefined);
-  assert.equal(asked.answer_forms.value, true);
-  assert.deepEqual(made.blocked, []);
+  assert.equal(asked.form.match, undefined);
+  assert.equal(asked.form.value, true);
+  assert.equal(made.blocked, undefined);
 });
 
 test("with the lookup declined, a name is refused with the same ways forward and a stated ID runs without the directory", async (t) => {
@@ -320,9 +326,9 @@ test("with the lookup declined, a name is refused with the same ways forward and
 
 test("the lookup is enabled kind by kind: a user permission alone leaves groups to the stated ID", async (t) => {
   const { plan } = await setup(t, ["https://graph.microsoft.com/User.ReadBasic.All"]);
-  assert.deepEqual(question(await plan(grant(asKind("User"))), "g1/body:principal.id").answer_forms.match, ["displayName", "userPrincipalName", "mail"]);
+  assert.deepEqual(question(await plan(grant(asKind("User"))), "g1/body:principal.id").form.match, ["displayName", "userPrincipalName", "mail"]);
   const group = question(await plan(grant(asKind("Group"))), "g1/body:principal.id");
-  assert.equal(group.answer_forms.match, undefined);
+  assert.equal(group.form.match, undefined);
   assert.match(group.ask, /directory lookup is not enabled/u);
 });
 
@@ -339,11 +345,11 @@ const revoke = (where) => ({
 });
 
 test("with the lookup chosen, a set condition on a principal's ID takes a name once the type condition says which list", async (t) => {
-  const { plan, run, state } = await setup(t, both);
+  const { plan, run, state, runtime } = await setup(t, both);
   const request = revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } }, "principal.type": "User" });
   const made = await plan(request);
-  assert.deepEqual([made.questions, made.blocked], [[], []]);
-  assert.ok(stepEntries(made).some((step) => step.operation === "microsoft-graph/1" && step.role === "condition"));
+  assert.deepEqual([made.questions, made.blocked], [undefined, undefined]);
+  assert.ok(stepEntries(await planOf(runtime, request)).some((step) => step.operation === "microsoft-graph/1" && step.role === "condition"));
   const pending = await run({ ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(state.directory.map((entry) => entry.filter), ["userPrincipalName eq 'kelly@example.com'"]);
@@ -372,11 +378,12 @@ test("the conditions offered for a set show the lookup only for the kinds that a
   const offered = async (granted) => {
     const { plan } = await setup(t, granted);
     const made = await plan({ goal: { operations: ["fabric/24"] }, answers: { "g1/path_parameters:connectionId": { value: connection } }, lists: true });
-    return made.lists[question(made, "g1/path_parameters:connectionRoleAssignmentId").answer_forms.set.conditions_in].conditions.find((entry) => entry.member === "principal.id");
+    return rowsOf(made.lists[formOf(made, "g1/path_parameters:connectionRoleAssignmentId").set].conditions, "member").find((entry) => entry.member === "principal.id");
   };
-  assert.deepEqual((await offered(["User.ReadBasic.All"])).lookup, { by: "principal.type", match: { User: ["displayName", "userPrincipalName", "mail"] }, says: texts.lookup_condition_says });
-  assert.equal((await offered(undefined)).lookup, undefined);
-  assert.equal((await offered(undefined)).gap, "external:microsoft-entra");
+  assert.deepEqual((await offered(["User.ReadBasic.All"])).lookup, { by: "principal.type", match: { User: ["displayName", "userPrincipalName", "mail"] } });
+  const off = await offered(undefined);
+  assert.equal(off.lookup, undefined);
+  assert.deepEqual([off.compare, off.gap], ["identity", undefined]);
 });
 
 test("a name given as the principal's ID is refused when the plan is made, with the ways forward for that kind", async (t) => {
