@@ -75,6 +75,7 @@ spotultra-mcp/
 | [Node.js workspaces](node-workspace.md) | Package ownership and dependency direction. |
 | [MCP transports](mcp-transports.md) | Gateway transports, private authored-server hosting, Microsoft HTTPS upstreams, and caller isolation. |
 | [Data and configuration](data-and-configuration.md) | Shipped and user-owned inputs, compiled-in authored-server configuration, the external corpus, and distribution boundaries. |
+| [Reply shape standard](reply-shape.md) | The required shape and content of every reply returned to an agent: normalized, tabular, only what answers, proceeds or remediates. |
 
 ## Current implementation
 
