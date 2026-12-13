@@ -126,13 +126,13 @@ Before adding or changing a reply kind, check its keys against this table and re
 - Set and file runs keep their `set`/`sets`/`groups`/`file_set`/`record_set`/`unreadable`/`gone`/`excluded`/`in_kind` blocks with `says` text.
 - `secret_inputs`, credential asks and relationship questions carry prose.
 - `match_by_list` lists every `match_on` member.
-- `spotultra_call` returns a reply escaped as text in `content[0].text`, not as an object, which adds about 640 characters to the first fabric/378 plan reply.
+- `violations` is a `{columns, rows}` table in the gateway's `arguments_invalid`, but a list of objects in the planner's `error.violations` and `compose_refused`.
 
 ## Applying the standard
 
 - **Auditing:** classify every field as answer, proceed, remediate, or waste. Remove waste, and move duplicates into a keyed table. Report each reply's size before and after.
 - **Designing:** start from the reference shape and the keys in rule 6. Add a field only after naming which of the three needs it serves and why no existing field serves it.
 - **Refining:** a change that grows a reply must say which rule the added bytes serve. Growth from repeated or explanatory text is a regression.
-- **Measuring:** measure the reply as the agent receives it, gateway envelope included, in characters. Use a fixed request recorded with the change. For `operation_search` that is the list-workspaces request above. Record the size with the change.
+- **Measuring:** measure the reply as the agent receives it, in characters, including anything the gateway adds. Use a fixed request recorded with the change. For `operation_search` that is the list-workspaces request above. Record the size with the change.
 
 Texts, key names and codes in replies come from each package's config. The reference does not yet do this for its key names (see "Where the reference falls short").

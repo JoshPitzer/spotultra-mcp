@@ -22,6 +22,8 @@ Returns every server with its tool names and when to use it.
 
 With only `server_id`, the reply is the server's instructions; with `tool`, that tool's; add `parameter` (for example `["daxQueries"]`) for those parameters' details. An unknown server or tool is refused with the valid names.
 
+These are the stored documents (`"source":"offline"`, the default). With `"source":"live"` and a `server_id`, the gateway asks that server itself for its current instructions, tools and full input schemas, narrowed by `tool` and `parameter`. It uses the same server lookup, `context` rule and errors as `spotultra_call`, so an item-scoped server needs its `context`.
+
 ## Find a REST operation
 
 ```json
@@ -36,12 +38,14 @@ Searches the operations corpus by `dimensions`, seven values in the order `actio
 { "server_id": "microsoft/fabric-core", "tool": "list_workspaces" }
 ```
 
-Send `server_id`, `tool` and `arguments` (left out when the tool takes none). Item-scoped servers also need `context` with their declared `workspaceId` and `itemId` UUIDs; a refused context field reports the server's `accepted_context`. The Eventhouse item endpoint expects a KQL database identifier. The gateway reads the tool's current definition, validates the arguments against its schema and invokes once; it never replays a call. An unknown tool is refused with `tool_not_found`, whose `tools` lists the server's tool names; a missing argument that a supplied one matches apart from letter case is named under `declared_name` in `arguments_invalid`. Call results carry the record's source provenance (`shipped` or `user`). Provider kind and catalog provenance are separate facts, and neither grants authorization.
+Send `server_id`, `tool` and `arguments` (left out when the tool takes none). Item-scoped servers also need `context` with their declared `workspaceId` and `itemId` UUIDs; a refused context field reports the server's `accepted_context`. The Eventhouse item endpoint expects a KQL database identifier. The gateway reads the tool's current definition, validates the arguments against its schema and invokes once; it never replays a call. An unknown tool is refused with `tool_not_found`, whose `tools` lists the server's tool names; `arguments_invalid` lists its violations as a table whose `path` names the member, including the declared member a supplied one matches apart from letter case. The schema values the rows refer to are stated once in `schema_parts`, and notes once in `notes`. A key such as `s1` names a `schema_parts` entry, a `/` suffix is a JSON Pointer into it, and `n1` names a `notes` entry. Provider kind and catalog provenance are separate facts, and neither grants authorization.
+
+A call returns the upstream result's own content blocks, unchanged and in order, as the MCP tool result's content, with the upstream's `isError` as the MCP `isError`. There is no wrapper. When the upstream also gives `structuredContent` that no text block restates, it follows as one more text block of that JSON.
 
 Calls may modify Microsoft resources. The broker is conservatively annotated as potentially destructive. The client cannot apply independent per-upstream-tool policies to a single broker; descriptions and annotations assist review but do not establish permission or approval.
 
 The broker returns explicit errors when configured limits prevent complete delivery. It does not silently truncate an administrative result. If a call's outcome is not established, inspect the actual Microsoft state before deciding whether to retry.
 
-If the upstream returns `isError: true`, the broker preserves that body and also sets the outer MCP tool result's `isError` flag. Connection-time sign-in, permission, and HTTP errors retain their causes; cleanup cancellation must not replace them with a timeout diagnosis.
+If the upstream returns `isError: true`, the reply is its content blocks with credentials redacted, and the MCP `isError` is set. When that content is too large to show, it is cut to a summary and followed by a text block with `diagnostic_truncated`, `diagnostic_file` (where the whole redacted reply is saved) and `next_step`. Connection-time sign-in, permission, and HTTP errors retain their causes; cleanup cancellation must not replace them with a timeout diagnosis.
 
 The gateway exposes search and calls. See [MCP transports](architecture/mcp-transports.md) for connection and session behavior.
