@@ -127,7 +127,7 @@ export class PlanInputPlanner {
       }
       if (!this.slotted(context, member)) {
         if (this.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-        if (slotKeyOf(member[KEYS.member], context.form.server_keys) !== undefined || context.form.unsent?.(member[KEYS.member]) === true) { this.registry.record(baseInput(context, member, required, states.fixed)); continue; }
+        if (slotKeyOf(member[KEYS.member], context.form.server_keys) !== undefined) { this.registry.record(baseInput(context, member, required, states.fixed)); continue; }
         this.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
         this._unanswerable.add(key);
         if (required) this.feedback.block(key, member[KEYS.kind], texts.blocked_sensitive);

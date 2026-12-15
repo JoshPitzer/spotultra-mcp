@@ -1,4 +1,4 @@
-import { readOwnDataValue } from "../contracts/index.js";
+import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { LOCATIONS } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
@@ -24,33 +24,43 @@ function isDotSegment(text: string): boolean {
 }
 
 export function composeRequest(input: ComposeRequestInput): ComposedOperationRequest {
-  const slots = resolveRequestSlots(input.contract, input.enums, input.raw, input.wire_policy, input.fixed_query);
+  const slots = resolveRequestSlots(input.contract, input.enums, input.raw, input.fixed_query);
   const values = requestValues({ ...input, values: withSqlTokenSets(input.contract, input.values) }, slots);
   let path = input.contract.path;
   const query: [string, string][] = [];
   const headers = Object.create(null) as Record<string, string>;
+  const headerNames = new Set<string>();
+  function addHeader(name: string, value: string): void {
+    const canonical = name.toLowerCase();
+    if (!headerName.test(name) || headerValueForbidden.test(value) || headerNames.has(canonical)) throw new RequestCompositionError(errors.header_invalid);
+    headerNames.add(canonical);
+    headers[name] = value;
+  }
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
     if (!found.present) continue;
     if (slot.location === LOCATIONS.path) {
       const text = scalarText(found.value);
-      const segments = input.wire_policy?.path_encoding?.[slot.name] === policy.path_encoding.segments;
+      const segments = input.contract.transport?.path_encoding?.[slot.name] === policy.path_encoding.segments;
       if (isDotSegment(text) || controlCharacters.test(text)) throw new RequestCompositionError(errors.path_invalid);
       if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw new RequestCompositionError(errors.path_invalid);
       path = path.replaceAll(pathText.placeholder_open + slot.name + pathText.placeholder_close, segments ? text.split(shared.paths.separator).map(encodeURIComponent).join(shared.paths.separator) : encodeURIComponent(text));
     } else if (slot.location === LOCATIONS.query) {
       if (Array.isArray(found.value)) {
-        const serialization = input.wire_policy?.query_serialization?.[slot.name];
+        const serialization = input.contract.transport?.query_serialization?.[slot.name];
         if (!serialization) throw new RequestCompositionError(errors.query_policy_required);
         if (serialization === policy.query_serialization.repeat) for (const member of found.value) query.push([slot.name, scalarText(member)]);
-        else query.push([slot.name, serialization === policy.query_serialization.comma ? found.value.map(scalarText).join(queryText.list_separator) : JSON.stringify(found.value)]);
+        else query.push([slot.name, found.value.map(scalarText).join(queryText.list_separator)]);
       } else query.push([slot.name, scalarText(found.value)]);
     }
     else if (slot.location === LOCATIONS.header) {
-      const value = scalarText(found.value);
-      if (!headerName.test(slot.name) || headerValueForbidden.test(value)) throw new RequestCompositionError(errors.header_invalid);
-      if (Object.keys(headers).some((key) => key.toLowerCase() === slot.name.toLowerCase())) throw new RequestCompositionError(errors.header_invalid);
-      headers[slot.name] = value;
+      if (slot.descriptor.metadata_header) {
+        if (!isPlainJsonObject(found.value)) throw new RequestCompositionError(errors.header_invalid);
+        for (const [name, text] of Object.entries(found.value)) {
+          if (typeof text !== "string") throw new RequestCompositionError(errors.header_invalid);
+          addHeader(slot.name + headerText.metadata_separator + name, text);
+        }
+      } else addHeader(slot.name, scalarText(found.value));
     }
   }
   if (unresolvedPlaceholder.test(path) || path.includes(pathText.forbidden_text) || !path.startsWith(shared.paths.separator)) throw new RequestCompositionError(errors.path_invalid);
@@ -72,7 +82,7 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     if (!existingName) headers[outgoingHeaders.content_type] = body.content_type;
   }
   if (body.wire !== undefined) headers[outgoingHeaders.content_length] = String(typeof body.wire === "string" ? Buffer.byteLength(body.wire, textEncoding) : body.wire.byteLength);
-  else if (input.wire_policy?.request_body === policy.request_body.none) headers[outgoingHeaders.content_length] = String(0);
+  else if (input.contract.transport?.zero_content_length) headers[outgoingHeaders.content_length] = String(0);
   return {
     method: input.contract.method, url: url.href, headers: Object.freeze(headers),
     ...(body.wire === undefined ? {} : { body: body.wire }),

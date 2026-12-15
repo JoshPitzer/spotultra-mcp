@@ -1,7 +1,7 @@
 import { shared } from "../shared/config.js";
 import { LOCATION_SEPARATOR, LOCATIONS, MEMBER_SEPARATOR } from "../shared/addresses.js";
 import { executionConfig } from "./config.js";
-import { resolveRequestSlots, secretInputs, secretInputsNotice, type RequestWirePolicy, type ResolvedDescriptor } from "../requests/index.js";
+import { resolveRequestSlots, secretInputs, secretInputsNotice, type ResolvedDescriptor } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import type { ResolvedOperation } from "./resolve.js";
 import { downloadDeclarations } from "./download-policy.js";
@@ -36,7 +36,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   if (!object(instructions) || instructions[directory.plane] !== operation.entry.plane || instructions[directory.spotultra_id] !== operation.entry.reference_id || !Array.isArray(members)) throw new OperationExecutorError(executionConfig.codes.value_directory_invalid);
   const fixed = operation.entry.fixed_query ?? {};
   const said = directoryInstructions(members);
-  const resolved = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, operation.entry.wire_policy as RequestWirePolicy | undefined);
+  const resolved = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument);
   const credentialObjects = new Set(resolved.flatMap((slot) => slot.descriptor.credential_input === undefined ? [] : [enclosing(slot.location, slot.name)].filter((key): key is string => key !== undefined)));
   const slots = resolved.map((slot) => {
     const fixedValue = slot.location === LOCATIONS.query && Object.hasOwn(fixed, slot.name) ? fixed[slot.name] : undefined;
@@ -58,7 +58,6 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
     selectable_response_paths: operation.contract.selectablePaths,
     response_variants: operation.contract.responseVariants.map((variant) => ({ status: variant.status, lifecycle: variant.lifecycle, selectable_paths: variant.selectablePaths, headers: variant.headers ?? [] })),
     file_downloads: downloadDeclarations(operation), instructions: members,
-    ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy } : {}),
     response_limits: input.limits.projection,
   };
 }

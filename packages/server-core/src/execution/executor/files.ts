@@ -1,7 +1,7 @@
 import { matchingEncoding, type ShownFiles } from "../encoding.js";
 import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
-import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
+import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
@@ -63,7 +63,7 @@ function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferE
 function largest(operation: ResolvedOperation, place: Place): number | undefined {
   const body = operation.contract.body;
   if (place.slot !== BODY_ROOT || !isBinaryBody(body)) return undefined;
-  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes ?? (operation.entry.wire_policy as RequestWirePolicy | undefined)?.binary_max_bytes;
+  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes;
 }
 
 export type { FilePreparation } from "./file-review.js";

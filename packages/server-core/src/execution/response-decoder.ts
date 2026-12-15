@@ -98,7 +98,7 @@ export async function decodeResponse(response: Response, request: LifecycleReque
   }
   const bytes = await readBody(response, input.limits.response_max_bytes, deadline);
   if (!bytes.byteLength) return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
-  if (!failed && overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
+  if (!failed && overlay.media_types?.(response.status)?.includes(mediaType) === false) throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
   const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || mediaType.includes(transport.text_media.xml_marker) || mediaType.startsWith(transport.text_media.text_prefix);
   if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
   let text: string;

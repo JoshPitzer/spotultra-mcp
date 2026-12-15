@@ -11,7 +11,7 @@ const settings = executionConfig.settings;
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
-const followedRead = (lifecycle) => lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && candidate.disposition === undefined);
+const followedRead = (lifecycle) => lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && (candidate.disposition === undefined || candidate.disposition === "poll"));
 const bodyState = (lifecycle) => followedRead(lifecycle)?.completion.path.startsWith("response:") !== false;
 const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET" && bodyState(lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle));
 const statusPath = policy.status_path_template.replace(policy.operation_id_placeholder, guid(7));

@@ -15,7 +15,7 @@ import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
 import { createPager, finish, store } from "./executor/result.js";
-import { contractStatus, operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
+import { operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
 import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
 import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
@@ -171,9 +171,9 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
         const values = ticket.request.bound_values;
         const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
-        const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
-        const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
-        const response = await dispatchWrite(local, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final, headerTracked: headerTracking(ticket) }), signal);
+        const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
+        const final = (status: number): boolean => isFinalResponse(operation.contract, status);
+        const response = await dispatchWrite(local, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.contract), download, final, headerTracked: headerTracking(ticket) }), signal);
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
         const page: typeof pager.page = async (current, number) => {
           const parsed = await pager.page(current, number);
@@ -181,7 +181,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
           return parsed;
         };
         const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, withVerifiedPoll(dispatch, observation), { once: observation.earlier_write_verified === true, page, follow: true, ...(signal ? { signal } : {}) });
-        return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files, precondition);
+        return complete(local, ticket, composed, response.status, result, context, options, signal, pager.files, precondition);
       });
     },
     resume(continuation, context, signal, options) {

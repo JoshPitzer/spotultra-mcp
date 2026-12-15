@@ -1,26 +1,15 @@
+import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ResponseIntake } from "../lifecycle/index.js";
-import { executionConfig } from "./config.js";
-
-interface ResponseWirePolicy {
-  readonly response_body?: "none";
-  readonly response_media_types?: readonly string[];
-}
 
 export interface ResponseOverlay extends ResponseIntake {
   readonly evidenceCheck?: boolean;
   readonly headerTracked?: (status: number, headers: Readonly<Record<string, string>>) => boolean;
   readonly no_entity?: boolean;
-  readonly media_types?: readonly string[];
+  readonly media_types?: (status: number) => readonly string[] | undefined;
 }
 
-export function responseWirePolicy(policy: Readonly<Record<string, unknown>> | undefined): ResponseWirePolicy {
-  return (policy ?? {}) as ResponseWirePolicy;
-}
-
-export function responseOverlay(policy: Readonly<Record<string, unknown>> | undefined): ResponseOverlay {
-  const wire = responseWirePolicy(policy);
-  return {
-    ...(wire.response_body === executionConfig.wire.policy.response_body.none ? { no_entity: true } : {}),
-    ...(wire.response_media_types === undefined ? {} : { media_types: wire.response_media_types.map((type) => type.toLowerCase()) }),
-  };
+export function responseOverlay(contract: LoadedOperationContract): ResponseOverlay {
+  if (contract.transport?.empty_response) return { no_entity: true };
+  if (!contract.transport?.enforce_artifact_media_types) return {};
+  return { media_types: (status) => contract.responseVariants.find((v) => v.status === status)?.privateArtifactOutput?.allowedMediaTypes };
 }

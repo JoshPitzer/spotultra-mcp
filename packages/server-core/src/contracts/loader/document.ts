@@ -8,6 +8,7 @@ import { validateSchema3RequestIdentity } from "../controls/identity.js";
 import { loadRequestBodySection } from "../descriptors/body.js";
 import { loadRequestSection } from "../descriptors/request.js";
 import { validatePostReadPaginationTargets } from "../lifecycle/pagination-targets.js";
+import { loadTransport } from "../transport/operation.js";
 import { freezeSourceDocument } from "./source.js";
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
@@ -197,8 +198,11 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     concurrency,
   );
 
+  const sourceDocument = freezeSourceDocument(context, input);
+  const transport = loadTransport(sourceDocument.transport, { body, pathParameters, queryParameters, headerParameters, responseVariants });
   return Object.freeze({
-    sourceDocument: freezeSourceDocument(context, input),
+    sourceDocument,
+    ...(transport ? { transport } : {}),
     plane,
     spotultraId,
     operation,

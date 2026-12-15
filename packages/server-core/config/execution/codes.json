@@ -31,7 +31,6 @@
   "linked_operation_invalid": "linked_operation_invalid",
   "linked_read_invalid": "linked_read_invalid",
   "lifecycle_configuration_required": "lifecycle_configuration_required",
-  "wire_policy_invalid": "wire_policy_invalid",
   "invocation_context_invalid": "invocation_context_invalid",
   "ticket_settings_invalid": "ticket_settings_invalid",
   "ticket_store_closed": "ticket_store_closed",

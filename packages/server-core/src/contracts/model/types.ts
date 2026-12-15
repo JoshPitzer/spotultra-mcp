@@ -334,6 +334,20 @@ export interface EtagConcurrencyPolicy {
 }
 
 export interface LoadedOperationContract {
+  readonly transport?: {
+    readonly metadata_header?: string;
+    readonly path_encoding?: Readonly<Record<string, "segments">>;
+    readonly query_serialization?: Readonly<Record<string, "repeat" | "comma">>;
+    readonly continuation_token_only_body?: true;
+    readonly zero_content_length?: true;
+    readonly empty_response?: true;
+    readonly enforce_artifact_media_types?: true;
+    readonly xml_root?: string;
+    readonly xml_array_items?: Readonly<Record<string, string>>;
+    readonly response_xml_root?: string;
+    readonly response_xml_array_items?: Readonly<Record<string, string>>;
+    readonly response_xml_text?: readonly string[];
+  };
   readonly sourceDocument: Readonly<Record<string, unknown>>;
   readonly plane: Plane;
   readonly spotultraId: string;

@@ -14,10 +14,10 @@ const workspace = "00000000-0000-4000-8000-000000000010";
 const item = "00000000-0000-4000-8000-000000000020";
 const id = "onelake/43";
 
-test("a ranged OneLake read answered 206 is read as the 200 variant, keeps 206 visible and saves the download under its logical file name", async (t) => {
+test("a ranged OneLake read uses its declared 206 variant and saves the download under its logical file name", async (t) => {
   if (!existsSync(join(corpusRoot, "index.json"))) throw new Error(settings.missing.replace("{path}", corpusRoot).replace("{variable}", settings.corpus_environment_variable));
   const contract = JSON.parse(readFileSync(join(corpusRoot, id, "operation-contract", "operation-contract.json"), "utf8"));
-  const logical = contract.response.variants.find((variant) => variant.status === 200).private_artifact_output.logical_filename;
+  const logical = contract.response.variants.find((variant) => variant.status === 206).private_artifact_output.logical_filename;
   const downloads = await mkdtemp(join(tmpdir(), "ranged-read-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));
   const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
@@ -38,7 +38,7 @@ test("a ranged OneLake read answered 206 is read as the 200 variant, keeps 206 v
   assert.equal(reply.outcome, "succeeded", reply.text);
   const result = JSON.parse(reply.text);
   assert.equal(result.http_status, 206);
-  assert.equal(result.response_contract_status, 200);
+  assert.equal(result.response_contract_status, 206);
   assert.equal(result.download.filename, logical);
   assert.deepEqual(await readFile(result.download.path), bytes);
   assert.equal(requests.length, 1);

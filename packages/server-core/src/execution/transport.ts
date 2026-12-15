@@ -58,7 +58,7 @@ export function heldBody(response: Response): ReadableStream<Uint8Array> | null 
 }
 
 function download(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, overlay: ResponseOverlay, observation: TransportObservation): TransportResponse {
-  if (overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) {
+  if (overlay.media_types?.(response.status)?.includes(mediaType) === false) {
     void response.body?.cancel().catch(() => undefined);
     throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
   }

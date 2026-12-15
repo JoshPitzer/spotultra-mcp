@@ -169,7 +169,7 @@ async function syntheticRuntime(t) {
   return { runtime, calls };
 }
 
-test("a body the operation's wire policy never sends is not blocked as a secret, while a withheld secret still is", async (t) => {
+test("a bodyless operation has no body input and a withheld secret still blocks planning", async (t) => {
   const answers = {
     "g1/path_parameters:workspaceGUID": { id: "aaaaaaaa-0000-4000-8000-000000000001" },
     "g1/path_parameters:itemGUID": { id: "bbbbbbbb-0000-4000-8000-000000000002" },
@@ -178,7 +178,7 @@ test("a body the operation's wire policy never sends is not blocked as a secret,
   const unsent = await operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers }, signal);
   assert.equal(unsent.blocked, undefined);
   assert.equal(unsent.runnable, true, JSON.stringify(unsent.questions));
-  assert.equal(inputEntries(await planOf(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers })).find((input) => input.ref === "g1/body:$root")?.state, "fixed");
+  assert.equal(inputEntries(await planOf(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers })).find((input) => input.ref === "g1/body:$root"), undefined);
   const { runtime } = await syntheticRuntime(t);
   const withheldSecret = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
   assert.equal(rowsOf(withheldSecret.blocked).find((entry) => entry.ref === "g1/body:signature")?.reason, planningTexts.blocked_sensitive);

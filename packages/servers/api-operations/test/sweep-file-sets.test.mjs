@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { assemblyConfig, executionConfig } from "@spotultra/server-core";
+import { executionConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
@@ -166,8 +166,8 @@ test("files named one by one are a set too; a file that is not there stops the r
 
 test("a deterministic service refusal stops the send and the operation size limit stops the entire review", async (t) => {
   const calls = [];
-  const policy = assemblyConfig.wire_policies.operations[upload];
-  const home = folder({ "in/a.csv": content(100, 1), "in/b.csv": content(200, 2), "in/c.csv": content(300, 3), "in/d.csv": content(400, 4), "big/a.csv": content(50, 5), "big/z.csv": policy.binary_max_bytes + 1 });
+  const limit = contractOf(upload).body.inline_binary.max_decoded_bytes;
+  const home = folder({ "in/a.csv": content(100, 1), "in/b.csv": content(200, 2), "in/c.csv": content(300, 3), "in/d.csv": content(400, 4), "big/a.csv": content(50, 5), "big/z.csv": limit + 1 });
   const api = await corpusRuntime(t, service(calls, (path) => path === "in/b.csv"), { files_root: home });
   const stopping = await run(api, await planFor(api, { folder: "in" }));
   const stopped = await confirm(api, stopping);

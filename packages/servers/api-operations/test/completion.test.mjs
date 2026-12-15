@@ -3,7 +3,6 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
-import { assemblyConfig } from "@spotultra/server-core";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const success = (status) => status >= 200 && status <= 299;
@@ -83,22 +82,14 @@ test("a followed answer that already gives a settled state is settled with no re
   t.diagnostic(`initial states proven: ${proven.join(", ") || "none declared"}; not sent: ${settledAtOnce.length - proven.length}`);
 });
 
-test("every success status a wire policy admits beside the contract is reviewed: it names a declared answer, records what the source and the documentation say with evidence, and never lands on an answer that is followed or continued", (t) => {
-  const aliased = [];
-  for (const id of liveOperations) {
-    const policy = assemblyConfig.wire_policies.operations[id];
-    for (const [observed, declared] of Object.entries(policy?.response_status_aliases ?? {})) {
-      if (!success(Number(observed))) continue;
-      const variant = contractOf(id).response.variants.find((candidate) => candidate.status === declared);
-      assert.ok(variant !== undefined, `${id}: ${observed} names the undeclared answer ${declared}`);
-      assert.equal(contractOf(id).response.variants.some((candidate) => candidate.status === Number(observed)), false, `${id}: ${observed} is declared and aliased`);
-      const reviewed = (policy.discrepancies ?? []).filter((entry) => entry.field.startsWith("response.variants") && entry.documented.includes(observed) && entry.resolution.length > 0);
-      assert.equal(reviewed.length, 1, `${id}: ${observed} has no reviewed discrepancy`);
-      assert.ok((policy.evidence ?? []).length > 0, `${id}: ${observed} has no evidence`);
-      assert.deepEqual(variant.lifecycle, { kind: "terminal" }, `${id}: ${observed} is read as an answer that is followed or continued`);
-      aliased.push(`${id} ${observed}->${declared}`);
+test("binary reads use their actual statuses and append remains accepted without tracking", () => {
+  for (const [id, statuses] of [["onelake/11", [200, 202, 206]], ["onelake/43", [200, 206]]]) {
+    const variants = variantsOf(id);
+    assert.deepEqual(variants.map((v) => v.status), statuses);
+    for (const variant of variants) {
+      assert.equal(variant.root.type, "binary");
+      assert.equal(variant.lifecycle.kind, "terminal");
     }
   }
-  t.diagnostic(`aliases reviewed: ${aliased.join(", ")}`);
-  assert.ok(aliased.length > 0);
+  assert.deepEqual(variantsOf("onelake/49").map((v) => [v.status, v.lifecycle.kind]), [[202, "accepted_untrackable"]]);
 });

@@ -10,7 +10,6 @@ import { pattern } from "../shared/pattern.js";
 import { resolveSelect } from "../shared/select.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
-import { responseWirePolicy } from "./wire.js";
 import { decodeXmlResponse } from "./xml.js";
 
 const codes = executionConfig.codes;
@@ -92,17 +91,17 @@ function matchFields(match: ProjectionMatchMetadata, scanned = match.scannedItem
   return { match_outcome: match.matchOutcome, scanned_items: scanned, scan_complete: match.scanComplete, stop_reason: match.stopReason };
 }
 
-export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly scanned_items?: number; readonly wire_policy?: Readonly<Record<string, unknown>>; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
+export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly scanned_items?: number; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
   const status = options.status ?? response.status;
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationExecutorError(refusals.response_contract_violation, { diagnostic: statusDiagnostic(status) });
   const headers = projectHeaders(contract, response, status);
   const absent = absentHeaders(contract, response, status);
-  if (contract.method === shared.http.methods.head || responseWirePolicy(options.wire_policy).response_body === executionConfig.wire.policy.response_body.none) return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
+  if (contract.method === shared.http.methods.head || contract.transport?.empty_response) return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
   let body = response.body;
   if (variant.wireFormat === shared.xml.wire_format && variant.root) {
     if (typeof body !== "string") throw new OperationExecutorError(codes.api_response_invalid);
-    body = decodeXmlResponse(body, variant.root, input.limits.json_max_depth, options.wire_policy);
+    body = decodeXmlResponse(body, variant.root, input.limits.json_max_depth, contract.transport);
   } else if (body instanceof Uint8Array && variant.root && variant.root.type !== types.binary && !variant.root.binaryFormat) {
     try { body = JSON.parse(new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(body)); }
     catch { throw new OperationExecutorError(codes.api_response_invalid); }

@@ -1,6 +1,21 @@
 {
   "closed_keys": {
+    "transport": [
+      "metadata_header",
+      "path_encoding",
+      "query_serialization",
+      "continuation_token_only_body",
+      "zero_content_length",
+      "empty_response",
+      "enforce_artifact_media_types",
+      "xml_root",
+      "xml_array_items",
+      "response_xml_root",
+      "response_xml_array_items",
+      "response_xml_text"
+    ],
     "top_level": [
+      "transport",
       "document",
       "plane",
       "spotultra_id",

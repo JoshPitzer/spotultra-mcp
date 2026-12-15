@@ -390,7 +390,6 @@ export interface PlanningForm {
   itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
-  unsent?(member: string): boolean;
   longText?(member: string): boolean;
   takesArray?(member: string): boolean;
   fileBytes?(member: string): boolean;

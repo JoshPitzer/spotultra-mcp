@@ -108,8 +108,7 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
     const selection = await storedSelection(parts, ticket, collection, continuationOf(variant), conditions, search, searchable, offset, policy.maxItems, signal);
-    const wirePolicy = operation.entry.wire_policy;
-    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(signal ? { signal } : {}), ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
+    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(signal ? { signal } : {}) });
     const returned = collection === undefined ? undefined : projectedItems(response, collection);
     const { total, matched } = selection;
     const counted = total === undefined || matched === undefined || returned === undefined ? {} : {

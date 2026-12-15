@@ -12,6 +12,8 @@ import type { RequestLimits, RequestViolation, ResolvedDescriptor, StandIn } fro
 const { names: formats, patterns: sharedFormatPatterns, int32 } = shared.formats;
 const formatPatterns = requestsConfig.formats.patterns;
 const { codes, bounds } = requestsConfig.violations;
+const metadataKey = pattern(requestsConfig.wire.headers.metadata_key);
+const metadataValue = pattern(requestsConfig.wire.headers.metadata_value);
 const uuidText = pattern(shared.patterns.uuid);
 const dateText = pattern(sharedFormatPatterns.date);
 const dateTimeText = pattern(sharedFormatPatterns.date_time);
@@ -53,6 +55,17 @@ function contentViolations(text: string, descriptor: ResolvedDescriptor, key: st
 }
 
 export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, StandIn>): void {
+  if (descriptor.metadata_header && isPlainJsonObject(value)) {
+    const seen = new Set<string>();
+    for (const [name, text] of Object.entries(value)) {
+      const canonical = name.toLowerCase();
+      if (!metadataKey.test(name) || seen.has(canonical) || typeof text !== "string" || !metadataValue.test(text) || text !== text.trim()) {
+        violations.push({ key, path: memberPath(path, name), code: codes.malformed_value });
+      }
+      seen.add(canonical);
+    }
+    return;
+  }
   if (value === null && descriptor.nullable === true) return;
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });

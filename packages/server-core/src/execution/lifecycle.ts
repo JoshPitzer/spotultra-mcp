@@ -55,22 +55,15 @@ export async function preconditionRequest(input: OperationExecutorInput, resolve
   return { request: result.request, precondition: { applied: true, etag: applied.etag, plane: resolver.providerForPlane(applied.plane), id: applied.spotultraId } };
 }
 
-export function contractStatus(operation: ResolvedOperation, observed: number): number {
-  const aliases = operation.entry.wire_policy?.response_status_aliases;
-  const alias = aliases && typeof aliases === "object" && !Array.isArray(aliases) ? (aliases as Readonly<Record<string, unknown>>)[String(observed)] : undefined;
-  if (typeof alias === "number" && operation.contract.responseVariants.some((variant) => variant.status === alias)) return alias;
-  return observed;
-}
-
 export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly search?: PageSearch; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
-  const status = contractStatus(operation, response.status);
+  const status = response.status;
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
     const refused = unmatchedResponse(response, input.limits);
     throw new OperationExecutorError(refused.code, { ...refused.details, ...await requiredScopes(input, operation.entry, response.status) });
   }
   const shared = {
-    contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
+    contract: operation.contract, variant, request, response,
     limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
   if (variant.lifecycle.kind === kinds.fabric_core_lro) {
@@ -91,7 +84,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   }
   if (variant.pagination) return followPagination({
     ...shared,
-    continuation_token_only_body: operation.entry.wire_policy?.continuation_token_only_body === true,
+    continuation_token_only_body: operation.contract.transport?.continuation_token_only_body === true,
     ...(options.search ? { search: options.search } : {}),
   });
   return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };

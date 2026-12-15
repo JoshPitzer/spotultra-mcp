@@ -6,7 +6,7 @@ import { digestHex, randomHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
-import { RequestCompositionError, type RequestWirePolicy } from "./types.js";
+import { RequestCompositionError } from "./types.js";
 
 const { base64, multipart: framing, preview_kinds: previewKinds } = requestsConfig.binary;
 const errors = requestsConfig.errors;
@@ -81,11 +81,11 @@ interface MultipartFilePreview {
   readonly decoded_bytes: number;
 }
 
-export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): BinaryRequest {
+export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): BinaryRequest {
   const inline = contract.body?.inlineBinary;
   if (inline) {
     const bytes = decodeBase64(supplied, inline.maxDecodedBytes);
-    return { body: bytes, content_type: inline.contentType, preview: { kind: previewKinds.binary, encoding: inline.inputEncoding, data: supplied } satisfies BinaryPreview };
+    return { body: bytes, content_type: inline.contentType, preview: { kind: previewKinds.binary, encoding: inline.inputEncoding, data: supplied, ...(contract.body?.root.type === memberTypes.binary ? { decoded_bytes: sentBytes(supplied, bytes.length, shownAs) } : {}) } satisfies BinaryPreview };
   }
   const multipart = contract.body?.inlineMultipartFile;
   if (multipart) {
@@ -103,7 +103,5 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
       preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, data, decoded_bytes: sentBytes(data, bytes.length, shownAs) } satisfies MultipartFilePreview,
     };
   }
-  if (policy?.binary_encoding !== shared.text.base64 || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
-  const bytes = decodeBase64(supplied, policy.binary_max_bytes);
-  return { body: bytes, content_type: policy.media_type, preview: { kind: previewKinds.binary, encoding: policy.binary_encoding, data: supplied, decoded_bytes: sentBytes(supplied, bytes.length, shownAs) } satisfies BinaryPreview };
+  throw new RequestCompositionError(errors.binary_policy_required);
 }

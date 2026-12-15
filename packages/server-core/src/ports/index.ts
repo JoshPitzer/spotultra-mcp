@@ -15,7 +15,6 @@ export interface OperationEntry {
   readonly contract_path: string;
   readonly contract_sha256: string;
   readonly fixed_query?: Readonly<Record<string, string | number | boolean>>;
-  readonly wire_policy?: Readonly<Record<string, unknown>>;
   readonly effect: "read" | "write";
   readonly execution_identity: string;
   readonly summary?: string;

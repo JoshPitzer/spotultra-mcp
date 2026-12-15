@@ -13,7 +13,6 @@ import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, ty
 import { serializeXml } from "./xml.js";
 
 const errors = requestsConfig.errors;
-const policy = requestsConfig.wire.policy;
 const memberTypes = shared.contract.member_types;
 const textEncoding = shared.text.encoding as BufferEncoding;
 
@@ -49,7 +48,7 @@ function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs):
   return value;
 }
 
-function serializeBody(value: unknown, format: string | undefined, policy: ComposeRequestInput["wire_policy"]): string {
+function serializeBody(value: unknown, format: string | undefined, policy: ComposeRequestInput["contract"]["transport"]): string {
   if (format === shared.xml.wire_format) return serializeXml(value, policy);
   if (format !== shared.text.wire_format) return JSON.stringify(value);
   if (typeof value !== "string") throw new RequestCompositionError(errors.body_invalid);
@@ -57,13 +56,13 @@ function serializeBody(value: unknown, format: string | undefined, policy: Compo
 }
 
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
-  if (!input.contract.body || input.wire_policy?.request_body === policy.request_body.none) return { preview: null };
+  if (!input.contract.body) return { preview: null };
   const bodyContract = input.contract.body;
   validateCredentialInputs(input.contract, values, input.stand_ins);
   const root = readOwnDataValue(values, BODY_ROOT);
   if (isBinaryBody(bodyContract)) {
     if (!root.present && !bodyContract.required) return { preview: null };
-    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.shown_as, input.review_key);
+    const encoded = binaryRequest(input.contract, root.value, input.shown_as, input.review_key);
     return { wire: encoded.body, preview: shortened(encoded.preview, input.limits.display_max_text_bytes, input.shown_as), content_type: encoded.content_type };
   }
   const preview = Object.create(null) as Record<string, unknown>;
@@ -100,11 +99,11 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
-  const text = serializeBody(wireBody, bodyContract.wireFormat, input.wire_policy);
+  const text = serializeBody(wireBody, bodyContract.wireFormat, input.contract.transport);
   const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);
   if (token.fills.length > 0 && xml || placeholderCount(text) + spooledPlaceholders !== token.fills.length) placeholderRefused();
   return {
-    wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
+    wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
     ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),
   };
 }

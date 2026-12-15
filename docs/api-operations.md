@@ -61,6 +61,14 @@ Every `spotultra_call` request, and `spotultra_search` for the server directory 
 
 When a string request body declares `wire_format` as `text` and `media_type` as `text/plain`, supply the original text in `body:$root`. The executor sends the UTF-8 bytes directly and preserves line breaks. For Airflow requirements deployment (`fabric/134`), omit the body if you supply an existing requirements file through `query:filePath`.
 
+## OneLake metadata and restore
+
+For Blob metadata, pass an object such as `{"header:x-ms-meta":{"proof":"true","run_2":"two words"}}` in the call input. Use bare metadata names. Each name starts with an ASCII letter or underscore and contains only ASCII letters, digits and underscores. Values must be printable ASCII strings without leading or trailing spaces. Names differing only by case collide. On `onelake/33`, the input replaces all previous metadata. An empty object or an omitted metadata input clears it.
+
+For `onelake/59`, give the file path in the usual path parameters. Omit `header:x-ms-undelete-source` for the default restore. To select a particular deletion, use `?deletionid=<id>` with the exact ID returned in `x-ms-deletion-id` by `onelake/42`.
+
+See [operation transport](architecture/operation-wire-policies.md) for how the contract controls serialization and response handling.
+
 ## File downloads
 
 The body of every final answer is saved under `spotultra-data/downloads`, whatever its kind: a JSON, XML or text answer is written there before it is read against the contract, each page of a paged read as `page-<n>.json` in a folder of its own, and the result's `download` gives the path. A body that comes for a status whose contract variant declares none is saved the same way, and its file is given under `undeclared_body` (see below). The tool descriptions, the instructions and the status text say so. The files stay until the user removes them.
@@ -77,7 +85,7 @@ The client must tell the user where the file was saved. The client is never aske
 - An existing file is never overwritten: a collision gets a short random suffix before the extension (`dax-query-3f9a1c.arrow`), still within the 48 characters.
 - When the saved name differs from the name requested, the result's `download` also gives that name as `original_filename`.
 - The body is written to a hidden `.<random>.partial` file in the same folder and renamed into place when the stream ends. A failed stream (`download_incomplete`), a write failure (`download_write_failed`) or a cancellation (`operation_cancelled`) removes the partial file.
-- No time limit applies to a download or to any other request to the tenant: it ends when the tenant answers, when the caller cancels or when the application shuts down. Error statuses still produce `api_error_response`, and a wire policy's `response_media_types` list is still enforced. The Fabric long-running result fetch downloads through the same path.
+- No time limit applies to a download or to any other request to the tenant: it ends when the tenant answers, when the caller cancels or when the application shuts down. Error statuses still produce `api_error_response`, and the executor checks the response variant’s allowed media types when `transport.enforce_artifact_media_types` is set. The Fabric long-running result fetch downloads through the same path.
 - The downloads root is required. Until `spotultra-data` is ready the gateway refuses every call with `data_folder_required`, whose message (`data_messages` in `runtime.json`, chosen by the folder's state) tells the client agent to run `spotultra-mcp setup` itself and then have the MCP client restarted. A server started without its downloads folder does not start (`api_roots_missing`).
 
 `operation_form` lists the statuses that return a file under `file_downloads`.
@@ -117,7 +125,7 @@ The authored server registers eight tools. Find their instructions with `spotult
 | `operation_search` | Search the corpus by seven dimensions (action, resource, part, parent, scope, selection, access), provider, domain, area, method, path template or effect. Offline. |
 | `operation_hierarchy` | Browse provider, domain and area categories with counts. Offline. |
 | `operation_describe` | Summary, contract, documents, identity requirements, response shape and allowed input values, each stated once: the contract and form leave out what the catalog record or a slot already states. Offline. |
-| `operation_form` | Input slots as one table keyed by `key`, fixed and application-owned fields, enums, wire policies, response variants with their `selectable_paths`, file-download statuses, and the inputs whose secret is never accepted (`secret_inputs`). Each fact is stated once. Offline. |
+| `operation_form` | Input slots as one table keyed by `key`, fixed and application-owned fields, enums, response variants with their `selectable_paths`, file-download statuses, and the inputs whose secret is never accepted (`secret_inputs`). Each fact is stated once. Offline. |
 | `operation_call` | Send one read or write and return its response; a write is sent at once. Also follows a `resume_token` or `lro_operation_id` with declared follow-up reads. |
 | `operation_result` | Read a saved response by its account-scoped `result` handle. Select fields, filter, search, or page through held records locally. |
 | `operation_plan` | Compute a plan from the goal, answers, and corpus value sources. Return the questions still open with the forms their answers take, the optional inputs, and blocked inputs. Offline. |

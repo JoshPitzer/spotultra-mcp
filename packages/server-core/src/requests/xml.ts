@@ -1,10 +1,10 @@
-import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
+import { type LoadedOperationContract, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { arrayItems, memberPath } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
-import { RequestCompositionError, type RequestWirePolicy } from "./types.js";
+import { RequestCompositionError } from "./types.js";
 
 const xml = requestsConfig.xml;
 const { entities, markup } = shared.xml;
@@ -26,7 +26,7 @@ function wrapped(tag: string, content: string): string {
   return markup.tag_open + tag + markup.tag_close + content + markup.end_tag_open + tag + markup.tag_close;
 }
 
-export function serializeXml(body: unknown, policy: RequestWirePolicy | undefined): string {
+export function serializeXml(body: unknown, policy: LoadedOperationContract["transport"]): string {
   if (!policy?.xml_root) throw new RequestCompositionError(errors.xml_policy_required);
   const root = name(policy.xml_root);
   function element(tag: string, value: unknown, path: string): string {

@@ -95,7 +95,9 @@ test("every operation whose request body is the content of a file streams the fi
       const before = calls.length;
       target.id = id;
       const sent = await operationHandlers.operation_call(api, { id, input: given(form), from_file: { [root]: referenceFor(slot, name) } }, signal);
-      assert.equal(sent.outcome, "completed", `${id} ${size}: ${JSON.stringify(sent)}`);
+      const accepted = contractOf(id).response.variants[0].lifecycle.kind === "accepted_untrackable";
+      if (accepted) assert.equal(sent.operation_complete, false);
+      assert.equal(sent.outcome, accepted ? "accepted_untrackable" : "completed", `${id} ${size}: ${JSON.stringify(sent)}`);
       if (size >= 1000) assert.ok(!JSON.stringify(sent).includes(bytes.toString("base64").slice(0, 200)), `${id} ${size}: the reply holds the content`);
       assert.equal(calls.length, before + 1, `${id} ${size}`);
       const wire = calls.at(-1);
@@ -253,7 +255,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
     planned += 1;
   }
   assert.ok(planned === direct.length && planned >= 7, `${planned} of ${direct.length}`);
-  const { id, limit } = direct.find((entry) => contractOf(entry.id).body.inline_binary === undefined && entry.slot.descriptor.max_decoded_bytes !== undefined);
+  const { id, limit } = direct.find((entry) => contractOf(entry.id).body.root.type === "binary" && entry.slot.descriptor.max_decoded_bytes !== undefined);
   target.id = id;
   const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": middleSize, "old.csv": formerBodyLimit + 1, "ordinary.csv": ordinary };
   for (const [name, size] of Object.entries(sizes)) await writeFile(join(files, name), content(size, size));

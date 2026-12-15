@@ -30,11 +30,9 @@ async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: Li
   const { target, file, body, set_aside: aside } = stored;
   if (!target) return { document: {}, truncated: false };
   if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
-  const wirePolicy = plan.operation.entry.wire_policy;
   const response = await projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
     status: target.status, ...(plan.pageSearch ? { scanned_items: plan.pageSearch.scanned } : {}), ...(signal ? { signal } : {}),
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
-    ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
   });
   return { document: { response, ...savedDocument(stored) }, truncated: response.truncated === true };
 }

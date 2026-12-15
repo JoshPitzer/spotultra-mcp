@@ -194,8 +194,6 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const at = requestAddress(name);
     return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
   };
-  const bodyless = isObject(document) && isObject(document.wire_policy) && document.wire_policy.request_body === requestsConfig.wire.policy.request_body.none;
-  const unsent = (name: string): boolean => bodyless && requestAddress(name)?.section === planningConfig.refs.body_section;
   const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, itemViolations, secret, secretInput, unsent, longText, takesArray, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
+  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, itemViolations, secret, secretInput, longText, takesArray, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
 }

@@ -4,7 +4,15 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- MCP now reads request encoding, XML layout, paging, upload limits and response rules from the installed operation contracts. Update the corpus alongside MCP and restart the client. The operation form no longer includes a separate `wire_policy` field.
+- OneLake Blob metadata now takes an object of names and string values in `header:x-ms-meta`. Each entry becomes its own header. Setting metadata replaces the previous set.
+
 ### Fixed
+
+- Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.
+- OneLake undelete accepts a deletion ID selector or no selector. A path-prefixed selector is rejected before sending the request.
 
 - Airflow requirements deployment (`fabric/134`) now sends raw UTF-8 text when the corpus declares a plain-text request body. Inline and streamed inputs preserve quotes and line breaks.
 

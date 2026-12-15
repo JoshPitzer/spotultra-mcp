@@ -7,7 +7,6 @@ import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import { createUncertainWrites } from "../storage/uncertain-writes.js";
 import { createSavedResultStore } from "../storage/results.js";
-import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
 
 interface CorpusExecutorInput {
@@ -24,8 +23,6 @@ interface CorpusExecutorInput {
   readonly sleep?: OperationExecutorInput["sleep"];
 }
 
-const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = assemblyConfig.wire_policies.operations;
-
 export function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
   return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now), createUncertainWrites(uncertainRoot));
 }
@@ -39,8 +36,7 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
       async resolve(provider, id) {
         const entry = catalog.entry([provider, id].join(shared.paths.separator));
         if (entry.retired !== undefined) throw retiredError(entry.id, entry.retired);
-        const policy = policies[entry.id];
-        return policy === undefined ? entry : { ...entry, wire_policy: policy };
+        return entry;
       },
       readText: catalog.readText,
     },

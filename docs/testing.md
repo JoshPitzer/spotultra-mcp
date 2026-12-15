@@ -26,7 +26,13 @@ Run a targeted test after building. For example, the setup tests use temporary d
 node --experimental-test-module-mocks --test packages/spotultra-mcp/test/setup-corpus.test.mjs
 ```
 
-`npm test` builds and runs the package test suites. Corpus-dependent tests use a sibling checkout named `spotultra-corpus` or the folder set by `SPOTULTRA_TEST_CORPUS_ROOT`. That folder must contain `index.json`. Local tests use fixtures, mocked Microsoft calls, and loopback HTTP listeners. These tests leave browser sign-in, OS credential storage, and live Microsoft endpoints to release verification.
+Run the package suites with an explicit corpus path so every test sees the same checkout.
+
+```sh
+SPOTULTRA_TEST_CORPUS_ROOT="$PWD/../spotultra-corpus" npm test
+```
+
+Set `SPOTULTRA_TEST_CORPUS_ROOT` to the absolute path of your corpus checkout if it is elsewhere. That folder must contain `index.json`. Local tests use fixtures, mocked Microsoft calls, and loopback HTTP listeners. These tests leave browser sign-in, OS credential storage, and live Microsoft endpoints to release verification.
 
 ## Test a release package
 
