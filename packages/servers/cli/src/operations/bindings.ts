@@ -35,9 +35,18 @@ async function readBindings(catalog: OperationCatalog): Promise<Operations> {
   }))) as Operations;
 }
 
-export async function checkOperations(catalog: OperationCatalog, tracking: readonly ConfiguredOperation[] = []) {
+type Resolved = Awaited<ReturnType<typeof corpusRequestInputs>>;
+
+export interface CheckedOperations {
+  readonly operations: Operations;
+  readonly identities: ReadonlyMap<string, OperationIdentity>;
+  readonly resolved: ReadonlyMap<string, Resolved>;
+}
+
+export async function checkOperations(catalog: OperationCatalog, tracking: readonly ConfiguredOperation[] = []): Promise<CheckedOperations> {
   const operations = await readBindings(catalog);
   const identities = new Map<string, OperationIdentity>();
+  const resolved = new Map<string, Resolved>();
   async function check(configured: ConfiguredOperation, spec?: { capability: string; effect: string; expand?: string }) {
     const { id, name, path, slots } = configured;
     let entry;
@@ -48,6 +57,7 @@ export async function checkOperations(catalog: OperationCatalog, tracking: reado
         (spec && (entry.capability !== spec.capability || entry.effect !== spec.effect))) refuse(errors.operation_mismatch, id);
     identities.set(id, { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256 });
     const inputs = await corpusRequestInputs(catalog, entry);
+    resolved.set(id, inputs);
     const mapped = new Set(Object.values(slots));
     const usable = inputs.slots.filter(input => !input.server_owned && !input.descriptor.credential_input);
     if (usable.some(input => input.required && !mapped.has(input.key)) ||
@@ -62,5 +72,5 @@ export async function checkOperations(catalog: OperationCatalog, tracking: reado
     }),
     ...tracking.map(operation => check(operation)),
   ]);
-  return { operations, identities };
+  return { operations, identities, resolved };
 }

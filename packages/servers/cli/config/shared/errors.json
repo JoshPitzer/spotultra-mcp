@@ -24,6 +24,7 @@
   },
   "item_not_found": { "code": "item_not_found", "message": "The tenant answers that the item does not exist." },
   "operation_failed": { "code": "operation_failed", "message": "The tenant did not complete the request." },
+  "job_policy_invalid": { "code": "cli_job_policy_invalid", "message": "The installed Fabric job execution policy is missing or incompatible with the CLI and operation contracts. Update the corpus and restart the client." },
   "job_failed": { "code": "job_failed", "message": ["The job ended with status ", ": ", ""] },
   "workspace_name_ambiguous": { "code": "workspace_name_ambiguous", "message": "Several workspaces have this exact display name, so none was chosen and nothing was created." },
   "uncertain": { "code": "outcome_uncertain", "message": "The change was sent and no answer came back, so it may or may not have been made. It was not sent again." },

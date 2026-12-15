@@ -1,0 +1,37 @@
+{
+  "document": "fabric-job-execution",
+  "tool": "run_item_job",
+  "root": [
+    "document",
+    "job_types",
+    "execution",
+    "instance"
+  ],
+  "job_type": [
+    "job_type",
+    "parameter_type"
+  ],
+  "execution": [
+    "parameters",
+    "value",
+    "type"
+  ],
+  "instance": [
+    "id",
+    "start",
+    "failure_message",
+    "unqualified_start_suffix"
+  ],
+  "identifier": {
+    "source": "^[A-Za-z_][A-Za-z0-9_]*$",
+    "flags": "u"
+  },
+  "zone": {
+    "source": "(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$",
+    "flags": "u"
+  },
+  "utc": {
+    "source": "^(?:Z|[+]00:00)$",
+    "flags": "u"
+  }
+}

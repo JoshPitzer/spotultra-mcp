@@ -32,6 +32,7 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   git(root, "init", "--quiet", "-b", "main");
   await write(root, "index.json", JSON.stringify({ ids: Object.fromEntries(Object.entries(planes).map(([plane, ids]) => [plane, Object.fromEntries(ids.map((id) => [id, {}]))])) }));
   await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
+  await write(root, "fabric-job-execution.json", JSON.stringify({ document: "fabric-job-execution" }));
   await write(root, "cli-operation-bindings.json", JSON.stringify({ document: "cli-operation-bindings", operations: {} }));
   await write(root, "operation-permissions.json", JSON.stringify({ document: "operation-permissions", operations: {} }));
   await write(root, "lifecycle-policies.json", JSON.stringify({ document: "lifecycle-policies" }));
@@ -87,7 +88,7 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.equal(result.ref, "main");
   const installed = join(data, directory);
   const names = (await readdir(installed)).filter((name) => name !== ".git").sort();
-  assert.deepEqual(names, ["cli-operation-bindings.json", "enum", "fabric", "index.json", "lifecycle-policies.json", "operation-permissions.json", "power-bi", "routing-index.json", "value-source-rules.json"]);
+  assert.deepEqual(names, ["cli-operation-bindings.json", "enum", "fabric", "fabric-job-execution.json", "index.json", "lifecycle-policies.json", "operation-permissions.json", "power-bi", "routing-index.json", "value-source-rules.json"]);
   assert.equal(git(installed, "config", "--get", settings.ref_config_key), "main");
   assert.deepEqual((await readdir(data)).sort(), [directory]);
 });

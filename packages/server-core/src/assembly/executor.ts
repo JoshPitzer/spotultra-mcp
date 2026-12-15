@@ -55,7 +55,7 @@ export async function corpusRequestInputs(catalog: OperationCatalog, entry: Cata
   const wrappers = (operation.contract.requiredWrappers ?? [])
     .filter(wrapper => wrapper.when === contractsConfig.grammar.required_wrapper_when.always)
     .map(wrapper => shared.addresses.locations.body + shared.addresses.location_separator + wrapper.path);
-  return { slots, wrappers };
+  return { slots, wrappers, contract: operation.contract, enums: operation.enums };
 }
 
 export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {

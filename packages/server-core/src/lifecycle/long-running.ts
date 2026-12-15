@@ -57,7 +57,7 @@ function operationId(input: LongRunningInput): string {
   return id;
 }
 
-export function classifyOperationState(policy: LongRunningPolicy, body: unknown): "pending" | "failed" | "succeeded" | "unknown" {
+export function classifyOperationState(policy: Pick<LongRunningPolicy, "state_path" | "pending_values" | "succeeded_values" | "failed_values">, body: unknown): "pending" | "failed" | "succeeded" | "unknown" {
   const { value } = readPath(body, policy.state_path);
   if (policy.pending_values.includes(value)) return "pending";
   if (policy.failed_values.includes(value)) return "failed";
