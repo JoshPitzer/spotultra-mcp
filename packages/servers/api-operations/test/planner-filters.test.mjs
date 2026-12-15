@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
@@ -525,4 +526,26 @@ for (const reverse of [false, true]) {
 
 test("a filter takes any number of conditions", async () => {
   await parity({ displayName: { all_of: Array.from({ length: 1000 }, () => ({ contains: "keep" })) } }, rows(["keep_one", "other"]), ["0"]);
+});
+
+test("a history plan is bound to both the parent coverage and the child comparisons", async () => {
+  const corpus = childCorpus();
+  const parent = corpus.valueSource("fabric/70");
+  const child = corpus.valueSource("power-bi/183");
+  const where = { "power-bi/183": { latest_where: { where: { endTime: { after: { field: "startTime" } } } } } };
+  async function digest() {
+    for (const source of [parent, child]) source.sha256 = createHash("sha256").update(JSON.stringify(source.document)).digest("hex");
+    const { plan } = await planned(where, corpus);
+    assert.ok(plan.runnable);
+    return plan.plan_sha256;
+  }
+  const original = await digest();
+  const relationship = parent.document.lists[0].conditions.find(c => c.child?.operation === "power-bi/183").child;
+  relationship.coverage = { complete: false, complete_below: 5, basis: "Limited history" };
+  const limited = await digest();
+  assert.notEqual(original, limited);
+  for (const condition of child.document.lists[0].conditions) {
+    if (condition.compare === "date") condition.comparison = { ...condition.comparison, precision: "seconds" };
+  }
+  assert.notEqual(await digest(), limited);
 });

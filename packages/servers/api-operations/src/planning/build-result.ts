@@ -2,8 +2,7 @@ import { matchNames } from "./identity-inputs.js";
 import { canonicalJson, deprecationView, digestHex, interleave } from "@spotultra/server-core";
 import { bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanningCorpus, PlanSet, PlanRequest, SetCondition } from "./types.js";
-import { fieldOperand } from "./where.js";
+import type { Plan, PlanningCorpus, PlanSet, PlanRequest } from "./types.js";
 import { namesOf } from "./words.js";
 import { expandedRows } from "./catalog.js";
 import type { PlanCatalog } from "./build-catalog.js";
@@ -62,9 +61,7 @@ export class PlanResultBuilder {
     }
     const operations = [...this.catalog.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
-    const expressionConditions = [...this.registry.inputs.flatMap((input) => input.binding?.kind === bindings.set ? input.binding.where : []), ...steps.flatMap((step) => step.own?.where ?? [])];
-    const hasExpressions = (conditions: readonly SetCondition[]): boolean => conditions.some((condition) => condition.group !== undefined || condition.branches !== undefined || condition.coalesce !== undefined || condition.tests?.some((test) => fieldOperand(test.operand) !== undefined) || condition.child !== undefined && (condition.child.count !== undefined || condition.child.latest !== undefined || hasExpressions(condition.child.where)));
-    const plan_sha256 = digestHex(canonicalJson({ ...(hasExpressions(expressionConditions) ? { expression_schema: planningConfig.expressions } : {}), goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.graph.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) }));
+    const plan_sha256 = digestHex(canonicalJson({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.graph.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) }));
     const optional = this.registry.inputs.filter((input) => input.state === states.left_out && goals.has(input.step) && !this.inputPlanner.unanswerable.has(input.ref)).map((input) => {
       const source = this.sets.identitySources.get(input.ref);
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);

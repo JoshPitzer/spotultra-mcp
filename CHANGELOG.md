@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- The planner reads Power BI refresh and Fabric job history rules directly from the corpus. Update the corpus before using this build and restart the client. Plans now track changes to those rules through the value-source files they use.
 - MCP now reads request encoding, XML layout, paging, upload limits and response rules from the installed operation contracts. Update the corpus alongside MCP and restart the client. The operation form no longer includes a separate `wire_policy` field.
 - OneLake Blob metadata now takes an object of names and string values in `header:x-ms-meta`. Each entry becomes its own header. Setting metadata replaces the previous set.
 
