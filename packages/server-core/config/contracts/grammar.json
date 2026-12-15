@@ -336,6 +336,7 @@
       "reads"
     ],
     "reconciliation_read": [
+      "recover_uncertain_write",
       "plane",
       "spotultra_id",
       "target",

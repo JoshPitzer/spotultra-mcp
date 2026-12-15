@@ -2,7 +2,6 @@
   "throttled_status": 429,
   "server_error_minimum": 500,
   "timeout_status": 408,
-  "refresh_evidence": { "header": "x-ms-request-id", "binding": "response_header:x-ms-request-id", "slot": "path:refreshId" },
   "active_message": "An identical write is still being dispatched. Check its outcome before requesting another write.",
   "retry_question": "The original request may already have taken effect. Sending it again could perform the action twice. Do you explicitly authorize one more attempt?",
   "verified_message": "The status read for the original request confirms the write reached Microsoft. Continue tracking that instance.",

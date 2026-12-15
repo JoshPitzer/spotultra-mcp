@@ -78,6 +78,9 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
   const completion = loadReconciliationCompletion(context, completionRaw.value);
   const resultRaw = readOwnDataValue(read, KEYS.result);
   if (resultRaw.present && target !== undefined) {fail();}
+  const recovery = readOwnDataValue(read, KEYS.recover_uncertain_write);
+  if (recovery.present && (recovery.value !== true || status !== ACCEPTED_STATUS || identity.plane !== plane ||
+      target?.origin !== lifecycleConfig.grammar.location_target_origins.contracted)) fail();
   const initialRaw = readOwnDataValue(read, KEYS.initial);
   const matchRaw = readOwnDataValue(read, KEYS.match);
   return Object.freeze({
@@ -85,6 +88,7 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
     read: Object.freeze({
       ...identity,
       bindings,
+      ...(recovery.present ? { recoverUncertainWrite: true } : {}),
       ...(target === undefined ? {} : { target }),
       completion,
       ...(resultRaw.present ? { result: loadReconciliationResult(context, resultRaw.value) } : {}),

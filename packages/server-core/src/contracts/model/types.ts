@@ -207,6 +207,7 @@ export interface TerminalContinuation {
 }
 
 export type ReconciliationRead = OperationIdentityReference & {
+  readonly recoverUncertainWrite?: true;
   readonly completion: ReconciliationCompletion;
   readonly result?: ReconciliationResult;
   readonly initial?: string;
@@ -334,6 +335,12 @@ export interface EtagConcurrencyPolicy {
 }
 
 export interface LoadedOperationContract {
+  readonly recovery?: {
+    readonly read: ReconciliationRead;
+    readonly status: number;
+    readonly header: string;
+    readonly slot: string;
+  };
   readonly transport?: {
     readonly metadata_header?: string;
     readonly path_encoding?: Readonly<Record<string, "segments">>;

@@ -10,7 +10,7 @@ import { pagedSearch } from "../paged-search.js";
 import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
-import type { recoverRefresh } from "../recovery.js";
+import type { recoverWrite } from "../recovery.js";
 import { dispatchWrite, headerTracking, withVerifiedPoll } from "../write-guard.js";
 import { followedWrite } from "../uncertain.js";
 import { responseOverlay } from "../wire.js";
@@ -62,7 +62,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   return report(parts, plan, status, result, context, observation, false, signal, pager.files, inventory?.received);
 }
 
-export async function followVerifiedRefresh(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverRefresh>>>, signal?: AbortSignal) {
+export async function followVerifiedWrite(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverWrite>>>, signal?: AbortSignal) {
   const operation = ticket.operation;
   const read = createOperationTransport(parts.input, context, executionLane(operation), observation, false, parts.dispatcher);
   let first = true;
