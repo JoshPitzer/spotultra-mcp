@@ -4,6 +4,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Fixed
+
+- Airflow requirements deployment (`fabric/134`) now sends raw UTF-8 text when the corpus declares a plain-text request body. Inline and streamed inputs preserve quotes and line breaks.
+
 ## 0.3.0 — 2026-12-13
 
 ### Breaking

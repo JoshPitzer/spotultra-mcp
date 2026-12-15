@@ -57,6 +57,10 @@ A request field whose contract declares `credential_input.sql_token` takes the s
 
 Every `spotultra_call` request, and `spotultra_search` for the server directory or REST operations, requires a ready `spotultra-data` directory. When the location is missing or unconfigured, the gateway returns `data_folder_required`. `spotultra_status` reports the current state and the setup step to take.
 
+## Plain-text requests
+
+When a string request body declares `wire_format` as `text` and `media_type` as `text/plain`, supply the original text in `body:$root`. The executor sends the UTF-8 bytes directly and preserves line breaks. For Airflow requirements deployment (`fabric/134`), omit the body if you supply an existing requirements file through `query:filePath`.
+
 ## File downloads
 
 The body of every final answer is saved under `spotultra-data/downloads`, whatever its kind: a JSON, XML or text answer is written there before it is read against the contract, each page of a paged read as `page-<n>.json` in a folder of its own, and the result's `download` gives the path. A body that comes for a status whose contract variant declares none is saved the same way, and its file is given under `undeclared_body` (see below). The tool descriptions, the instructions and the status text say so. The files stay until the user removes them.
