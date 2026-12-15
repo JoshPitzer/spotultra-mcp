@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { interleave, sourcesConfig } from "@spotultra/server-core";
@@ -131,8 +131,8 @@ async function setup(t, granted = ["User.Read.All"]) {
     await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
     await write(root, `${key}/what-it-does.md`, `---\ncapability: links/defaults/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-    if (document.plane === "Graph") await write(root, `${key}/evidence.md`, "## Documentation sources\n\nRequired Scope: User.Read.All. (`paths`)\n");
   }
+  await writePermissions(root, contracts, { "microsoft-graph/1": ["User.Read.All"] });
   await write(root, "index.json", { ids });
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);

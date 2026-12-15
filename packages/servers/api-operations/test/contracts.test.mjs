@@ -541,9 +541,10 @@ test("an empty page is refused with the reason and the saved file", async (t) =>
   assert.ok(Object.hasOwn(reply, "content_length"));
 });
 
-async function bodyReply(t, document, response, evidence, projection = {}) {
+async function bodyReply(t, document, response, permissions, projection = {}) {
   const root = await corpus(t, document);
-  if (evidence !== undefined) await write(root, "fabric/70/evidence.md", evidence);
+  if (permissions !== undefined) await write(root, "operation-permissions.json", { document: "operation-permissions", operations: { "fabric/70": permissions } });
+  await write(root, "fabric/70/evidence.md", "Required Scope: Unrelated.Read.All.");
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => response() });
@@ -883,11 +884,11 @@ test("a read saves the complete list even when its displayed preview is trimmed"
 });
 
 test("a refused call names the delegated scopes Microsoft documents for the operation", async (t) => {
-  const evidence = "# Evidence\n\nRequired Scope: `Report.ReadWrite.All` or `Report.Read.All`. (`paths[\"/v1/things\"][\"get\"].description`)\n";
-  const refused = await bodyReply(t, paged, () => new Response(null, { status: 401 }), evidence);
+  const permissions = { kind: "required", all_of: [{ any_of: ["Report.ReadWrite.All", "Report.Read.All"] }] };
+  const refused = await bodyReply(t, paged, () => new Response(null, { status: 401 }), permissions);
   assert.deepEqual(refused.required_scopes, ["Report.ReadWrite.All", "Report.Read.All"]);
   assert.equal(typeof refused.scope_hint, "string");
-  const read = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "content-type": "application/json" } }), evidence);
+  const read = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "content-type": "application/json" } }), permissions);
   assert.equal(read.required_scopes, undefined);
   const unstated = await bodyReply(t, paged, () => new Response(null, { status: 403 }));
   assert.equal(unstated.required_scopes, undefined);

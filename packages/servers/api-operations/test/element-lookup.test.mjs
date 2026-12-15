@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
@@ -157,7 +157,7 @@ const valueSources = {
     members: [workspaceMember, itemMember, member("body:rules[].name", true, "person"), member("body:rules[].columns[].tablePath", true, "person", { existing: "onelake-path", lookup: { source: tableSource("path_parameters:itemId") } })],
   },
 };
-const scopes = { "microsoft-graph/1": "User.Read.All", "microsoft-graph/2": "Group.Read.All" };
+const scopes = { "microsoft-graph/1": ["User.Read.All"], "microsoft-graph/2": ["Group.Read.All"] };
 const location = (item, path) => `https://onelake.dfs.fabric.microsoft.com/${workspace}/${item}/${path}`;
 const createdItem = "ffffffff-0000-4000-8000-000000000009";
 const tablesOf = {
@@ -180,8 +180,8 @@ async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root
     await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
     await write(root, `${key}/what-it-does.md`, `---\ncapability: onelake/elements/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-    if (scopes[key] !== undefined) await write(root, `${key}/evidence.md`, `## Documentation sources\n\nRequired Scope: ${scopes[key]}. (\`paths\`)\n`);
   }
+  await writePermissions(root, contracts, scopes);
   await write(root, "index.json", { ids });
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);

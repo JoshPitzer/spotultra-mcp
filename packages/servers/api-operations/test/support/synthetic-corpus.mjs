@@ -25,3 +25,10 @@ export async function writeDimensionLabels(root, id, labels) {
   }));
   await writeCorpusFile(root, `${id}/${indexFile}`, { plane, id: number, [keys.dimensions]: dimensions, built_at: "2026-12-12T00:00:00+00:00" });
 }
+
+export async function writePermissions(root, contracts, scopes) {
+  const operations = Object.fromEntries(Object.keys(contracts).map(id => [id, scopes[id]
+    ? { kind: "required", all_of: [{ any_of: scopes[id] }] }
+    : { kind: contracts[id].execution_identity === "application_only" ? "application_only" : "unspecified" }]));
+  await writeCorpusFile(root, "operation-permissions.json", { document: "operation-permissions", operations });
+}

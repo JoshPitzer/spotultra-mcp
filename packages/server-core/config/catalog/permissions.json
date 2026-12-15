@@ -1,0 +1,15 @@
+{
+  "document": "operation-permissions",
+  "root_keys": ["document", "operations"],
+  "kinds": ["required", "none", "unspecified", "inherited", "application_only"],
+  "required_keys": ["kind", "all_of"],
+  "other_keys": ["kind"],
+  "group_keys": ["any_of", "when", "item_type_from"],
+  "condition_keys": ["input", "equals", "nonempty", "present"],
+  "context_keys": ["context"],
+  "input": { "source": "^body:[A-Za-z_][A-Za-z0-9_]*(?:\\[\\])?(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", "flags": "u" },
+  "scope": { "source": "^(?:[A-Za-z][A-Za-z0-9]*|\\{itemType\\})(?:\\.[A-Za-z][A-Za-z0-9]*)+$", "flags": "u" },
+  "item_placeholder": "{itemType}",
+  "item_name": { "source": "^[A-Za-z][A-Za-z0-9]*$", "flags": "u" },
+  "error": { "code": "operation_permissions_invalid", "message": "The operation permissions file is invalid or does not match the installed catalog. Update the corpus and restart the client." }
+}

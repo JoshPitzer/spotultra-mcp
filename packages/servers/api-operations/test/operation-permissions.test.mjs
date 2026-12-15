@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { satisfiesScopes } from "@spotultra/server-core";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
+import { guid } from "./support/builders.mjs";
+
+const permissions = readCorpusJson("operation-permissions.json").operations;
+const allowed = (id, grant, values) => satisfiesScopes(permissions[id], grant, values);
+
+test("scope combinations preserve every AND and OR group including compound alternatives", () => {
+  assert.equal(allowed("fabric/153", ["Workspace.ReadWrite.All"]), false);
+  assert.equal(allowed("fabric/153", ["Capacity.ReadWrite.All", "Workspace.ReadWrite.All"]), true);
+  assert.equal(allowed("fabric/212", ["DataPipeline.Execute.All", "Item.Execute.All"]), false);
+  assert.equal(allowed("fabric/212", ["Item.Execute.All", "DataPipeline.ReadWrite.All"]), true);
+  assert.equal(allowed("power-bi/206", ["Report.ReadWrite.All"]), true);
+  assert.equal(allowed("power-bi/206", ["Report.Read.All"]), false);
+  assert.equal(allowed("power-bi/206", ["Report.Read.All", "Dataset.Read.All"]), true);
+  assert.equal(allowed("microsoft-graph/1", ["https://graph.microsoft.com/user.readbasic.all"]), true);
+});
+
+test("conditions distinguish presence, nonempty lists, item types, and opaque inputs", () => {
+  assert.equal(allowed("power-bi/4", ["Dataset.Read.All"], {}), true);
+  assert.equal(allowed("power-bi/4", ["Dataset.Read.All"], { "body:reports": [] }), true);
+  assert.equal(allowed("power-bi/4", ["Dataset.Read.All"], { "body:targetWorkspaces": [{}] }), false);
+  assert.equal(allowed("power-bi/4", ["Dataset.Read.All", "Report.Read.All"], { "body:reports": [{ id: guid(2) }] }), true);
+  assert.equal(allowed("power-bi/4", ["Dataset.Read.All", "Report.Read.All"], { "body:reports": [{}, { allowEdit: true }] }), false);
+  assert.equal(allowed("power-bi/208", ["Dataset.Read.All", "Report.Read.All"], { "body:allowSaveAs": false }), false);
+  assert.equal(allowed("fabric/837", ["Item.Read.All"], { "body:scopeType": "Tenant" }), true);
+  assert.equal(allowed("fabric/838", ["Item.Read.All"], { "body:scopeType": "Capacity" }), false);
+  assert.equal(allowed("fabric/443", ["Item.ReadWrite.All"], { "body:properties.autoSync": "Enabled" }), false);
+  assert.equal(allowed("fabric/446", ["Item.ReadWrite.All"], {}), false);
+  assert.equal(allowed("fabric/344", ["Notebook.ReadWrite.All"], { "body:type": "Notebook" }), true);
+  assert.equal(allowed("fabric/344", ["Notebook.ReadWrite.All"], { "body:type": "Warehouse" }), false);
+  assert.equal(allowed("fabric/350", ["Notebook.ReadWrite.All"], {}), false);
+  assert.equal(allowed("fabric/350", ["Item.Read.All"]), true);
+});
+
+test("the catalog describes permissions and 403 advice distinguishes granted alternatives from missing groups", async t => {
+  let grant = ["Workspace.Read.All"];
+  const api = await corpusRuntime(t, () => json({ errorCode: "InsufficientScopes" }, 403), {
+    credentials: { acquire: async () => "test", granted: async () => grant },
+  });
+  const id = "fabric/343";
+  const described = await operationHandlers.operation_describe(api, { id });
+  assert.deepEqual(described.delegated_scopes, permissions[id]);
+  const call = (id, input) => operationHandlers.operation_call(api, { id, input }, signal);
+  const input = { "path:workspaceId": guid(1) };
+  const first = await call(id, input);
+  assert.equal(first.http_status, 403);
+  assert.equal(first.scope_requirements_met, true);
+  assert.deepEqual(first.missing_scope_groups, []);
+  assert.match(first.scope_hint, /meets the documented/u);
+  grant = ["Workspace.ReadWrite.All"];
+  const partial = await call("fabric/153", { ...input, "body:capacityId": guid(2) });
+  assert.equal(partial.scope_requirements_met, false, JSON.stringify(partial));
+  assert.deepEqual(partial.missing_scope_groups, [["Capacity.ReadWrite.All"]]);
+  const item = await call("fabric/350", { ...input, "path:itemId": guid(2) });
+  assert.equal(item.scope_requirements_met, null);
+  assert.deepEqual(item.required_scopes, ["Item.Read.All", "Item.ReadWrite.All"]);
+  assert.ok(item.scope_requirements.all_of[0].any_of.includes("{itemType}.Read.All"));
+  assert.deepEqual(item.missing_scope_groups, []);
+  grant = undefined;
+  assert.match((await call(id, input)).scope_hint, /could not be checked/u);
+});
+
+test("active conditional requirements follow the actual request without sending input values back", async t => {
+  const api = await corpusRuntime(t, () => json({ errorCode: "InsufficientScopes" }, 403), {
+    credentials: { acquire: async () => "test", granted: async () => ["Dataset.Read.All"] },
+  });
+  const id = "power-bi/4";
+  const call = input => operationHandlers.operation_call(api, { id, input }, signal);
+  const dataset = { "body:datasets": [{ id: guid(3) }] };
+  const base = await call(dataset);
+  assert.equal(base.scope_requirements_met, true, JSON.stringify(base));
+  const extra = await call({ ...dataset, "body:reports": [{ id: guid(2), allowEdit: true }] });
+  assert.equal(extra.scope_requirements_met, false, JSON.stringify(extra));
+  assert.ok(extra.missing_scope_groups.some(group => group.length === 1 && group[0] === "Report.ReadWrite.All"));
+  assert.ok(!JSON.stringify(extra.scope_requirements).includes(guid(2)));
+});

@@ -52,4 +52,4 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
 }
 
 export const executorSettings = executionConfig.settings;
-export { documentedScopes, holdsAny } from "./scopes.js";
+export { satisfiesScopes } from "./scopes.js";

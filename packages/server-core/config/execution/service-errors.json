@@ -43,18 +43,11 @@
       401,
       403
     ],
-    "line": {
-      "source": "required[^\\n]*scope",
-      "flags": "iu"
-    },
-    "source_marker": "(`paths",
-    "scope": {
-      "source": "\\b[A-Z][A-Za-z]*(?:\\.[A-Z][A-Za-z]*)+\\b",
-      "flags": "gu"
-    },
-    "evidence_max_bytes": 262144,
+    "inherited": "This operation uses the delegated scopes of the request that started it. Check that request’s scope requirements.",
+    "unresolved": "Some delegated scope alternatives depend on the item type or a condition that cannot be determined from this request. Check scope_requirements and the service error before changing consent.",
+    "satisfied": "The signed-in account meets the documented delegated scope requirements. Check the service error and resource access.",
+    "missing_groups": "The signed-in account lacks a grant in one or more required groups. Each group in missing_scope_groups needs one of its listed alternatives.",
     "hint": "Microsoft documents these delegated scopes for this operation; the app may lack them or the user has not consented to them. Adding a permission to the app and signing in again with consent is a setup step.",
-    "line_break": "\n",
     "scope_separator": "/",
     "list_separator": ", ",
     "no_code": "none given",

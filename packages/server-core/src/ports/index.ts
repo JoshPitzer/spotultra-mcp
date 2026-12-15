@@ -1,3 +1,4 @@
+import type { DelegatedScopes } from "../shared/permissions.js";
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { InvocationContext } from "../shared/identity.js";
 import type { Sleep } from "../shared/wait.js";
@@ -8,6 +9,7 @@ import type { RequestLimits, RequestEnum } from "../requests/index.js";
 export type { InvocationContext } from "../shared/identity.js";
 
 export interface OperationEntry {
+  readonly delegated_scopes?: DelegatedScopes;
   readonly id: string;
   readonly provider: string;
   readonly plane: string;

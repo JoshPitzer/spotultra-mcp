@@ -60,7 +60,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
     const refused = unmatchedResponse(response, input.limits);
-    throw new OperationExecutorError(refused.code, { ...refused.details, ...await requiredScopes(input, operation.entry, response.status) });
+    throw new OperationExecutorError(refused.code, { ...refused.details, ...requiredScopes(operation.entry, response.status, values) });
   }
   const shared = {
     contract: operation.contract, variant, request, response,

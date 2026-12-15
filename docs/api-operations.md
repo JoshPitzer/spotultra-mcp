@@ -126,7 +126,7 @@ The authored server registers eight tools. Find their instructions with `spotult
 | --- | --- |
 | `operation_search` | Search the corpus by seven dimensions (action, resource, part, parent, scope, selection, access), provider, domain, area, method, path template or effect. Offline. |
 | `operation_hierarchy` | Browse provider, domain and area categories with counts. Offline. |
-| `operation_describe` | Summary, contract, documents, identity requirements, response shape and allowed input values, each stated once: the contract and form leave out what the catalog record or a slot already states. Offline. |
+| `operation_describe` | Summary, contract, documents, identity requirements, delegated scope declaration (`delegated_scopes`) when available, response shape and allowed input values, each stated once: the contract and form leave out what the catalog record or a slot already states. Offline. |
 | `operation_form` | Input slots as one table keyed by `key`, fixed and application-owned fields, enums, response variants with their `selectable_paths`, file-download statuses, and the inputs whose secret is never accepted (`secret_inputs`). Each fact is stated once. Offline. |
 | `operation_call` | Send one read or write and return its response; a write is sent at once. Also follows a `resume_token` or `lro_operation_id` with declared follow-up reads. |
 | `operation_result` | Read a saved response by its account-scoped `result` handle. Select fields, filter, search, or page through held records locally. |
@@ -179,7 +179,11 @@ A value given for an input with allowed values is mapped to one of them, and a n
 
 ### Refusals
 
-A 401 or 403 carries the scopes Microsoft documents for the operation (`required_scopes`). The hint that a permission is missing is given only when Microsoft's error code names a permission (`permission_code` in `server-core`'s `config/execution/service-errors.json`) or the answer gives no code; for any other code the hint says Microsoft's reason is not about permissions. A call to the Microsoft Entra directory while the optional directory lookup is not enabled is refused before anything is sent with `directory_lookup_not_enabled` and a `reason` that points to `spotultra_status`.
+For a 401 or 403, MCP evaluates the operation’s `delegated_scopes` against the request. When the corpus names required scopes, `scope_requirements.all_of` lists the applicable groups. Each group needs one of its `any_of` alternatives. The flat `required_scopes` list includes only concrete options for known conditions. An inherited requirement points back to the initiating operation.
+
+When MCP can inspect grants, `missing_scope_groups` lists the groups known to be unmet. `scope_requirements_met` is true when every group is satisfied, false when a required group is missing and null when an item type or condition remains unresolved. A satisfied scope check does not establish access to the resource. If Microsoft gives a different reason for refusal, `scope_hint` calls attention to that reason.
+
+A call to the Microsoft Entra directory while the optional directory lookup is not enabled is refused before anything is sent with `directory_lookup_not_enabled` and a `reason` that points to `spotultra_status`.
 
 A value for an input that takes a secret Spotultra never accepts is refused before any other check of the values. Such an input is a member the contract marks `sensitivity` `always` without `credential_input`, whatever its branch or scope, and a value given inside an enclosing key counts. An address with a user, a password or a query on a `uri_has_userinfo_or_query` member is one too. The refusal is `sensitive_input_unsupported`, with one violation `secret_refused` naming the input. The reply carries `guidance` with `instruction`, which tells the client not to ask the user for the secret and to guide the user through the change in the Power BI service, and `address`, the Manage connections and gateways page. All of these are in `server-core`'s `config/requests/secrets.json`. A plan, and a run when it starts, refuses such an answer with `answer_form_invalid` and the same violation and `guidance` in `error`. The value is never repeated. A literal on a credential input that takes a binding keeps `credential_refused`, and a member no contract declares keeps `unknown_member`.
 

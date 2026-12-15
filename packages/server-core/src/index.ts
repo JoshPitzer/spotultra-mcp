@@ -13,7 +13,7 @@ export { lifecycleConfig } from "./lifecycle/config.js";
 export { classifyOperationState, type LongRunningPolicy, type TrackingRead } from "./lifecycle/index.js";
 export { repeatedContinuation } from "./lifecycle/pagination.js";
 export { retainOperationDispatcher } from "./execution/dispatcher.js";
-export { documentedScopes, executorSettings, holdsAny } from "./execution/index.js";
+export { executorSettings, satisfiesScopes } from "./execution/index.js";
 export { scopeAdvice } from "./execution/scopes.js";
 export { ownerKey } from "./execution/tickets.js";
 export { heldBody } from "./execution/transport.js";

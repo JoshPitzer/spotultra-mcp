@@ -9,6 +9,7 @@ import { readInventory, readSelectors } from "./indexes.js";
 import { createCorpusReader } from "./reader.js";
 import { deprecatedViews } from "./deprecated.js";
 import { retiredViews } from "./retired.js";
+import { loadPermissions } from "./permissions.js";
 import { readLabels } from "./labels.js";
 import { createCatalogSearch } from "./search.js";
 import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js";
@@ -33,10 +34,10 @@ async function loadEntries(root: string): Promise<CatalogEntry[]> {
 }
 
 export async function createOperationCatalog(input: { readonly root: string }): Promise<OperationCatalog> {
-  const entries = await loadEntries(input.root);
+  const readText = createCorpusReader(input.root);
+  const entries = await loadPermissions(readText, await loadEntries(input.root));
   const labels = await readLabels(input.root, entries);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const readText = createCorpusReader(input.root);
   function entry(id: string): CatalogEntry {
     const found = byId.get(id);
     if (!found) throw new ApiOperationsError(shared.codes.operation_not_found, catalogConfig.errors.not_found.message);
