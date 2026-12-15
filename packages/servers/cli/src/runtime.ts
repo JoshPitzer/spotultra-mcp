@@ -4,6 +4,7 @@ import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
 import type { OperationStatusClassifier } from "./operations/lifecycle.js";
+import { loadRefreshPolicy } from "./operations/refresh-policy.js";
 import { loadJobPolicy } from "./operations/job-policy.js";
 import { checkOperations } from "./operations/bindings.js";
 import { SubjectLocks } from "./outcomes/subject-locks.js";
@@ -56,6 +57,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const checked = await checkOperations(corpus.catalog, [operationStatus.status, operationStatus.result]);
   const { operations, identities } = checked;
   const jobPolicy = await loadJobPolicy(corpus, checked);
+  const refreshPolicy = await loadRefreshPolicy(corpus, checked);
   let closed = false;
   const registry = new CliWorkLifetime();
   const downloads = createReplacingWriter(input.downloads_root);
@@ -63,6 +65,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     corpus,
     operationStatus,
     jobPolicy,
+    refreshPolicy,
     polling: { delay: () => executorSettings.lifecycle.default_delay_ms },
     payloads: createPayloadReader(),
     artifacts: createDownloadedArtifactReader(),

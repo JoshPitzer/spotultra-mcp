@@ -109,9 +109,9 @@ export async function body(call: Pick<Call, "artifacts">, answer: Reply): Promis
   return call.artifacts.body(answer.document);
 }
 
-export async function list(call: Pick<Call, "artifacts">, answer: Reply): Promise<readonly unknown[]> {
+export async function list(call: Pick<Call, "artifacts">, answer: Reply, member = collection): Promise<readonly unknown[]> {
   const value = await body(call, answer);
-  return isObject(value) && Array.isArray(value[collection]) ? value[collection] as unknown[] : [];
+  return isObject(value) && Array.isArray(value[member]) ? value[member] as unknown[] : [];
 }
 
 export function notFoundReply(answer: Reply): boolean {

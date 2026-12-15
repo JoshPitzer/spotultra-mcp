@@ -16,5 +16,9 @@
   "both": [
     "workspace",
     "personal"
-  ]
+  ],
+  "identifier": {
+    "source": "^[A-Za-z_][A-Za-z0-9_]*$",
+    "flags": "u"
+  }
 }

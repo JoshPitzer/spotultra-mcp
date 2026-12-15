@@ -47,14 +47,6 @@
     "inline": "InlineBase64",
     "file": "file"
   },
-  "refresh_body": {
-    "notify": "NoNotification",
-    "full": {
-      "type": "Full",
-      "apply_policy": false,
-      "table": "table"
-    }
-  },
   "schedule_body": {
     "enabled": true,
     "notify": "NoNotification"
@@ -70,7 +62,6 @@
       "PowerBIEntityNotFound"
     ]
   },
-  "daily_refresh_limit_status": 429,
   "executor": {
     "succeeded": "succeeded",
     "in_progress": "in_progress",

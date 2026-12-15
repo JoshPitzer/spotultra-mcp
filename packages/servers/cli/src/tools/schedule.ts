@@ -41,15 +41,15 @@ export function scheduleOf(args: JsonObject): Schedule {
   return { times: [...new Set(times)], timezone, days: [...new Set(days as string[])] };
 }
 
-async function scheduleKind(call: Call, on: Target, personal: boolean): Promise<ScheduleType> {
-  return (await refreshable(call, on, personal)) ? kinds.refreshable : kinds.not_refreshable;
+async function scheduleKind(step: StepContext, call: Call, on: Target, personal: boolean): Promise<ScheduleType> {
+  return (await refreshable(call, on, personal, step.environment.refreshPolicy)) ? kinds.refreshable : kinds.not_refreshable;
 }
 
 export async function readRefreshSchedule(step: StepContext): Promise<Final> {
   const on = target(step);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
-    const kind = await scheduleKind(call, on, personal);
+    const kind = await scheduleKind(step, call, on, personal);
     const operation = operationFor(rolesFor(call.operations, kind).read, personal);
     const answer = await read(call, operation, slotValues(operation, on));
     if (!answer.ok) return fileFailure(step, on, places.schedule, answer);
@@ -82,7 +82,7 @@ export async function configureSchedule(step: StepContext): Promise<Final> {
   const schedule = scheduleOf(step.args);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
-    const kind = await scheduleKind(call, on, personal);
+    const kind = await scheduleKind(step, call, on, personal);
     const roles = rolesFor(call.operations, kind);
     const operation = operationFor(roles.write, personal);
     const values = { days: [...schedule.days], times: [...schedule.times], timezone: schedule.timezone, ...operationsConfig.schedule_body };

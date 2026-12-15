@@ -1,14 +1,11 @@
-import { corpusRequestInputs, isObject, pattern, retiredError, shared, type OperationCatalog } from "@spotultra/server-core";
+import { corpusRequestInputs, pattern, retiredError, shared, type OperationCatalog } from "@spotultra/server-core";
 import { errors, refuse } from "../shared/errors.js";
+import { exact } from "./validation.js";
 import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation, OperationIdentity, Operations } from "./table.js";
 
 const { capabilities, schema } = operationsConfig;
 const admin = pattern(operationsConfig.admin_path);
-
-function exact(value: unknown, names: readonly string[]): value is Record<string, unknown> {
-  return isObject(value) && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
-}
 
 function binding(value: unknown, inputs: readonly string[]): ConfiguredOperation {
   if (!exact(value, schema.binding)) refuse(errors.bindings_invalid);

@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- The CLI server now requires `power-bi-refresh-execution.json` in the installed corpus for refresh requests, history matching and schedule selection. Update the corpus and restart MCP.
 - The CLI server now requires `fabric-job-execution.json` in the installed corpus. Update the corpus and restart MCP. Exclusive job requests return `uncertain` when a listed job has a missing or unknown state, so the CLI avoids starting a duplicate run.
 - The CLI server now reads API operation bindings from `cli-operation-bindings.json` in the corpus. Update the installed corpus and restart MCP. The CLI server cannot start if the file is missing or incompatible.
 - MCP reads delegated scope requirements from the corpus. `operation_describe` shows the alternatives for each required group, and 401 and 403 responses can identify which groups lack a grant. Update the installed corpus and restart MCP to keep permission advice and optional directory lookups available.
@@ -17,6 +18,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Fixed
 
+- A CLI refresh with a known request ID waits for its own history entry. A different refresh can no longer trigger a full-table follow-up in its place. The CLI reports `uncertain` when the match is ambiguous or the polling limit for missing records is reached.
 - Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.
 - OneLake undelete accepts a deletion ID selector or no selector. A path-prefixed selector is rejected before sending the request.
 

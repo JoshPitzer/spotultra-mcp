@@ -1,4 +1,3 @@
-import type { JsonObject } from "@spotultra/server-core";
 import { connectionListPlace, places, workspacePlace } from "../layout/paths.js";
 import { body, list, read, withCall } from "../operations/call.js";
 import { operationFor, slotValues, type Columns } from "../operations/table.js";
@@ -8,7 +7,6 @@ import { failureOf } from "../operations/call.js";
 import { guidArgument, readFor, target } from "./common.js";
 import { fileFailure, fileItem } from "./file-answers.js";
 import { operationsConfig } from "../operations/config.js";
-import { toolsConfig } from "./config.js";
 
 export async function readWorkspace(step: StepContext): Promise<Final> {
   const workspace = guidArgument(step, operationsConfig.arguments.workspace);
@@ -43,14 +41,15 @@ export async function readConnections(step: StepContext): Promise<Final> {
   });
 }
 
-function itemRead(columns: (step: StepContext) => Columns, place: readonly string[], listed: boolean, extra: () => Readonly<Record<string, unknown>> = () => ({})): (step: StepContext) => Promise<Final> {
+function itemRead(columns: (step: StepContext) => Columns, place: readonly string[], listed: boolean, extra?: (step: StepContext) => { top: number; collection: string }): (step: StepContext) => Promise<Final> {
   return async (step) => {
     const on = target(step);
     const chosen = columns(step);
     return withCall(step.environment, undefined, async (call) => {
-      const answer = await readFor(call, chosen, on, extra() as JsonObject);
+      const history = extra?.(step);
+      const answer = await readFor(call, chosen, on, history ? { top: history.top } : {});
       if (!answer.ok) return fileFailure(step, on, place, answer);
-      await fileItem(step, on, place, { answer: listed ? await list(call, answer) : await body(call, answer) });
+      await fileItem(step, on, place, { answer: listed ? await list(call, answer, history?.collection) : await body(call, answer) });
       return completed();
     });
   };
@@ -68,6 +67,6 @@ export async function readDataSources(step: StepContext): Promise<Final> {
     return completed();
   });
 }
-export const readRefreshHistory = itemRead(step => step.environment.operations.refresh_history, places.history, true, () => ({ top: toolsConfig.refresh.history_top }));
+export const readRefreshHistory = itemRead(step => step.environment.operations.refresh_history, places.history, true, step => step.environment.refreshPolicy.history);
 export const readModel = itemRead(step => step.environment.operations.read_model, places.model, false);
 export const readReport = itemRead(step => step.environment.operations.read_report, places.report, false);

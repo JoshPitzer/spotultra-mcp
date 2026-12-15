@@ -1,27 +1,20 @@
-import { addressParts, classifyOperationState, contractsConfig, isLoaded, isObject, pattern, requestMember, shared, type OperationCorpus } from "@spotultra/server-core";
+import { addressParts, classifyOperationState, contractsConfig, isLoaded, pattern, requestMember, shared, type OperationCorpus } from "@spotultra/server-core";
 import { sharedConfig } from "../shared/config.js";
 import { errors, refuse } from "../shared/errors.js";
 import type { CheckedOperations } from "./bindings.js";
+import { exact, word } from "./validation.js";
 import { operationsConfig } from "./config.js";
 
 type JobType = { readonly job_type: string; readonly parameter_type: string | null };
 
 const schema = operationsConfig.jobSchema;
-const identifier = pattern(schema.identifier);
+
 const utc = pattern(schema.utc);
 const zoned = pattern(schema.zone);
 const grammar = contractsConfig.grammar;
 
 function invalid(): never {
   refuse(errors.job_policy_invalid);
-}
-
-function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
-  return isObject(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
-}
-
-function word(value: unknown): value is string {
-  return typeof value === "string" && identifier.test(value) && !shared.addresses.reserved_member_names.includes(value);
 }
 
 function parse(doc: unknown, supported: readonly string[], allowed: readonly unknown[]) {
