@@ -3,7 +3,7 @@ import type { OperationStatusClassifier, PollingPolicy } from "./lifecycle.js";
 import type { DownloadedArtifactReader } from "./artifacts.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
-import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from "./table.js";
+import type { ConfiguredOperation, OperationIdentities, OperationIdentity, Operations } from "./table.js";
 
 const { executor: outcomes, item_not_found: notFound, collection_member: collection, failure_details: failureDetails } = operationsConfig;
 
@@ -22,6 +22,7 @@ export interface CallEnvironment {
   readonly operationStatus: OperationStatusClassifier;
   readonly polling: PollingPolicy;
   readonly artifacts: DownloadedArtifactReader;
+  readonly operations: Operations;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
 }
@@ -30,6 +31,7 @@ export interface Call extends CallSession {
   readonly operationStatus: OperationStatusClassifier;
   readonly polling: PollingPolicy;
   readonly artifacts: DownloadedArtifactReader;
+  readonly operations: Operations;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
 }
@@ -49,7 +51,7 @@ export class ReplyUnread extends Error {
 }
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
-  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, operationStatus: environment.operationStatus, polling: environment.polling, artifacts: environment.artifacts, identities: environment.identities, redact: environment.redact }));
+  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, operations: environment.operations, operationStatus: environment.operationStatus, polling: environment.polling, artifacts: environment.artifacts, identities: environment.identities, redact: environment.redact }));
 }
 
 function target(call: Call, operation: ConfiguredOperation): OperationIdentity {

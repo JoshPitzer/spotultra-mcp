@@ -7,7 +7,8 @@ import { createPayloadReader } from "../dist/src/layout/payload-files.js";
 import { createDownloadedArtifactReader } from "../dist/src/operations/artifact-files.js";
 import { body, list } from "../dist/src/operations/call.js";
 import { operationsConfig } from "../dist/src/operations/config.js";
-import { operationFor, operations } from "../dist/src/operations/table.js";
+import { operationFor } from "../dist/src/operations/table.js";
+import { operations } from "./support/bindings.mjs";
 import { settleWrite } from "../dist/src/tools/files.js";
 import { check, endsOf } from "../dist/src/work/step-lifecycle.js";
 
@@ -80,6 +81,7 @@ test("file settlement owns Buffer equality and uncertainty while readers own art
       args: { workspace: "00000000-0000-4000-8000-000000000002", item: "00000000-0000-4000-8000-000000000003", path: "data.bin", payload: "upload" },
       environment: {
         catalog: "/no-filesystem-needed",
+        operations,
         identities: new Map([[operation.id, {}]]),
         redact: (value) => value,
         payloads: {

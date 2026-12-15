@@ -1,6 +1,8 @@
 import { contractsConfig } from "../contracts/config.js";
 import { retiredError } from "../catalog/retired.js";
-import { createOperationExecutor as assembleExecutor, executorSettings } from "../execution/index.js";
+import type { CatalogEntry, OperationCatalog } from "../catalog/index.js";
+import { resolveRequestSlots } from "../requests/index.js";
+import { createOperationExecutor as assembleExecutor, createOperationResolver, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { conditionalEncodings, isLoaded, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
@@ -28,15 +30,13 @@ export function createOperationExecutor(input: OperationExecutorInput, uncertain
   return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now), createUncertainWrites(uncertainRoot));
 }
 
-export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {
-  const { catalog, sources } = input.corpus;
-  return createOperationExecutor({
+function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput, "providers" | "limits" | "catalog" | "contract" | "longRunning" | "lifecycle"> {
+  return {
     ...executorSettings,
     ...(catalog.longRunning ? {
       longRunning: catalog.longRunning,
       contract: { ...executorSettings.contract, lifecyclePlanes: { [contractsConfig.grammar.lifecycle_kinds.fabric_core_lro]: [catalog.longRunning.status.plane] } },
     } : {}),
-    ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     catalog: {
       async resolve(provider, id) {
         const entry = catalog.entry([provider, id].join(shared.paths.separator));
@@ -45,6 +45,24 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
       },
       readText: catalog.readText,
     },
+  };
+}
+
+export async function corpusRequestInputs(catalog: OperationCatalog, entry: CatalogEntry) {
+  const resolver = createOperationResolver(corpusSettings(catalog));
+  const operation = await resolver.load(entry.provider, entry.reference_id);
+  const slots = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, entry.fixed_query);
+  const wrappers = (operation.contract.requiredWrappers ?? [])
+    .filter(wrapper => wrapper.when === contractsConfig.grammar.required_wrapper_when.always)
+    .map(wrapper => shared.addresses.locations.body + shared.addresses.location_separator + wrapper.path);
+  return { slots, wrappers };
+}
+
+export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {
+  const { catalog, sources } = input.corpus;
+  return createOperationExecutor({
+    ...corpusSettings(catalog),
+    ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
     files: input.files ?? createFileReader(input.files_root),

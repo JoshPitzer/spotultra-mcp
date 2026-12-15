@@ -2,7 +2,7 @@ import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-cor
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
+import { type ConfiguredOperation, operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
@@ -51,8 +51,8 @@ async function fileRun(step: StepContext, on: Target, entry: JsonObject): Promis
   });
 }
 
-function history(personal: boolean): ConfiguredOperation {
-  return operationFor(operations.refresh_history, personal);
+function history(call: Call, personal: boolean): ConfiguredOperation {
+  return operationFor(call.operations.refresh_history, personal);
 }
 
 type Ending = { readonly entry: JsonObject } | { readonly final: Final };
@@ -71,7 +71,7 @@ interface RefreshValues {
 }
 
 async function awaitRun(step: StepContext, call: Call, on: Target, personal: boolean, requestId: unknown, after: unknown): Promise<Ending> {
-  const operation = history(personal);
+  const operation = history(call, personal);
   for (;;) {
     await call.sleep(call.polling.delay());
     const answer = await read(call, operation, slotValues(operation, { ...on, top: settings.history_top }));
@@ -106,7 +106,7 @@ function finished(entry: JsonObject, tables: readonly string[]): Final {
 }
 
 async function begin(call: Call, on: Target, personal: boolean, values: Readonly<Record<string, unknown>>, reported = true): Promise<Begun> {
-  const start = operationFor(operations.start_refresh, personal);
+  const start = operationFor(call.operations.start_refresh, personal);
   const answer = await write(call, start, slotValues(start, { ...on, ...values }));
   if (!answer.ok && !reported && answer.document.http_status === settings.not_refreshable.refused_status) return { final: completed({ status: settings.not_refreshable.status } satisfies RefreshValues) };
   if (!answer.ok) return { final: answer.document.http_status === operationsConfig.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
@@ -130,7 +130,7 @@ async function afterPlain(step: StepContext, call: Call, on: Target, personal: b
 }
 
 async function newestRefresh(call: Call, on: Target, personal: boolean): Promise<unknown> {
-  const latest = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.latest_top }));
+  const latest = await read(call, history(call, personal), slotValues(history(call, personal), { ...on, top: settings.latest_top }));
   if (!latest.ok) failure(latest);
   const newest = (await list(call, latest)).find(isObject);
   return newest === undefined ? null : idOf(newest) ?? null;
@@ -162,7 +162,7 @@ export async function settleRefresh(step: StepContext, ends: Ends): Promise<Fina
   const after = full ? handle.full_after : handle.last_refresh_id;
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     const personal = await isPersonal(call, on.workspace);
-    const answer = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.history_top }));
+    const answer = await read(call, history(call, personal), slotValues(history(call, personal), { ...on, top: settings.history_top }));
     if (!answer.ok) return uncertain(ends.unknown);
     const settled = async (again: Call, resumed: StepContext, entry: JsonObject): Promise<Final> => (full ? finished(entry, tables) : afterPlain(resumed, again, on, personal, tables, entry));
     const wait: Resume = {

@@ -2,7 +2,7 @@ import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-cor
 import { isGuid, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { type ConfiguredOperation, deployRoles, operationFor, operations, slotValues } from "../operations/table.js";
+import { type ConfiguredOperation, type Operations, deployRoles, operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
@@ -42,7 +42,7 @@ interface DeployHandle {
 function deployOf(step: StepContext): Deploy {
   const workspace = guidArgument(step, names.workspace);
   const type = step.args[names.type];
-  const roles = typeof type === "string" ? deployRoles(type) : undefined;
+  const roles = typeof type === "string" ? deployRoles(step.environment.operations, type) : undefined;
   if (roles === undefined) refuse(errors.input_invalid, names.type);
   const item = step.args[names.item] === undefined ? undefined : guidArgument(step, names.item);
   const columns = item === undefined ? roles.create : roles.update;
@@ -54,9 +54,9 @@ function definitionOf(operation: ConfiguredOperation): boolean {
   return operation.slots.parts !== undefined;
 }
 
-export function checkDeploy(args: Readonly<Record<string, unknown>>): void {
+export function checkDeploy(args: Readonly<Record<string, unknown>>, operations: Operations): void {
   if (args[names.item] === undefined) textOf(args[names.display_name], names.display_name);
-  const roles = typeof args[names.type] === "string" ? deployRoles(args[names.type] as string) : undefined;
+  const roles = typeof args[names.type] === "string" ? deployRoles(operations, args[names.type] as string) : undefined;
   const columns = roles === undefined ? undefined : args[names.item] === undefined ? roles.create : roles.update;
   if (columns === undefined || definitionOf(operationFor(columns, false))) payloadName(args);
 }
@@ -67,7 +67,7 @@ async function deployed(step: StepContext, call: Call, deploy: Deploy, result: u
   const on = { workspace: deploy.workspace, item: itemId };
   let url: unknown;
   if (deploy.type === operationsConfig.report_type) {
-    const report = await readFor(call, operations.read_report, on);
+    const report = await readFor(call, call.operations.read_report, on);
     const value = report.ok ? await body(call, report) : undefined;
     url = isObject(value) ? value[operationsConfig.report_url_member] : undefined;
   }

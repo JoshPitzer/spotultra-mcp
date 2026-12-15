@@ -30,7 +30,7 @@ function refusal(contract: string, error: unknown): Readonly<Record<string, unkn
   return { contract, reason: error.reason, ...(error.path === undefined ? {} : { path: error.path }) };
 }
 
-export function createOperationResolver(input: OperationExecutorInput): OperationResolver {
+export function createOperationResolver(input: Pick<OperationExecutorInput, "providers" | "contract" | "catalog" | "limits" | "longRunning">): OperationResolver {
   function providerForPlane(plane: string): string {
     const matches = Object.entries(input.providers).filter(([, policy]) => policy.plane === plane);
     if (matches.length !== 1) throw new OperationExecutorError(codes.provider_invalid);

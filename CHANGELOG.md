@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- The CLI server now reads API operation bindings from `cli-operation-bindings.json` in the corpus. Update the installed corpus and restart MCP. The CLI server cannot start if the file is missing or incompatible.
 - MCP reads delegated scope requirements from the corpus. `operation_describe` shows the alternatives for each required group, and 401 and 403 responses can identify which groups lack a grant. Update the installed corpus and restart MCP to keep permission advice and optional directory lookups available.
 - The corpus now specifies which writes MCP can verify after an uncertain response. Update the corpus and restart MCP to keep automatic verification for Power BI refreshes in My Workspace and group workspaces.
 - Fabric polling and CLI deployment recovery now use the same `lifecycle-policies.json` from the corpus. Update the installed corpus with this MCP build and restart the client. The server checks the policy, the referenced reads and the status enum before running operations.

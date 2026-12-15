@@ -1,0 +1,20 @@
+{
+  "document": "cli-operation-bindings",
+  "root": [
+    "document",
+    "operations"
+  ],
+  "binding": [
+    "id",
+    "name",
+    "path",
+    "slots"
+  ],
+  "workspace": [
+    "workspace"
+  ],
+  "both": [
+    "workspace",
+    "personal"
+  ]
+}

@@ -2,7 +2,7 @@ import { layoutConfig } from "../layout/config.js";
 import { places } from "../layout/paths.js";
 import { notFoundReply, read, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { target, type Target } from "./common.js";
@@ -29,7 +29,7 @@ async function onlyFile(step: StepContext, folder: string): Promise<string | und
 }
 
 async function readFrom(call: Call, on: Target, path: string): Promise<Reply> {
-  const operation = operationFor(operations.read_file, false);
+  const operation = operationFor(call.operations.read_file, false);
   return read(call, operation, slotValues(operation, { ...on, path }));
 }
 
@@ -38,7 +38,7 @@ export async function writeOneLakeFile(step: StepContext): Promise<Final> {
   const file = await onlyFile(step, upload.folder);
   if (file === undefined) return failed(stepError(errors.payload_invalid, upload.folder));
   return withCall(step.environment, upload.folder, async (call) => {
-    const operation = operationFor(operations.upload_file, false);
+    const operation = operationFor(call.operations.upload_file, false);
     const answer = await write(call, operation, slotValues(operation, { ...upload.on, path: upload.path }), { [operation.slots.content!]: { [operationsConfig.part.file]: file } });
     if (!answer.ok) return endOf(answer);
     await fileItem(step, upload.on, places.upload, { answer: { path: upload.path } });

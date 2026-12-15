@@ -2,7 +2,7 @@ import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-cor
 import { places } from "../layout/paths.js";
 import { body, list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { completed, failed, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { target, type Target } from "./common.js";
@@ -68,7 +68,7 @@ async function settled(step: StepContext, on: Target, instance: JsonObject, adop
 }
 
 async function awaitJob(step: StepContext, call: Call, on: Target, job: string, adopted = false): Promise<Final> {
-  const operation = operationFor(operations.job_instance, false);
+  const operation = operationFor(call.operations.job_instance, false);
   for (;;) {
     const answer = await read(call, operation, slotValues(operation, { ...on, job }));
     if (!answer.ok) return endOf(answer);
@@ -80,7 +80,7 @@ async function awaitJob(step: StepContext, call: Call, on: Target, job: string, 
 }
 
 async function running(call: Call, on: Target): Promise<JsonObject[] | undefined> {
-  const operation = operationFor(operations.job_instances, false);
+  const operation = operationFor(call.operations.job_instances, false);
   const answer = await read(call, operation, slotValues(operation, on));
   if (!answer.ok) return undefined;
   const value = await body(call, answer);
@@ -104,7 +104,7 @@ export async function runItemJob(step: StepContext): Promise<Final> {
       }
     }
     await step.record({ after: new Date().toISOString() } satisfies JobHandle);
-    const operation = operationFor(operations.run_job, false);
+    const operation = operationFor(call.operations.run_job, false);
     const answer = await write(call, operation, slotValues(operation, { ...job.on, job_type: job.jobType, execution: job.execution }));
     const instance = await body(call, answer);
     if (!isObject(instance) || instance[settings.status_member] === undefined) return answer.ok ? uncertain(stepError(errors.uncertain)) : endOf(answer);
@@ -126,7 +126,7 @@ export async function settleJob(step: StepContext, ends: Ends): Promise<Final | 
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     let id = typeof handle.job === "string" ? handle.job : undefined;
     if (id === undefined) {
-      const operation = operationFor(operations.job_instances, false);
+      const operation = operationFor(call.operations.job_instances, false);
       const answer = await read(call, operation, slotValues(operation, job.on));
       if (!answer.ok) return uncertain(ends.unknown);
       const sent = Date.parse(after);

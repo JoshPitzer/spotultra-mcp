@@ -1,4 +1,5 @@
 {
+  "cli_bindings": "cli-operation-bindings.json",
   "operation_permissions": "operation-permissions.json",
   "inventory_index": "index.json",
   "lifecycle_policies": "lifecycle-policies.json",

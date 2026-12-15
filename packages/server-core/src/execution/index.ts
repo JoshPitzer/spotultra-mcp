@@ -51,5 +51,6 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
   };
 }
 
+export { createOperationResolver } from "./resolve.js";
 export const executorSettings = executionConfig.settings;
 export { satisfiesScopes } from "./scopes.js";

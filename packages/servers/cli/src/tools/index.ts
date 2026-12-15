@@ -10,9 +10,10 @@ import { refreshModel, settleRefresh } from "./refresh.js";
 import { configureSchedule, readRefreshSchedule, scheduleOf, settleSchedule } from "./schedule.js";
 import { createShortcut, settleShortcut } from "./shortcuts.js";
 import { createWorkspace, findWorkspaces, listCapacities } from "./workspaces.js";
+import type { Operations } from "../operations/table.js";
 
 export interface ToolHandlers extends ToolWork {
-  readonly check?: (args: Readonly<Record<string, unknown>>) => void;
+  readonly check?: (args: Readonly<Record<string, unknown>>, operations: Operations) => void;
 }
 
 export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {

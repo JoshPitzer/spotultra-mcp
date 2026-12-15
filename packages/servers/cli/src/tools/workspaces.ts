@@ -2,7 +2,7 @@ import { isObject, sameNameKey, type JsonObject } from "@spotultra/server-core";
 import { capacityListPlace, workspaceListPlace, workspacePlace } from "../layout/paths.js";
 import { body, failureOf, list, read, ReplyUnread, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues, type Columns } from "../operations/table.js";
+import { operationFor, slotValues, type Columns } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer, textOf } from "../work/answers.js";
 import { completed, failed, uncertain, type Final, type StepContext } from "../work/steps.js";
@@ -28,7 +28,7 @@ function matchesOf(records: readonly unknown[], displayName: string): JsonObject
   return named(records, displayName).map((record) => ({ [keys.id]: record[idMember] as string, [keys.name]: nameOf(record) }));
 }
 
-async function listed(step: StepContext, call: Call, fileRefusal: boolean, columns: Columns = operations.list_workspaces, place: readonly string[] = workspaceListPlace()): Promise<Listed> {
+async function listed(step: StepContext, call: Call, fileRefusal: boolean, columns: Columns = call.operations.list_workspaces, place: readonly string[] = workspaceListPlace()): Promise<Listed> {
   const answer = await read(call, operationFor(columns, false), {});
   const inStep = place.slice(-1);
   if (!answer.ok) {
@@ -54,7 +54,7 @@ export async function findWorkspaces(step: StepContext): Promise<Final> {
 }
 
 async function sent(call: Call, values: Readonly<Record<string, unknown>>): Promise<Reply | undefined> {
-  const operation = operationFor(operations.create_workspace, false);
+  const operation = operationFor(call.operations.create_workspace, false);
   try {
     return await write(call, operation, slotValues(operation, values));
   } catch (error) {
@@ -102,7 +102,7 @@ function capacityOf(record: Record<string, unknown>): JsonObject {
 
 export async function listCapacities(step: StepContext): Promise<Final> {
   return withCall(step.environment, undefined, async (call) => {
-    const found = await listed(step, call, true, operations.list_capacities, capacityListPlace());
+    const found = await listed(step, call, true, call.operations.list_capacities, capacityListPlace());
     if ("refused" in found) return failed(failureOf(found.refused));
     return completed({ [keys.capacities]: found.records.filter((record): record is Record<string, unknown> => isObject(record)).map(capacityOf) });
   });

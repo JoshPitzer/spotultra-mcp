@@ -5,7 +5,7 @@ import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { queryFileLocation, queryFolderLocation } from "../layout/query-paths.js";
 import { body, read, withCall, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
+import { type ConfiguredOperation, operationFor, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, type Final, type StepContext } from "../work/steps.js";
@@ -62,7 +62,7 @@ async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, 
 }
 
 async function queryOperation(call: Call, on: Target): Promise<ConfiguredOperation> {
-  return operationFor(operations.execute_queries, await isPersonal(call, on.workspace));
+  return operationFor(call.operations.execute_queries, await isPersonal(call, on.workspace));
 }
 
 export async function readModelShape(step: StepContext): Promise<Final> {

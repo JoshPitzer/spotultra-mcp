@@ -1,4 +1,4 @@
-export { createCorpusExecutor, loadOperationCorpus, openCorpusCatalog, type OperationCorpus } from "./assembly/index.js";
+export { createCorpusExecutor, corpusRequestInputs, loadOperationCorpus, openCorpusCatalog, type OperationCorpus } from "./assembly/index.js";
 export { type CatalogEntry, type CatalogFilters, type OperationCatalog } from "./catalog/index.js";
 export { catalogConfig } from "./catalog/config.js";
 export { readInventory } from "./catalog/indexes.js";

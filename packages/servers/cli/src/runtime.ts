@@ -4,7 +4,7 @@ import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
 import type { OperationStatusClassifier } from "./operations/lifecycle.js";
-import { checkOperations } from "./operations/table.js";
+import { checkOperations } from "./operations/bindings.js";
 import { SubjectLocks } from "./outcomes/subject-locks.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
 import { CliWorkLifetime } from "./work/lifetime.js";
@@ -52,7 +52,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     result: trackingRead(policy.result),
     classify: body => classifyOperationState(policy, body),
   };
-  const identities = checkOperations(corpus.catalog, [operationStatus.status, operationStatus.result]);
+  const { operations, identities } = await checkOperations(corpus.catalog, [operationStatus.status, operationStatus.result]);
   let closed = false;
   const registry = new CliWorkLifetime();
   const downloads = createReplacingWriter(input.downloads_root);
@@ -62,6 +62,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     polling: { delay: () => executorSettings.lifecycle.default_delay_ms },
     payloads: createPayloadReader(),
     artifacts: createDownloadedArtifactReader(),
+    operations,
     identities,
     ...(input.uncertain_root === undefined ? {} : { uncertain_root: input.uncertain_root }),
     credentials: input.credentials,

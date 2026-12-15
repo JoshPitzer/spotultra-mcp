@@ -2,7 +2,7 @@ import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-cor
 import { isGuid, places } from "../layout/paths.js";
 import { list, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
 import { completed, failed, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { target, type Target } from "./common.js";
@@ -46,7 +46,7 @@ export async function bindConnections(step: StepContext): Promise<Final> {
   const on = target(step);
   const bindings = requested(step);
   return withCall(step.environment, undefined, async (call) => {
-    const operation = operationFor(operations.bind_connection, false);
+    const operation = operationFor(call.operations.bind_connection, false);
     const made: Binding[] = [];
     for (const binding of bindings) {
       await step.record({ sent: made.length + 1 } satisfies BindHandle);
@@ -69,7 +69,7 @@ export async function settleBind(step: StepContext, ends: Ends): Promise<Final |
   const sent = handle.sent;
   const unsent = typeof sent === "number" ? sent : 0;
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
-    const operation = operationFor(operations.item_connections, false);
+    const operation = operationFor(call.operations.item_connections, false);
     const answer = await read(call, operation, slotValues(operation, on));
     if (!answer.ok) return uncertain(ends.unknown);
     const there = new Set((await list(call, answer)).map((entry) => isObject(entry) ? String(entry[operationsConfig.connection_id_member]).toLowerCase() : ""));

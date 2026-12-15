@@ -2,7 +2,7 @@ import { isObject, type JsonObject } from "@spotultra/server-core";
 import { places } from "../layout/paths.js";
 import { notFoundReply, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
 import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { target, type Target } from "./common.js";
@@ -40,7 +40,7 @@ function leaves(value: JsonObject, prefix: string): Record<string, unknown> {
 export async function createShortcut(step: StepContext): Promise<Final> {
   const shortcut = shortcutOf(step);
   return withCall(step.environment, undefined, async (call) => {
-    const operation = operationFor(operations.create_shortcut, false);
+    const operation = operationFor(call.operations.create_shortcut, false);
     const values = { ...slotValues(operation, { ...shortcut.on, conflict: settings.conflict_policy, path: shortcut.path, name: shortcut.name }), ...leaves(shortcut.target, operation.slots.target!) };
     const answer = await write(call, operation, values);
     if (!answer.ok) return endOf(answer);
@@ -52,7 +52,7 @@ export async function createShortcut(step: StepContext): Promise<Final> {
 export async function settleShortcut(step: StepContext, ends: Ends): Promise<Final> {
   const shortcut = shortcutOf(step);
   return withCall(step.environment, undefined, async (call) => {
-    const operation = operationFor(operations.read_shortcut, false);
+    const operation = operationFor(call.operations.read_shortcut, false);
     const answer = await read(call, operation, slotValues(operation, { ...shortcut.on, path: shortcut.path, name: shortcut.name }));
     if (answer.ok) return completed({ path: shortcut.path, name: shortcut.name });
     return notFoundReply(answer) ? failed(ends.not_made) : uncertain(ends.unknown);

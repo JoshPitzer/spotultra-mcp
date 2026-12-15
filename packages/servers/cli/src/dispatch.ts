@@ -27,7 +27,7 @@ export function createWorkDispatcher(tools: readonly ToolDefinition[], toolHandl
     const tool = tools.find((candidate) => candidate.key === key)!;
     const handlers = toolHandlers[key];
     if (handlers !== undefined) {
-      handlers.check?.(request);
+      handlers.check?.(request, runtime.environment.operations);
       return begin(runtime.environment, tool, request, handlers, (args) => args);
     }
     return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf, signal);

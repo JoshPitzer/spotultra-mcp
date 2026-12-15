@@ -57,6 +57,8 @@ Inside the CLI server (`packages/servers/cli`), folders depend on `@spotultra/se
 
 ## Reference corpus
 
+Setup includes `cli-operation-bindings.json` in the sparse checkout. The [CLI server](../../packages/servers/cli/README.md) loads the operation IDs, names, paths and input mappings for its workspace and My Workspace calls from this file. It checks the bindings against its supported capabilities and the request slots available to the executor. Missing or incompatible bindings prevent the CLI server from starting. MCP enforces the administrative route restriction and retains control of execution and recovery.
+
 Setup includes `operation-permissions.json` in the sparse checkout. The catalog validates its declarations against every live operation and rejects malformed or incomplete files. The executor evaluates the applicable scope groups for permission advice. The planner checks grants against the same groups before offering optional directory lookups. MCP handles authentication, consent, grant inspection and enforcement.
 
 An older corpus without this file still loads. Operation-specific scope advice and optional directory lookups are unavailable until you update the installed corpus and restart MCP. The server no longer reads permission requirements from Markdown.
