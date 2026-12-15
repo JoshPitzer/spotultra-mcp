@@ -54,6 +54,7 @@ function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Pl
 function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferEncoding | undefined): string {
   const body = operation.contract.body;
   if (place.slot === BODY_ROOT && isBinaryBody(body)) return files.written.bytes;
+  if (place.slot === BODY_ROOT && body?.wireFormat === shared.text.wire_format) return files.written.plain_text;
   if (encoding === files.base64.encoding) return files.written.base64;
   if (encoding !== undefined) refuse(place.slot, files.messages.encoding_unknown);
   return body?.wireFormat === shared.xml.wire_format ? files.written.xml_text : files.written.json_text;

@@ -33,6 +33,7 @@
     "bytes": "bytes",
     "base64": "base64",
     "json_text": "json_text",
+    "plain_text": "plain_text",
     "xml_text": "xml_text",
     "from_base64": "from_base64"
   }

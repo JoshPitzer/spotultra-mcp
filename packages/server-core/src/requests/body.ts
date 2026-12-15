@@ -49,6 +49,13 @@ function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs):
   return value;
 }
 
+function serializeBody(value: unknown, format: string | undefined, policy: ComposeRequestInput["wire_policy"]): string {
+  if (format === shared.xml.wire_format) return serializeXml(value, policy);
+  if (format !== shared.text.wire_format) return JSON.stringify(value);
+  if (typeof value !== "string") throw new RequestCompositionError(errors.body_invalid);
+  return value;
+}
+
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
   if (!input.contract.body || input.wire_policy?.request_body === policy.request_body.none) return { preview: null };
   const bodyContract = input.contract.body;
@@ -93,7 +100,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
-  const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
+  const text = serializeBody(wireBody, bodyContract.wireFormat, input.wire_policy);
   const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);
   if (token.fills.length > 0 && xml || placeholderCount(text) + spooledPlaceholders !== token.fills.length) placeholderRefused();
   return {

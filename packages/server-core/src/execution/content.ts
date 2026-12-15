@@ -75,6 +75,7 @@ export function contentWriter(as: string): ContentWriter {
   if (as === written.base64) return base64Writer();
   if (as === written.from_base64) return fromBase64Writer();
   if (as === written.xml_text) return textWriter(escapedXml);
+  if (as === written.plain_text) return textWriter((text) => text);
   return textWriter(jsonText);
 }
 

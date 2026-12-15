@@ -31,6 +31,7 @@
   "response_header_wildcard_suffix": "*",
   "media_types": {
     "json": "application/json",
+    "plain_text": "text/plain",
     "octet_stream": "application/octet-stream",
     "xml": "application/xml",
     "multipart_form": "multipart/form-data"

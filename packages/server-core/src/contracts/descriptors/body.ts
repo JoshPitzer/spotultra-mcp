@@ -30,7 +30,7 @@ export function loadRequestBodySection(
     1,
     budget,
   );
-  const wire = loadWireFormat(context, obj);
+  const wire = loadWireFormat(context, obj, root);
   const membersRaw = readOwnDataValue(obj, KEYS.members);
   if (root.type === TYPES.object) {
     if (
