@@ -10,6 +10,7 @@ export { requestDescriptorAt, requiredWrapperResolves } from "./contracts/contro
 export { discriminatorApplies, enclosingPaths, loadOperationContractJson, membersOutsideScope, type DiscriminatorDefinition, type LoadedOperationContract, type ScopeLookup } from "./contracts/index.js";
 export { executionConfig } from "./execution/config.js";
 export { lifecycleConfig } from "./lifecycle/config.js";
+export { classifyOperationState, type LongRunningPolicy, type TrackingRead } from "./lifecycle/index.js";
 export { repeatedContinuation } from "./lifecycle/pagination.js";
 export { retainOperationDispatcher } from "./execution/dispatcher.js";
 export { documentedScopes, executorSettings, holdsAny } from "./execution/index.js";

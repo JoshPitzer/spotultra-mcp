@@ -19,7 +19,7 @@ export class PlanCatalog {
     const form = await this.corpus.form(id);
     const disagreement = scopeDisagreement(entry.document[KEYS.choices] ?? [], form);
     if (disagreement !== undefined) return disagreement;
-    this._operations.set(id, { id, contract_sha256: operation.contract_sha256, value_source_sha256: entry.sha256 });
+    this._operations.set(id, { id, contract_sha256: operation.contract_sha256, value_source_sha256: entry.sha256, ...(operation.lifecycle_sha256 ? { lifecycle_sha256: operation.lifecycle_sha256 } : {}) });
     return { operation, loaded: entry, form };
   }
 

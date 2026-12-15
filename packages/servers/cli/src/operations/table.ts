@@ -29,9 +29,10 @@ export const operations: Readonly<Record<keyof typeof operationsConfig.operation
 
 const admin = pattern(operationsConfig.admin_path);
 
-export function checkOperations(catalog: OperationCatalog): OperationIdentities {
+export function checkOperations(catalog: OperationCatalog, tracking: readonly ConfiguredOperation[] = []): OperationIdentities {
   const identities = new Map<string, OperationIdentity>();
-  for (const { workspace, personal } of Object.values(operations)) {
+  const columns: Columns[] = [...Object.values(operations), ...tracking.map(workspace => ({ workspace }))];
+  for (const { workspace, personal } of columns) {
     for (const configured of personal === undefined ? [workspace] : [workspace, personal]) {
       let entry;
       try { entry = catalog.entry(configured.id); } catch { refuse(errors.operation_mismatch, configured.id); }

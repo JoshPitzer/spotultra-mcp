@@ -29,8 +29,12 @@ async function fixture(t, refusals) {
   const downloads = await mkdtemp(join(tmpdir(), "refusals-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
   const index = JSON.parse(await readFile(join(corpusRoot, "index.json"), "utf8"));
-  const ids = { fabric: Object.fromEntries(operations.map((id) => [id.split("/")[1], index.ids.fabric[id.split("/")[1]]])) };
-  for (const id of operations) {
+  const policyFile = "lifecycle-policies.json";
+  await cp(join(corpusRoot, policyFile), join(root, policyFile));
+  const policy = JSON.parse(await readFile(join(root, policyFile), "utf8")).fabric_core_lro;
+  const included = [...operations, policy.status_operation, policy.result_operation];
+  const ids = { fabric: Object.fromEntries(included.map((id) => [id.split("/")[1], index.ids.fabric[id.split("/")[1]]])) };
+  for (const id of included) {
     await mkdir(join(root, id, "operation-contract"), { recursive: true });
     for (const file of files) await cp(join(corpusRoot, id, file), join(root, id, file));
   }

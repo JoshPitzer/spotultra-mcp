@@ -14,6 +14,7 @@ export function operationKey(owner: string, id: string): string {
 
 export async function linkedDigests(operation: ResolvedOperation, resolver: OperationResolver): Promise<Readonly<Record<string, string>>> {
   const references: OperationIdentityReference[] = [];
+  if (operation.longRunning) references.push(operation.longRunning.status, operation.longRunning.result);
   if (operation.contract.concurrency) references.push(operation.contract.concurrency.read);
   for (const variant of operation.contract.responseVariants ?? []) {
     const lifecycle = variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "accepted_with_reconciliation_read" }>;

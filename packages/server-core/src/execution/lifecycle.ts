@@ -1,4 +1,4 @@
-import { applyConcurrency, followPagination, header, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type PageSearch, type ReconciliationTracking } from "../lifecycle/index.js";
+import { applyConcurrency, followPagination, header, pollLongRunningOperation, reconcileAccepted, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type PageSearch, type ReconciliationTracking } from "../lifecycle/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
@@ -67,9 +67,9 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
     limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
   if (variant.lifecycle.kind === kinds.fabric_core_lro) {
-    const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];
-    if (!policy || typeof policy !== "object") throw new OperationExecutorError(codes.lifecycle_configuration_required);
-    return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
+    const policy = operation.longRunning;
+    if (!policy) throw new OperationExecutorError(codes.lifecycle_configuration_required);
+    return pollLongRunningOperation({ ...shared, policy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
   }
   if (variant.lifecycle.kind === kinds.accepted_with_reconciliation_read) {
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.follow ? { follow_itself: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });

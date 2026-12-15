@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { readFileSync } from "node:fs";
 import test, { mock } from "node:test";
+import { corpusRoot } from "./support/corpus.mjs";
 import * as core from "@spotultra/server-core";
 
 const configured = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8")).operations;
-const all = Object.values(configured).flatMap(Object.values);
-const corpus = { catalog: { entry(id) {
+const longRunning = structuredClone((await core.loadOperationCorpus({ corpus_root: corpusRoot })).catalog.longRunning);
+const all = [...Object.values(configured).flatMap(Object.values), longRunning.status, longRunning.result];
+const corpus = { catalog: { longRunning, entry(id) {
   const operation = all.find((entry) => entry.id === id);
   return { provider: id.split("/")[0], reference_id: id.split("/")[1], contract_sha256: "hash", operation: operation.name, path: operation.path };
 } } };
@@ -175,8 +177,9 @@ test("public invocation retains validation and identity acquisition failures wit
 
 test("runtime status classification retains raw equality, precedence and unknown values", async () => {
   const cli = await runtime();
-  const { lro } = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8"));
-  const policy = executorSettings.providers[lro.provider].lifecycle[lro.kind];
+  const policy = longRunning;
+  assert.equal(cli.environment.operationStatus.status.id, policy.status.id);
+  assert.equal(cli.environment.operationStatus.result.id, policy.result.id);
   const original = structuredClone(policy);
   const originalDelay = executorSettings.lifecycle.default_delay_ms;
   try {

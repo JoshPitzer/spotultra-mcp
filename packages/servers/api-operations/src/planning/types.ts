@@ -288,6 +288,7 @@ export interface FollowUp {
 export interface PlannedOperation {
   readonly id: string;
   readonly contract_sha256: string;
+  readonly lifecycle_sha256?: string;
   readonly value_source_sha256: string;
 }
 
@@ -348,6 +349,7 @@ export interface PlanningOperation {
   readonly summary: string;
   readonly effect: StepEffect;
   readonly contract_sha256: string;
+  readonly lifecycle_sha256?: string;
   readonly retired?: string;
   readonly deprecated?: string;
 }

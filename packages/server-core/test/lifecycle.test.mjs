@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { loadLongRunningPolicy } from "../dist/src/assembly/long-running.js";
+import { loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
 import { Agent } from "undici";
 import { readFile } from "node:fs/promises";
 import test, { after } from "node:test";
-import { followPagination, pollFabricOperation } from "../dist/src/lifecycle/index.js";
+import { followPagination, pollLongRunningOperation } from "../dist/src/lifecycle/index.js";
 import { createOperationTransport } from "../dist/src/execution/transport.js";
 
 const dispatcher = new Agent();
 after(() => dispatcher.close());
 
 const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
-const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
+const fixture = JSON.parse(await readFile(new URL("./support/settings.json", import.meta.url), "utf8"));
+const corpus_root = process.env[fixture.corpus_environment_variable] ?? fileURLToPath(new URL(fixture.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
+const { catalog } = await loadOperationCorpus({ corpus_root });
+const policy = catalog.longRunning;
 const origin = settings.providers.fabric.origins[0];
 const regional = "https://wabi-us-east2-b-primary-redirect.analysis.windows.net";
 const operationId = "62e06905-da1b-44c4-81f5-9cc23cdfcaf0";
@@ -31,7 +37,7 @@ function poll(headers, options = {}) {
     sleep: async () => undefined,
     dispatch: async (request) => { requested.push(request.url); return { status: 200, headers: {}, body: { status: "Succeeded" } }; },
   };
-  return pollFabricOperation({ ...input, ...options }).then((result) => ({ result, requested }));
+  return pollLongRunningOperation({ ...input, ...options }).then((result) => ({ result, requested }));
 }
 
 test("a status location on a regional host is accepted and polling still goes only to the request's own origin", async () => {
@@ -184,7 +190,7 @@ test("accepted polling and throttled reads wait for each service interval withou
   }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, dispatcher);
   const request = { method: "POST", url: `${origin}/v1/workspaces/a/notebooks/b/getDefinition`, headers: {} };
   const response = await dispatch(request);
-  const result = await pollFabricOperation({
+  const result = await pollLongRunningOperation({
     policy, contract: { responseVariants: [] }, variant: { status: 202, lifecycle: { kind: "fabric_core_lro" } },
     request, response, limits: settings.lifecycle, dispatch, sleep,
   });
@@ -193,4 +199,70 @@ test("accepted polling and throttled reads wait for each service interval withou
   assert.deepEqual(slept, [20000, 30000, 40000]);
   assert.deepEqual(requests.map(({ method, time }) => [method, time]), [["POST", 0], ["GET", 20000], ["GET", 50000], ["GET", 90000]]);
   assert.ok(requests.slice(1).every(({ path }) => path === `/v1/operations/${operationId}`));
+});
+
+async function changedPolicy(change) {
+  return loadLongRunningPolicy({
+    ...catalog,
+    async readText(file, bound) {
+      const text = await catalog.readText(file, bound);
+      if (file !== "lifecycle-policies.json") return text;
+      const document = JSON.parse(text);
+      change(document.fabric_core_lro);
+      return JSON.stringify(document);
+    },
+  });
+}
+
+test("the policy and its referenced reads are checked before execution", async () => {
+  for (const change of [
+    p => { p.status_operation = "fabric/116"; },
+    p => { p.result_operation = p.status_operation; },
+    p => { p.status_operation = "fabric/999999"; },
+    p => { p.operation_id_header = "bad\r\nheader"; },
+    p => { p.state_path = "missing"; },
+    p => { p.failed_values.push(p.pending_values[0]); },
+    p => { p.pending_values.pop(); },
+    p => { p.transient_result_statuses.push(200); },
+    p => { p.result_status_aliases = { 404: 201 }; },
+    p => { p.result_status_aliases = {}; },
+    p => { p.status_path_template = "https://other.example/status"; },
+  ]) await assert.rejects(changedPolicy(change), { code: "invalid_lro_policy" });
+  await assert.rejects(loadLongRunningPolicy({ ...catalog, readText: async () => { throw new Error("missing"); } }), { code: "invalid_lro_policy" });
+});
+
+test("the loaded corpus supplies the ID header and the state classifications for the poller and CLI", async () => {
+  const changed = await changedPolicy(p => {
+    p.operation_id_header = "x-test-handle";
+    [p.failed_values, p.succeeded_values] = [p.succeeded_values, p.failed_values];
+  });
+  assert.notEqual(changed.sha256, policy.sha256);
+  assert.equal(classifyOperationState(changed, { status: "Succeeded" }), "failed");
+  assert.equal(classifyOperationState(changed, { status: "Other" }), "unknown");
+  const { result } = await poll({ "x-test-handle": operationId }, { policy: changed });
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.operation_id, operationId);
+});
+
+test("result retrieval keeps the HTTP status distinct from the producer schema and handles transient results", async () => {
+  const variant = { status: 202, lifecycle: { kind: "fabric_core_lro", resultStatus: 201 } };
+  const contract = { responseVariants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" } }] };
+  for (const code of [200, 201, 202, 404, 409, 429, 400]) {
+    const requested = [];
+    const { result } = await poll({ "x-ms-operation-id": operationId }, {
+      variant, contract,
+      dispatch: async request => {
+        requested.push(request.url);
+        return request.url.endsWith("/result")
+          ? { status: code, headers: {}, body: { id: "created" } }
+          : { status: 200, headers: {}, body: { status: "Succeeded" } };
+      },
+    });
+    assert.deepEqual(requested, [origin + "/v1/operations/" + operationId, origin + "/v1/operations/" + operationId + "/result"]);
+    assert.equal(result.result_status, code);
+    if (code === 200 || code === 201) {
+      assert.equal(result.outcome, "completed");
+      assert.equal(result.response_contract_status, 201);
+    } else assert.equal(result.outcome, code === 400 ? "succeeded_result_unavailable" : "succeeded_result_pending");
+  }
 });

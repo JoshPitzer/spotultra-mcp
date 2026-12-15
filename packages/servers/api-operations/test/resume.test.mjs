@@ -1,28 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { context, corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
 import { executionConfig } from "@spotultra/server-core";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const settings = executionConfig.settings;
-const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
+const policy = readCorpusJson("lifecycle-policies.json").fabric_core_lro;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
 const followedRead = (lifecycle) => lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && (candidate.disposition === undefined || candidate.disposition === "poll"));
 const bodyState = (lifecycle) => followedRead(lifecycle)?.completion.path.startsWith("response:") !== false;
 const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET" && bodyState(lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle));
-const statusPath = policy.status_path_template.replace(policy.operation_id_placeholder, guid(7));
+const trackingPath = id => contractOf(id).path.replace("{operationId}", guid(7));
+const statusPath = trackingPath(policy.status_operation);
+const resultPath = trackingPath(policy.result_operation);
 const quick = settings.lifecycle.min_delay_ms;
 
 function longRunningService(calls, state) {
   return async (url, init) => {
     const target = new URL(url);
     calls.push(`${init.method} ${target.pathname}`);
-    if (target.pathname === `${statusPath}/result`) return json(state.result);
-    if (target.pathname === statusPath) return json({ status: state.statuses.length > 1 ? state.statuses.shift() : state.statuses[0] }, 200, { "retry-after": "1" });
+    if (target.pathname === resultPath) return json(state.result);
+    if (target.pathname === statusPath) return json({ [policy.state_path]: state.statuses.length > 1 ? state.statuses.shift() : state.statuses[0] }, 200, { "retry-after": "1" });
     return json({ error: { code: "NotExpected" } }, 404);
   };
 }
@@ -59,8 +61,10 @@ test("a long-running operation resumed by its operation id with wait_for_complet
     assert.ok(Date.now() - started < quick, `${id} fetched its result without pausing`);
     if (expected === undefined) assert.deepEqual([succeeded.outcome, succeeded.stop_reason, calls.length], ["completed", "succeeded_no_result", 1], id);
     else {
-      assert.deepEqual(calls, [`GET ${statusPath}`, `GET ${statusPath}/result`], id);
-      assert.notEqual(succeeded.outcome, "in_progress", id);
+      assert.deepEqual(calls, [`GET ${statusPath}`, `GET ${resultPath}`], id);
+      assert.equal(succeeded.result_status, 200, id);
+      assert.equal(succeeded.response_contract_status, expected, id);
+      assert.equal(succeeded.outcome, "completed", id);
       withResult += 1;
     }
   }

@@ -19,7 +19,7 @@ function memberValue(member, index, path) {
   switch (member.type) {
     case "boolean": return true;
     case "integer": case "number": return index + 1;
-    case "array": return [0, 1].map((at) => member.items?.members ? objectOf(member.items.members, at, path) : member.items?.type === "integer" ? at + 1 : `${path} ${at + 1}`);
+    case "array": return [0, 1].map((at) => memberValue(member.items ?? { type: "string" }, at, path));
     case "object": return member.members ? objectOf(member.members, index, path) : {};
     default:
       if (member.format === "uuid" || /(^id$|Id$|ID$)/u.test(path)) return guid(index + 1);

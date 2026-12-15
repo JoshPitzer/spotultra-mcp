@@ -30,12 +30,22 @@ export interface LifecycleLimits {
   readonly max_continuation_query_name_bytes: number;
 }
 
-export interface FabricLroPolicy {
-  readonly status_path_template: string;
-  readonly result_path_template: string;
+export interface TrackingRead {
+  readonly id: string;
+  readonly plane: string;
+  readonly spotultraId: string;
+  readonly name: string;
+  readonly path: string;
+  readonly host: string;
+  readonly parameter: string;
+}
+
+export interface LongRunningPolicy {
+  readonly sha256: string;
+  readonly status: TrackingRead;
+  readonly result: TrackingRead;
   readonly operation_id_placeholder: string;
   readonly operation_id_header: string;
-  readonly operation_id_pattern: string;
   readonly state_path: string;
   readonly pending_values: readonly unknown[];
   readonly succeeded_values: readonly unknown[];

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { readCorpusJson } from "./support/corpus.mjs";
 import { writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -58,6 +59,16 @@ async function runtime(t, documents, answer) {
   const root = await mkdtemp(join(tmpdir(), "undeclared-corpus-"));
   const downloads = await mkdtemp(join(tmpdir(), "undeclared-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
+  if (documents.some(doc => doc.response.variants.some(v => v.lifecycle.kind === "fabric_core_lro"))) {
+    const policies = readCorpusJson("lifecycle-policies.json");
+    const policy = policies.fabric_core_lro;
+    const read = id => readCorpusJson(id, "operation-contract", "operation-contract.json");
+    const status = read(policy.status_operation);
+    const ref = status.response.variants[0].members.find(m => m.name === policy.state_path).enum_ref;
+    await put(root, "lifecycle-policies.json", policies);
+    await put(root, `enum/${ref}/enum.json`, readCorpusJson("enum", String(ref), "enum.json"));
+    documents = [...documents, status, read(policy.result_operation)];
+  }
   await put(root, "index.json", { ids: { fabric: Object.fromEntries(documents.map((document) => [document.spotultra_id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
   for (const document of documents) {
     const folder = `fabric/${document.spotultra_id}`;

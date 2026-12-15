@@ -1,3 +1,5 @@
+import { contractsConfig } from "../contracts/config.js";
+import type { LongRunningPolicy } from "../lifecycle/index.js";
 import { acceptedValues, enumChoices, enumRefs, readCorpusEnum } from "../requests/enums.js";
 import { loadOperationContractJson, OperationContractError, type LoadedOperationContract } from "../contracts/index.js";
 import type { OperationExecutorInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
@@ -15,6 +17,7 @@ export interface ResolvedOperation {
   readonly contract: LoadedOperationContract;
   readonly enums: ReadonlyMap<number, RequestEnum>;
   readonly provider: ProviderPolicy;
+  readonly longRunning?: LongRunningPolicy;
 }
 
 export interface OperationResolver {
@@ -46,6 +49,9 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
     if (contract.plane !== entry.plane || contract.spotultraId !== id) throw new OperationExecutorError(codes.contract_invalid);
     const url = new URL(shared.http.origin_prefix + contract.host + contract.path);
     if (!policy.origins.includes(url.origin)) throw new OperationExecutorError(codes.endpoint_refused);
+    const tracked = contract.responseVariants.some(v => v.lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.fabric_core_lro);
+    const longRunning = tracked ? input.longRunning : undefined;
+    if (tracked && (!longRunning || contract.plane !== longRunning.status.plane || contract.host !== longRunning.status.host)) throw new OperationExecutorError(codes.lifecycle_configuration_required);
     const enums = new Map<number, RequestEnum>();
     await Promise.all(enumRefs(contract.sourceDocument).map(async (number) => {
       const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
@@ -53,7 +59,7 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
       if (loaded === undefined) throw new OperationExecutorError(codes.enum_invalid);
       enums.set(number, { id: number, type: loaded.type, values: acceptedValues(loaded), closed: loaded.closed, choices: enumChoices(loaded) });
     }));
-    return Object.freeze({ entry, contract, enums, provider: policy });
+    return Object.freeze({ entry, contract, enums, provider: policy, ...(longRunning ? { longRunning } : {}) });
   }
   return Object.freeze({ load, providerForPlane });
 }

@@ -212,6 +212,8 @@ The `operation_call` reply records the precondition beside `plane`, `id` and `ht
 
 ### Waiting for an operation to end
 
+For a Fabric long-running operation, the installed [lifecycle policy](architecture/data-and-configuration.md#reference-corpus) selects the status and result reads. Use the returned `operation_id` as `lro_operation_id` to resume. The result read can return HTTP 200 while the original create operation declares a 201 result. In that case `result_status` is 200 and `response_contract_status` is 201. If the contract declares no result, a successful status read completes the operation.
+
 `operation_call` follows a request the service answered with success but has not finished, with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. A contract may declare that follow on any success status (a `201` whose resource is still provisioning, a `200` that carries a job's state), not only on `202`.
 
 The linked read is found in one of two ways:

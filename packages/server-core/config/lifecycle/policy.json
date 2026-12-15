@@ -1,0 +1,9 @@
+{
+  "document": "lifecycle-policies",
+  "keys": [
+    "status_operation", "result_operation", "operation_id_header", "state_path",
+    "pending_values", "succeeded_values", "failed_values",
+    "transient_result_statuses", "result_status_aliases"
+  ],
+  "invalid": "The corpus lifecycle policy is missing or invalid. Update the corpus and restart the client."
+}

@@ -120,26 +120,6 @@
         }
       }
     },
-    "operation_result": {
-      "workspace": {
-        "id": "fabric/92",
-        "name": "LongRunningOperations_GetOperationResult",
-        "path": "/v1/operations/{operationId}/result",
-        "slots": {
-          "operation": "path:operationId"
-        }
-      }
-    },
-    "operation_state": {
-      "workspace": {
-        "id": "fabric/91",
-        "name": "LongRunningOperations_GetOperationState",
-        "path": "/v1/operations/{operationId}",
-        "slots": {
-          "operation": "path:operationId"
-        }
-      }
-    },
     "item_connections": {
       "workspace": {
         "id": "fabric/353",
@@ -610,10 +590,6 @@
     "in_progress": "in_progress",
     "failed": "failed",
     "download_files": "files"
-  },
-  "lro": {
-    "provider": "fabric",
-    "kind": "fabric_core_lro"
   },
   "collection_member": "value",
   "arguments": {

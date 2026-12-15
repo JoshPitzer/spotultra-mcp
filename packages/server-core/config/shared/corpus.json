@@ -1,5 +1,6 @@
 {
   "inventory_index": "index.json",
+  "lifecycle_policies": "lifecycle-policies.json",
   "routing_index": "routing-index.json",
   "enum_directory": "enum",
   "enum_document": "enum.json",

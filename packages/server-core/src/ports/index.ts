@@ -1,7 +1,7 @@
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { InvocationContext } from "../shared/identity.js";
 import type { Sleep } from "../shared/wait.js";
-import type { LifecycleLimits } from "../lifecycle/index.js";
+import type { LifecycleLimits, LongRunningPolicy } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import type { RequestLimits, RequestEnum } from "../requests/index.js";
 
@@ -37,7 +37,6 @@ export interface ProviderPolicy {
   readonly resource: string;
   readonly origins: readonly string[];
   readonly optional?: boolean;
-  readonly lifecycle?: Readonly<Record<string, unknown>>;
   readonly location_hosts?: readonly { readonly source: string; readonly flags: string }[];
 }
 
@@ -131,6 +130,7 @@ export interface OperationExecutorInput {
   readonly providers: Readonly<Record<string, ProviderPolicy>>;
   readonly limits: OperationExecutorLimits;
   readonly lifecycle: LifecycleLimits;
+  readonly longRunning?: LongRunningPolicy;
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;

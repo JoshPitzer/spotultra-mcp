@@ -14,6 +14,7 @@ const layout = shared.corpus;
 const readMethods: readonly string[] = [shared.http.methods.get, shared.http.methods.head];
 
 interface ContractHead {
+  readonly response?: { readonly variants?: readonly { readonly lifecycle?: { readonly kind?: string; readonly result_status?: number } }[] };
   readonly plane: string;
   readonly operation: string;
   readonly method: string;
@@ -48,6 +49,8 @@ export async function deriveEntry(root: string, reference: OperationReference): 
   const contract_path = file(layout.documents.contract);
   const [contractBytes, overview] = await Promise.all([readCorpusBytes(root, contract_path), readCorpusBytes(root, file(layout.documents.what_it_does))]);
   const contract = JSON.parse(decodeText(contractBytes)) as ContractHead;
+  const variants = contract.response?.variants;
+  const tracking = Array.isArray(variants) ? variants.find(v => v?.lifecycle?.kind === contractsConfig.grammar.lifecycle_kinds.fabric_core_lro)?.lifecycle : undefined;
   const description = parseMarkdown(decodeText(overview));
   const capability = description.fields[markdown.keys.capability] ?? "";
   const [domain = "", area = "", action = ""] = capability.split(derivation.capability_separator);
@@ -56,6 +59,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     domain, area, action, capability,
     operation: contract[contractKeys.operation], method: contract[contractKeys.method], path: contract[contractKeys.path], host: contract[contractKeys.host],
     effect: effectOf(contract), execution_identity: contract[contractKeys.execution_identity],
+    ...(tracking ? { long_running: { result_status: tracking.result_status } } : {}),
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),

@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import { retiredError } from "../catalog/retired.js";
 import { createOperationExecutor as assembleExecutor, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
@@ -31,6 +32,10 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
   const { catalog, sources } = input.corpus;
   return createOperationExecutor({
     ...executorSettings,
+    ...(catalog.longRunning ? {
+      longRunning: catalog.longRunning,
+      contract: { ...executorSettings.contract, lifecyclePlanes: { [contractsConfig.grammar.lifecycle_kinds.fabric_core_lro]: [catalog.longRunning.status.plane] } },
+    } : {}),
     ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     catalog: {
       async resolve(provider, id) {

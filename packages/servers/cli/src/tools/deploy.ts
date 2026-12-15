@@ -108,7 +108,7 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
   const operationId = handle.operation_id;
   if (typeof operationId !== "string") return uncertain(ends.unknown);
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
-    const stateOperation = operationFor(operations.operation_state, false);
+    const stateOperation = call.operationStatus.status;
     const state = await read(call, stateOperation, slotValues(stateOperation, { operation: operationId }));
     if (!state.ok) return uncertain(ends.unknown);
     const value = await body(call, state);
@@ -124,7 +124,7 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
     }
     if (current !== "succeeded") return uncertain(ends.unknown);
     if (deploy.item !== undefined) return deployed(step, call, deploy, undefined);
-    const resultOperation = operationFor(operations.operation_result, false);
+    const resultOperation = call.operationStatus.result;
     const result = await read(call, resultOperation, slotValues(resultOperation, { operation: operationId }));
     if (!result.ok) return uncertain(ends.unknown);
     return deployed(step, call, deploy, await body(call, result));

@@ -1,7 +1,8 @@
 import { isBinaryRoot } from "../contracts/index.js";
+import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { FabricLroPolicy, LifecycleInput, LifecycleResult } from "./types.js";
+import type { LongRunningPolicy, LifecycleInput, LifecycleResult } from "./types.js";
 import { active, delay, pause } from "./timing.js";
 import { trackingUrl } from "./urls.js";
 import { failureCode, LifecycleError } from "./errors.js";
@@ -9,10 +10,10 @@ import { header } from "./headers.js";
 import { lifecycleKinds, outcomes } from "./support.js";
 import { readPath } from "./paths.js";
 
-const { errors, fabric, stopReasons } = lifecycleConfig;
+const { errors, stopReasons } = lifecycleConfig;
 
-interface FabricLroInput extends LifecycleInput {
-  readonly policy: FabricLroPolicy;
+interface LongRunningInput extends LifecycleInput {
+  readonly policy: LongRunningPolicy;
   readonly operation_id?: string;
   readonly defer_polling?: boolean;
   readonly single_poll?: boolean;
@@ -24,8 +25,8 @@ function placeholderPieces(template: string, token: string): readonly [string, s
   return [before, after];
 }
 
-function operationUrl(input: FabricLroInput, id: string, result: boolean): string {
-  const template = result ? input.policy.result_path_template : input.policy.status_path_template;
+function operationUrl(input: LongRunningInput, id: string, result: boolean): string {
+  const template = result ? input.policy.result.path : input.policy.status.path;
   const token = input.policy.operation_id_placeholder;
   if (!token || !template.startsWith(shared.paths.separator) || template.startsWith(shared.paths.network_prefix)) throw new LifecycleError(errors.invalid_lro_policy);
   placeholderPieces(template, token);
@@ -35,28 +36,36 @@ function operationUrl(input: FabricLroInput, id: string, result: boolean): strin
   return target.href;
 }
 
-function operationId(input: FabricLroInput): string {
-  let pattern: RegExp;
-  try { pattern = new RegExp(fabric.operation_id_pattern_prefix + input.policy.operation_id_pattern + fabric.operation_id_pattern_suffix, fabric.operation_id_pattern_flags); } catch { throw new LifecycleError(errors.invalid_lro_policy); }
+const validId = pattern(shared.patterns.uuid);
+
+function operationId(input: LongRunningInput): string {
   const supplied = input.operation_id ?? header(input.response, input.policy.operation_id_header);
   const location = header(input.response, shared.http.headers.location);
   if (supplied !== undefined) {
-    if (!pattern.test(supplied)) throw new LifecycleError(errors.invalid_lro_operation_id);
+    if (!validId.test(supplied)) throw new LifecycleError(errors.invalid_lro_operation_id);
     if (input.operation_id === undefined && location !== undefined && trackingUrl(location, input.limits, new URL(input.request.url).origin).pathname !== new URL(operationUrl(input, supplied, false)).pathname) throw new LifecycleError(errors.invalid_lro_location);
     return supplied;
   }
   if (location === undefined) throw new LifecycleError(errors.lro_operation_id_missing);
-  const pieces = placeholderPieces(input.policy.status_path_template, input.policy.operation_id_placeholder);
+  const pieces = placeholderPieces(input.policy.status.path, input.policy.operation_id_placeholder);
   const parsed = trackingUrl(location, input.limits, new URL(input.request.url).origin);
   if (parsed.origin !== new URL(input.request.url).origin || parsed.search || !parsed.pathname.startsWith(pieces[0]) || !parsed.pathname.endsWith(pieces[1])) throw new LifecycleError(errors.invalid_lro_location);
   const encoded = parsed.pathname.slice(pieces[0].length, pieces[1].length ? -pieces[1].length : undefined);
   let id: string;
   try { id = decodeURIComponent(encoded); } catch { throw new LifecycleError(errors.invalid_lro_operation_id); }
-  if (!pattern.test(id) || parsed.href !== operationUrl(input, id, false)) throw new LifecycleError(errors.invalid_lro_operation_id);
+  if (!validId.test(id) || parsed.href !== operationUrl(input, id, false)) throw new LifecycleError(errors.invalid_lro_operation_id);
   return id;
 }
 
-export async function pollFabricOperation(input: FabricLroInput): Promise<LifecycleResult> {
+export function classifyOperationState(policy: LongRunningPolicy, body: unknown): "pending" | "failed" | "succeeded" | "unknown" {
+  const { value } = readPath(body, policy.state_path);
+  if (policy.pending_values.includes(value)) return "pending";
+  if (policy.failed_values.includes(value)) return "failed";
+  if (policy.succeeded_values.includes(value)) return "succeeded";
+  return "unknown";
+}
+
+export async function pollLongRunningOperation(input: LongRunningInput): Promise<LifecycleResult> {
   if (input.variant.lifecycle.kind !== lifecycleKinds.fabric_core_lro) throw new LifecycleError(shared.codes.lro_not_declared);
   let id: string;
   try { id = operationId(input); }
@@ -98,18 +107,15 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
       polls += 1;
     } catch (error) { return result(outcomes.in_progress, stopReasons.poll_unavailable, false, false, { failed_poll: failureCode(error) }); }
     if (!input.policy.status_http_statuses.includes(response.status)) return result(outcomes.in_progress, stopReasons.poll_refused, false, false, { failed_poll: { response } });
-    const state = readPath(response.body, input.policy.state_path);
-    if (!state.present) return result(outcomes.in_progress, stopReasons.poll_response_invalid, false, false);
-    if (input.policy.pending_values.some((value) => value === state.value)) {
+    const state = classifyOperationState(input.policy, response.body);
+    if (state === "unknown") return result(outcomes.in_progress, stopReasons.poll_response_invalid, false, false);
+    if (state === "pending") {
       delayMs = delay(response, input.limits, shared.http.headers.retry_after);
       if (once) return result(outcomes.in_progress, stopReasons.checked_once, false, false);
       continue;
     }
-    const failed = input.policy.failed_values.some((value) => value === state.value);
-    const succeeded = input.policy.succeeded_values.some((value) => value === state.value);
-    if (!failed && !succeeded) return result(outcomes.in_progress, stopReasons.poll_response_invalid, false, false);
     operationStatus = response.status;
-    if (failed) return result(outcomes.failed, stopReasons.operation_failed, true, true, { retry_after_ms: 0 });
+    if (state === "failed") return result(outcomes.failed, stopReasons.operation_failed, true, true, { retry_after_ms: 0 });
     const expected = input.variant.lifecycle.resultStatus;
     if (expected === undefined) return result(outcomes.completed, stopReasons.succeeded_no_result, true, true, { retry_after_ms: 0 });
     const resultVariant = input.contract.responseVariants.find((variant) => variant.status === expected);

@@ -29,6 +29,7 @@ function executor(t, fetch, corpusBased = false, sleep) {
     ? createCorpusExecutor({ corpus, downloads_root: root, credentials, fetch, sleep })
     : createOperationExecutor({
       ...executorSettings,
+      longRunning: corpus.catalog.longRunning,
       catalog: { resolve: async (provider, id) => corpus.catalog.entry(`${provider}/${id}`), readText: corpus.catalog.readText },
       credentials, fetch, sleep,
       downloads: createDownloadWriter(root),

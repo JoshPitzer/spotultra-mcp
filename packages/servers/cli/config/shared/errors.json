@@ -4,6 +4,7 @@
   "tools_unmatched": { "code": "cli_tools_invalid", "message": "The configured CLI tools and the server's tool handlers do not match." },
   "roots_missing": { "code": "cli_roots_missing", "message": "The CLI server was started without its catalog or downloads folder." },
   "identity_invalid": { "code": "cli_identity_invalid", "message": "The selected Microsoft account context is unavailable." },
+  "tracking_missing": { "code": "cli_tracking_missing", "message": "The installed corpus lacks long-running operation tracking. Update the corpus and restart the client." },
   "operation_mismatch": { "code": "cli_operation_mismatch", "message": ["The installed operations corpus does not hold the operation this server is configured for at ", ": its name or its path differs. Update the corpus or the server."] },
   "operation_admin": { "code": "cli_operation_admin", "message": ["The operation configured at ", " is an administrator's operation, which this server never uses."] },
   "input_invalid": { "code": "input_invalid", "message": ["The input ", " is missing or not valid for this tool."] },

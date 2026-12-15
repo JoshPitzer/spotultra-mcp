@@ -1,9 +1,8 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
+import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, classifyOperationState, executorSettings, shared, type TrackingRead, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
-import { operationsConfig } from "./operations/config.js";
 import type { OperationStatusClassifier } from "./operations/lifecycle.js";
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/subject-locks.js";
@@ -42,23 +41,24 @@ export interface CliRuntime {
 export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRuntime> {
   if (input.catalog_root === undefined || input.downloads_root === undefined) refuse(errors.roots_missing);
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
-  const identities = checkOperations(corpus.catalog);
+  const policy = corpus.catalog.longRunning;
+  if (!policy) refuse(errors.tracking_missing);
+  const trackingRead = (target: TrackingRead) => ({
+    id: target.id, path: target.path, name: target.name,
+    slots: { operation: shared.addresses.locations.path + shared.addresses.location_separator + target.parameter },
+  });
+  const operationStatus: OperationStatusClassifier = {
+    status: trackingRead(policy.status),
+    result: trackingRead(policy.result),
+    classify: body => classifyOperationState(policy, body),
+  };
+  const identities = checkOperations(corpus.catalog, [operationStatus.status, operationStatus.result]);
   let closed = false;
   const registry = new CliWorkLifetime();
   const downloads = createReplacingWriter(input.downloads_root);
   const environment: CliRuntimeEnvironment = {
     corpus,
-    operationStatus: {
-      classify(body) {
-        const provider = executorSettings.providers[operationsConfig.lro.provider as keyof typeof executorSettings.providers] as { readonly lifecycle?: Readonly<Record<string, unknown>> };
-        const policy = provider.lifecycle?.[operationsConfig.lro.kind] as { readonly pending_values: readonly unknown[]; readonly failed_values: readonly unknown[]; readonly succeeded_values: readonly unknown[]; readonly state_path: string };
-        const current = isObject(body) ? body[policy.state_path] : undefined;
-        if (policy.pending_values.some((pending) => pending === current)) return "pending";
-        if (policy.failed_values.some((failure) => failure === current)) return "failed";
-        if (policy.succeeded_values.some((success) => success === current)) return "succeeded";
-        return "unknown";
-      },
-    } satisfies OperationStatusClassifier,
+    operationStatus,
     polling: { delay: () => executorSettings.lifecycle.default_delay_ms },
     payloads: createPayloadReader(),
     artifacts: createDownloadedArtifactReader(),

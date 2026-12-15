@@ -757,7 +757,7 @@
           "lro_operation_id": {
             "type": "string",
             "minLength": 1,
-            "description": "{\"id\":\"<id of the operation that started it>\",\"lro_operation_id\":\"<GUID>\"} checks a Fabric long-running operation when you have no usable resume_token, e.g. it expired: the GUID is the reply's response.headers x-ms-operation-id. Send no input; select, limits and wait_for_completion apply."
+            "description": "{\"id\":\"<id of the operation that started it>\",\"lro_operation_id\":\"<GUID>\"} checks a Fabric long-running operation when you have no usable resume_token, e.g. it expired: use the operation_id returned by the original call. Send no input; select, limits and wait_for_completion apply."
           },
           "wait_for_completion": {
             "type": "boolean",
