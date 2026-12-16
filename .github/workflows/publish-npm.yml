@@ -6,6 +6,10 @@ on:
         description: Existing reviewed GitHub release tag to publish
         type: string
         required: false
+      verify_only:
+        description: Test signing without checking npm version availability or publishing
+        type: boolean
+        default: false
       publish:
         description: Publish the selected v0.x.y beta tag after all checks
         type: boolean
@@ -17,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: ${{ !inputs.publish }}
+    if: ${{ !inputs.publish || inputs.verify_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -31,7 +35,9 @@ jobs:
         run: |
           mkdir -p release
           npm pack ./packages/spotultra-mcp --pack-destination release
-          npm publish ./release/*.tgz --dry-run --ignore-scripts
+      - name: Check package publication against npm
+        if: ${{ !inputs.verify_only }}
+        run: npm publish ./release/*.tgz --dry-run --ignore-scripts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: npm-release
@@ -106,7 +112,7 @@ jobs:
           path: provenance.intoto.jsonl
           if-no-files-found: error
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.verify_only && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     environment: npm
     env:
