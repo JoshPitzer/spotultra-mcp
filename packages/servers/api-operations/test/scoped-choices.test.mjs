@@ -170,7 +170,7 @@ async function setup(t) {
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   const sent = [];
   const runtime = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),

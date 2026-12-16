@@ -31,7 +31,7 @@ async function place(t) {
 }
 
 const exists = (path) => stat(path).then(() => true, () => false);
-const contentOnly = ["enum", "fabric", "index.json", "power-bi", "routing-index.json", "servers", "value-source-rules.json"];
+const contentOnly = ["enum", "fabric", "index.json", "planning", "power-bi", "routing-index.json", "servers"];
 
 test("the shipped default corpus repository is the official corpus repository", () => {
   assert.equal(shippedRepository, "https://github.com/JoshPitzer/spotultra-corpus.git");
@@ -247,7 +247,7 @@ test("a corpus whose rules this build cannot read is reported as plans unavailab
   const { directory, state, parent, data } = await place(t);
   const env = cliEnvironment({ shippedTo: repo });
   await run(["setup", "--data-home", parent, ...state], env, directory);
-  const rules = join(data, corpus, "value-source-rules.json");
+  const rules = join(data, corpus, "planning/value-source-rules.json");
   const { sets: _sets, ...withoutSets } = JSON.parse(await readFile(rules, "utf8"));
   await writeFile(rules, JSON.stringify(withoutSets));
   const status = await run(["status", ...state], env, directory);

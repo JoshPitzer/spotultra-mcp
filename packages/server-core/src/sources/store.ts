@@ -17,6 +17,7 @@ interface ValueSourceOperation {
 type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
+const rulesName = layout.rules_file.split(shared.paths.separator).at(-1);
 const statuses = sourcesConfig.statuses as { readonly [K in ValueSourceStatus]: K };
 
 function corpusPath(...segments: string[]): string {
@@ -45,7 +46,7 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   const addresses = document[KEYS.members].map((entry) => entry[KEYS.member]);
   const repeated = addresses.find((address, index) => addresses.indexOf(address) !== index);
   if (repeated !== undefined) return failure(errors.operation.shape, interleave(errors.violations.repeated_entry, [repeated, errors.violations.path_root + errors.violations.path_member + KEYS.members]));
-  if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== layout.rules_file) return failure(errors.operation.identity, file);
+  if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== rulesName) return failure(errors.operation.identity, file);
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }
 

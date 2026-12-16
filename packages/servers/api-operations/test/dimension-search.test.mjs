@@ -51,7 +51,7 @@ async function corpus(t) {
   await write(root, "fabric/3/dimensions/01.json", { plane: "fabric", id: "3", confidence: 9, values: { ...listReports, resource: "unindexedthing" }, problems: [], written_at: "2026-12-12T00:00:00+00:00" });
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules());
+  await write(root, "planning/value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;
 }

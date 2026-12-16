@@ -41,7 +41,7 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   await write(root, "cli/exchange/tools.yaml", "other: excluded\n");
   await write(root, "cli/config/settings.yaml", "other: excluded\n");
   await write(root, "cli/README.md", "excluded\n");
-  await write(root, "value-source-rules.json", JSON.stringify({}));
+  await write(root, "planning/value-source-rules.json", JSON.stringify({}));
   await write(root, "enum/1/enum.json", "{}");
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) {
     const identity = { plane: plane === "fabric" ? "Fabric" : "PowerBI", spotultra_id: id, operation: "Things_Get", execution_identity: "either" };
@@ -99,7 +99,8 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.equal(result.ref, "main");
   const installed = join(data, directory);
   const names = (await readdir(installed)).filter((name) => name !== ".git").sort();
-  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "power-bi", "routing-index.json", "servers", "value-source-rules.json"]);
+  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "planning", "power-bi", "routing-index.json", "servers"]);
+  assert.deepEqual(await readdir(join(installed, "planning")), ["value-source-rules.json"]);
   assert.deepEqual((await readdir(join(installed, "cli"))).sort(), ["exchange", "model"]);
   assert.deepEqual((await readdir(join(installed, "cli/exchange"))).sort(), ["deployment.json", "operations.yaml", "responses.json", "schedules.json"]);
   assert.deepEqual(await readdir(join(installed, "cli/model")), ["queries.json"]);
@@ -164,9 +165,9 @@ test("a corpus that fails validation is never installed, and a failed update ret
   assert.match(refused.error.message, /fixture refused/u);
   assert.deepEqual(await readdir(data), []);
   const first = await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "value-source-rules.json", JSON.stringify({ broken: true }));
+  await write(repo, "planning/value-source-rules.json", JSON.stringify({ broken: true }));
   git(repo, "commit", "--quiet", "-am", "broken");
-  const rejectBroken = inspector(async (root) => !(await readFile(join(root, "value-source-rules.json"), "utf8")).includes("broken"));
+  const rejectBroken = inspector(async (root) => !(await readFile(join(root, "planning/value-source-rules.json"), "utf8")).includes("broken"));
   const undone = await setupCorpus(input(data, { repository: repo, update: true, inspector: rejectBroken }));
   assert.equal(undone.error.code, "corpus_update_invalid");
   assert.equal(git(join(data, directory), "rev-parse", "HEAD"), first.commit);

@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- MCP installs and reads the shared rules from `planning/value-source-rules.json`. Update the corpus with this build and restart the client. Each operation still identifies the rules by filename.
 - MCP reads cross-plane list relationships from each originating list’s value-source document. Update the corpus and restart the client. Inspection still reports the number of supplementary reads and no longer reports a separate file path.
 - MCP no longer installs or validates `capability-gaps.json`. Status replies omit `capability_gaps`, and search replies omit `capability_gaps_unavailable`. The relevant operation summaries now explain item access and workspace roles.
 - Update the installed corpus with this MCP build and restart the client. MCP requires delegated scopes on each live operation and a validated Microsoft service error profile. `operation_describe` shows scope alternatives, and permission errors can identify missing grants.

@@ -164,7 +164,7 @@ async function syntheticRuntime(t) {
   await write(root, "index.json", { ids: { fabric: { 91: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules(shape));
+  await write(root, sourcesConfig.layout.rules_file, rules(shape));
   const calls = [];
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async (url) => { calls.push(url); return new Response("{}", { status: 404 }); } });
   t.after(() => runtime.close());

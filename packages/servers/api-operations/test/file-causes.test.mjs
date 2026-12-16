@@ -80,7 +80,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   await write(corpus, "fabric/344/search-terms.md", "## Search terms\n\n1. create an item\n");
   await copyServiceDiagnostics(corpus);
   await write(corpus, "routing-index.json", { entries: [] });
-  await write(corpus, "value-source-rules.json", rules);
+  await write(corpus, "planning/value-source-rules.json", rules);
   const files = folder(dataRoot);
   const fetched = [];
   const runtime = await createApiOperationsRuntime({

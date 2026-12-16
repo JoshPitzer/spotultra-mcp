@@ -38,7 +38,7 @@ async function fixture(t, refusals) {
     for (const file of files) await cp(join(corpusRoot, id, file), join(root, id, file));
   }
   await cp(join(corpusRoot, "enum"), join(root, "enum"), { recursive: true });
-  await cp(join(corpusRoot, "value-source-rules.json"), join(root, "value-source-rules.json"));
+  await cp(join(corpusRoot, "planning/value-source-rules.json"), join(root, "planning/value-source-rules.json"));
   await writeFile(join(root, "index.json"), JSON.stringify({ ids }));
   await copyServiceDiagnostics(root);
   await writeFile(join(root, "routing-index.json"), JSON.stringify({ entries: [] }));

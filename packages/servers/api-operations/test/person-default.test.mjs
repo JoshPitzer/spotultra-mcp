@@ -137,7 +137,7 @@ async function setup(t, granted = ["User.Read.All"]) {
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   const state = { reads: [], sent: [] };
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
   const runtime = await createApiOperationsRuntime({

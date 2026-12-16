@@ -36,7 +36,7 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
   }
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules());
+  await write(root, "planning/value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;
 }

@@ -114,7 +114,7 @@ async function setup(t, variant = {}) {
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   const state = { reads: [], sent: [], nextPage: undefined, loop: false, endless: false, failLater: false, paths: undefined, schemas: ["dbo", "sales"], schemasFailLater: false, tables: undefined, tablesFail: undefined };
   const json = (value, headers = {}, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
   const runtime = await createApiOperationsRuntime({

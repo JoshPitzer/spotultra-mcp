@@ -66,7 +66,7 @@ async function corpus(t, document = contract) {
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
   await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
   return root;
 }
