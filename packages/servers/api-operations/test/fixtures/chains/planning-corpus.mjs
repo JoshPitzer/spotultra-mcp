@@ -8,10 +8,13 @@ function slotKey(name) {
   return `${location}:${path.split(/[.[]/u)[0]}`;
 }
 
-export const noKin = Object.freeze({ status: "absent", file: "in-kind-lists.json", count: 0, reads: () => [] });
+export const noKin = Object.freeze({ status: "absent", count: 0, reads: () => [] });
 
-export function planningCorpus({ status = "available", kin = noKin, deprecated = {}, deprecatedInputs = {} } = {}) {
-  const loaded = new Map(operationIds.map((id) => [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(documentOf(id))).digest("hex"), document: documentOf(id) }]));
+export function planningCorpus({ status = "available", kin = noKin, documents = {}, deprecated = {}, deprecatedInputs = {} } = {}) {
+  const loaded = new Map(operationIds.map((id) => {
+    const document = documents[id] ?? documentOf(id);
+    return [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(document)).digest("hex"), document }];
+  }));
   const index = parentReaders(operationIds.map((id) => ({ id, path: operations[id].path, method: operations[id].effect === "read" ? "GET" : "POST", effect: operations[id].effect })), (id) => loaded.get(id));
   return {
     readers: (source) => index.readers(source),

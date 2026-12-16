@@ -1,6 +1,5 @@
 {
   "rules_file": "value-source-rules.json",
-  "kin_file": "in-kind-lists.json",
   "operation_document": "operation-contract/operation-contract-value-source.json",
   "file_max_bytes": 1048576,
   "read_concurrency": 32,

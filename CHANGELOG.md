@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- MCP reads cross-plane list relationships from each originating list’s value-source document. Update the corpus and restart the client. Inspection still reports the number of supplementary reads and no longer reports a separate file path.
 - MCP no longer installs or validates `capability-gaps.json`. Status replies omit `capability_gaps`, and search replies omit `capability_gaps_unavailable`. The relevant operation summaries now explain item access and workspace roles.
 - Update the installed corpus with this MCP build and restart the client. MCP requires delegated scopes on each live operation and a validated Microsoft service error profile. `operation_describe` shows scope alternatives, and permission errors can identify missing grants.
 - The CLI reads operation bindings, schedules, deployment roles, response fields and model queries from the corpus. It checks them against the supported operations and request inputs at startup.
@@ -18,6 +19,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Fixed
 
+- With the updated corpus, direct Power BI capacity reads retain `users` when supplied, including empty arrays. Admin capacity reads also retain `azureResourceId` on rows that contain it.
 - The CLI identifies missing items and OneLake paths using each read operation’s HTTP status and service code. Separate recovery rules keep an interrupted write uncertain when the read cannot establish its outcome.
 - A CLI refresh with a known request ID waits for its own history entry. A different refresh can no longer trigger a full-table follow-up in its place. The CLI reports `uncertain` when the match is ambiguous or the polling limit for missing records is reached.
 - Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.

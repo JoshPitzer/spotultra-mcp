@@ -3,21 +3,28 @@ import test from "node:test";
 import { corpusReader } from "./support/corpus-reader.mjs";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
-import { loadKin } from "@spotultra/server-core";
-import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { loadKin, loadValueSources, sourcesConfig } from "@spotultra/server-core";
+import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus, rulesDocument } from "./fixtures/chains.mjs";
 import { candidateRows, itemRows, runQuestions, settledRunner, tableRows, writeRows } from "./support/runs.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 
 const signal = new AbortController().signal;
-const file = "in-kind-lists.json";
 
-async function kinFor(document) {
-  return loadKin(corpusReader(file, document), kinOperations, planningCorpus().layer);
+async function joinedCorpus(documents = {}, broken) {
+  const { layout } = sourcesConfig;
+  const corpus = planningCorpus({ documents });
+  const supplied = Object.keys(documents).map((id) => ({ id, plane: documents[id].plane, reference_id: documents[id].spotultra_id }));
+  const files = new Map(supplied.map(({ id }) => [id + "/" + layout.operation_document, JSON.stringify(documents[id])]));
+  files.set(layout.rules_file, JSON.stringify(rulesDocument()));
+  const loaded = await loadValueSources(async (path) => files.get(path), supplied);
+  const base = corpus.layer;
+  const layer = { ...loaded, operation: (id) => id === broken ? { id, file: "x", problem: "broken" } : loaded.operation(id) ?? base.operation(id) };
+  return { ...corpus, layer, kin: loadKin(kinOperations, layer) };
 }
 
 async function setup(handlers, document = kinDocument(), options = {}) {
-  const kin = await kinFor(document);
-  const corpus = planningCorpus({ kin });
+  const corpus = await joinedCorpus(document);
+  const { kin } = corpus;
   const invoker = fakeInvoker(handlers);
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, ...(options.now === undefined ? {} : { now: options.now }) }));
   async function start(goal, answers = {}, extra = {}) {
@@ -181,8 +188,8 @@ test("a refusal before anything is sent ends the fan-out and is not repeated", a
 });
 
 test("the plan names the in-kind read on its step and its digest covers the join only when used", async () => {
-  const withKin = planningCorpus({ kin: await kinFor(kinDocument()) });
-  const without = planningCorpus();
+  const withKin = await joinedCorpus(kinDocument());
+  const without = await joinedCorpus(kinDocument({ reads: [] }));
   const request = parsePlanRequest({ goal: goal(["fabric/70"]), answers: {} });
   const joined = await buildPlan(withKin, request);
   const plain = await buildPlan(without, request);
@@ -192,15 +199,24 @@ test("the plan names the in-kind read on its step and its digest covers the join
   assert.ok(joined.operations.some((operation) => operation.id === "power-bi/71") && joined.operations.some((operation) => operation.id === "power-bi/70"));
   const other = parsePlanRequest({ goal: goal(["fabric/1"]), answers: {} });
   assert.equal((await buildPlan(withKin, other)).plan_sha256, (await buildPlan(without, other)).plan_sha256);
-  const changed = planningCorpus({ kin: await kinFor(kinDocument({ writes: [{ operation: "fabric/71", evidence: "test" }] })) });
+  const changed = await joinedCorpus(kinDocument({ writes: [{ operation: "fabric/71", evidence: "test" }] }));
   assert.notEqual((await buildPlan(changed, request)).plan_sha256, joined.plan_sha256);
+  assert.equal((await buildPlan(changed, other)).plan_sha256, (await buildPlan(withKin, other)).plan_sha256);
+  const rerouted = structuredClone(kinDocument());
+  rerouted["fabric/70"].lists[0].in_kind[0].members[2].from = "response:value[].alternateName";
+  assert.notEqual((await buildPlan(await joinedCorpus(rerouted), request)).plan_sha256, joined.plan_sha256);
 });
 
-test("the join file is optional, and an invalid one is refused with the reason", async () => {
-  assert.equal((await kinFor(undefined)).status, "absent");
+test("optional list joins reject malformed entries, ambiguous keys and invalid references", async () => {
+  assert.equal((await joinedCorpus()).kin.status, "absent");
+  const malformed = kinDocument();
+  malformed["fabric/70"].lists[0].in_kind[0].extra = true;
+  const ambiguous = kinDocument();
+  ambiguous["fabric/70"].lists[0].key.push("response:value[].gatewayId");
   const cases = [
-    ["{ not json", /not valid JSON/u],
-    [{ ...kinDocument(), extra: true }, /unknown key extra/u],
+    [malformed, /unknown key extra/u],
+    [ambiguous, /single key/u],
+    [kinDocument({ reads: [{ ...kinForward, with: { ...kinForward.with, key: "response:value[].other" } }] }), /single key/u],
     [kinDocument({ reads: [{ ...kinForward, with: { ...kinForward.with, operation: "power-bi/999" } }] }), /operation power-bi\/999 is not a live operation/u],
     [kinDocument({ reads: [{ ...kinForward, inputs: [] }] }), /required input path_parameters:gatewayId of power-bi\/71 is not filled/u],
     [kinDocument({ reads: [{ ...kinForward, members: kinForward.members.slice(1) }] }), /the key response:value\[\]\.id of fabric\/70 is not supplied/u],
@@ -209,17 +225,17 @@ test("the join file is optional, and an invalid one is refused with the reason",
     [kinDocument({ writes: [{ operation: "fabric/72", evidence: "test" }] }), /fabric\/72 is not a write operation/u],
   ];
   for (const [document, expected] of cases) {
-    const kin = await kinFor(document);
+    const { kin } = await joinedCorpus(document);
     assert.equal(kin.status, "unavailable");
     assert.equal(kin.code, "in_kind_lists_unavailable");
     assert.match(kin.reason, expected);
     assert.deepEqual(kin.reads("fabric/70", "response:value[]"), []);
   }
-  const broken = planningCorpus({ kin: await kinFor({ ...kinDocument(), extra: true }) });
+  const broken = await joinedCorpus(malformed);
   await assert.rejects(buildPlan(broken, parsePlanRequest({ goal: goal(["fabric/1"]), answers: {} })), { code: "in_kind_lists_unavailable" });
 });
 
-test("without a join file a list read is exactly the list", async () => {
+test("without an in-kind declaration a list read is exactly the list", async () => {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(connectionHandlers());
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
@@ -355,11 +371,8 @@ test("a connection inventory reads each distinct gateway once and returns source
 });
 
 test("a join whose other operation has no usable value source is shown as unavailable and the list is read alone", async () => {
-  const layer = planningCorpus().layer;
-  const degraded = { ...layer, status: "degraded", operation: (id) => id === "power-bi/71" ? { id, file: "x", problem: "broken" } : layer.operation(id) };
-  const kin = await loadKin(corpusReader(file, kinDocument()), kinOperations, degraded);
-  assert.equal(kin.status, "available");
-  const corpus = planningCorpus({ kin });
+  const corpus = await joinedCorpus(kinDocument(), "power-bi/71");
+  assert.equal(corpus.kin.status, "available");
   const invoker = fakeInvoker(connectionHandlers());
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"]), answers: {} };
@@ -426,12 +439,13 @@ test("a token in a set condition is accepted only from the list that condition n
   assert.equal(wrong.status, "stopped");
   assert.equal(wrong.error.code, "token_unknown");
   assert.equal(sentTo(invoker, "fabric/3").length, 0);
-  const corpus = planningCorpus({ kin: await kinFor(kinDocument()) });
+  const corpus = await joinedCorpus(kinDocument());
   const plain = { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Web" } } }, "g1/path_parameters:connectionId/where:connectionDetails.type": { token: connection.token } };
   await assert.rejects(buildPlan(corpus, parsePlanRequest({ goal: goal(["fabric/71"]), answers: plain })), { code: "answer_form_invalid" });
 });
 
 test("the corpus reader fake matches the filename and preserves document serialization", async () => {
+  const file = sourcesConfig.layout.operation_document;
   for (const path of ["other.json", `./${file}`]) {
     await assert.rejects(corpusReader(file, {})(path), { message: "missing", code: "ENOENT" });
   }

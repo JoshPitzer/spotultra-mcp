@@ -90,8 +90,8 @@ test("value sources are not loaded for retired operations", async (t) => {
 test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
   const root = await corpus(t);
   const installed = await corpusContent(root);
-  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["in-kind-lists.json", "index.json", "routing-index.json", "value-source-rules.json"]);
-  for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.rules_file]) {
+  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["index.json", "routing-index.json", "value-source-rules.json"]);
+  for (const document of [undefined, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});
     const runtime = await offlineRuntime(t, context, root);
     const inspection = await inspectCorpus(root);

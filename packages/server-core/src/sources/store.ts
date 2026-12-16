@@ -1,3 +1,4 @@
+import { isObject } from "../shared/json.js";
 import { mapBounded } from "../catalog/concurrency.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
@@ -34,7 +35,12 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   if (acquired.kind === "unreadable") return failure(errors.operation.unreadable, file);
   const { content, value } = acquired;
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
-  if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
+  if (violations.length) {
+    const problem = failure(errors.operation.shape, violations.join(errors.violations.separator));
+    const lists = isObject(value) ? value[KEYS.lists] : undefined;
+    return Array.isArray(lists) && lists.some((list) => isObject(list) && KEYS.in_kind in list)
+      ? { ...problem, invalidInKind: true } : problem;
+  }
   const document = value as ValueSourceDocument;
   const addresses = document[KEYS.members].map((entry) => entry[KEYS.member]);
   const repeated = addresses.find((address, index) => addresses.indexOf(address) !== index);

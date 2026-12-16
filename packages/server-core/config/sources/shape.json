@@ -1,13 +1,11 @@
 {
   "documents": {
     "operation": "operation-contract-value-source",
-    "rules": "operation-contract-value-source-rules",
-    "kin": "in-kind-lists"
+    "rules": "operation-contract-value-source-rules"
   },
   "root_shapes": {
     "operation": "document",
-    "rules": "rules",
-    "kin": "kin"
+    "rules": "rules"
   },
   "type_separator": ":",
   "minimum_items": 2,
@@ -703,6 +701,7 @@
         "conditions": "list:object:condition"
       },
       "optional": {
+        "in_kind": "list:object:kin_read",
         "reach": "list:object:reach",
         "key": "nullable:distinct:pattern:response_address",
         "name": "nullable:pattern:response_address",
@@ -974,23 +973,11 @@
         "evidence": "text"
       }
     },
-    "kin": {
-      "required": {
-        "document": "text",
-        "groups": "list:object:kin_group"
-      }
-    },
-    "kin_group": {
-      "required": {
-        "id": "text",
-        "resource": "text",
-        "evidence": "text",
-        "reads": "list:object:kin_read"
-      }
-    },
     "kin_read": {
       "required": {
-        "list": "object:kin_list",
+        "group": "text",
+        "resource": "text",
+        "evidence": "text",
         "with": "object:kin_list",
         "members": "list:object:kin_member"
       },

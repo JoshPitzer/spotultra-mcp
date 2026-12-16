@@ -1,3 +1,4 @@
+import type { KinDeclaration } from "./kin.js";
 import type { JsonValue } from "../shared/json.js";
 import { isArrayMember } from "./addresses.js";
 import { KEYS } from "./config.js";
@@ -354,6 +355,7 @@ interface ListReach {
 }
 
 export interface ListEntry {
+  readonly in_kind?: readonly KinDeclaration[];
   readonly records: string;
   readonly scope: ListScope;
   readonly paging: Paging;
@@ -415,6 +417,7 @@ interface ContentEntry {
 }
 
 export interface ValueSourceFailure {
+  readonly invalidInKind?: boolean;
   readonly id: string;
   readonly file: string;
   readonly problem: string;

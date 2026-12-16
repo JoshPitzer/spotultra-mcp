@@ -14,9 +14,7 @@
   },
   "kin": {
     "code": "in_kind_lists_unavailable",
-    "unreadable": ["The in-kind lists file ", " is not valid JSON."],
-    "shape": ["The in-kind lists file ", " does not have the shape this server understands: "],
-    "invalid": ["The in-kind lists file ", " is not usable: ", ""],
+    "invalid": ["The in-kind list declarations are not usable: "],
     "reasons": {
       "operation_unknown": ["operation ", " is not a live operation"],
       "value_source": ["operation ", " has no usable value-source file, so this in-kind read is not made"],
@@ -28,6 +26,9 @@
       "fan_out": ["more than one input of ", " is filled from records"],
       "duplicate": ["the lists ", " and ", " are joined more than once"],
       "write_unknown": ["", " is not a write operation that takes its target from this list"],
+      "key_invalid": ["The in-kind list ", " must use its declared single key."],
+      "group_invalid": ["The in-kind group ", " is empty or inconsistent."],
+      "mapping_invalid": ["The in-kind mapping for ", " repeats or transforms an identity."],
       "key_unmapped": ["the key ", " of ", " is not supplied by members"]
     }
   },
