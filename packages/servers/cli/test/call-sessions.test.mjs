@@ -133,12 +133,14 @@ test("withCall accepts an operation session without concrete assembly ingredient
   const operationStatus = { classify: () => "unknown" };
   const polling = { delay: () => 123 };
   const operations = {};
-  const environment = { operations, operationStatus, polling, artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
+  const policies = Object.freeze({});
+  const environment = { policies, operations, operationStatus, polling, artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
     assert.equal(filesRoot, "/files");
     return work(session);
   } } };
   await withCall(environment, "/files", async (call) => {
-    assert.deepEqual(call, { ...session, operations, operationStatus, polling, artifacts, identities, redact });
+    assert.deepEqual(call, { ...session, policies, operations, operationStatus, polling, artifacts, identities, redact });
+    assert.equal(call.policies, policies);
   });
 });
 

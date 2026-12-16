@@ -1,11 +1,13 @@
-import { classifyOperationState, shared, type OperationCorpus } from "@spotultra/server-core";
+import { classifyOperationState, contractsConfig, shared, type OperationCorpus } from "@spotultra/server-core";
 import { errors, refuse } from "../shared/errors.js";
 import type { CheckedOperations } from "./bindings.js";
 import { operationsConfig } from "./config.js";
-import { operationFor } from "./table.js";
+import { checkRefreshDetail } from "./refresh-detail.js";
+import { operationFor, type Columns } from "./table.js";
 import { exact, word } from "./validation.js";
 
 const schema = operationsConfig.refreshSchema;
+const { closed_keys: keys, refresh_roles: roles } = contractsConfig.grammar;
 const types = shared.contract.member_types;
 
 function invalid(): never {
@@ -24,23 +26,39 @@ function words(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.every(word) && new Set(value).size === value.length;
 }
 
-function parse(raw: unknown) {
-  if (!exact(raw, schema.root) || raw.document !== schema.document) invalid();
-  const { request, history, correlation, history_completion: completion, not_refreshable: refused, daily_refresh_limit_status: limit, error_code_members: codes } = raw;
-  if (!exact(request, schema.request) || !word(request.notify) || !exact(request.full, schema.full)) invalid();
+function owner(checked: CheckedOperations, columns: Columns, role: string, fields: readonly string[]) {
+  if (!columns?.workspace || !columns.personal) invalid();
+  const workspace = checked.resolved.get(columns.workspace.id)?.contract;
+  const personal = checked.resolved.get(columns.personal.id)?.contract;
+  if (!workspace || !personal || workspace.plane !== personal.plane || workspace.host !== personal.host ||
+      workspace.spotultraId === personal.spotultraId) invalid();
+  const declaration = workspace.sourceDocument.refresh;
+  const reference = personal.sourceDocument.refresh;
+  if (!exact(declaration, fields) || declaration.role !== role ||
+      !exact(reference, keys.refresh_reference) || reference.role !== role || !exact(reference.from, keys.refresh_from) ||
+      reference.from.plane !== workspace.plane || reference.from.spotultra_id !== workspace.spotultraId) invalid();
+  return declaration;
+}
+
+function parse(checked: CheckedOperations) {
+  const { read_model, start_refresh, refresh_history } = checked.operations;
+  const { member, value } = owner(checked, read_model, roles.model, keys.refresh_model);
+  const { request, not_refreshable: refused, daily_refresh_limit_status: limit } = owner(checked, start_refresh, roles.start, keys.refresh_start);
+  const { history, correlation, history_completion: completion, error_code_members: codes } = owner(checked, refresh_history, roles.history, keys.refresh_history);
+  if (!exact(request, keys.refresh_request) || !word(request.notify) || !exact(request.full, keys.refresh_full)) invalid();
   const { type, apply_policy, table } = request.full;
   if (!word(type) || typeof apply_policy !== "boolean" || !word(table)) invalid();
-  if (!exact(history, schema.history)) invalid();
+  if (!exact(history, keys.refresh_fields)) invalid();
   const { top, latest_top, collection, id, request_id, refresh_type, exception } = history;
   if (!positive(top) || top <= 1 || latest_top !== 1 || !word(collection) || !word(id) || !word(request_id) || !word(refresh_type) || !word(exception)) invalid();
-  if (!exact(completion, schema.history_completion)) invalid();
+  if (!exact(completion, keys.refresh_completion)) invalid();
   const { state_path, pending_values, additional_failed_values } = completion;
   if (!word(state_path) || !words([id, request_id, refresh_type, state_path, exception]) || !words(pending_values) || !words(additional_failed_values)) invalid();
-  if (!exact(correlation, schema.correlation) || (correlation.without_request_id !== schema.fallback && correlation.without_request_id !== schema.no_fallback)) invalid();
+  if (!exact(correlation, keys.refresh_correlation) || (correlation.without_request_id !== schema.fallback && correlation.without_request_id !== schema.no_fallback)) invalid();
   const { case_sensitive, plain_types, full_types } = correlation;
   if (typeof case_sensitive !== "boolean" || !words(plain_types) || !words(full_types) || !words([...plain_types, ...full_types])) invalid();
-  if (!exact(refused, schema.not_refreshable)) invalid();
-  const { member, value, status, refused_status } = refused;
+  if (!exact(refused, keys.refresh_refusal)) invalid();
+  const { status, refused_status } = refused;
   if (!word(member) || typeof value !== "boolean" || !word(status) || !clientError(refused_status) || !clientError(limit) || refused_status === limit) invalid();
   if (!Array.isArray(codes) || !codes.length || !codes.every(words)) invalid();
   return {
@@ -54,7 +72,7 @@ function parse(raw: unknown) {
   };
 }
 
-function resolveVariant(checked: CheckedOperations, policy: ReturnType<typeof parse>, personal: boolean) {
+async function resolveVariant(corpus: OperationCorpus, checked: CheckedOperations, policy: ReturnType<typeof parse>, personal: boolean) {
   const { operations, resolved } = checked;
   const start = operationFor(operations.start_refresh, personal);
   const run = resolved.get(start.id);
@@ -62,7 +80,11 @@ function resolveVariant(checked: CheckedOperations, policy: ReturnType<typeof pa
   const history = resolved.get(historyBinding.id);
   const model = resolved.get(operationFor(operations.read_model, personal).id);
   const recovery = run?.contract.recovery;
-  if (!run || !history || !model || !recovery || run.contract.path !== history.contract.path ||
+  const provider = checked.identities.get(start.id)?.plane;
+  if (!run || !history || !model || !recovery || !provider || run.contract.path !== history.contract.path ||
+      run.contract.host !== history.contract.host || run.contract.host !== model.contract.host ||
+      !run.contract.path.startsWith(model.contract.path + shared.paths.separator) ||
+      run.contract.method !== shared.http.methods.post || history.contract.method !== shared.http.methods.get || model.contract.method !== shared.http.methods.get ||
       run.contract.plane !== history.contract.plane || run.contract.plane !== model.contract.plane) invalid();
   const descriptor = (key: string) => run.slots.find(slot => slot.key === key)?.descriptor;
   const { request, completion, correlation, history: fields } = policy;
@@ -83,17 +105,14 @@ function resolveVariant(checked: CheckedOperations, policy: ReturnType<typeof pa
   const failed = [...failedValues, ...completion.additional_failed_values];
   const all = [...completion.pending_values, ...succeededValues, ...failed];
   if (!succeededValues.length || !failedValues.length || !words(all)) invalid();
+  await checkRefreshDetail(corpus, provider, run.contract, [...completion.pending_values, ...completion.additional_failed_values]);
   const states = { state_path: completion.state_path, pending_values: completion.pending_values, succeeded_values: succeededValues, failed_values: failed };
   return Object.freeze({ header: recovery.header, classify: (entry: unknown) => classifyOperationState(states, entry) });
 }
 
 export async function loadRefreshPolicy(corpus: OperationCorpus, checked: CheckedOperations) {
-  let raw: unknown;
-  try { raw = JSON.parse(await corpus.catalog.readText(shared.corpus.refresh_execution, shared.limits.contract_max_bytes)); }
-  catch { invalid(); }
-  const policy = parse(raw);
-  const workspace = resolveVariant(checked, policy, false);
-  const personal = resolveVariant(checked, policy, true);
+  const policy = parse(checked);
+  const [workspace, personal] = await Promise.all([resolveVariant(corpus, checked, policy, false), resolveVariant(corpus, checked, policy, true)]);
   return Object.freeze({ ...policy, variant: (mine: boolean) => mine ? personal : workspace });
 }
 

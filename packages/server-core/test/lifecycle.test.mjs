@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadLongRunningPolicy } from "../dist/src/assembly/long-running.js";
-import { loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
+import { loadOperationContractJson, loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
 import { Agent } from "undici";
 import { readFile } from "node:fs/promises";
 import test, { after } from "node:test";
@@ -201,38 +202,78 @@ test("accepted polling and throttled reads wait for each service interval withou
   assert.ok(requests.slice(1).every(({ path }) => path === `/v1/operations/${operationId}`));
 });
 
-async function changedPolicy(change) {
+async function changedPolicy(role, change, refreshDigest = true) {
+  const original = catalog.entry(policy[role].id);
+  const document = JSON.parse(await catalog.readText(original.contract_path, Infinity));
+  change(document.lifecycle_tracking, document);
+  const text = JSON.stringify(document);
+  const updated = {
+    ...original, lifecycle_tracking: document.lifecycle_tracking !== undefined,
+    contract_sha256: refreshDigest ? createHash("sha256").update(text).digest("hex") : original.contract_sha256,
+  };
   return loadLongRunningPolicy({
     ...catalog,
-    async readText(file, bound) {
-      const text = await catalog.readText(file, bound);
-      if (file !== "lifecycle-policies.json") return text;
-      const document = JSON.parse(text);
-      change(document.fabric_core_lro);
-      return JSON.stringify(document);
-    },
+    list: () => catalog.list().map(entry => entry.id === original.id ? updated : entry),
+    entry: id => id === original.id ? updated : catalog.entry(id),
+    readText: async (file, bound) => file === original.contract_path ? text : catalog.readText(file, bound),
   });
 }
 
-test("the policy and its referenced reads are checked before execution", async () => {
+test("the loader rejects repeated tracking keys even when the last value is valid", async () => {
+  const entry = catalog.entry(policy.result.id);
+  const json = JSON.stringify(JSON.parse(await catalog.readText(entry.contract_path, Infinity)));
+  const load = text => loadOperationContractJson(text, settings.contract);
+  assert.equal(load(json).lifecycleTracking.role, "result");
+  for (const [key, value] of [["execution_identity", "null"], ["lifecycle_tracking", "{}"], ["role", '"status"'], ["200", "202"]]) {
+    const token = JSON.stringify(key) + ":";
+    const duplicate = json.replace(token, token + value + "," + token);
+    assert.notEqual(duplicate, json);
+    assert.deepEqual(JSON.parse(duplicate), JSON.parse(json));
+    assert.throws(() => load(duplicate), { code: "invalid_contract" });
+  }
+});
+
+test("tracking contracts are discovered by role and both digests protect the policy", async () => {
+  assert.equal(policy.status.id, "fabric/91");
+  assert.equal(policy.result.id, "fabric/92");
+  for (const role of ["status", "result"]) {
+    await assert.rejects(changedPolicy(role, (_, doc) => { delete doc.lifecycle_tracking; }), { code: "invalid_lro_policy" });
+    await assert.rejects(changedPolicy(role, () => {}, false), { code: "invalid_lro_policy" });
+    await assert.rejects(changedPolicy(role, p => { p.kind = "other"; }), { code: "invalid_lro_policy" });
+  }
+  const reversed = await loadLongRunningPolicy({ ...catalog, list: () => [...catalog.list()].reverse() });
+  assert.deepEqual(reversed, policy);
+  const result = catalog.entry(policy.result.id);
+  const duplicate = JSON.parse(await catalog.readText(result.contract_path, Infinity)).lifecycle_tracking;
+  await assert.rejects(changedPolicy("status", (_, doc) => { doc.lifecycle_tracking = duplicate; }), { code: "invalid_lro_policy" });
+  const changed = await changedPolicy("result", p => { p.transient_result_statuses.push(503); });
+  assert.notEqual(changed.sha256, policy.sha256);
+  assert.ok(changed.transient_result_statuses.includes(503));
+});
+
+test("the tracking reads, state groups and result mappings are checked before execution", async () => {
   for (const change of [
-    p => { p.status_operation = "fabric/116"; },
-    p => { p.result_operation = p.status_operation; },
-    p => { p.status_operation = "fabric/999999"; },
+    (_, doc) => { doc.method = "POST"; },
+    (_, doc) => { doc.spotultra_id = "999999"; },
+    p => { p.role = "unexpected"; },
     p => { p.operation_id_header = "bad\r\nheader"; },
     p => { p.state_path = "missing"; },
     p => { p.failed_values.push(p.pending_values[0]); },
     p => { p.pending_values.pop(); },
+    p => { p.status_path_template = "https://other.example/status"; },
+  ]) await assert.rejects(changedPolicy("status", change), { code: "invalid_lro_policy" });
+  for (const change of [
+    (_, doc) => { doc.path = policy.status.path; },
     p => { p.transient_result_statuses.push(200); },
     p => { p.result_status_aliases = { 404: 201 }; },
     p => { p.result_status_aliases = {}; },
-    p => { p.status_path_template = "https://other.example/status"; },
-  ]) await assert.rejects(changedPolicy(change), { code: "invalid_lro_policy" });
+    p => { p.pending_values = ["Running"]; },
+  ]) await assert.rejects(changedPolicy("result", change), { code: "invalid_lro_policy" });
   await assert.rejects(loadLongRunningPolicy({ ...catalog, readText: async () => { throw new Error("missing"); } }), { code: "invalid_lro_policy" });
 });
 
 test("the loaded corpus supplies the ID header and the state classifications for the poller and CLI", async () => {
-  const changed = await changedPolicy(p => {
+  const changed = await changedPolicy("status", p => {
     p.operation_id_header = "x-test-handle";
     [p.failed_values, p.succeeded_values] = [p.succeeded_values, p.failed_values];
   });

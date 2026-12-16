@@ -56,7 +56,7 @@ test("neutral builders share the original generator's exports", async () => {
   const builders = await import("./support/builders.mjs");
   const generate = await import("./support/generate.mjs");
   assert.deepEqual(Object.keys(builders).sort(), ["guid", "recordWith", "sample", "setDotted", "shortMember"]);
-  assert.deepEqual(Object.keys(generate).sort(), ["allLists", "conditionCase", "consumersOf", "contractOf", "enumOf", "enumValues", "guid", "liveOperations", "recordWith", "sample", "setDotted", "shortMember", "valueSourceOf"]);
+  assert.deepEqual(Object.keys(generate).sort(), ["allLists", "conditionCase", "consumersOf", "contractOf", "enumOf", "enumValues", "guid", "liveOperations", "recordWith", "sample", "setDotted", "shortMember", "trackingOperation", "valueSourceOf"]);
   for (const key of Object.keys(builders)) assert.equal(builders[key], generate[key]);
 });
 

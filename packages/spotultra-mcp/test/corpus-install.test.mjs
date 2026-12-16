@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -31,15 +32,24 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   t.after(() => rm(root, { recursive: true, force: true }));
   git(root, "init", "--quiet", "-b", "main");
   await write(root, "index.json", JSON.stringify({ ids: Object.fromEntries(Object.entries(planes).map(([plane, ids]) => [plane, Object.fromEntries(ids.map((id) => [id, {}]))])) }));
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
-  await write(root, "power-bi-refresh-execution.json", JSON.stringify({ document: "power-bi-refresh-execution" }));
-  await write(root, "fabric-job-execution.json", JSON.stringify({ document: "fabric-job-execution" }));
-  await write(root, "cli-operation-bindings.json", JSON.stringify({ document: "cli-operation-bindings", operations: {} }));
-  await write(root, "operation-permissions.json", JSON.stringify({ document: "operation-permissions", operations: {} }));
-  await write(root, "lifecycle-policies.json", JSON.stringify({ document: "lifecycle-policies" }));
+  await write(root, "cli/exchange/operations.yaml", "read_workspace:\n  workspace: fabric/1\n");
+  for (const path of ["cli/exchange/deployment.json", "cli/exchange/schedules.json", "cli/exchange/responses.json", "cli/model/queries.json"]) await write(root, path, "{}");
+  await write(root, "servers/microsoft/servers.json", "[]");
+  await write(root, "cli/model/shape.yaml", "other: excluded\n");
+  await write(root, "cli/exchange/tools.yaml", "other: excluded\n");
+  await write(root, "cli/config/settings.yaml", "other: excluded\n");
+  await write(root, "cli/README.md", "excluded\n");
   await write(root, "value-source-rules.json", JSON.stringify({}));
   await write(root, "enum/1/enum.json", "{}");
-  for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, "{}");
+  for (const [plane, ids] of Object.entries(planes)) for (const id of ids) {
+    const identity = { plane: plane === "fabric" ? "Fabric" : "PowerBI", spotultra_id: id, operation: "Things_Get", execution_identity: "either" };
+    await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, JSON.stringify({ document: "operation-contract", ...identity }));
+    await write(root, `${plane}/${id}/execution-identity.json`, JSON.stringify({
+      document: "operation-execution-identity", ...identity, delegated_scopes: { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] },
+    }));
+  }
   await write(root, "tools/build.sh", "echo never run\n");
   await write(root, "docs/notes.md", "notes\n");
   await write(root, "README.md", "readme\n");
@@ -89,7 +99,14 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.equal(result.ref, "main");
   const installed = join(data, directory);
   const names = (await readdir(installed)).filter((name) => name !== ".git").sort();
-  assert.deepEqual(names, ["cli-operation-bindings.json", "enum", "fabric", "fabric-job-execution.json", "index.json", "lifecycle-policies.json", "operation-permissions.json", "power-bi", "power-bi-refresh-execution.json", "routing-index.json", "value-source-rules.json"]);
+  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "power-bi", "routing-index.json", "servers", "value-source-rules.json"]);
+  assert.deepEqual((await readdir(join(installed, "cli"))).sort(), ["exchange", "model"]);
+  assert.deepEqual((await readdir(join(installed, "cli/exchange"))).sort(), ["deployment.json", "operations.yaml", "responses.json", "schedules.json"]);
+  assert.deepEqual(await readdir(join(installed, "cli/model")), ["queries.json"]);
+  assert.deepEqual(await readdir(join(installed, "servers/microsoft")), ["service-errors.json"]);
+  assert.equal(await readFile(join(installed, "cli/exchange/operations.yaml"), "utf8"), "read_workspace:\n  workspace: fabric/1\n");
+  const identity = JSON.parse(await readFile(join(installed, "fabric/1/execution-identity.json"), "utf8"));
+  assert.deepEqual(identity.delegated_scopes, { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] });
   assert.equal(git(installed, "config", "--get", settings.ref_config_key), "main");
   assert.deepEqual((await readdir(data)).sort(), [directory]);
 });

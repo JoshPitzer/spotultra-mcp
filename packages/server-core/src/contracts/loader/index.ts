@@ -45,13 +45,10 @@ function loadJsonWithinOptions(input: string | Uint8Array, context: ContractVali
     throw new OperationContractError("invalid_contract");
   }
 
-  if (countTopLevelJsonKey(text, KEYS.execution_identity) > 1) {
-    throw new OperationContractError("invalid_contract");
-  }
-
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
+    requireUniqueControlKeys(text, context.limits.maxSourceDepth);
   } catch {
     throw new OperationContractError("invalid_contract");
   }
@@ -59,13 +56,26 @@ function loadJsonWithinOptions(input: string | Uint8Array, context: ContractVali
   return loadDocumentWithinOptions(parsed, context);
 }
 
-function countTopLevelJsonKey(text: string, wanted: string): number {
+function requireUniqueControlKeys(text: string, maxDepth: number): void {
   let depth = 0;
-  let count = 0;
+  const controls = new Set<string>();
+  const nestedKeys: Set<string>[] = [];
+  let inControl = false;
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
-    if (character === JSON_SYNTAX.object_open) { depth += 1; continue; }
-    if (character === JSON_SYNTAX.object_close) { depth -= 1; continue; }
+    if (character === JSON_SYNTAX.object_open) {
+      depth += 1;
+      if (inControl) {
+        if (nestedKeys.length >= maxDepth) fail();
+        nestedKeys.push(new Set());
+      }
+      continue;
+    }
+    if (character === JSON_SYNTAX.object_close) {
+      depth -= 1;
+      if (inControl) nestedKeys.pop();
+      continue;
+    }
     if (character !== JSON_SYNTAX.string_quote) {continue;}
     const start = index;
     index += 1;
@@ -76,15 +86,19 @@ function countTopLevelJsonKey(text: string, wanted: string): number {
       if (current === JSON_SYNTAX.escape) { escaped = true; continue; }
       if (current === JSON_SYNTAX.string_quote) {break;}
     }
-    if (depth !== 1 || index >= text.length) {continue;}
+    if (depth !== 1 && !inControl) continue;
     let next = index + 1;
     while (next < text.length && JSON_WHITESPACE.test(text[next] as string)) {next += 1;}
     if (text[next] !== JSON_SYNTAX.name_separator) {continue;}
-    try {
-      if (JSON.parse(text.slice(start, index + 1)) === wanted) {count += 1;}
-    } catch {}
+    const name = JSON.parse(text.slice(start, index + 1)) as string;
+    if (depth === 1) {
+      inControl = name === KEYS.diagnostics || name === KEYS.lifecycle_tracking || name === KEYS.refresh || name === KEYS.job || name === KEYS.workspace || name === KEYS.shortcut;
+      if (!inControl && name !== KEYS.execution_identity) continue;
+    }
+    const seen = depth === 1 ? controls : nestedKeys.at(-1)!;
+    if (seen.has(name)) fail();
+    seen.add(name);
   }
-  return count;
 }
 
 function decodeOperationContractInput(input: string | Uint8Array): string {

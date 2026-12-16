@@ -11,6 +11,7 @@ export type FixedQueryValue = string | number | boolean;
 export interface CatalogEntry {
   readonly delegated_scopes?: DelegatedScopes;
   readonly long_running?: { readonly result_status?: number };
+  readonly lifecycle_tracking?: true;
   readonly id: string;
   readonly provider: string;
   readonly plane: string;

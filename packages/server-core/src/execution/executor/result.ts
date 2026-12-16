@@ -38,7 +38,7 @@ async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: Li
 }
 
 function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<Record<string, unknown>> {
-  if (failure.response) return attachedServiceError(failure.response, parts.input.limits);
+  if (failure.response) return attachedServiceError(failure.response, parts.input.limits, parts.input.diagnostics);
   return failure.code === undefined ? {} : { code: failure.code };
 }
 
@@ -46,7 +46,7 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
   if (result.failed_page) return { page_error: failedRequest(parts, result.failed_page) };
   if (result.failed_poll) return { poll_error: failedRequest(parts, result.failed_poll) };
   if (result.outcome !== lifecycleConfig.outcomes.failed) return {};
-  const fields = errorFields(result.response, parts.input.limits.json_max_depth);
+  const fields = errorFields(result.response, parts.input.limits.json_max_depth, parts.input.diagnostics);
   return Object.keys(fields).length ? { operation_error: fields } : {};
 }
 

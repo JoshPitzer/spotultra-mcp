@@ -1,10 +1,11 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
-import { writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
 import { inspectCorpus } from "../dist/src/index.js";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
@@ -25,7 +26,7 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
   const marked = (id) => ({ ...(deprecated[id] === undefined ? {} : { deprecated: deprecated[id] }), ...(retired[id] === undefined ? {} : { retired: retired[id] }) });
   await write(root, "index.json", { ids: { fabric: Object.fromEntries(Object.keys(names).map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...marked(id) }])) } });
   for (const [id, name] of Object.entries(names)) {
-    await write(root, `fabric/${id}/operation-contract/operation-contract.json`, {
+    await writeFixtureOperation(root, `fabric/${id}`, {
       document: "operation-contract", plane: "Fabric", spotultra_id: id, operation: name, method: "GET", path: path(id), host: "api.fabric.microsoft.com", execution_identity: "either",
       response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
     });
@@ -33,6 +34,7 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
     await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: ${path(id)}\n---\n\n## What it does\n\nLists things (${name}).\n`);
     await writeDimensionLabels(root, `fabric/${id}`, [{ action: "list", resource: "thing", part: "whole", scope: "workspace", access: "user", ...(id === "71" ? { selection: "legacy archive", access: "tenant admin" } : {}) }]);
   }
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });

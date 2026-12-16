@@ -1,9 +1,10 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, requestsConfig, sourcesConfig } from "@spotultra/server-core";
@@ -160,13 +161,14 @@ async function setup(t) {
     const id = key.split("/")[1];
     const document = operation.contract;
     ids.fabric[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await write(root, `${key}/operation-contract/operation-contract.json`, document);
+    await writeFixtureOperation(root, key, document);
     await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...operation.source });
     await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
     await write(root, `${key}/what-it-does.md`, `---\ncapability: things/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
   }
   await write(root, "index.json", { ids });
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);
   const sent = [];

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { diagnostics } from "./support/diagnostics.mjs";
 import { resolved } from "./support/resolved.mjs";
 import { installComposeMock } from "./support/compose.mjs";
 
@@ -18,7 +19,7 @@ const { evidence } = await import("../dist/src/execution/executor/result.js");
 const { loadOperationContractJson } = await import("../dist/src/contracts/index.js");
 const contractLimits = (await json("../config/execution/settings.json")).contract;
 
-const input = { lifecycle: { max_continuation_token_bytes: 2048 }, limits: { json_max_depth: 32 } };
+const input = { diagnostics, lifecycle: { max_continuation_token_bytes: 2048 }, limits: { json_max_depth: 32 } };
 const roleCodes = ["RoleNotFound", "OneSecurityRoleNotFound"];
 const missingRole = { errorCode: "EntityNotFound", moreDetails: [{ errorCode: "OneSecurityRoleNotFound", message: "The specified role was not found." }], message: "The requested resource could not be found" };
 const missingItem = { errorCode: "EntityNotFound", message: "The requested resource could not be found", relatedResource: { resourceId: "i1", resourceType: "Item" } };

@@ -1,5 +1,5 @@
 import type { LifecycleRequest, LifecycleResponse } from "../lifecycle/index.js";
-import type { OperationExecutorInput, OperationExecutorLimits } from "../ports/index.js";
+import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
@@ -29,14 +29,15 @@ function jsonOrText(text: string): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-async function filledResponse(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, token: string, limits: OperationExecutorLimits, deadline: AbortSignal): Promise<TransportResponse> {
+async function filledResponse(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, token: string, input: OperationExecutorInput, deadline: AbortSignal): Promise<TransportResponse> {
+  const { limits, diagnostics } = input;
   const clean = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, scrubbed(value, token)]));
   const bytes = await readBody(response, limits.response_max_bytes, deadline);
   const text = bytes.byteLength ? filledText(bytes, token) : undefined;
   if (errorStatus(response.status)) {
     if (bytes.byteLength && text === undefined) refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { http_status: response.status, request_attempted: true });
     const refused = { status: response.status, headers: clean, body: text === undefined ? null : jsonOrText(text), ...(text === undefined ? {} : { raw_text: text }) };
-    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { ...refusedServiceError(refused, limits), request_attempted: true });
+    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { ...refusedServiceError(refused, limits, diagnostics), request_attempted: true });
   }
   if (!bytes.byteLength) return { status: response.status, headers: clean, body: null, media_type: mediaType };
   if (text === undefined) refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true });
@@ -87,7 +88,7 @@ export async function decodeResponse(response: Response, request: LifecycleReque
   const resultHeaders: Record<string, string> = {};
   response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
   const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
-  if (filled && filledToken !== undefined) return filledResponse(response, resultHeaders, mediaType, filledToken, input.limits, deadline);
+  if (filled && filledToken !== undefined) return filledResponse(response, resultHeaders, mediaType, filledToken, input, deadline);
   const failed = errorStatus(response.status);
   if (request.method === http.methods.head || !failed && (overlay.no_entity === true || overlay.headerTracked?.(response.status, resultHeaders) === true)) {
     await response.body?.cancel().catch(() => undefined);

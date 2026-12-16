@@ -13,8 +13,12 @@ npm run check:boundaries
 npm run check:source
 npm run check:literals
 python3 scripts/check-source-config.py
+python3 scripts/cli-exchange.py check --corpus ../spotultra-corpus
+SPOTULTRA_TEST_CORPUS_ROOT="$PWD/../spotultra-corpus" python3 scripts/test/cli-exchange.test.py
 node scripts/check-npm-release.mjs
 ```
+
+The exchange check compares the CLI configuration with the reviewed corpus checkout. When the shared protocol or layout changes, regenerate it with `python3 scripts/cli-exchange.py build --corpus ../spotultra-corpus` and review the resulting `packages/servers/cli/config/shared/exchange.json` diff.
 
 The build compiles the workspaces, bundles the CLI, and links the local `spotultra-mcp` executable. The checks cover package boundaries, source conventions, and configured literal rules. `check-source-config.py` parses the workflow, configuration and data files, and `check-npm-release.mjs` checks the published package's name, version and repository; the Source checks workflow runs both.
 

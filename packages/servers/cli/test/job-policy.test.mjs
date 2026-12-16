@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { loadOperationCorpus } from "@spotultra/server-core";
@@ -10,18 +9,21 @@ import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAns
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog);
 const policy = await loadJobPolicy(corpus, checked);
-const file = "fabric-job-execution.json";
-const doc = JSON.parse(readFileSync(join(corpusRoot, file), "utf8"));
+const run = checked.operations.run_job.workspace.id;
+const list = checked.operations.job_instances.workspace.id;
+const detail = checked.operations.job_instance.workspace.id;
+const invalid = { code: errors.job_policy_invalid.code };
 const workspace = guid(1);
 const item = guid(2);
 const job = guid(3);
 
-function fixture(raw) {
-  return { ...corpus, catalog: { ...corpus.catalog, async readText(name) {
-    assert.equal(name, file);
-    if (raw === undefined) throw Object.assign(new Error("missing"), { code: "ENOENT" });
-    return raw;
-  } } };
+function fixture(id, change) {
+  const resolved = new Map(checked.resolved);
+  const original = resolved.get(id);
+  const contract = structuredClone(original.contract);
+  change(contract.sourceDocument.job, contract);
+  resolved.set(id, { ...original, contract });
+  return { ...checked, resolved };
 }
 
 test("the job policy uses the reconciliation contract for every state and handles qualified and unqualified UTC starts", () => {
@@ -36,53 +38,72 @@ test("the job policy uses the reconciliation contract for every state and handle
   assert.ok(Object.isFrozen(policy) && Object.isFrozen(policy.types) && Object.isFrozen(policy.execution) && Object.isFrozen(policy.message));
 });
 
-test("missing or malformed job policy and incompatible contract references are refused", async () => {
-  const error = { code: errors.job_policy_invalid.code };
-  for (const raw of [undefined, "invalid", "{}", JSON.stringify({ ...doc, pending_values: ["Failed"] })]) await assert.rejects(loadJobPolicy(fixture(raw), checked), error);
-  for (const change of [
-    d => { delete d.job_types.DataPipeline; },
-    d => { d.job_types.Other = d.job_types.DataPipeline; },
-    d => { d.job_types.Notebook.job_type = "missing"; },
-    d => { d.job_types.DataPipeline.job_type = d.job_types.Notebook.job_type; },
-    d => { d.job_types.Notebook.parameter_type = false; },
-    d => { d.execution.type = d.execution.value; },
-    d => { d.execution.parameters = "constructor"; },
-    d => { d.instance.id = "jobType"; },
-    d => { d.instance.failure_message = "failureReason.other"; },
-    d => { d.instance.start = "missing"; },
-    d => { d.instance.unqualified_start_suffix = "-06:00"; },
-  ]) {
-    const copy = structuredClone(doc);
-    change(copy);
-    await assert.rejects(loadJobPolicy(fixture(JSON.stringify(copy)), checked), error, String(change));
+test("run, list and detail declarations must exist on their own bound operations", async () => {
+  for (const [role, id] of [["run", run], ["list", list], ["detail", detail]]) {
+    const declaration = checked.resolved.get(id).contract.sourceDocument.job;
+    assert.equal(declaration.role, role);
+    const resolved = new Map(checked.resolved);
+    resolved.delete(id);
+    await assert.rejects(loadJobPolicy(corpus, { ...checked, resolved }), invalid, role);
+    for (const raw of [undefined, "invalid", {}, { ...declaration, pending_values: ["Failed"] },
+      { ...declaration, role: role === "run" ? "detail" : "run" }]) {
+      const bad = fixture(id, (_, contract) => { contract.sourceDocument.job = raw; });
+      await assert.rejects(loadJobPolicy(corpus, bad), invalid, role + " " + JSON.stringify(raw));
+    }
   }
+});
+
+test("invalid scheduler choices, parameter encodings and job instance fields are refused", async () => {
+  for (const [id, change] of [
+    [run, d => { delete d.job_types.DataPipeline; }],
+    [run, d => { d.job_types.Other = d.job_types.DataPipeline; }],
+    [run, d => { d.job_types.Notebook.job_type = "missing"; }],
+    [run, d => { d.job_types.DataPipeline.job_type = d.job_types.Notebook.job_type; }],
+    [run, d => { d.job_types.Notebook.parameter_type = false; }],
+    [run, d => { d.execution.type = d.execution.value; }],
+    [run, d => { d.execution.parameters = "constructor"; }],
+    [detail, d => { d.id = "jobType"; }],
+    [detail, d => { d.failure_message = "failureReason.other"; }],
+    [list, d => { d.start = "missing"; }],
+    [list, d => { d.unqualified_start_suffix = "-06:00"; }],
+  ]) await assert.rejects(loadJobPolicy(corpus, fixture(id, change)), invalid, String(change));
+});
+
+test("job tracking reads, shared response fields and status groups must agree", async () => {
   for (const change of [
     reads => { reads[0].spotultraId = "0"; },
     reads => { reads[1].spotultraId = "0"; },
+    reads => { reads[0].spotultraId = reads[1].spotultraId; },
+    reads => { reads[1].plane = "PowerBI"; },
+    reads => { reads.push(structuredClone(reads[1])); },
     reads => { reads[1].completion.path = "response:missing"; },
     reads => { reads[1].completion.failedValues.push("Completed"); },
     reads => { reads[1].completion.succeededValues.pop(); },
   ]) {
-    const resolved = new Map(checked.resolved);
-    const id = checked.operations.run_job.workspace.id;
-    const original = resolved.get(id);
-    const contract = structuredClone(original.contract);
-    change(contract.responseVariants[0].lifecycle.reads);
-    resolved.set(id, { ...original, contract });
-    await assert.rejects(loadJobPolicy(corpus, { ...checked, resolved }), error);
+    const bad = fixture(run, (_, contract) => change(contract.responseVariants[0].lifecycle.reads));
+    await assert.rejects(loadJobPolicy(corpus, bad), invalid, String(change));
   }
+  for (const [id, change] of [
+    [list, c => { c.host = "other.invalid"; }],
+    [detail, c => { c.method = "POST"; }],
+    [list, c => { c.responseVariants[0].pagination.collectionPath = "missing"; }],
+    [detail, c => { c.responseVariants[0].root.members.find(m => m.name === "startTimeUtc").type = "integer"; }],
+    [list, c => { c.responseVariants[0].root.members.find(m => m.name === "value").items.members.find(m => m.name === "status").enum_ref = 0; }],
+    [detail, c => { c.responseVariants[0].root.members.find(m => m.name === "id").format = "other"; }],
+  ]) await assert.rejects(loadJobPolicy(corpus, fixture(id, (_, contract) => change(contract))), invalid, String(change));
 });
 
 test("each runtime encodes a request from its own loaded job type and parameter rules", async t => {
-  const alternate = structuredClone(doc);
-  alternate.job_types.DataPipeline = { job_type: "DefaultJob", parameter_type: "text" };
-  alternate.execution = { parameters: "arguments", value: "input", type: "kind" };
+  const alternate = fixture(run, declaration => {
+    declaration.job_types.DataPipeline = { job_type: "DefaultJob", parameter_type: "text" };
+    declaration.execution = { parameters: "arguments", value: "input", type: "kind" };
+  });
   const fake = tenant({
     "fabric/370": () => json(undefined, 202, { location: "https://api.fabric.microsoft.com/v1/workspaces/" + workspace + "/items/" + item + "/jobs/instances/" + job }),
     "fabric/368": () => json(bodyOf("fabric/368", 200, { id: job, itemId: item, status: "Deduped" })),
   });
   const { runtime, call, settle } = await server(t, fake);
-  runtime.environment.jobPolicy = await loadJobPolicy(fixture(JSON.stringify(alternate)), checked);
+  runtime.environment.jobPolicy = await loadJobPolicy(corpus, alternate);
   const args = { subject: project(), workspace, item, type: "DataPipeline", step: 1, parameters: { input: "abc" } };
   const result = await settle(await call("run_item_job", args), args);
   assert.equal(result.status, "completed", JSON.stringify(result));

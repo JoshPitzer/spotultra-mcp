@@ -47,7 +47,7 @@ interface PreparedRequest {
 export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<PreparedRequest> {
   const reference = operation.contract.concurrency?.read;
   const expected = reference ? linked[operationKey(resolver.providerForPlane(reference.plane), reference.spotultraId)] : undefined;
-  const error_codes = (response: LifecycleResponse) => serviceErrorCodes(response, input.limits.json_max_depth);
+  const error_codes = (response: LifecycleResponse) => serviceErrorCodes(response, input.limits.json_max_depth, input.diagnostics);
   const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, error_codes, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}), ...(expected ? { expected_read_digest: expected } : {}) });
   const { applied, absent } = result;
   if (absent !== undefined) return { request: result.request, precondition: { applied: false, http_status: absent.status, error_code: absent.errorCode, plane: resolver.providerForPlane(absent.plane), id: absent.spotultraId } };
@@ -59,7 +59,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   const status = response.status;
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
-    const refused = unmatchedResponse(response, input.limits);
+    const refused = unmatchedResponse(response, input.limits, input.diagnostics);
     throw new OperationExecutorError(refused.code, { ...refused.details, ...requiredScopes(operation.entry, response.status, values) });
   }
   const shared = {

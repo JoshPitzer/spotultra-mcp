@@ -72,7 +72,7 @@ export async function settleBind(step: StepContext, ends: Ends): Promise<Final |
     const operation = operationFor(call.operations.item_connections, false);
     const answer = await read(call, operation, slotValues(operation, on));
     if (!answer.ok) return uncertain(ends.unknown);
-    const there = new Set((await list(call, answer)).map((entry) => isObject(entry) ? String(entry[operationsConfig.connection_id_member]).toLowerCase() : ""));
+    const there = new Set((await list(call, answer)).map((entry) => isObject(entry) ? String(entry[call.policies.responses.connectionId]).toLowerCase() : ""));
     const bound = bindings.filter((binding) => there.has(binding.connection_id.toLowerCase()));
     const values = { bound: shown(bound) } satisfies BindValues;
     if (bindings.some((binding, index) => index >= unsent && !bound.includes(binding))) return failed(ends.not_made, values);

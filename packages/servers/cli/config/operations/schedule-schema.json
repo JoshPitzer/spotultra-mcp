@@ -1,0 +1,10 @@
+{
+  "tool": "configure_refresh_schedule",
+  "root": ["defaults", "refreshable", "not_refreshable"],
+  "defaults": ["time", "days", "enabled", "notify"],
+  "route": ["kind", "read", "write"],
+  "fields": { "enabled": "enabled", "notify": "notify" },
+  "time_form": "time-of-day-hh:mm",
+  "timezone_form": "windows-time-zone-id",
+  "time": { "source": "^(?:[01]\\d|2[0-3]):(?:00|30)$", "flags": "u" }
+}

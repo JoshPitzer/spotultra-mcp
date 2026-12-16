@@ -1,9 +1,10 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -155,12 +156,13 @@ async function syntheticRuntime(t) {
   const downloads = await mkdtemp(join(tmpdir(), "secret-inputs-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
   const shape = sourcesConfig.shape;
-  await write(root, "fabric/91/operation-contract/operation-contract.json", synthetic);
+  await writeFixtureOperation(root, "fabric/91", synthetic);
   await write(root, "fabric/91/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "91", rules: "value-source-rules.json", members: [person("displayName", true), person("signature", true), person("source", true)] });
   await write(root, "fabric/91/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "91", members: [] });
   await write(root, "fabric/91/what-it-does.md", "---\ncapability: things/links_createlink\npath: /v1/links\n---\n\n## What it does\n\nLinks_CreateLink.\n");
   await write(root, "fabric/91/search-terms.md", "## Search terms\n\n1. Links_CreateLink\n");
   await write(root, "index.json", { ids: { fabric: { 91: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules(shape));
   const calls = [];

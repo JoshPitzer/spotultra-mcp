@@ -356,9 +356,13 @@ test("an interrupted file write is completed when the lakehouse holds the payloa
   }
 });
 
-test("an interrupted shortcut is completed when the shortcut is there and change_not_made when it is not", async (t) => {
+test("an interrupted shortcut uses only confirmed absence for change_not_made and never repeats the write", async (t) => {
   const target = { adlsGen2: { location: "https://account.dfs.core.windows.net", subpath: "/container/folder", connectionId: connection } };
-  for (const [answer, expected] of [[() => json(bodyOf("fabric/381", 200, { path: "Files/sources", name: connection })), "completed"], [() => json({ errorCode: "ItemNotFound", message: "not here" }, 404), "failed"]]) {
+  for (const [answer, expected] of [
+    [() => json(bodyOf("fabric/381", 200, { path: "Files/sources", name: connection })), "completed"],
+    [() => json({ errorCode: "ItemNotFound", message: "not here" }, 404), "failed"],
+    [() => json({ errorCode: "EntityNotFound", moreDetails: [{ errorCode: "NotFound" }] }, 404), "uncertain"],
+  ]) {
     const fake = tenant({ "fabric/378": () => json(undefined, 201), "fabric/381": answer });
     const data = await dataFolder(t);
     const subject = project();
@@ -369,4 +373,26 @@ test("an interrupted shortcut is completed when the shortcut is there and change
     if (expected === "failed") assert.equal(done.error.code, errors.change_not_made.code);
     assert.equal(fake.of("fabric/378").length, 0);
   }
+});
+
+test("OneLake PathNotFound diagnoses the read but an interrupted upload stays uncertain without a resend", async t => {
+  const fake = tenant({
+    "onelake/43": () => json({ error: { code: "PathNotFound", message: "missing path" } }, 404),
+    "onelake/15": () => json(undefined, 201),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: lakehouse, path: "Files/missing/request.json", step: 1 };
+  const result = await settle(await call("read_onelake_file", args), args);
+  assert.equal(result.status, "failed");
+  assert.equal(result.error.code, "path_not_found");
+  assert.equal(result.error.details.error_code, "PathNotFound");
+  await writePayload(join(projectWork(data, subject), "payload", "request"), { "request.json": { synthetic: true } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("write_onelake_file", "file_status",
+    { workspace, item: lakehouse, path: args.path, payload: "request" }));
+  const resumed = await settle(await call("file_status", { subject, run_id: "run-1", step: 1 }), { subject });
+  assert.equal(resumed.status, "uncertain");
+  assert.deepEqual(fake.of("onelake/43").map(call => call.path), [1, 2].map(() => `/${workspace}/${lakehouse}/Files/missing/request.json`));
+  assert.equal(fake.of("onelake/15").length, 0);
 });

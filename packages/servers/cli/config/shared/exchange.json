@@ -1,0 +1,131 @@
+{
+  "arguments": {
+    "workspace": "workspace",
+    "item": "item",
+    "type": "type",
+    "display_name": "display_name",
+    "capacity": "capacity",
+    "path": "path",
+    "name": "name",
+    "payload": "payload",
+    "bindings": "bindings",
+    "full_tables": "full_tables",
+    "clear": "clear",
+    "queries": "queries",
+    "target": "target",
+    "parameters": "parameters",
+    "exclusive": "exclusive"
+  },
+  "controls": {
+    "subject": "subject",
+    "run_id": "run_id",
+    "start_token": "start_token",
+    "step": "step",
+    "hold_seconds": "hold_seconds"
+  },
+  "statuses": {
+    "completed": "completed",
+    "running": "running",
+    "failed": "failed",
+    "uncertain": "uncertain"
+  },
+  "workspace": {
+    "id": "id",
+    "name": "name",
+    "state": "state",
+    "active": "Active",
+    "normalization": "NFC"
+  },
+  "values": {
+    "item_id": "item_id",
+    "created": "created",
+    "url": "url",
+    "matches": "matches",
+    "capacities": "capacities"
+  },
+  "kinds": {
+    "semantic_model": "SemanticModel",
+    "report": "Report",
+    "discovery": "SemanticModel",
+    "probe": "SemanticModel",
+    "profiling_lakehouse": "Lakehouse",
+    "profiling_notebook": "Notebook",
+    "profiling_pipeline": "DataPipeline"
+  },
+  "notebook_format": "ipynb",
+  "members": {
+    "workspace_name": "displayName",
+    "report_url": "webUrl",
+    "report_id": "id"
+  },
+  "definition_part": {
+    "path": "path",
+    "payload": "payload",
+    "payload_type": "payloadType",
+    "inline": "InlineBase64"
+  },
+  "layout": {
+    "work_folder": ".spotultra",
+    "payload_folder": "payload",
+    "run_folder": "run",
+    "json_extension": ".json",
+    "workspace_file": "properties.json",
+    "queries_folder": "queries",
+    "item": {
+      "model": [
+        "model",
+        "properties.json"
+      ],
+      "report": [
+        "report",
+        "properties.json"
+      ],
+      "deploy": [
+        "deploy",
+        "status.json"
+      ],
+      "data_sources": [
+        "data-sources",
+        "list.json"
+      ],
+      "item_connections": [
+        "data-sources",
+        "connections.json"
+      ],
+      "bindings": [
+        "data-sources",
+        "bindings.json"
+      ],
+      "history": [
+        "refresh",
+        "history.json"
+      ],
+      "schedule": [
+        "refresh",
+        "schedule.json"
+      ],
+      "refresh_runs": [
+        "refresh",
+        "runs"
+      ],
+      "shape": [
+        "queries",
+        "shape"
+      ],
+      "job": [
+        "jobs",
+        "instance.json"
+      ],
+      "file": [
+        "files",
+        "read.json"
+      ]
+    },
+    "payload_parts": {
+      "manifest": "parts.json",
+      "parts": "parts",
+      "path": "path",
+      "file": "file"
+    }
+  }
+}

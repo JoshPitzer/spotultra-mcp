@@ -60,6 +60,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     operation: contract[contractKeys.operation], method: contract[contractKeys.method], path: contract[contractKeys.path], host: contract[contractKeys.host],
     effect: effectOf(contract), execution_identity: contract[contractKeys.execution_identity],
     ...(tracking ? { long_running: { result_status: tracking.result_status } } : {}),
+    ...(Object.hasOwn(contract, contractKeys.lifecycle_tracking) ? { lifecycle_tracking: true } : {}),
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),

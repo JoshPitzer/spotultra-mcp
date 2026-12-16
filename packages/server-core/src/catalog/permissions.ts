@@ -3,8 +3,9 @@ import { ApiOperationsError } from "../shared/errors.js";
 import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import type { DelegatedScopes } from "../shared/permissions.js";
+import { mapBounded } from "./concurrency.js";
 import { catalogConfig } from "./config.js";
-import type { CorpusReader } from "./reader.js";
+import { corpusFile, type CorpusReader } from "./reader.js";
 import type { CatalogEntry } from "./types.js";
 
 const schema = catalogConfig.permissions;
@@ -53,22 +54,24 @@ function declaration(value: unknown): DelegatedScopes {
   return Object.freeze(value) as DelegatedScopes;
 }
 
-export async function loadPermissions(read: CorpusReader, entries: CatalogEntry[]): Promise<CatalogEntry[]> {
+async function permissionFor(read: CorpusReader, entry: CatalogEntry): Promise<CatalogEntry> {
+  if (entry.retired) return entry;
   let text: string;
-  try { text = await read(shared.corpus.operation_permissions, catalogConfig.limits.index_max_bytes); }
+  try { text = await read(corpusFile(entry.id, shared.corpus.documents.execution_identity), shared.limits.contract_max_bytes); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === shared.files.missing_file_code) return entries;
+    if (error instanceof Error && "code" in error && error.code === shared.files.missing_file_code) invalid();
     throw error;
   }
   let doc: unknown;
   try { doc = JSON.parse(text); } catch { return invalid(); }
-  if (!isObject(doc) || !closed(doc, schema.root_keys) || doc.document !== schema.document || !isObject(doc.operations)) invalid();
-  const operations = doc.operations;
-  if (Object.keys(operations).length !== entries.filter(entry => !entry.retired).length) invalid();
-  return entries.map(entry => {
-    if (entry.retired) return entry;
-    const scopes = declaration(operations[entry.id]);
-    if ((entry.execution_identity === scopeKinds.application_only) !== (scopes.kind === scopeKinds.application_only)) invalid();
-    return { ...entry, delegated_scopes: scopes };
-  });
+  if (!isObject(doc) || !closed(doc, schema.identity_keys) || doc.document !== schema.document ||
+      doc.plane !== entry.plane || doc.spotultra_id !== entry.reference_id ||
+      doc.operation !== entry.operation || doc.execution_identity !== entry.execution_identity) invalid();
+  const scopes = declaration(doc.delegated_scopes);
+  if ((entry.execution_identity === scopeKinds.application_only) !== (scopes.kind === scopeKinds.application_only)) invalid();
+  return { ...entry, delegated_scopes: scopes };
+}
+
+export async function loadPermissions(read: CorpusReader, entries: CatalogEntry[]): Promise<CatalogEntry[]> {
+  return mapBounded(entries, catalogConfig.limits.read_concurrency, entry => permissionFor(read, entry));
 }

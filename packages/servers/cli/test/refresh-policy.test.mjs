@@ -1,53 +1,118 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { loadOperationCorpus } from "@spotultra/server-core";
+import { digestHex, loadOperationCorpus } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadRefreshPolicy } from "../dist/src/operations/refresh-policy.js";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
 
-const file = "power-bi-refresh-execution.json";
-const policy = JSON.parse(readFileSync(join(corpusRoot, file)));
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog);
 const workspace = guid(10), item = guid(20);
 const row = (id, requestId, status = "Completed", refreshType = "ViaApi") => ({ id, requestId, status, refreshType, startTime: "2026-01-01T00:00:00Z" });
 const old = row(5, "old");
 
-function fixture(text) {
-  return { ...corpus, catalog: { ...corpus.catalog, async readText(name) {
-    assert.equal(name, file);
-    if (text === undefined) throw Object.assign(new Error("absent"), { code: "ENOENT" });
-    return text;
-  } } };
+const { read_model: model, start_refresh: start, refresh_history: history } = checked.operations;
+const invalid = { code: errors.refresh_policy_invalid.code };
+
+function fixture(id, change) {
+  const resolved = new Map(checked.resolved);
+  const original = resolved.get(id);
+  const contract = structuredClone(original.contract);
+  change(contract.sourceDocument.refresh, contract);
+  resolved.set(id, { ...original, contract });
+  return { ...checked, resolved };
 }
 
-test("the reader requires both workspace variants and rejects malformed or incompatible refresh policies", async () => {
-  const error = { code: errors.refresh_policy_invalid.code };
-  for (const raw of [undefined, "bad json", "{}", JSON.stringify({ ...policy, request_id_headers: ["wrong"] })]) {
-    await assert.rejects(loadRefreshPolicy(fixture(raw), checked), error);
+test("each refresh role has one workspace declaration and a personal reference to that same role", async () => {
+  for (const [role, binding] of [["model", model], ["start", start], ["history", history]]) {
+    const owner = checked.resolved.get(binding.workspace.id).contract;
+    const reference = checked.resolved.get(binding.personal.id).contract.sourceDocument.refresh;
+    assert.equal(owner.sourceDocument.refresh.role, role);
+    assert.deepEqual(structuredClone(reference), { role, from: { plane: owner.plane, spotultra_id: owner.spotultraId } });
+    for (const { id } of [binding.workspace, binding.personal]) {
+      const resolved = new Map(checked.resolved);
+      resolved.delete(id);
+      await assert.rejects(loadRefreshPolicy(corpus, { ...checked, resolved }), invalid, id);
+      for (const raw of [undefined, "invalid", {}, { role: "other" }]) {
+        const changed = fixture(id, (_, contract) => { contract.sourceDocument.refresh = raw; });
+        await assert.rejects(loadRefreshPolicy(corpus, changed), invalid, id);
+      }
+    }
+    for (const change of [
+      p => { delete p.from; },
+      p => { p.from.plane = "Fabric"; },
+      p => { p.from.spotultra_id = binding.personal.id.split("/")[1]; },
+      p => { p.from.spotultra_id = (role === "start" ? history : start).workspace.id.split("/")[1]; },
+      p => { p.role = role === "history" ? "start" : "history"; },
+      p => { p.from.extra = true; },
+      (_, contract) => { contract.sourceDocument.refresh = structuredClone(owner.sourceDocument.refresh); },
+    ]) await assert.rejects(loadRefreshPolicy(corpus, fixture(binding.personal.id, change)), invalid, role + " " + change);
   }
-  for (const change of [
-    p => { p.history.id = "startTime"; }, p => { p.history.top = 0; },
-    p => { p.history.request_id = "missing"; }, p => { p.request.full.table = "missing"; },
-    p => { p.request.notify = "other"; }, p => { p.request.full.type = "other"; },
-    p => { p.history_completion.pending_values = ["Completed"]; },
-    p => { p.history_completion.additional_failed_values = ["Cancelled"]; },
-    p => { p.correlation.without_request_id = "first"; },
-    p => { p.correlation.full_types = ["other"]; },
-    p => { p.not_refreshable.member = "name"; },
-    p => { p.daily_refresh_limit_status = 200; },
-    p => { p.error_code_members = [["__proto__"]]; },
-  ]) {
-    const copy = structuredClone(policy);
-    change(copy);
-    await assert.rejects(loadRefreshPolicy(fixture(JSON.stringify(copy)), checked), error, String(change));
+});
+
+test("a missing personal binding or repeated workspace binding cannot stand in for a personal operation", async () => {
+  for (const key of ["read_model", "start_refresh", "refresh_history"]) {
+    const { workspace } = checked.operations[key];
+    for (const replacement of [{ workspace }, { workspace, personal: workspace }]) {
+      const operations = { ...checked.operations, [key]: replacement };
+      await assert.rejects(loadRefreshPolicy(corpus, { ...checked, operations }), invalid, key);
+    }
   }
-  for (const id of ["power-bi/111", "power-bi/184", "power-bi/110", "power-bi/183", "power-bi/93", "power-bi/164"]) {
-    const resolved = new Map(checked.resolved);
-    resolved.delete(id);
-    await assert.rejects(loadRefreshPolicy(corpus, { ...checked, resolved }), error);
+});
+
+test("the reader rejects malformed or incompatible refresh declarations on the owning contracts", async () => {
+  for (const [binding, change] of [
+    [model, p => { p.member = "name"; }],
+    [model, p => { p.value = "false"; }],
+    [start, p => { p.request_id_headers = ["wrong"]; }],
+    [start, p => { p.request.full.table = "missing"; }],
+    [start, p => { p.request.notify = "other"; }],
+    [start, p => { p.request.full.type = "other"; }],
+    [start, p => { p.daily_refresh_limit_status = 200; }],
+    [start, p => { p.not_refreshable.refused_status = p.daily_refresh_limit_status; }],
+    [history, p => { p.history.id = "startTime"; }],
+    [history, p => { p.history.top = 0; }],
+    [history, p => { p.history.request_id = "missing"; }],
+    [history, p => { p.history_completion.pending_values = ["Completed"]; }],
+    [history, p => { p.history_completion.pending_values = ["UnlistedState"]; }],
+    [history, p => { p.history_completion.additional_failed_values = ["Cancelled"]; }],
+    [history, p => { p.correlation.without_request_id = "first"; }],
+    [history, p => { p.correlation.full_types = ["other"]; }],
+    [history, p => { p.error_code_members = [["__proto__"]]; }],
+  ]) await assert.rejects(loadRefreshPolicy(corpus, fixture(binding.workspace.id, change)), invalid, String(change));
+});
+
+test("each start must track its own execution details and matching completion states", async () => {
+  for (const [variant, other] of [[start.workspace, start.personal], [start.personal, start.workspace]]) {
+    const read = checked.resolved.get(variant.id).contract.recovery.read;
+    const wrong = checked.resolved.get(other.id).contract.recovery.read;
+    for (const change of [
+      (_, contract) => { delete contract.recovery; },
+      (_, contract) => { contract.recovery.read.spotultraId = wrong.spotultraId; },
+      (_, contract) => { contract.recovery.read.completion.path = "response:missing"; },
+      (_, contract) => { contract.recovery.read.completion.failedValues.pop(); },
+    ]) await assert.rejects(loadRefreshPolicy(corpus, fixture(variant.id, change)), invalid, variant.id + " " + change);
+
+    const { catalog } = corpus;
+    const id = "power-bi/" + read.spotultraId;
+    const entry = catalog.entry(id);
+    const original = JSON.parse(await catalog.readText(entry.contract_path, 1048576));
+    for (const change of [
+      variants => { variants.find(v => v.status === 200).members.find(m => m.name === "status").name = "missing"; },
+      variants => { variants.find(v => v.status === 202).lifecycle.read.spotultra_id = wrong.spotultraId; },
+      variants => { variants.find(v => v.status === 202).lifecycle.read.completion.failed_values.pop(); },
+    ]) {
+      const detail = structuredClone(original);
+      change(detail.response.variants);
+      const text = JSON.stringify(detail);
+      const alternate = {
+        ...catalog,
+        entry: key => key === id ? { ...entry, contract_sha256: digestHex(text) } : catalog.entry(key),
+        readText: (path, max) => path === entry.contract_path ? Promise.resolve(text) : catalog.readText(path, max),
+      };
+      await assert.rejects(loadRefreshPolicy({ ...corpus, catalog: alternate }, checked), invalid, id + " " + change);
+    }
   }
 });
 
@@ -71,7 +136,7 @@ async function setup(t, { personal = false, pages, baseline = [old], header = "w
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "interrupted", steps: { 1: entry } });
   }
   const { call, settle, runtime } = await server(t, fake, data);
-  if (override) runtime.environment.refreshPolicy = await loadRefreshPolicy(fixture(JSON.stringify(override)), checked);
+  if (override) runtime.environment.refreshPolicy = await loadRefreshPolicy(corpus, override);
   const first = handle ? await call("refresh_status", { subject, step: 1, run_id: "interrupted" }) : await call("refresh_model", args);
   const result = await settle(first, args);
   return { result, reads, sent: fake.of(ids[2]), history: fake.of(ids[1]) };
@@ -140,10 +205,13 @@ test("a restart cannot convert another request into a full-table write or adopt 
 });
 
 test("the current policy controls the history limit and whether ID fallback is allowed", async t => {
-  const override = structuredClone(policy);
-  override.history.top = 9;
-  override.correlation.without_request_id = "none";
-  const { result, history } = await setup(t, { override, header: null, pages: [[row(6, "new")]] });
-  assert.equal(result.status, "uncertain");
-  assert.deepEqual(history.map(call => call.query.$top), ["1", "9"]);
+  const override = fixture(history.workspace.id, declaration => {
+    declaration.history.top = 9;
+    declaration.correlation.without_request_id = "none";
+  });
+  for (const personal of [true, false]) {
+    const { result, history: calls } = await setup(t, { personal, override, header: null, pages: [[row(6, "new")]] });
+    assert.equal(result.status, "uncertain");
+    assert.deepEqual(calls.map(call => call.query.$top), ["1", "9"]);
+  }
 });

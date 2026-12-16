@@ -1,6 +1,6 @@
 {
-  "document": "operation-permissions",
-  "root_keys": ["document", "operations"],
+  "document": "operation-execution-identity",
+  "identity_keys": ["document", "plane", "spotultra_id", "operation", "execution_identity", "authority", "delegated_scopes"],
   "kinds": ["required", "none", "unspecified", "inherited", "application_only"],
   "required_keys": ["kind", "all_of"],
   "other_keys": ["kind"],
@@ -11,5 +11,5 @@
   "scope": { "source": "^(?:[A-Za-z][A-Za-z0-9]*|\\{itemType\\})(?:\\.[A-Za-z][A-Za-z0-9]*)+$", "flags": "u" },
   "item_placeholder": "{itemType}",
   "item_name": { "source": "^[A-Za-z][A-Za-z0-9]*$", "flags": "u" },
-  "error": { "code": "operation_permissions_invalid", "message": "The operation permissions file is invalid or does not match the installed catalog. Update the corpus and restart the client." }
+  "error": { "code": "operation_permissions_invalid", "message": "The execution identity or delegated scopes are invalid, incomplete or inconsistent with the installed catalog. Update the corpus and restart the client." }
 }

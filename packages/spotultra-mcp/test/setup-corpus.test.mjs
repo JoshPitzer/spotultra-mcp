@@ -31,7 +31,7 @@ async function place(t) {
 }
 
 const exists = (path) => stat(path).then(() => true, () => false);
-const contentOnly = ["enum", "fabric", "index.json", "power-bi", "routing-index.json", "value-source-rules.json"];
+const contentOnly = ["enum", "fabric", "index.json", "power-bi", "routing-index.json", "servers", "value-source-rules.json"];
 
 test("the shipped default corpus repository is the official corpus repository", () => {
   assert.equal(shippedRepository, "https://github.com/JoshPitzer/spotultra-corpus.git");

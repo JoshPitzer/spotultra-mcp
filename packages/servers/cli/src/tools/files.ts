@@ -39,7 +39,7 @@ export async function writeOneLakeFile(step: StepContext): Promise<Final> {
   if (file === undefined) return failed(stepError(errors.payload_invalid, upload.folder));
   return withCall(step.environment, upload.folder, async (call) => {
     const operation = operationFor(call.operations.upload_file, false);
-    const answer = await write(call, operation, slotValues(operation, { ...upload.on, path: upload.path }), { [operation.slots.content!]: { [operationsConfig.part.file]: file } });
+    const answer = await write(call, operation, slotValues(operation, { ...upload.on, path: upload.path }), { [operation.slots.content!]: { [layoutConfig.payload_parts.file]: file } });
     if (!answer.ok) return endOf(answer);
     await fileItem(step, upload.on, places.upload, { answer: { path: upload.path } });
     return completed({ path: upload.path });

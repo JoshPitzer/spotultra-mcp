@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -183,6 +184,7 @@ async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root
   }
   await writePermissions(root, contracts, scopes);
   await write(root, "index.json", { ids });
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);
   await write(root, "enum/264/enum.json", { id: 264, type: "string", closed: false, values: kinds });

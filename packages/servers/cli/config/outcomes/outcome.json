@@ -1,8 +1,0 @@
-{
-  "statuses": {
-    "completed": "completed",
-    "running": "running",
-    "failed": "failed",
-    "uncertain": "uncertain"
-  }
-}

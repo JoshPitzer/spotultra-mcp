@@ -5,8 +5,8 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
-const permissions = readCorpusJson("operation-permissions.json").operations;
-const allowed = (id, grant, values) => satisfiesScopes(permissions[id], grant, values);
+const permissions = id => readCorpusJson(id, "execution-identity.json").delegated_scopes;
+const allowed = (id, grant, values) => satisfiesScopes(permissions(id), grant, values);
 
 test("scope combinations preserve every AND and OR group including compound alternatives", () => {
   assert.equal(allowed("fabric/153", ["Workspace.ReadWrite.All"]), false);
@@ -43,7 +43,7 @@ test("the catalog describes permissions and 403 advice distinguishes granted alt
   });
   const id = "fabric/343";
   const described = await operationHandlers.operation_describe(api, { id });
-  assert.deepEqual(described.delegated_scopes, permissions[id]);
+  assert.deepEqual(described.delegated_scopes, permissions(id));
   const call = (id, input) => operationHandlers.operation_call(api, { id, input }, signal);
   const input = { "path:workspaceId": guid(1) };
   const first = await call(id, input);

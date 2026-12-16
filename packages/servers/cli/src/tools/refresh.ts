@@ -79,7 +79,7 @@ async function fileRun(step: StepContext, on: Target, entry: JsonObject, failure
   const key = numeric(id) ? String(id) : digestHex(String(requestId));
   const inItem = [...places.refresh_runs, jsonFile(key)];
   await fileAnswer(step, inItem, [...itemFolder(requireSubject(step), on.item), ...inItem], {
-    answer: { status: entry[policy.completion.state_path] ?? null, id: numeric(id) ? id : null, requestId, error, error_code: errorCode(error, policy.error_code_members) },
+    answer: { status: entry[policy.completion.state_path] ?? null, id: numeric(id) ? id : null, requestId, error, error_code: errorCode(error, policy.error_code_members, step.environment.policies.diagnostics) },
   });
 }
 

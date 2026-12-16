@@ -1,40 +1,9 @@
 {
-  "code_paths": [
-    "error.code",
-    "error.errorCode",
-    "errorCode",
-    "code",
-    "Code",
-    "error.Code",
-    "failureReason.errorCode"
-  ],
-  "message_paths": [
-    "error.message",
-    "message",
-    "Message",
-    "error.Message",
-    "failureReason.message"
-  ],
-  "code_headers": [
-    "x-ms-error-code"
-  ],
-  "id_headers": [
-    "x-ms-request-id",
-    "x-ms-client-request-id",
-    "requestid",
-    "activityid",
-    "x-ms-activity-id"
-  ],
-  "detail_codes": [
-    {
-      "list": "moreDetails",
-      "code": "errorCode"
-    },
-    {
-      "list": "error.details",
-      "code": "code"
-    }
-  ],
+  "profile_sha256": "55bfc1799b3aede3a2e5a9bfbe616e69a02edbfd4e43ab6474144c46e4896cbb",
+  "invalid": {
+    "code": "service_errors_invalid",
+    "message": "The required Microsoft error mappings are missing or invalid. Update the corpus and restart the client."
+  },
   "attached_text_max_bytes": 2048,
   "code_max_bytes": 256,
   "message_max_bytes": 1024,

@@ -1,33 +1,31 @@
 import { corpusRequestInputs, pattern, retiredError, shared, type OperationCatalog } from "@spotultra/server-core";
 import { errors, refuse } from "../shared/errors.js";
-import { exact } from "./validation.js";
+import { parseBindings } from "./mapping.js";
 import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation, OperationIdentity, Operations } from "./table.js";
 
-const { capabilities, schema } = operationsConfig;
+const { capabilities } = operationsConfig;
 const admin = pattern(operationsConfig.admin_path);
 
-function binding(value: unknown, inputs: readonly string[]): ConfiguredOperation {
-  if (!exact(value, schema.binding)) refuse(errors.bindings_invalid);
-  const { id, name, path, slots } = value;
-  if (typeof id !== "string" || typeof name !== "string" || typeof path !== "string" || !exact(slots, inputs)) refuse(errors.bindings_invalid);
-  const targets = Object.values(slots);
-  if (targets.some(target => typeof target !== "string") || new Set(targets).size !== targets.length) refuse(errors.bindings_invalid);
-  return Object.freeze({ id, name, path, slots: Object.freeze(slots) as Readonly<Record<string, string>> });
+function entryFor(catalog: OperationCatalog, id: string) {
+  try { return catalog.entry(id); } catch { refuse(errors.operation_mismatch, id); }
+}
+
+function binding(catalog: OperationCatalog, id: string, slots: ConfiguredOperation["slots"]): ConfiguredOperation {
+  const { operation: name, path } = entryFor(catalog, id);
+  return Object.freeze({ id, name, path, slots: Object.freeze(slots) });
 }
 
 async function readBindings(catalog: OperationCatalog): Promise<Operations> {
-  let doc: unknown;
-  try { doc = JSON.parse(await catalog.readText(shared.corpus.cli_bindings, shared.limits.contract_max_bytes)); }
+  let text: string;
+  try { text = await catalog.readText(shared.corpus.cli_bindings, shared.limits.contract_max_bytes); }
   catch { refuse(errors.bindings_invalid); }
-  if (!exact(doc, schema.root) || doc.document !== schema.document || !exact(doc.operations, Object.keys(capabilities))) refuse(errors.bindings_invalid);
-  const rows = doc.operations;
-  return Object.freeze(Object.fromEntries(Object.entries(capabilities).map(([role, spec]) => {
-    const row = rows[role];
-    const both = "personal" in spec && spec.personal;
-    if (!exact(row, both ? schema.both : schema.workspace)) refuse(errors.bindings_invalid);
-    const workspace = binding(row.workspace, spec.inputs);
-    const personal = both ? binding(row.personal, spec.inputs.filter(input => input !== operationsConfig.arguments.workspace)) : undefined;
+  const rows = parseBindings(text);
+  return Object.freeze(Object.fromEntries(Object.entries(rows).map(([role, row]) => {
+    const slots: ConfiguredOperation["slots"] = row.slots ?? {};
+    const workspace = binding(catalog, row.workspace, slots);
+    const personal = row.personal ? binding(catalog, row.personal,
+      Object.fromEntries(Object.entries(slots).filter(([key]) => key !== operationsConfig.arguments.workspace))) : undefined;
     return [role, Object.freeze({ workspace, ...(personal ? { personal } : {}) })];
   }))) as Operations;
 }
@@ -46,14 +44,14 @@ export async function checkOperations(catalog: OperationCatalog, tracking: reado
   const resolved = new Map<string, Resolved>();
   async function check(configured: ConfiguredOperation, spec?: { capability: string; effect: string; expand?: string }) {
     const { id, name, path, slots } = configured;
-    let entry;
-    try { entry = catalog.entry(id); } catch { refuse(errors.operation_mismatch, id); }
+    const entry = entryFor(catalog, id);
     if (admin.test(entry.path)) refuse(errors.operation_admin, id);
     if (entry.retired !== undefined) throw retiredError(entry.id, entry.retired);
     if (entry.id !== id || entry.operation !== name || entry.path !== path || identities.has(id) ||
         (spec && (entry.capability !== spec.capability || entry.effect !== spec.effect))) refuse(errors.operation_mismatch, id);
     identities.set(id, { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256 });
     const inputs = await corpusRequestInputs(catalog, entry);
+    if (inputs.contract.operation !== name || inputs.contract.path !== path) refuse(errors.operation_mismatch, id);
     resolved.set(id, inputs);
     const mapped = new Set(Object.values(slots));
     const usable = inputs.slots.filter(input => !input.server_owned && !input.descriptor.credential_input);

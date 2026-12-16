@@ -30,7 +30,8 @@ export async function isPersonal(call: Call, workspace: string): Promise<boolean
   const answer = await read(call, operation, slotValues(operation, { workspace }));
   if (!answer.ok) failure(answer);
   const value = await body(call, answer);
-  return isObject(value) && value[operationsConfig.personal.member] === operationsConfig.personal.value;
+  const { member, value: personal } = call.policies.responses.personal;
+  return isObject(value) && value[member] === personal;
 }
 
 export async function readFor(call: Call, columns: Columns, on: Target, extra: JsonObject = {}): Promise<Reply> {

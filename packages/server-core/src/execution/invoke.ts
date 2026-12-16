@@ -58,7 +58,7 @@ function retryAfter(input: OperationExecutorInput, value: unknown): number | und
 
 function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadStop {
   const failed = result.failed_page;
-  const pageError = failed?.response !== undefined ? attachedServiceError(failed.response, input.limits) : failed?.code !== undefined ? { code: failed.code } : undefined;
+  const pageError = failed?.response !== undefined ? attachedServiceError(failed.response, input.limits, input.diagnostics) : failed?.code !== undefined ? { code: failed.code } : undefined;
   const wait = retryAfter(input, pageError?.retry_after);
   return {
     reason: result.stop_reason, pages: result.pages_fetched ?? 0, throttled: failed?.response?.status === settings.throttled_status,

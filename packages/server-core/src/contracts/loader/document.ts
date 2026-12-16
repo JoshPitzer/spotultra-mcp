@@ -8,8 +8,13 @@ import { validateSchema3RequestIdentity } from "../controls/identity.js";
 import { loadRequestBodySection } from "../descriptors/body.js";
 import { loadRequestSection } from "../descriptors/request.js";
 import { validatePostReadPaginationTargets } from "../lifecycle/pagination-targets.js";
+import { validateWorkspace, validateShortcut } from "../lifecycle/resources.js";
+import { validateJob } from "../lifecycle/job.js";
+import { validateRefresh } from "../lifecycle/refresh.js";
 import { compileRecovery } from "../lifecycle/recovery.js";
+import { loadLifecycleTracking } from "../lifecycle/tracking.js";
 import { loadTransport } from "../transport/operation.js";
+import { loadNotFoundDiagnostic } from "./diagnostics.js";
 import { freezeSourceDocument } from "./source.js";
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
@@ -201,9 +206,17 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
 
   const recovery = compileRecovery(responseVariants, pathParameters, method, explicitRead);
   const sourceDocument = freezeSourceDocument(context, input);
+  const notFoundDiagnostic = loadNotFoundDiagnostic(context, sourceDocument[KEYS.diagnostics], method);
+  validateWorkspace(context, sourceDocument[KEYS.workspace], method, responseVariants);
+  validateShortcut(sourceDocument[KEYS.shortcut], plane, spotultraId, method);
+  validateJob(context, sourceDocument, method);
+  validateRefresh(context, sourceDocument[KEYS.refresh], plane, spotultraId, method);
+  const lifecycleTracking = loadLifecycleTracking(context, sourceDocument[KEYS.lifecycle_tracking], plane, method, responseVariants);
   const transport = loadTransport(sourceDocument.transport, { body, pathParameters, queryParameters, headerParameters, responseVariants });
   return Object.freeze({
     sourceDocument,
+    ...(notFoundDiagnostic ? { notFoundDiagnostic } : {}),
+    ...(lifecycleTracking ? { lifecycleTracking } : {}),
     ...(transport ? { transport } : {}),
     ...(recovery ? { recovery } : {}),
     plane,

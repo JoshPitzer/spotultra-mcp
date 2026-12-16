@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
@@ -26,11 +27,12 @@ async function corpus(t, { retired = retirements } = {}) {
   const ids = Object.fromEntries(Object.keys(names).map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...(retired[id] === undefined ? {} : { retired: retired[id] }) }]));
   await write(root, "index.json", { ids: { fabric: ids } });
   for (const [id, name] of Object.entries(names)) {
-    await write(root, `fabric/${id}/operation-contract/operation-contract.json`, { plane: "Fabric", operation: name, method: "GET", path: `/v1/workspaces/${id}`, host: "api.fabric.microsoft.com", execution_identity: "delegated" });
+    await writeFixtureOperation(root, `fabric/${id}`, { plane: "Fabric", spotultra_id: id, operation: name, method: "GET", path: `/v1/workspaces/${id}`, host: "api.fabric.microsoft.com", execution_identity: "delegated" });
     const statement = retired[id] === undefined ? `Lists workspaces (${name}).` : `Retired by Microsoft; use the replacement named in the catalog.`;
     await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: workspaces/workspace/list\npath: /v1/workspaces/${id}\n---\n\n## What it does\n\n${statement}\n`);
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list workspaces\n2. ${name}\n`);
   }
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });

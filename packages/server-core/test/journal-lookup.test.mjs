@@ -1,3 +1,4 @@
+import { diagnostics } from "./support/diagnostics.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,6 +28,7 @@ test("send reports a busy journal lookup without sending the write", async (t) =
   try {
     executor = createOperationExecutor({
       ...executorSettings,
+      diagnostics,
       catalog: { resolve: async () => entry, readText: async () => contract },
       credentials: { acquire: async () => "fixture-token" },
       downloads: { write: async () => assert.fail("Unexpected download") },

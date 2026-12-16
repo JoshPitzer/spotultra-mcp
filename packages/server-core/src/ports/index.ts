@@ -126,7 +126,23 @@ export interface InputEncoding {
   readonly when: { readonly member: string; readonly values: readonly string[] };
 }
 
+export interface ServiceDiagnostics {
+  readonly code_paths: readonly string[];
+  readonly message_paths: readonly string[];
+  readonly code_headers: readonly string[];
+  readonly id_headers: readonly string[];
+  readonly detail_codes: readonly { readonly list: string; readonly code: string }[];
+  readonly analysis_services: {
+    readonly details_member: string;
+    readonly code_member: string;
+    readonly detail_member: string;
+    readonly value_member: string;
+    readonly analysis_services_code: string;
+  };
+}
+
 export interface OperationExecutorInput {
+  readonly diagnostics: ServiceDiagnostics;
   readonly catalog: OperationCatalogSource;
   readonly credentials: OperationCredentialSource;
   readonly providers: Readonly<Record<string, ProviderPolicy>>;

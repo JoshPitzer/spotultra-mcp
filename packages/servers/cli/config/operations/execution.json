@@ -3,98 +3,18 @@
     "source": "/admin(?:/|$)",
     "flags": "iu"
   },
-  "personal": {
-    "member": "type",
-    "value": "Personal"
-  },
-  "deploy_types": {
-    "SemanticModel": {
-      "create": "create_semantic_model",
-      "update": "update_semantic_model"
-    },
-    "Report": {
-      "create": "create_report",
-      "update": "update_report"
-    },
-    "Lakehouse": {
-      "create": "create_lakehouse"
-    },
-    "Notebook": {
-      "create": "create_notebook",
-      "update": "update_notebook",
-      "format": "ipynb"
-    },
-    "DataPipeline": {
-      "create": "create_pipeline",
-      "update": "update_pipeline"
-    }
-  },
-  "schedules": {
-    "refresh": {
-      "read": "read_schedule",
-      "write": "set_schedule"
-    },
-    "directquery": {
-      "read": "read_directquery_schedule",
-      "write": "set_directquery_schedule"
-    }
-  },
-  "report_type": "Report",
-  "part": {
-    "path": "path",
-    "payload": "payload",
-    "payload_type": "payloadType",
-    "inline": "InlineBase64",
-    "file": "file"
-  },
-  "schedule_body": {
-    "enabled": true,
-    "notify": "NoNotification"
-  },
-  "query_body": {
-    "query": "query",
-    "include_nulls": true
-  },
-  "item_not_found": {
-    "http_status": 404,
-    "codes": [
-      "ItemNotFound",
-      "PowerBIEntityNotFound"
-    ]
-  },
   "executor": {
     "succeeded": "succeeded",
     "in_progress": "in_progress",
     "failed": "failed",
     "download_files": "files"
   },
-  "collection_member": "value",
   "arguments": {
-    "workspace": "workspace",
-    "item": "item",
-    "type": "type",
     "time": "time",
     "times": "times",
     "timezone": "timezone",
-    "days": "days",
-    "display_name": "display_name",
-    "payload": "payload",
-    "bindings": "bindings",
-    "full_tables": "full_tables",
-    "clear": "clear",
-    "queries": "queries",
-    "capacity": "capacity",
-    "path": "path",
-    "name": "name",
-    "target": "target",
-    "parameters": "parameters",
-    "exclusive": "exclusive"
+    "days": "days"
   },
-  "report_url_member": "webUrl",
-  "item_id_member": "id",
-  "connection_id_member": "id",
-  "operation_error_member": "error",
-  "message_member": "message",
   "failure_details": [
     "http_status",
     "error_code",

@@ -1,22 +1,20 @@
 {
-  "document": "cli-operation-bindings",
-  "root": [
-    "document",
-    "operations"
-  ],
-  "binding": [
-    "id",
-    "name",
-    "path",
-    "slots"
-  ],
-  "workspace": [
-    "workspace"
-  ],
-  "both": [
-    "workspace",
-    "personal"
-  ],
+  "line_break": "\n",
+  "workspace": "  workspace: ",
+  "personal": "  personal: ",
+  "slots": "  slots:",
+  "role": {
+    "source": "^([a-z][a-z0-9_]*):$",
+    "flags": "u"
+  },
+  "operation": {
+    "source": "^[a-z-]+/[1-9][0-9]*$",
+    "flags": "u"
+  },
+  "slot": {
+    "source": "^    (?<input>[a-z][a-z0-9_]*): (?<target>(?:path|query|header|body):(?<member>\\$?[A-Za-z_][A-Za-z0-9_.-]*))$",
+    "flags": "u"
+  },
   "identifier": {
     "source": "^[A-Za-z_][A-Za-z0-9_]*$",
     "flags": "u"

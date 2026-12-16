@@ -6,18 +6,18 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
-- The CLI server now requires `power-bi-refresh-execution.json` in the installed corpus for refresh requests, history matching and schedule selection. Update the corpus and restart MCP.
-- The CLI server now requires `fabric-job-execution.json` in the installed corpus. Update the corpus and restart MCP. Exclusive job requests return `uncertain` when a listed job has a missing or unknown state, so the CLI avoids starting a duplicate run.
-- The CLI server now reads API operation bindings from `cli-operation-bindings.json` in the corpus. Update the installed corpus and restart MCP. The CLI server cannot start if the file is missing or incompatible.
-- MCP reads delegated scope requirements from the corpus. `operation_describe` shows the alternatives for each required group, and 401 and 403 responses can identify which groups lack a grant. Update the installed corpus and restart MCP to keep permission advice and optional directory lookups available.
+- Update the installed corpus with this MCP build and restart the client. MCP requires delegated scopes on each live operation and a validated Microsoft service error profile. `operation_describe` shows scope alternatives, and permission errors can identify missing grants.
+- The CLI reads operation bindings, schedules, deployment roles, response fields and model queries from the corpus. It checks them against the supported operations and request inputs at startup.
+- The CLI uses the model, refresh and job contracts for scheduling and history matching. Exclusive job requests return `uncertain` when a listed job has a missing or unknown state, so the CLI avoids starting a duplicate run.
 - The corpus now specifies which writes MCP can verify after an uncertain response. Update the corpus and restart MCP to keep automatic verification for Power BI refreshes in My Workspace and group workspaces.
-- Fabric polling and CLI deployment recovery now use the same `lifecycle-policies.json` from the corpus. Update the installed corpus with this MCP build and restart the client. The server checks the policy, the referenced reads and the status enum before running operations.
+- Fabric polling and CLI deployment recovery use the same status and result contracts. The server validates both roles and the status enum before running operations.
 - The planner reads Power BI refresh and Fabric job history rules directly from the corpus. Update the corpus before using this build and restart the client. Plans now track changes to those rules through the value-source files they use.
 - MCP now reads request encoding, XML layout, paging, upload limits and response rules from the installed operation contracts. Update the corpus alongside MCP and restart the client. The operation form no longer includes a separate `wire_policy` field.
 - OneLake Blob metadata now takes an object of names and string values in `header:x-ms-meta`. Each entry becomes its own header. Setting metadata replaces the previous set.
 
 ### Fixed
 
+- The CLI identifies missing items and OneLake paths using each read operation’s HTTP status and service code. Separate recovery rules keep an interrupted write uncertain when the read cannot establish its outcome.
 - A CLI refresh with a known request ID waits for its own history entry. A different refresh can no longer trigger a full-table follow-up in its place. The CLI reports `uncertain` when the match is ambiguous or the polling limit for missing records is reached.
 - Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.
 - OneLake undelete accepts a deletion ID selector or no selector. A path-prefixed selector is rejected before sending the request.

@@ -45,21 +45,13 @@
     "interactive-reports"
   ],
   "kind_field": "project_kind",
-  "work_folder": ".spotultra",
-  "payload_folder": "payload",
   "payload_parts": {
-    "manifest": "parts.json",
-    "parts": "parts",
-    "path": "path",
-    "file": "file",
     "forbidden_characters": [
       "\\",
       "\u0000"
     ]
   },
-  "json_extension": ".json",
   "outcome_file": "outcome.json",
-  "run_folder": "run",
   "raw_folder": "_raw",
   "raw_folder_bytes": 16,
   "step_digits": 3,
@@ -88,61 +80,11 @@
     "lookups",
     "workspaces"
   ],
-  "workspace_file": "properties.json",
-  "queries_folder": "queries",
   "query_location_limits": {
     "folder_characters": 16,
     "file_characters": 28
   },
   "item": {
-    "model": [
-      "model",
-      "properties.json"
-    ],
-    "report": [
-      "report",
-      "properties.json"
-    ],
-    "deploy": [
-      "deploy",
-      "status.json"
-    ],
-    "data_sources": [
-      "data-sources",
-      "list.json"
-    ],
-    "item_connections": [
-      "data-sources",
-      "connections.json"
-    ],
-    "bindings": [
-      "data-sources",
-      "bindings.json"
-    ],
-    "history": [
-      "refresh",
-      "history.json"
-    ],
-    "schedule": [
-      "refresh",
-      "schedule.json"
-    ],
-    "refresh_runs": [
-      "refresh",
-      "runs"
-    ],
-    "shape": [
-      "queries",
-      "shape"
-    ],
-    "job": [
-      "jobs",
-      "instance.json"
-    ],
-    "file": [
-      "files",
-      "read.json"
-    ],
     "upload": [
       "files",
       "written.json"

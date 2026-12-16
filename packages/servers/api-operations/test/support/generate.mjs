@@ -15,6 +15,15 @@ export function contractOf(id) {
   return contracts.get(id);
 }
 
+export function trackingOperation(role) {
+  const matches = liveOperations.filter((id) => {
+    const tracking = contractOf(id).lifecycle_tracking;
+    return tracking?.kind === "fabric_core_lro" && tracking.role === role;
+  });
+  if (matches.length !== 1) throw new Error(`Expected one Fabric ${role} read, found ${matches.length}`);
+  return matches[0];
+}
+
 export function valueSourceOf(id) {
   if (!sources.has(id)) sources.set(id, readCorpusJson(id, "operation-contract", "operation-contract-value-source.json"));
   return sources.get(id);

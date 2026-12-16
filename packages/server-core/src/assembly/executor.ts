@@ -62,6 +62,7 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
   const { catalog, sources } = input.corpus;
   return createOperationExecutor({
     ...corpusSettings(catalog),
+    diagnostics: input.corpus.diagnostics,
     ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),

@@ -4,6 +4,7 @@ import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
 import type { OperationStatusClassifier } from "./operations/lifecycle.js";
+import { loadCliPolicies } from "./operations/policies.js";
 import { loadRefreshPolicy } from "./operations/refresh-policy.js";
 import { loadJobPolicy } from "./operations/job-policy.js";
 import { checkOperations } from "./operations/bindings.js";
@@ -56,6 +57,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   };
   const checked = await checkOperations(corpus.catalog, [operationStatus.status, operationStatus.result]);
   const { operations, identities } = checked;
+  const policies = await loadCliPolicies(corpus, checked);
   const jobPolicy = await loadJobPolicy(corpus, checked);
   const refreshPolicy = await loadRefreshPolicy(corpus, checked);
   let closed = false;
@@ -63,6 +65,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const downloads = createReplacingWriter(input.downloads_root);
   const environment: CliRuntimeEnvironment = {
     corpus,
+    policies,
     operationStatus,
     jobPolicy,
     refreshPolicy,

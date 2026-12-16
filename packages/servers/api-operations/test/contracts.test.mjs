@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -7,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -60,9 +61,10 @@ async function corpus(t, document = contract) {
   const root = await mkdtemp(join(tmpdir(), "contract-corpus-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await write(root, "index.json", { ids: { fabric: { 70: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await write(root, "fabric/70/operation-contract/operation-contract.json", document);
+  await writeFixtureOperation(root, "fabric/70", document);
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
@@ -543,7 +545,7 @@ test("an empty page is refused with the reason and the saved file", async (t) =>
 
 async function bodyReply(t, document, response, permissions, projection = {}) {
   const root = await corpus(t, document);
-  if (permissions !== undefined) await write(root, "operation-permissions.json", { document: "operation-permissions", operations: { "fabric/70": permissions } });
+  if (permissions !== undefined) await writeExecutionIdentity(root, "fabric/70", document, permissions);
   await write(root, "fabric/70/evidence.md", "Required Scope: Unrelated.Read.All.");
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));

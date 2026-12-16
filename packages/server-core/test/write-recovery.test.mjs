@@ -1,3 +1,4 @@
+import { diagnostics } from "./support/diagnostics.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,6 +45,7 @@ async function setup(t, change = () => {}) {
   const root = await mkdtemp(join(tmpdir(), "recovery-test-"));
   const executor = createOperationExecutor({
     ...executorSettings,
+    diagnostics,
     catalog: {
       resolve: async (provider, id) => ({
         id: provider + "/" + id, provider, reference_id: id, plane: "Fabric", effect: id === "1" ? "write" : "read",

@@ -1,10 +1,12 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { readCorpusJson } from "./support/corpus.mjs";
-import { writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
+import { contractOf, trackingOperation } from "./support/generate.mjs";
+import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -60,22 +62,19 @@ async function runtime(t, documents, answer) {
   const downloads = await mkdtemp(join(tmpdir(), "undeclared-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
   if (documents.some(doc => doc.response.variants.some(v => v.lifecycle.kind === "fabric_core_lro"))) {
-    const policies = readCorpusJson("lifecycle-policies.json");
-    const policy = policies.fabric_core_lro;
-    const read = id => readCorpusJson(id, "operation-contract", "operation-contract.json");
-    const status = read(policy.status_operation);
-    const ref = status.response.variants[0].members.find(m => m.name === policy.state_path).enum_ref;
-    await put(root, "lifecycle-policies.json", policies);
+    const status = contractOf(trackingOperation("status"));
+    const ref = status.response.variants[0].members.find(m => m.name === status.lifecycle_tracking.state_path).enum_ref;
     await put(root, `enum/${ref}/enum.json`, readCorpusJson("enum", String(ref), "enum.json"));
-    documents = [...documents, status, read(policy.result_operation)];
+    documents = [...documents, status, contractOf(trackingOperation("result"))];
   }
   await put(root, "index.json", { ids: { fabric: Object.fromEntries(documents.map((document) => [document.spotultra_id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
   for (const document of documents) {
     const folder = `fabric/${document.spotultra_id}`;
-    await put(root, `${folder}/operation-contract/operation-contract.json`, document);
+    await writeFixtureOperation(root, folder, document);
     await put(root, `${folder}/what-it-does.md`, `---\ncapability: things/thing/${document.method.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\nWorks on a thing.\n`);
     await put(root, `${folder}/search-terms.md`, "## Search terms\n\n1. thing\n");
   }
+  await copyServiceDiagnostics(root);
   await put(root, "routing-index.json", { entries: [] });
   await put(root, "value-source-rules.json", rules);
   const calls = [];

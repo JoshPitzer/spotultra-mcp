@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
+import { context, corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { contractOf, guid, liveOperations, sample, setDotted, trackingOperation } from "./support/generate.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
 import { executionConfig } from "@spotultra/server-core";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const settings = executionConfig.settings;
-const policy = readCorpusJson("lifecycle-policies.json").fabric_core_lro;
+const statusRead = contractOf(trackingOperation("status"));
+const resultRead = contractOf(trackingOperation("result"));
+const policy = statusRead.lifecycle_tracking;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
 const followedRead = (lifecycle) => lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && (candidate.disposition === undefined || candidate.disposition === "poll"));
 const bodyState = (lifecycle) => followedRead(lifecycle)?.completion.path.startsWith("response:") !== false;
 const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET" && bodyState(lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle));
-const trackingPath = id => contractOf(id).path.replace("{operationId}", guid(7));
-const statusPath = trackingPath(policy.status_operation);
-const resultPath = trackingPath(policy.result_operation);
+const trackingPath = read => read.path.replace(`{${read.path_parameters.members[0].name}}`, guid(7));
+const statusPath = trackingPath(statusRead);
+const resultPath = trackingPath(resultRead);
 const quick = settings.lifecycle.min_delay_ms;
 
 function longRunningService(calls, state) {

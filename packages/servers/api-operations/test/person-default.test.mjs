@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -134,6 +135,7 @@ async function setup(t, granted = ["User.Read.All"]) {
   }
   await writePermissions(root, contracts, { "microsoft-graph/1": ["User.Read.All"] });
   await write(root, "index.json", { ids });
+  await copyServiceDiagnostics(root);
   await write(root, "routing-index.json", { entries: [] });
   await write(root, "value-source-rules.json", rules);
   const state = { reads: [], sent: [] };
