@@ -54,7 +54,6 @@ Other keys appear only when they apply:
 | `by_name` | A row has inputs `operation_plan` can look up from a name. Keyed by row id. |
 | `retired` | A row is retired. Keyed by row id, with `replaced_by` when there is a replacement. |
 | `chains_unavailable` | The source chains could not be loaded. Holds the reason. |
-| `capability_gaps_unavailable` | The capability gaps file could not be read or failed validation. Holds the reason. |
 
 ## Where the reference falls short
 

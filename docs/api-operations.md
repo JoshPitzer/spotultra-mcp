@@ -133,8 +133,6 @@ The authored server registers eight tools. Find their instructions with `spotult
 | `operation_plan` | Compute a plan from the goal, answers, and corpus value sources. Return the questions still open with the forms their answers take, the optional inputs, and blocked inputs. Offline. |
 | `operation_run` | Recompute and start a runnable plan using its goal, answers and an optional `start_token`. Use `run_id` to answer questions, confirm or discard pending writes, continue, read held results, ask how a run stands with `status`, or end a working run with `cancel`. A run whose plan repeats the goal for each record is carried by the server outside the call. |
 
-The current role of `capability-gaps.json` is corpus validation and status reporting. `spotultra_status` reports the file's state, and `operation_search` includes `capability_gaps_unavailable` if validation fails.
-
 ### Matching a record in a response
 
 A client can ask for one exact match with a single MCP call. SpotUltra scans the received collection locally, yields to the Node.js event loop between slices, and resumes at the first unchecked record. It carries the first matching row across slices so a later duplicate can be reported. The client receives the final outcome in the original call. A cancelled request stops the scan at the next slice, and a collection that Microsoft did not finish supplying still yields an incomplete match unless two matches already establish ambiguity.

@@ -19,7 +19,7 @@ mock.module("@spotultra/server-core", { namedExports: {
   } }),
 } });
 mock.module("../dist/src/composition/layers.js", { namedExports: {
-  loadApiLayers: async () => ({ kin: corpus.kin, gaps: {} }),
+  loadApiKin: async () => corpus.kin,
 } });
 mock.module("../dist/src/composition/planning.js", { namedExports: {
   createPlanningCorpus: () => corpus,

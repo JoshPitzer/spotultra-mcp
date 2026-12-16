@@ -158,7 +158,6 @@ export function formatCorpusStatus(configuration: ApplicationConfiguration, prog
   const base: JsonObject = {
     operations: inspection.operations, value_sources: inspection.value_sources,
     ...(inspection.in_kind === undefined ? {} : { in_kind: inspection.in_kind }),
-    ...(inspection.capability_gaps === undefined ? {} : { capability_gaps: inspection.capability_gaps }),
     ...(details === undefined ? {} : details),
   };
   const update = details?.update as { readonly last_checked: string | null; readonly available_commit: string | null; readonly update_available: boolean; readonly check_due: boolean } | undefined;

@@ -2,14 +2,12 @@
   "documents": {
     "operation": "operation-contract-value-source",
     "rules": "operation-contract-value-source-rules",
-    "kin": "in-kind-lists",
-    "gaps": "capability-gaps"
+    "kin": "in-kind-lists"
   },
   "root_shapes": {
     "operation": "document",
     "rules": "rules",
-    "kin": "kin",
-    "gaps": "gaps"
+    "kin": "kin"
   },
   "type_separator": ":",
   "minimum_items": 2,
@@ -1056,43 +1054,6 @@
       "required": {
         "operation": "pattern:operation_ref",
         "evidence": "text"
-      }
-    },
-    "gaps": {
-      "required": {
-        "document": "text",
-        "gaps": "list:object:gap"
-      }
-    },
-    "gap": {
-      "required": {
-        "id": "text",
-        "capability": "text",
-        "phrases": "list:text",
-        "statement": "text",
-        "evidence": "list:object:gap_evidence",
-        "nearest": "list:object:gap_nearest"
-      },
-      "optional": {
-        "not": "list:object:gap_not"
-      }
-    },
-    "gap_evidence": {
-      "required": {
-        "source": "text",
-        "says": "text"
-      }
-    },
-    "gap_nearest": {
-      "required": {
-        "operation": "pattern:operation_ref",
-        "gives": "text"
-      }
-    },
-    "gap_not": {
-      "required": {
-        "operation": "pattern:operation_ref",
-        "is": "text"
       }
     },
     "child_ordering": {

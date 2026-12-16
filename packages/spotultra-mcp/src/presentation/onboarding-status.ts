@@ -27,15 +27,13 @@ interface CompactCorpus {
   readonly next_step?: JsonValue;
   readonly value_sources?: JsonValue;
   readonly in_kind?: JsonValue;
-  readonly capability_gaps?: JsonValue;
 }
 
 function compactCorpus(corpus: CorpusReport): JsonObject {
   const keep = onboardingConfig.compact_corpus_fields as readonly (keyof CompactCorpus)[];
   const value_sources = corpus.value_sources;
   const in_kind = corpus.in_kind;
-  const capability_gaps = corpus.capability_gaps;
-  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }), ...(in_kind === undefined ? {} : { in_kind: in_kind.status ?? null }), ...(capability_gaps === undefined ? {} : { capability_gaps: capability_gaps.status ?? null }) } satisfies CompactCorpus;
+  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }), ...(in_kind === undefined ? {} : { in_kind: in_kind.status ?? null }) } satisfies CompactCorpus;
 }
 
 interface ToDo {

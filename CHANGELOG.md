@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- MCP no longer installs or validates `capability-gaps.json`. Status replies omit `capability_gaps`, and search replies omit `capability_gaps_unavailable`. The relevant operation summaries now explain item access and workspace roles.
 - Update the installed corpus with this MCP build and restart the client. MCP requires delegated scopes on each live operation and a validated Microsoft service error profile. `operation_describe` shows scope alternatives, and permission errors can identify missing grants.
 - The CLI reads operation bindings, schedules, deployment roles, response fields and model queries from the corpus. It checks them against the supported operations and request inputs at startup.
 - The CLI uses the model, refresh and job contracts for scheduling and history matching. Exclusive job requests return `uncertain` when a listed job has a missing or unknown state, so the CLI avoids starting a duplicate run.

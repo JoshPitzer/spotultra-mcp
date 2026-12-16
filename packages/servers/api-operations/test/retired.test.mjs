@@ -7,9 +7,9 @@ import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
+import { corpusChange, corpusContent, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
+import { kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 
@@ -89,7 +89,9 @@ test("value sources are not loaded for retired operations", async (t) => {
 
 test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
   const root = await corpus(t);
-  for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.gaps_file, sourcesConfig.layout.rules_file]) {
+  const installed = await corpusContent(root);
+  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["in-kind-lists.json", "index.json", "routing-index.json", "value-source-rules.json"]);
+  for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});
     const runtime = await offlineRuntime(t, context, root);
     const inspection = await inspectCorpus(root);
@@ -98,7 +100,7 @@ test("inspection reports the same layers as startup and keeps a readable catalog
     assert.equal(inspection.operations, runtime.catalog.list().length);
     assert.deepEqual(inspection.value_sources, valueSourceLayerView(runtime.sources));
     assert.deepEqual(inspection.in_kind, kinLayerView(runtime.planning.kin));
-    assert.deepEqual(inspection.capability_gaps, gapLayerView(runtime.gaps));
+    assert.deepEqual(Object.keys(inspection).sort(), ["in_kind", "operations", "operations_usable", ...(inspection.valid ? [] : ["problem"]), "valid", "value_sources"]);
   }
   const absent = join(root, "missing");
   assert.equal((await inspectCorpus(absent)).operations_usable, false);

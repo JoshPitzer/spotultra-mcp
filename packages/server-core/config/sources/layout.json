@@ -6,6 +6,5 @@
   "read_concurrency": 32,
   "max_reported_failures": 20,
   "max_violations_per_file": 5,
-  "missing_file_code": "ENOENT",
-  "gaps_file": "capability-gaps.json"
+  "missing_file_code": "ENOENT"
 }

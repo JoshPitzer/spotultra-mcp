@@ -430,3 +430,20 @@ test("a token in a set condition is accepted only from the list that condition n
   const plain = { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Web" } } }, "g1/path_parameters:connectionId/where:connectionDetails.type": { token: connection.token } };
   await assert.rejects(buildPlan(corpus, parsePlanRequest({ goal: goal(["fabric/71"]), answers: plain })), { code: "answer_form_invalid" });
 });
+
+test("the corpus reader fake matches the filename and preserves document serialization", async () => {
+  for (const path of ["other.json", `./${file}`]) {
+    await assert.rejects(corpusReader(file, {})(path), { message: "missing", code: "ENOENT" });
+  }
+  await assert.rejects(corpusReader(file, undefined)(file), { message: "missing", code: "ENOENT" });
+  for (const document of ["", "{ invalid JSON", { value: [1, null, "x"] }, null, false, 0]) {
+    assert.equal(await corpusReader(file, document)(file), typeof document === "string" ? document : JSON.stringify(document));
+  }
+  const document = { value: 1 };
+  const read = corpusReader(file, document);
+  document.value = 2;
+  assert.equal(await read(file), '{"value":2}');
+  const circular = {};
+  circular.self = circular;
+  await assert.rejects(corpusReader(file, circular)(file), TypeError);
+});

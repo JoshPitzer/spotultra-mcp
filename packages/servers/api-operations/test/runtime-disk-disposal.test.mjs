@@ -33,7 +33,7 @@ mock.module("@spotultra/server-core", { namedExports: {
     };
   },
 } });
-mock.module("../dist/src/composition/layers.js", { namedExports: { loadApiLayers: async () => ({ kin: corpus.kin, gaps: {} }) } });
+mock.module("../dist/src/composition/layers.js", { namedExports: { loadApiKin: async () => corpus.kin } });
 mock.module("../dist/src/composition/planning.js", { namedExports: { createPlanningCorpus: () => corpus } });
 const { createRunDisk } = await import("../dist/src/runs/index.js");
 const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
