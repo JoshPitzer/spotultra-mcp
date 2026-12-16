@@ -45,11 +45,15 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: .github/npm
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
+      - run: bash .github/npm/setup.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: npm-release
@@ -140,6 +144,6 @@ jobs:
           node-version: '26'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
+      - run: bash .github/npm/setup.sh
       - name: Publish reviewed artifact using OIDC
         run: npm publish ./dist/*.tgz --access public --tag latest --ignore-scripts
