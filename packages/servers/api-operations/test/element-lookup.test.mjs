@@ -185,7 +185,6 @@ async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root
   await writePermissions(root, contracts, scopes);
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/264/enum.json", { id: 264, type: "string", closed: false, values: kinds });
   const state = { tableReads: [], sent: [] };

@@ -73,7 +73,6 @@ async function setup(t, largest = 30000, extend = async () => {}) {
   }
   await extend(root);
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/23/enum.json", { id: 23, type: "string", closed: false, values: ["InlineBase64"] });
   await write(root, "enum/272/enum.json", { id: 272, type: "string", closed: true, values: ["InlineBase64"] });

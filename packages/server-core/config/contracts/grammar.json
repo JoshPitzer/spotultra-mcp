@@ -36,7 +36,8 @@
       "job",
       "workspace",
       "shortcut",
-      "execution_identity"
+      "execution_identity",
+      "selector"
     ],
     "refresh_model": ["role", "member", "value"],
     "refresh_start": ["role", "request", "not_refreshable", "daily_refresh_limit_status"],

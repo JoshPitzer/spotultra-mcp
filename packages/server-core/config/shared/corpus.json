@@ -6,7 +6,6 @@
   "cli_queries": "cli/model/queries.json",
   "service_errors": "servers/microsoft/service-errors.json",
   "inventory_index": "index.json",
-  "routing_index": "routing-index.json",
   "enum_directory": "enum",
   "enum_document": "enum.json",
   "enum_members": {

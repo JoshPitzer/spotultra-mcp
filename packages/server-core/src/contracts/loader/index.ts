@@ -92,7 +92,7 @@ function requireUniqueControlKeys(text: string, maxDepth: number): void {
     if (text[next] !== JSON_SYNTAX.name_separator) {continue;}
     const name = JSON.parse(text.slice(start, index + 1)) as string;
     if (depth === 1) {
-      inControl = name === KEYS.diagnostics || name === KEYS.lifecycle_tracking || name === KEYS.refresh || name === KEYS.job || name === KEYS.workspace || name === KEYS.shortcut;
+      inControl = name === KEYS.selector || name === KEYS.diagnostics || name === KEYS.lifecycle_tracking || name === KEYS.refresh || name === KEYS.job || name === KEYS.workspace || name === KEYS.shortcut;
       if (!inControl && name !== KEYS.execution_identity) continue;
     }
     const seen = depth === 1 ? controls : nestedKeys.at(-1)!;

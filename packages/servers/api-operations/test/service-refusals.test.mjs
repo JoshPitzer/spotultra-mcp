@@ -41,7 +41,6 @@ async function fixture(t, refusals) {
   await cp(join(corpusRoot, "planning/value-source-rules.json"), join(root, "planning/value-source-rules.json"));
   await writeFile(join(root, "index.json"), JSON.stringify({ ids }));
   await copyServiceDiagnostics(root);
-  await writeFile(join(root, "routing-index.json"), JSON.stringify({ entries: [] }));
   for (const id of operations) {
     const path = join(root, id, files[1]);
     const { service_refusals: _published, ...source } = JSON.parse(await readFile(path, "utf8"));

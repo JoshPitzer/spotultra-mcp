@@ -65,7 +65,6 @@ async function corpus(t, document = contract) {
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
   return root;
@@ -916,5 +915,35 @@ test("a member of an array element typed as any scalar takes text, a number or t
   for (const contract of [anyScalar(topLevel), anyScalar(element, query)]) {
     const elsewhere = await offlineRuntime(t, context, await corpus(t, contract));
     assert.equal(JSON.parse((await elsewhere.executor.form({ plane: "fabric", id: "70" })).text).code, "operation_contract_invalid");
+  }
+});
+
+test("search and describe expose each contract selector including null flags and empty conditions", async (t) => {
+  for (const selector of [{ flag: "beta", value: null }, { flag: "preview", value: "true" }, { conditions: [] },
+    { conditions: [{ location: "header", name: "x-source", operator: "absent" }] }]) {
+    const root = await corpus(t, { ...contract, selector, response: { variants: [{ ...contract.response.variants[0], members: [member] }] } });
+    await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", {
+      document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [],
+    });
+    await write(root, "fabric/70/operation-contract/operation-contract-value-source.json", {
+      document: shape.documents.operation, plane: "Fabric", spotultra_id: "70", rules: "value-source-rules.json", members: [],
+    });
+    const runtime = await offlineRuntime(t, context, root);
+    const signal = new AbortController().signal;
+    const search = await operationHandlers.operation_search(runtime, { method: "GET" }, signal);
+    assert.deepEqual(search.items[0].selector, selector);
+    const result = await operationHandlers.operation_describe(runtime, { id: "fabric/70" }, signal);
+    assert.deepEqual(result.selector, selector);
+    assert.equal(result.form?.code, undefined);
+    assert.equal(result.form.execution_metrics.success, true);
+    assert.equal(result.form.response_variants.rows[0][0], 200);
+  }
+});
+
+test("a malformed contract selector refuses catalog loading", async (t) => {
+  for (const selector of [null, {}, { flag: "beta" }, { flag: "beta", value: false },
+    { conditions: [{ location: "query", name: "kind", operator: "equals" }] }]) {
+    const root = await corpus(t, { ...contract, selector });
+    await assert.rejects(offlineRuntime(t, context, root), /Invalid operation selector/u);
   }
 });

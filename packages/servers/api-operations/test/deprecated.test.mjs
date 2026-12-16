@@ -35,7 +35,6 @@ async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/
     await writeDimensionLabels(root, `fabric/${id}`, [{ action: "list", resource: "thing", part: "whole", scope: "workspace", access: "user", ...(id === "71" ? { selection: "legacy archive", access: "tenant admin" } : {}) }]);
   }
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, "planning/value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;

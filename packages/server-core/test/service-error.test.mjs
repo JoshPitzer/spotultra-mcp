@@ -86,7 +86,6 @@ test("catalog startup requires the approved Microsoft diagnostics file before lo
   const open = () => openCorpusCatalog({ corpus_root: root });
   const invalid = { code: "service_errors_invalid" };
   await writeFile(join(root, "index.json"), JSON.stringify({ ids: { fabric: { 1: {} } } }));
-  await writeFile(join(root, "routing-index.json"), JSON.stringify({ entries: [] }));
   await mkdir(join(root, "fabric/1/operation-contract"), { recursive: true });
   const identity = { plane: "Fabric", spotultra_id: "1", operation: "Things_List", execution_identity: "either" };
   await writeFile(join(root, "fabric/1/operation-contract/operation-contract.json"), JSON.stringify({

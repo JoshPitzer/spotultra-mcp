@@ -75,7 +75,6 @@ async function runtime(t, documents, answer) {
     await put(root, `${folder}/search-terms.md`, "## Search terms\n\n1. thing\n");
   }
   await copyServiceDiagnostics(root);
-  await put(root, "routing-index.json", { entries: [] });
   await put(root, sourcesConfig.layout.rules_file, rules);
   const calls = [];
   const api = await createApiOperationsRuntime({

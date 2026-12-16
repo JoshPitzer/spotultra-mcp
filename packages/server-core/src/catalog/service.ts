@@ -5,7 +5,7 @@ import { catalogConfig } from "./config.js";
 import { describeEntry } from "./describe.js";
 import { deriveEntry } from "./entry.js";
 import { catalogHierarchy } from "./hierarchy.js";
-import { readInventory, readSelectors } from "./indexes.js";
+import { readInventory } from "./indexes.js";
 import { createCorpusReader } from "./reader.js";
 import { deprecatedViews } from "./deprecated.js";
 import { retiredViews } from "./retired.js";
@@ -24,12 +24,10 @@ async function loadEntries(root: string): Promise<CatalogEntry[]> {
   });
   const views = retiredViews(marked);
   const notices = deprecatedViews(marked);
-  const selectors = await readSelectors(root, new Map(derived.map((entry) => [entry.plane, entry.provider])));
   return derived.map((entry) => {
-    const selector = selectors.get(entry.id);
     const retired = views.get(entry.id);
     const deprecated = notices.get(entry.id);
-    return { ...entry, ...(selector === undefined ? {} : { selector }), ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
+    return { ...entry, ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
   });
 }
 

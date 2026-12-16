@@ -108,7 +108,6 @@ async function setup(t, granted = []) {
   await writePermissions(root, contracts, { "microsoft-graph/1": ["User.Read.All"] });
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules);
   const state = { reads: 0, sent: [] };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

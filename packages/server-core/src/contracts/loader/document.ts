@@ -15,6 +15,7 @@ import { compileRecovery } from "../lifecycle/recovery.js";
 import { loadLifecycleTracking } from "../lifecycle/tracking.js";
 import { loadTransport } from "../transport/operation.js";
 import { loadNotFoundDiagnostic } from "./diagnostics.js";
+import { validSelector } from "../schema/selector.js";
 import { freezeSourceDocument } from "./source.js";
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
@@ -206,6 +207,8 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
 
   const recovery = compileRecovery(responseVariants, pathParameters, method, explicitRead);
   const sourceDocument = freezeSourceDocument(context, input);
+  const selector = sourceDocument[KEYS.selector];
+  if (selector !== undefined && !validSelector(selector)) fail();
   const notFoundDiagnostic = loadNotFoundDiagnostic(context, sourceDocument[KEYS.diagnostics], method);
   validateWorkspace(context, sourceDocument[KEYS.workspace], method, responseVariants);
   validateShortcut(sourceDocument[KEYS.shortcut], plane, spotultraId, method);

@@ -169,7 +169,6 @@ async function setup(t) {
   }
   await write(root, "index.json", { ids });
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules);
   const sent = [];
   const runtime = await createApiOperationsRuntime({

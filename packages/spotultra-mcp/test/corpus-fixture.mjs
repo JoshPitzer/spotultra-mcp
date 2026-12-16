@@ -68,7 +68,6 @@ export async function corpusRepository(t, { planes = { fabric: ["1"], "power-bi"
   await write(root, "index.json", JSON.stringify({ ids: {} }));
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await addOperation(root, plane, id);
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
   await write(root, sourceLayout.rules_file, JSON.stringify(rules()));
   await write(root, "enum/1/enum.json", "{}");
   await write(root, "tools/build.sh", "echo never run\n");

@@ -33,7 +33,6 @@ async function corpus(t, { retired = retirements } = {}) {
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list workspaces\n2. ${name}\n`);
   }
   await copyServiceDiagnostics(root);
-  await write(root, "routing-index.json", { entries: [] });
   await write(root, sourcesConfig.layout.rules_file, rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;
@@ -90,7 +89,7 @@ test("value sources are not loaded for retired operations", async (t) => {
 test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
   const root = await corpus(t);
   const installed = await corpusContent(root);
-  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["index.json", "routing-index.json"]);
+  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["index.json"]);
   assert.ok(installed.includes("planning/value-source-rules.json"));
   for (const document of [undefined, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});

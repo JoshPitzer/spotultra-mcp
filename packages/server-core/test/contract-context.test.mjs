@@ -61,3 +61,20 @@ test("artifact predicates keep explicit-limit and missing-limit behavior outside
   assert.equal(isPrivateArtifactMediaType("text/plain", { maxPrivateMediaTypeLength: 10 }), true);
   assert.equal(isPrivateArtifactMediaType("text/plain", { maxPrivateMediaTypeLength: 9 }), false);
 });
+
+test("contract selectors use closed shapes and reject duplicate keys before execution", () => {
+  const contract = {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "1", operation: "Things_Get",
+    method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+  };
+  const selector = { conditions: [{ location: "query", name: "detail", operator: "absent" }] };
+  const json = JSON.stringify({ ...contract, selector });
+  assert.deepEqual(JSON.parse(JSON.stringify(loadOperationContractJson(json, options()).sourceDocument.selector)), selector);
+  for (const malformed of [
+    json.replace('"selector":', '"selector":{},"selector":'),
+    json.replace('"name":"detail"', '"name":"other","name":"detail"'),
+    json.replace('"absent"', '"equals"'),
+    json.replace('"absent"', '"absent","value":"extra"'),
+  ]) assert.throws(() => loadOperationContractJson(malformed, options()), invalid);
+});
