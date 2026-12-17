@@ -21,7 +21,7 @@ runs:
       run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
     - shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: npm install --global npm@11.19.1
+      run: bash .github/npm/setup.sh
     - shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: npm ci

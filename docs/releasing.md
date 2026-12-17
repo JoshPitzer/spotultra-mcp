@@ -104,6 +104,10 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
 
    Then withdraw the superseded versions and note each in `CHANGELOG.md`, as described under "Withdraw a version".
 
+## Test signing without publishing
+
+To verify signing when the current version is already on npm, run `gh workflow run publish-npm.yml --ref main -f verify_only=true -f publish=false`. The job builds, packs, smoke-tests and signs the archive. It skips the npm availability check and disables publication even if both options are selected. Keep verification artifacts separate from releases. Use the normal build above for a new version.
+
 ## Publishing controls
 
 After both smoke tests pass on a build from `main`, a separate job signs the package digests using GitHub artifact attestations. Attach the resulting `provenance.intoto.jsonl` from that same run when creating the GitHub release. The publisher verifies every package against the signed bundle, workflow, source branch and exact tagged commit before uploading. If verification fails, stop and check the build run and release assets. Never substitute a bundle from another build.
