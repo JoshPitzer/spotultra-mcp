@@ -37,7 +37,8 @@
     "total": "total",
     "next_offset": "next_offset",
     "list_complete": "list_complete",
-    "headers": "headers"
+    "headers": "headers",
+    "steps": "steps"
   },
   "held": {
     "record_digest": "record_digest"
@@ -98,6 +99,14 @@
     ],
     "once": [
       "step",
+      "outcome"
+    ],
+    "steps": [
+      "step",
+      "operation",
+      "name",
+      "id",
+      "http_status",
       "outcome"
     ],
     "filled": [

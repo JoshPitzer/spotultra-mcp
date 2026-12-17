@@ -2,6 +2,7 @@ import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles } from "../planning/execution-contract.js";
 import { readOnly, repeatedSteps } from "./run-facts.js";
+import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
 const { codes, limits, members, texts } = runsConfig;
@@ -41,9 +42,15 @@ function repeatedReads(run: RunView): RepeatedReads {
   return { per, ...(result === undefined ? {} : { result }) };
 }
 
+/** A run of one item whose plan has several goal steps: its reply lists each step instead of one step's result. */
+export function multiStepGoal(run: RunView): boolean {
+  const items = run.items ?? [];
+  return items.length === 1 && run.plan.set === undefined && !run.plan.sets && Object.keys(itemOutcomes(run, items[0]!)).length > 1;
+}
+
 function singleResult(run: RunView): JsonObject | undefined {
   const items = run.items ?? [];
-  if (items.length !== 1) return undefined;
+  if (items.length !== 1 || multiStepGoal(run)) return undefined;
   const goals = run.plan.steps.filter((step) => step.role === roles.goal);
   const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
   return last?.result === undefined ? undefined : last.result as JsonObject;

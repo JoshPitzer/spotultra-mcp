@@ -90,6 +90,21 @@ function defaultedInputs(run: RunView, steps: ReadonlySet<string>): JsonObject {
 }
 
 function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
+  const found = lookedUpRows(run, steps);
+  return { ...tableOf(sections.targets, capped(found), columns.targets, keys.ref), ...cutTargets(found.length) };
+}
+
+/** The record a goal step acted on, as the confirmation's targets name it: the last input it looked up that found exactly one record (a report, not its workspace); empty when none did. */
+export function stepTarget(run: RunView, step: string): JsonObject {
+  const byRef = new Map<JsonValue | undefined, JsonObject[]>();
+  for (const row of lookedUpRows(run, new Set([step]))) byRef.set(row[keys.ref], [...byRef.get(row[keys.ref]) ?? [], row]);
+  const found = [...byRef.values()].reverse().find((rows) => rows.length === 1)?.[0];
+  if (found === undefined) return {};
+  const { name, id } = found;
+  return { ...(name === undefined ? {} : { name }), ...(id === undefined ? {} : { id }) };
+}
+
+function lookedUpRows(run: RunView, steps: ReadonlySet<string>): JsonObject[] {
   const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step) && input.binding?.kind !== bindings.defaulted).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
   const found: JsonObject[] = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
@@ -105,7 +120,7 @@ function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
     const read = picked.selection.read.records.length;
     found.push(...picked.selection.records.map((record) => ({ [keys.ref]: ref, ...targetsOf(run, step, picked.selection).get(record), ...(read > 0 ? { [sections.records_read]: read } : {}) })));
   }
-  return { ...tableOf(sections.targets, capped(found), columns.targets, keys.ref), ...cutTargets(found.length) };
+  return found;
 }
 
 function unnamedView(targets: Targets): JsonObject {
