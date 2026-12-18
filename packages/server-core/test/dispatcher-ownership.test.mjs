@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -17,7 +18,8 @@ const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id:
 const workspace = "00000000-0000-4000-8000-000000000010";
 const values = { "path:workspaceId": workspace };
 const response = () => new Response(JSON.stringify({ id: workspace, displayName: "Sales", description: "", type: "Workspace" }), { headers: { "content-type": "application/json" } });
-const corpus = await loadOperationCorpus({ corpus_root: process.env.SPOTULTRA_TEST_CORPUS_ROOT });
+const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
+const corpus = await loadOperationCorpus({ corpus_root: process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url))) });
 const entry = corpus.catalog.entry("fabric/113");
 const request = { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, values };
 

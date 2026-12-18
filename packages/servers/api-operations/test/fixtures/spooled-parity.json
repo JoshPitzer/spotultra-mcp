@@ -5,6 +5,7 @@
     "string:required": "Presence, not content.",
     "string:nullable": "Admits null, which validateValue accepts before any other check; a spooled value is a text, never null, so the member's content checks apply to it as in memory.",
     "string:deprecated": "A notice to the agent that the field is deprecated, shown in the form and listed when sent, not a check of the value.",
+    "string:fixed_value": "Not a check of a given value: the input is server-owned, so the server sends the contract's value itself and a value given for it, spooled or in memory, is refused as unknown_member before any content check.",
     "string:enum_ref": "Content: permitted_values, compared by SHA-256 for a spooled value.",
     "string:format": "Content: read back within the ceiling and checked by the same function, unavailable past it.",
     "string:pattern": "Content: read back within the ceiling and matched by the same expression, unavailable past it.",
