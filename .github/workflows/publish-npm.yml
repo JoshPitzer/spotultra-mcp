@@ -6,6 +6,10 @@ on:
         description: Existing reviewed GitHub release tag to publish
         type: string
         required: false
+      verify_only:
+        description: Test signing without checking npm version availability or publishing
+        type: boolean
+        default: false
       publish:
         description: Publish the selected v0.x.y beta tag after all checks
         type: boolean
@@ -17,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: ${{ !inputs.publish }}
+    if: ${{ !inputs.publish || inputs.verify_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -31,7 +35,9 @@ jobs:
         run: |
           mkdir -p release
           npm pack ./packages/spotultra-mcp --pack-destination release
-          npm publish ./release/*.tgz --dry-run --ignore-scripts
+      - name: Check package publication against npm
+        if: ${{ !inputs.verify_only }}
+        run: npm publish ./release/*.tgz --dry-run --ignore-scripts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: npm-release
@@ -45,11 +51,15 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: .github/npm
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
+      - run: bash .github/npm/setup.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: npm-release
@@ -66,8 +76,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Authentication dependency check failed.' }
           spotultra-mcp --help
           if ($LASTEXITCODE -ne 0) { throw 'MCP startup failed.' }
+  provenance:
+    needs: smoke
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: npm-release
+          path: release
+      - name: Sign the tested packages with GitHub build provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            release/*.tgz
+      - name: Verify the signed bundle against this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          jq -c . "$BUNDLE" > provenance.intoto.jsonl
+          for package in release/*.tgz; do
+            gh attestation verify "$package" --bundle provenance.intoto.jsonl \
+              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-npm.yml" \
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-provenance
+          path: provenance.intoto.jsonl
+          if-no-files-found: error
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.verify_only && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     environment: npm
     env:
@@ -86,14 +131,25 @@ jobs:
       - name: Download reviewed release assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern '*.tgz'
+        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern provenance.intoto.jsonl --pattern '*.tgz'
       - name: Verify reviewed source and artifact hashes
         run: python scripts/verify-reviewed-release.py --component mcp --artifacts reviewed --publish-dir dist --tag "$RELEASE_TAG"
+      - name: Require signed build provenance for the exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_commit=$(jq -er '.sources["spotultra-mcp"].commit' reviewed/RELEASE-MANIFEST.json)
+          test "$source_commit" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          for package in dist/*; do
+            gh attestation verify "$package" --bundle reviewed/provenance.intoto.jsonl \
+              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-npm.yml" \
+              --source-ref refs/heads/main --source-digest "$source_commit" --deny-self-hosted-runners
+          done
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
+      - run: bash .github/npm/setup.sh
       - name: Publish reviewed artifact using OIDC
         run: npm publish ./dist/*.tgz --access public --tag latest --ignore-scripts

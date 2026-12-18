@@ -30,7 +30,7 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
 
    The check fails if `package-lock.json` disagrees with the package version.
 
-2. **Commit and push to `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6`, push, and confirm that Source checks and Contributor CI pass for that commit.
+2. **Merge the release commit into `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6`, merge through a pull request, and confirm that Source checks and Contributor CI pass for that commit.
 
 3. **Run the build-only workflow on that commit.** Leave `publish` unselected:
 
@@ -40,12 +40,13 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
    gh run watch <run-id>
    ```
 
-   The `build` job and both `smoke` jobs (macOS and Windows) must pass. Note the run's commit (`headSha` in `gh run view <run-id> --json headSha`); it must be the release commit from step 2.
+   The build, both smoke tests and the provenance job must pass. Note the run's commit (`headSha` in `gh run view <run-id> --json headSha`); it must be the release commit from step 2.
 
 4. **Download and review the built archive.** This archive is the exact file that will be published; publication does not rebuild it.
 
    ```sh
    gh run download <run-id> --name npm-release --dir release
+   gh run download <run-id> --name release-provenance --dir release
    tar -tzf release/spotultra-mcp-0.1.6.tgz
    ```
 
@@ -76,12 +77,12 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
    cd ..
    ```
 
-6. **Create the tag and GitHub release.** With the maintainer's approval of the concrete release, create the `v0.1.6` tag on the release commit and attach the three reviewed files. Use the version's `CHANGELOG.md` section, without its heading, as the notes:
+6. **Create the tag and GitHub release.** With the maintainer's approval of the concrete release, create the `v0.1.6` tag on the release commit and attach the reviewed files and signed provenance. Use the version's `CHANGELOG.md` section, without its heading, as the notes:
 
    ```sh
    gh release create v0.1.6 --target <commit> --prerelease \
      --title "SpotUltra MCP 0.1.6 beta" --notes-file <notes.md> \
-     release/spotultra-mcp-0.1.6.tgz release/RELEASE-MANIFEST.json release/SHA256SUMS.txt
+     release/spotultra-mcp-0.1.6.tgz release/RELEASE-MANIFEST.json release/SHA256SUMS.txt release/provenance.intoto.jsonl
    ```
 
    The tag must be `v` followed by the package version, and it is never moved or recreated afterwards.
@@ -103,7 +104,13 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
 
    Then withdraw the superseded versions and note each in `CHANGELOG.md`, as described under "Withdraw a version".
 
+## Test signing without publishing
+
+To verify signing when the current version is already on npm, run `gh workflow run publish-npm.yml --ref main -f verify_only=true -f publish=false`. The job builds, packs, smoke-tests and signs the archive. It skips the npm availability check and disables publication even if both options are selected. Keep verification artifacts separate from releases. Use the normal build above for a new version.
+
 ## Publishing controls
+
+After both smoke tests pass on a build from `main`, a separate job signs the package digests using GitHub artifact attestations. Attach the resulting `provenance.intoto.jsonl` from that same run when creating the GitHub release. The publisher verifies every package against the signed bundle, workflow, source branch and exact tagged commit before uploading. If verification fails, stop and check the build run and release assets. Never substitute a bundle from another build.
 
 The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.x.y` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
 
