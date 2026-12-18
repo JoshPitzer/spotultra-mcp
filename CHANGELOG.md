@@ -17,6 +17,9 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - The planner reads Power BI refresh and Fabric job history rules directly from the corpus. Update the corpus before using this build and restart the client. Plans now track changes to those rules through the value-source files they use.
 - MCP now reads request encoding, XML layout, paging, upload limits and response rules from the installed operation contracts. Update the corpus alongside MCP and restart the client. The operation form no longer includes a separate `wire_policy` field.
 - OneLake Blob metadata now takes an object of names and string values in `header:x-ms-meta`. Each entry becomes its own header. Setting metadata replaces the previous set.
+- A run of one record whose plan has several goal steps now returns a `steps` table of step, operation, name, ID, HTTP status and outcome, in place of the last step's result. Each step's full response is read with `read {"step": ...}`. Single-step runs reply as before.
+- A contract can state the least number of members a request body or object takes (`min_properties`). A request with fewer is refused before anything is sent, `operation_form` states the rule as `body_min_properties`, and `operation_plan` asks for at least one body field before it reports the plan runnable. Update the corpus with this build and restart the client.
+- Sign-in and token requests ask for each Microsoft resource's configured `/.default` scope, so the request stays short however many permissions the app has. The permissions setup lists for the Power BI Service API now include 32 more Fabric item permissions.
 
 ### Fixed
 
@@ -25,6 +28,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - A CLI refresh with a known request ID waits for its own history entry. A different refresh can no longer trigger a full-table follow-up in its place. The CLI reports `uncertain` when the match is ambiguous or the polling limit for missing records is reached.
 - Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.
 - OneLake undelete accepts a deletion ID selector or no selector. A path-prefixed selector is rejected before sending the request.
+- A read goal that runs once beside a set of records now returns its own result, in `goal_results` and through `read {"step": ...}`. It used to return one empty row for each record of the set.
 
 - Airflow requirements deployment (`fabric/134`) now sends raw UTF-8 text when the corpus declares a plain-text request body. Inline and streamed inputs preserve quotes and line breaks.
 
