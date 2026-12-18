@@ -2,7 +2,7 @@ import { runReadMembers } from "../protocol/runs.js";
 import type { RunView } from "./state.js";
 import { ApiOperationsError, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { selectionRefs } from "./run-facts.js";
+import { runsOnce, selectionRefs } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import { bytePage, itemView, json, origin, pageBytes, pendingItem, repeatedSteps, reviewedRecordRequest, reviewedRequest, setTargets, unfinished, writeRequest } from "./view-common.js";
@@ -142,10 +142,11 @@ export function readView(run: RunView, read: unknown): JsonObject {
     }
     if (lookup !== undefined) return { run_id: run.id, step: readStep, total: lookup.records.length, offset, list_complete: lookup.complete, [sections.records]: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
     const scope = run.plan.sets && run.plan.steps.find((step) => step.key === readStep)?.repeat;
-    const items = scope ? (run.items ?? []).filter((item) => item.setRef === scope) : run.items ?? [];
+    const once = runsOnce(run, readStep);
+    const items = once ? run.once === undefined ? [] : [run.once] : scope ? (run.items ?? []).filter((item) => item.setRef === scope) : run.items ?? [];
     const held = items.length === 1 ? items[0]!.steps.get(readStep)?.records : undefined;
     if (held !== undefined) return { run_id: run.id, step: readStep, total: held.length, offset, [sections.records]: json(held.slice(offset, offset + limit)), ...foreign(run, held.slice(offset, offset + limit), offset) };
-    const results = items.slice(offset, offset + limit).map((item) => ({ item: item.name, outcome: item.steps.get(readStep)?.outcome ?? null, result: json(item.steps.get(readStep)?.result ?? null) }));
+    const results = items.slice(offset, offset + limit).map((item) => ({ ...(once ? {} : { item: item.name }), outcome: item.steps.get(readStep)?.outcome ?? null, result: json(item.steps.get(readStep)?.result ?? null) }));
     if (run.fileRun !== undefined || run.recordRun !== undefined) return filePage(run, offset, items.length, sections.results, results, { step: readStep });
     return { run_id: run.id, step: readStep, total: items.length, offset, [sections.results]: results };
   }

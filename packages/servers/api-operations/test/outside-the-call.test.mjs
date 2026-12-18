@@ -187,6 +187,25 @@ test("a read-only run that completes returns its goal's results in the reply fro
   assert.equal((await runner.handle({ run_id: started.run_id, status: true }, context, signal)).goal_results, undefined);
 });
 
+test("a read that runs once beside a set returns its own result, not one empty row for each record of the set", async () => {
+  const corpus = planningCorpus();
+  const stages = [{ id: "s0", displayName: "Development" }, { id: "s1", displayName: "Test" }];
+  const invoker = fakeInvoker(listHandlers({ "fabric/46": () => completed({ value: stages }), "fabric/45": (values) => completed({ id: values["path:stageId"] }), "fabric/60": () => completed({ definition: "held once" }, { result: { definition: "held once" } }) }));
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: capped().wait });
+  const goal = { operations: ["fabric/45", "fabric/60"] };
+  const answers = { "g1/path_parameters:stageId": { set: "all" } };
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  assert.deepEqual(plan.set.once, ["g2"]);
+  const started = await runner.handle({ goal, answers }, context, signal);
+  assert.equal(started.status, "completed");
+  const read = await runner.handle({ run_id: started.run_id, read: { step: "g2" } }, context, signal);
+  assert.equal(read.total, 1);
+  assert.deepEqual(read.results.map((entry) => [Object.hasOwn(entry, "item"), entry.outcome]), [[false, "completed"]]);
+  assert.deepEqual(read.results[0].result, { definition: "held once" });
+  assert.deepEqual(started.goal_results.g2, { total: 1, records: read.results });
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/60").length, 1);
+});
+
 test("a run that writes carries no goal_results when it completes", async () => {
   const { start, call } = waitSetup();
   const started = await start();
