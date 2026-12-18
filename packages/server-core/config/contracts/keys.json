@@ -75,6 +75,7 @@
   "method": "method",
   "min_items": "min_items",
   "min_length": "min_length",
+  "min_properties": "min_properties",
   "minimum": "minimum",
   "mode": "mode",
   "name": "name",

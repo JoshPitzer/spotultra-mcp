@@ -24,6 +24,7 @@
     "maximum": "maximum",
     "min_items": "min_items",
     "max_items": "max_items",
+    "min_properties": "min_properties",
     "max_decoded_bytes": "max_decoded_bytes"
   }
 }

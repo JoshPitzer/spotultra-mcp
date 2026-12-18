@@ -317,6 +317,44 @@ test("a request with no body at all sends none of a top-level member group, and 
   assert.deepEqual((await compose({ "body:displayName": "Sales", "body:definition.parts": [{ path: "a" }] })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
 });
 
+function updated(root = { type: "object", min_properties: 1 }, extra = []) {
+  return {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Items_UpdateThing", method: "PATCH", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    body: { required: true, root, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: false }, { name: "description", type: "string", required: false }, ...extra] },
+    response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+  };
+}
+
+test("a body with a least number of members is refused before anything is sent when it has fewer, and the form states the rule", async (t) => {
+  const root = await corpus(t, updated());
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  const runtime = await sendingRuntime(t, root);
+  const compose = async (values) => built(runtime, values);
+  const empty = await compose({});
+  assert.equal(empty.request, undefined, "nothing is sent");
+  assert.deepEqual(empty.violations.map((violation) => `${violation.path} ${violation.code} ${violation.bound} ${violation.limit} ${violation.members.join(",")}`), ["$root constraint_violated min_properties 1 displayName,description"]);
+  assert.deepEqual((await compose({ "body:description": "Sales" })).request.body, { description: "Sales" });
+  const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+  assert.deepEqual(form.body_min_properties, { min_properties: 1, members: ["displayName", "description"], says: executionConfig.form.body_min_properties.says });
+});
+
+test("an array element with a least number of members is refused when it has fewer", async (t) => {
+  const items = { name: "items", type: "array", required: false, items: { type: "object", min_properties: 1, members: [{ name: "objectId", type: "string", required: false }, { name: "logicalId", type: "string", required: false }] } };
+  const runtime = await sendingRuntime(t, await corpus(t, updated({ type: "object" }, [items])));
+  const compose = async (values) => built(runtime, values);
+  const refused = await compose({ "body:items": [{ objectId: "o-1" }, {}] });
+  assert.equal(refused.request, undefined, "nothing is sent");
+  assert.deepEqual(refused.violations.map((violation) => `${violation.code} ${violation.bound} ${violation.limit} ${violation.members.join(",")}`), ["constraint_violated min_properties 1 objectId,logicalId"]);
+  assert.deepEqual((await compose({ "body:items": [{ objectId: "o-1" }, { logicalId: "l-1" }] })).request.body, { items: [{ objectId: "o-1" }, { logicalId: "l-1" }] });
+});
+
+test("a least number of members must be a positive integer on an object", async (t) => {
+  const refused = async (document) => JSON.parse((await (await offlineRuntime(t, context, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
+  for (const document of [updated({ type: "object", min_properties: 0 }), updated({ type: "object", min_properties: "1" }), updated({ type: "object" }, [{ name: "comment", type: "string", required: false, min_properties: 1 }])]) {
+    assert.equal((await refused(document)).code, "operation_contract_invalid");
+  }
+});
+
 function writeContract(operation, body) {
   return {
     document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation, method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",

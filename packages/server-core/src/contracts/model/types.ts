@@ -46,6 +46,7 @@ export interface RequestDescriptor {
   readonly exclusive_maximum?: boolean;
   readonly min_items?: number;
   readonly max_items?: number;
+  readonly min_properties?: number;
   readonly not_values?: readonly JsonScalar[];
   readonly items?: RequestDescriptor;
   readonly members?: readonly RequestMember[];

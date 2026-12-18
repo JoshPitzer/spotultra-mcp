@@ -114,6 +114,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values"
     ],
     "root": [
@@ -130,6 +131,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "nullable"
@@ -149,6 +151,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "nullable",
@@ -229,6 +232,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "credential_input",

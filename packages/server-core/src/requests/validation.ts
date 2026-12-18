@@ -107,6 +107,7 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
     if (descriptor.max_items !== undefined && value.length > descriptor.max_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_items });
     if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits, standIns);
   }
+  if (isPlainJsonObject(value) && descriptor.min_properties !== undefined && Object.keys(value).length < descriptor.min_properties) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_properties, limit: descriptor.min_properties, ...(descriptor.members === undefined ? {} : { members: descriptor.members.map((member) => member.name) }) });
   if (isPlainJsonObject(value) && descriptor.members) {
     for (const member of descriptor.members) {
       const found = dotted(value, member.name);

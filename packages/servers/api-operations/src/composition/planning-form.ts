@@ -141,6 +141,7 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: true })),
     ...slots.filter((slot) => typeof slot.key === "string" && slot.required_when_body_sent === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: false })),
     ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
+    ...(isObject(document) && isObject(document.body_min_properties) ? [{ address: bodyAddress(""), always: true }] : []),
   ];
   const longText = (name: string): boolean => {
     const descriptor = descriptorOf(name);

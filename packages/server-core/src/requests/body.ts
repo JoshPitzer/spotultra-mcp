@@ -1,7 +1,7 @@
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
-import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS } from "../shared/addresses.js";
+import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS, MEMBER_SEPARATOR } from "../shared/addresses.js";
 import type { SqlTokenRequest } from "../shared/wire.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
@@ -55,6 +55,13 @@ function serializeBody(value: unknown, format: string | undefined, policy: Compo
   return value;
 }
 
+function validateRootMinProperties(bodyContract: NonNullable<ComposeRequestInput["contract"]["body"]>, slots: readonly RequestSlot[], wireBody: unknown, violations: RequestViolation[]): void {
+  const minimum = bodyContract.root.min_properties;
+  if (minimum === undefined || !isPlainJsonObject(wireBody) || Object.keys(wireBody).length >= minimum) return;
+  const members = [...new Set(slots.filter((slot) => slot.location === LOCATIONS.body && slot.name !== ADDRESS_ROOT).map((slot) => slot.name.split(MEMBER_SEPARATOR)[0]!))];
+  violations.push({ key: BODY_ROOT, path: ADDRESS_ROOT, code: requestsConfig.violations.codes.constraint_violated, bound: requestsConfig.violations.bounds.min_properties, limit: minimum, members });
+}
+
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
   if (!input.contract.body) return { preview: null };
   const bodyContract = input.contract.body;
@@ -96,6 +103,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations, input.stand_ins);
   validateWrappers(input.contract, wireBody, violations);
   validateMemberGroups(input.contract, wireBody, violations);
+  validateRootMinProperties(bodyContract, slots, wireBody, violations);
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
