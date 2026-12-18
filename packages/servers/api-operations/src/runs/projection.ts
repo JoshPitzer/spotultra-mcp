@@ -42,7 +42,6 @@ function repeatedReads(run: RunView): RepeatedReads {
   return { per, ...(result === undefined ? {} : { result }) };
 }
 
-/** A run of one item whose plan has several goal steps: its reply lists each step instead of one step's result. */
 export function multiStepGoal(run: RunView): boolean {
   const items = run.items ?? [];
   return items.length === 1 && run.plan.set === undefined && !run.plan.sets && Object.keys(itemOutcomes(run, items[0]!)).length > 1;

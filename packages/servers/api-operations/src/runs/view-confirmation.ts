@@ -94,7 +94,6 @@ function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   return { ...tableOf(sections.targets, capped(found), columns.targets, keys.ref), ...cutTargets(found.length) };
 }
 
-/** The record a goal step acted on, as the confirmation's targets name it: the last input it looked up that found exactly one record (a report, not its workspace); empty when none did. */
 export function stepTarget(run: RunView, step: string): JsonObject {
   const byRef = new Map<JsonValue | undefined, JsonObject[]>();
   for (const row of lookedUpRows(run, new Set([step]))) byRef.set(row[keys.ref], [...byRef.get(row[keys.ref]) ?? [], row]);
