@@ -11,6 +11,8 @@ SpotUltra MCP and CLI are installed and operated by an AI assistant. Public READ
 
 The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`), and the MCP and CLI then move to the new minor version together; any other release raises the patch version. The publishing environments permit tags of each beta minor version in use, so a new minor version needs its tag pattern added to the `npm` and `pypi` environments before its first publish. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
 
+The MCP and the operations corpus ship together. A change that needs both is made in both repositories and released as one, and an installation updates both.
+
 ## Source and artifact review
 
 Commit the intended CLI and corpus source changes before building. The CLI build uses the exact committed corpus revision containing every referenced notebook cell, including `transport_batch.py` and `spark_datasets.py`; a dirty checkout's HEAD does not include its pending edits. The CLI records that revision in `release-corpus.json`, and the publishing workflow builds from that file alone. The optional `corpus_ref` input is only a check: the run stops if it differs from the pin. The pinned corpus commit must be on GitHub. Contributor CI uses the separate `SPOTULTRA_CI_CORPUS_REF` variable.
