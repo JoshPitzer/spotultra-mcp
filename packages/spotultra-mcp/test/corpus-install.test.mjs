@@ -104,7 +104,7 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.deepEqual((await readdir(join(installed, "cli/exchange"))).sort(), ["deployment.json", "operations.yaml", "responses.json", "schedules.json"]);
   assert.deepEqual(await readdir(join(installed, "cli/model")), ["queries.json"]);
   assert.deepEqual(await readdir(join(installed, "servers/microsoft")), ["service-errors.json"]);
-  assert.equal(await readFile(join(installed, "cli/exchange/operations.yaml"), "utf8"), "read_workspace:\n  workspace: fabric/1\n");
+  assert.equal((await readFile(join(installed, "cli/exchange/operations.yaml"), "utf8")).replaceAll("\r\n", "\n"), "read_workspace:\n  workspace: fabric/1\n");
   const identity = JSON.parse(await readFile(join(installed, "fabric/1/execution-identity.json"), "utf8"));
   assert.deepEqual(identity.delegated_scopes, { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] });
   assert.equal(git(installed, "config", "--get", settings.ref_config_key), "main");
