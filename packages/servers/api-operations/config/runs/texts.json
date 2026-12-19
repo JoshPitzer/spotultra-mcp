@@ -793,10 +793,12 @@
     " records read, so the condition on it could not be checked. This does not mean that no record meets it. State the condition on a member the list does return, name the records another way, or read the list and choose from its records; where another operation lists the same records with that member, use it."
   ],
   "records_rest": [
-    "This reply holds the first ",
+    "First ",
     " of ",
-    " records. The run holds all of them: read the rest with read {\"step\": \"<the goal's step>\", \"offset\": ",
-    "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
+    " records; the run holds all of them. For the rest, call operation_run with only {\"run_id\":\"",
+    "\",\"read\":{\"step\":\"",
+    "\",\"offset\":",
+    "}}. Do not conclude that a record is missing from the ones shown here."
   ],
   "named_with_id": [
     "",
@@ -804,11 +806,12 @@
     ")"
   ],
   "repeated_rest": [
-    "This reply holds the first ",
+    "First ",
     " of ",
-    " records, each under the record it was read for. The run holds all of them: read the rest with read {\"step\": \"",
-    "\", \"offset\": ",
-    "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
+    " records, each under the record it was read for; the run holds all of them. For the rest, call operation_run with only {\"run_id\":\"",
+    "\",\"read\":{\"step\":\"",
+    "\",\"offset\":",
+    "}}. Do not conclude that a record is missing from the ones shown here."
   ],
   "repeated_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record the list was read for.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",

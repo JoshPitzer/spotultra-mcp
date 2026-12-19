@@ -146,7 +146,7 @@ test("snapshot result selection preserves completed, confirmation, discarded, re
     ["repeated read", repeated, summary],
     ["capped repeated read keeps paging text", (run) => { repeated(run); run.projection = { max_items: 1 }; }, {
       ...summary, records_listed: 1,
-      rest: 'This reply holds the first 1 of 2 records, each under the record it was read for. The run holds all of them: read the rest with read {"step": "g1", "offset": 1}, or run again with max_items. Do not conclude that a record is missing from the ones shown here.',
+      rest: 'First 1 of 2 records, each under the record it was read for; the run holds all of them. For the rest, call operation_run with only {"run_id":"snapshot","read":{"step":"g1","offset":1}}. Do not conclude that a record is missing from the ones shown here.',
     }],
     ["single repeated item keeps raw result", (run) => {
       repeated(run); run.items.splice(1);

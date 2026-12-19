@@ -50,7 +50,7 @@ test("a reply that holds fewer records than the list has says how many there are
       assert.equal(run.result.total, size, `${id} run of ${size}`);
       if (run.result.records.length < size) {
         assert.equal(run.result.records_listed, run.result.records.length, `${id} run of ${size}`);
-        assert.match(run.result.rest, new RegExp(`first ${run.result.records.length} of ${size} records`, "u"));
+        assert.match(run.result.rest, new RegExp(`First ${run.result.records.length} of ${size} records`, "u"));
         const rest = await settledRun(api, { run_id: run.run_id, read: { step: "g1", offset: run.result.records.length, limit: 100 } }, signal);
         assert.equal(rest.total, size, `${id} read of ${size}`);
         assert.equal(rest.records.length, Math.min(size - run.result.records.length, 100), `${id} read of ${size}`);

@@ -89,7 +89,7 @@ function defaultedInputs(run: RunView, steps: ReadonlySet<string>): JsonObject {
   return tableOf(sections.defaulted, capped(filled), columns.defaulted, keys.ref);
 }
 
-function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
+export function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const found = lookedUpRows(run, steps);
   return { ...tableOf(sections.targets, capped(found), columns.targets, keys.ref), ...cutTargets(found.length) };
 }

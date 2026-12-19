@@ -103,7 +103,7 @@ test("a read repeated over a set returns each parent's records and total, the to
     const cut = await settledRun(api, { goal: made.goal, answers: made.answers, max_items: 3 }, signal);
     assert.deepEqual(itemRows(cut).map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].records_listed]), [[2, 2, undefined], [2, 1, 1]], entry.id);
     assert.deepEqual([cut.result.total, cut.result.records_listed], [4, 3], entry.id);
-    assert.match(cut.result.rest, /first 3 of 4 records.*"step": "g1", "offset": 3/u, entry.id);
+    assert.match(cut.result.rest, /First 3 of 4 records.*"step":"g1","offset":3/u, entry.id);
     const rest = await settledRun(api, { run_id: cut.run_id, read: { step: "g1", offset: 3 } }, signal);
     assert.deepEqual([rest.total, rest.records.length, rest.records[0].parent.id], [4, 1, parents[1]], entry.id);
     assert.equal(typeof rest.records_say, "string");

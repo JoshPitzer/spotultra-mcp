@@ -421,7 +421,7 @@ test("a read goal still runs for a record whose write is withheld, and the singl
 test("a combined list says when the other plane was not fully read, in the result and in a zero-match question", async () => {
   const partial = await setup(connectionHandlers());
   const listed = await partial.start(goal(["fabric/70"]));
-  assert.equal(listed.result.list_complete, true);
+  assert.equal(listed.result.list_complete, undefined);
   assert.equal(listed.result.in_kind_complete, false);
   const asked = await partial.start(goal(["fabric/72"]), { "g1/path_parameters:connectionId": { match: { displayName: "Nope" } } });
   assert.match(runQuestions(asked)[0].ask, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);

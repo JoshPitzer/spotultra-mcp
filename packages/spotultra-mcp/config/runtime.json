@@ -1,5 +1,5 @@
 {
-  "instructions": "Connect to microsoft/fabric-core, microsoft/powerbi, microsoft/onelake, spotultra/api-operations and {server_count} additional mcp servers through spotultra_call. Use the spotultra/api-operations planner (operation_search → operation_plan until runnable → operation_run) for named records or more than one REST call, counting the lookups that find the inputs. KQL and SQL queries and data agent questions run only through microsoft/* tools: find the IDs they need with microsoft/fabric-core search_catalog, then call the tool. When one call with values you have does the job, use that microsoft/* tool or operation_call.",
+  "instructions": "Use the spotultra/api-operations planner (operation_search → operation_plan until runnable → operation_run) for named records or more than one REST call, counting the lookups that find the inputs. Connect to microsoft/fabric-core, microsoft/powerbi, microsoft/onelake, spotultra/api-operations and {server_count} additional mcp servers through spotultra_call. KQL and SQL queries and data agent questions run only through microsoft/* tools: find the IDs they need with microsoft/fabric-core search_catalog, then call the tool. When one call with values you have does the job, use that microsoft/* tool or operation_call.",
   "instructions_servers": [
     "microsoft/fabric-core",
     "microsoft/powerbi",

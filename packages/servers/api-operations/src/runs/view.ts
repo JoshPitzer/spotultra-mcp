@@ -5,7 +5,7 @@ import { multiStepGoal, runProjection } from "./projection.js";
 import { readView } from "./read.js";
 import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntry, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
 import { progress } from "./view-progress.js";
-import { confirmationView, stepTarget } from "./view-confirmation.js";
+import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
 import { itemOutcomes, outcomeOf } from "./progress.js";
 import { catalogConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -123,6 +123,11 @@ export function goalResults(run: RunView): JsonObject {
   return pages.length ? { [sections.goal_results]: Object.fromEntries(pages) } : {};
 }
 
+function readTargets(run: RunView): JsonObject {
+  if (run.status !== statuses.completed || !readOnly(run) || multiStepGoal(run)) return {};
+  return lookedUp(run, new Set(run.plan.steps.filter((step) => step.role === roles.goal).map((step) => step.key)));
+}
+
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };
@@ -139,6 +144,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...itemsView(run, targets, repeated.per),
     ...stepsView(run),
+    ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),
