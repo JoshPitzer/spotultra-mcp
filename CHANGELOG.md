@@ -13,6 +13,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.4.0 — 2026-12-19
 
+Withdrawn on npm 2026-12-19: superseded; install 0.4.1 or later.
+
 ### Breaking
 
 - This build requires the new operations corpus layout. Update the MCP and corpus together, restart the MCP client and rebuild saved plans. The routing index has been replaced by selectors in operation contracts. Use SpotUltra CLI 0.4.0 for the matching release.
