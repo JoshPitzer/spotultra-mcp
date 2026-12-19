@@ -705,7 +705,8 @@
         "reach": "list:object:reach",
         "key": "nullable:distinct:pattern:response_address",
         "name": "nullable:pattern:response_address",
-        "match_on": "list:pattern:response_address"
+        "match_on": "list:pattern:response_address",
+        "restates": "list:object:restated_input"
       }
     },
     "condition": {
@@ -833,6 +834,17 @@
         "whole_list": "text",
         "evidence": "text",
         "basis": "text"
+      }
+    },
+    "restated_input": {
+      "required": {
+        "member": "pattern:response_address",
+        "input": "pattern:request_address",
+        "basis": "text"
+      },
+      "optional": {
+        "evidence": "text",
+        "reason": "text"
       }
     },
     "choice": {
