@@ -69,9 +69,9 @@ test("a read with a condition on its own records, repeated over a set, reads eve
       const found = await run(matching);
       assert.deepEqual([found.status, found.error, state.reads.length], ["completed", undefined, 2], `${entry.id} ${matching.length} matching: ${JSON.stringify(found.error)}`);
       const items = itemRows(found);
-      assert.deepEqual(items.map((item) => item.reads[0].total), totals, entry.id);
-      assert.deepEqual(items.map((item) => item.reads[0].records_read), [2, 2], entry.id);
-      assert.ok(items.every((item) => item.reads[0].records.every((record) => record[entry.short] === wanted)), entry.id);
+      assert.deepEqual(items.map((item) => item.total), totals, entry.id);
+      assert.deepEqual(items.map((item) => item.records_read), [2, 2], entry.id);
+      assert.ok(items.every((item) => item.records.every((record) => record[entry.short] === wanted)), entry.id);
       assert.deepEqual([found.result.total, found.result.read_for], [matching.length, 2], entry.id);
       assert.equal(readAs(found).length, 1, entry.id);
       const page = await settledRun(api, { run_id: found.run_id, read: { step: "g1" } }, signal);
@@ -96,12 +96,12 @@ test("a read repeated over a set returns each parent's records and total, the to
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];
     const whole = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-    if (whole.status !== "completed" || itemRows(whole)[0]?.reads === undefined) continue;
+    if (whole.status !== "completed" || itemRows(whole)[0]?.records === undefined) continue;
     assert.equal(state.reads.length, 2, entry.id);
-    assert.deepEqual(itemRows(whole).map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].list_complete]), [[2, 2, true], [2, 2, true]], entry.id);
+    assert.deepEqual(itemRows(whole).map((item) => [item.total, item.records.length, item.list_complete]), [[2, 2, undefined], [2, 2, undefined]], entry.id);
     assert.deepEqual(whole.result, { step: "g1", total: 4, read_for: 2, records_listed: 4 }, entry.id);
     const cut = await settledRun(api, { goal: made.goal, answers: made.answers, max_items: 3 }, signal);
-    assert.deepEqual(itemRows(cut).map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].records_listed]), [[2, 2, undefined], [2, 1, 1]], entry.id);
+    assert.deepEqual(itemRows(cut).map((item) => [item.total, item.records.length, item.records_listed]), [[2, 2, null], [2, 1, 1]], entry.id);
     assert.deepEqual([cut.result.total, cut.result.records_listed], [4, 3], entry.id);
     assert.match(cut.result.rest, /First 3 of 4 records.*"step":"g1","offset":3/u, entry.id);
     const rest = await settledRun(api, { run_id: cut.run_id, read: { step: "g1", offset: 3 } }, signal);

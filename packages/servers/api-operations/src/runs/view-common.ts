@@ -72,7 +72,7 @@ export function pendingItem(run: RunView, write: PendingWrite): RunItemView | un
   return runsOnce(run, write.step) ? undefined : (run.items ?? []).find((item) => item.index === write.item);
 }
 
-export function itemView(run: RunView, item: RunItemView, targets: Targets, reads?: ReadonlyMap<RunItemView, JsonObject[]>): JsonObject {
+export function itemView(run: RunView, item: RunItemView, targets: Targets, reads?: ReadonlyMap<RunItemView, JsonObject>): JsonObject {
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
@@ -85,7 +85,7 @@ export function itemView(run: RunView, item: RunItemView, targets: Targets, read
   });
   return {
     ...(item.setRef ? { set: item.setRef } : {}), ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
-    ...(reads?.get(item) === undefined ? {} : { reads: reads.get(item)! }),
+    ...reads?.get(item),
     ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(failures.length ? { failures } : {}), ...(answered.length ? { accepted: answered } : {}),
   };
 }
