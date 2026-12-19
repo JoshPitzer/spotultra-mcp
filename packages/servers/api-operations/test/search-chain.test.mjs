@@ -92,16 +92,15 @@ test("a chain link carries the linked operation's method and path when the catal
 test("a search whose value sources are unavailable says so with the layer's reason, carries no chains, and the compact reply keeps the notice", async () => {
   const items = [{ id: "fabric/1", operation: "Things_Act", method: "GET", path: "/v1/fabric/1" }];
   const catalog = { list: () => entries, search: async () => ({ dimensions: null, filters: {}, total: 1, offset: 0, items: structuredClone(items), next_offset: null }) };
-  const gaps = { status: "absent" };
   const reason = "The configured corpus has no value-source-rules.json file, so value sources are unavailable.";
   const unavailable = { status: "unavailable", reason, failures: [], operation: () => undefined };
-  const found = await operationHandlers.operation_search({ catalog, sources: unavailable, gaps }, { method: "GET" }, signal);
+  const found = await operationHandlers.operation_search({ catalog, sources: unavailable }, { method: "GET" }, signal);
   assert.equal(found.chains_unavailable, reason);
   assert.deepEqual(found.items, items);
   assert.equal(apiOperationsServer.compactSearch(found).chains_unavailable, reason);
-  const unexplained = await operationHandlers.operation_search({ catalog, sources: { ...unavailable, reason: undefined }, gaps }, { method: "GET" }, signal);
+  const unexplained = await operationHandlers.operation_search({ catalog, sources: { ...unavailable, reason: undefined } }, { method: "GET" }, signal);
   assert.equal(unexplained.chains_unavailable, null);
-  const chained = await operationHandlers.operation_search({ catalog, sources, gaps }, { method: "GET" }, signal);
+  const chained = await operationHandlers.operation_search({ catalog, sources }, { method: "GET" }, signal);
   assert.equal(Object.hasOwn(chained, "chains_unavailable"), false);
   assert.deepEqual(chained.items[0].sources.map((link) => link.id), ["fabric/2", "fabric/3"]);
 });

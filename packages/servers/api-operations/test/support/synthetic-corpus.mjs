@@ -25,3 +25,24 @@ export async function writeDimensionLabels(root, id, labels) {
   }));
   await writeCorpusFile(root, `${id}/${indexFile}`, { plane, id: number, [keys.dimensions]: dimensions, built_at: "2026-12-12T00:00:00+00:00" });
 }
+
+export async function writeExecutionIdentity(root, id, contract, delegated_scopes) {
+  const { plane, spotultra_id, operation, execution_identity } = contract;
+  await writeCorpusFile(root, `${id}/execution-identity.json`, {
+    document: "operation-execution-identity", plane, spotultra_id, operation, execution_identity, delegated_scopes,
+  });
+}
+
+export async function writeFixtureOperation(root, id, contract) {
+  await writeCorpusFile(root, `${id}/operation-contract/operation-contract.json`, contract);
+  await writeExecutionIdentity(root, id, contract, { kind: "unspecified" });
+}
+
+export async function writePermissions(root, contracts, scopes) {
+  for (const [id, contract] of Object.entries(contracts)) {
+    const declaration = scopes[id]
+      ? { kind: "required", all_of: [{ any_of: scopes[id] }] }
+      : { kind: contract.execution_identity === "application_only" ? "application_only" : "unspecified" };
+    await writeExecutionIdentity(root, id, contract, declaration);
+  }
+}

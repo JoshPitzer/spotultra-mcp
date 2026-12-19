@@ -16,6 +16,10 @@
     "code": "operation_corpus_path_invalid",
     "message": "The operation corpus file request is outside the corpus root."
   },
+  "selector_invalid": {
+    "code": "operation_corpus_unreadable",
+    "message_parts": ["Invalid operation selector in ", "."]
+  },
   "index_unreadable": {
     "code": "operation_corpus_unreadable",
     "message_parts": [

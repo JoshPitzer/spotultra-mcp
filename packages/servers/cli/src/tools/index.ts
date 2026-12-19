@@ -10,9 +10,11 @@ import { refreshModel, settleRefresh } from "./refresh.js";
 import { configureSchedule, readRefreshSchedule, scheduleOf, settleSchedule } from "./schedule.js";
 import { createShortcut, settleShortcut } from "./shortcuts.js";
 import { createWorkspace, findWorkspaces, listCapacities } from "./workspaces.js";
+import type { CliPolicies } from "../operations/policies.js";
+import type { Operations } from "../operations/table.js";
 
 export interface ToolHandlers extends ToolWork {
-  readonly check?: (args: Readonly<Record<string, unknown>>) => void;
+  readonly check?: (args: Readonly<Record<string, unknown>>, operations: Operations, policies: CliPolicies) => void;
 }
 
 export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {
@@ -28,10 +30,10 @@ export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {
   read_refresh_schedule: { work: readRefreshSchedule, reads: true },
   read_model: { work: readModel, reads: true },
   read_report: { work: readReport, reads: true },
-  deploy_item: { work: deployItem, settle: settleDeploy, reads: false, check: checkDeploy },
+  deploy_item: { work: deployItem, settle: settleDeploy, reads: false, check: (args, operations, policies) => checkDeploy(args, operations, policies.deploy) },
   bind_connections: { work: bindConnections, settle: settleBind, reads: false },
   refresh_model: { work: refreshModel, settle: settleRefresh, reads: false },
-  configure_refresh_schedule: { work: configureSchedule, settle: settleSchedule, reads: false, check: (args) => { scheduleOf(args as never); } },
+  configure_refresh_schedule: { work: configureSchedule, settle: settleSchedule, reads: false, check: (args, _operations, policies) => { scheduleOf(args as never, policies.schedule); } },
   delete_model: { work: deleteModel, settle: settleDelete, reads: false },
   run_item_job: { work: runItemJob, settle: settleJob, reads: false },
   write_onelake_file: { work: writeOneLakeFile, settle: settleWrite, reads: false },

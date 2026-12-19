@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime, signal } from "./support/corpus.mjs";
-import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
+import { contractOf, liveOperations, sampleFor, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { inputEntries, questionOf, rowsOf } from "./support/plan-groups.mjs";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
@@ -19,9 +19,9 @@ const planned = async (request) => {
 };
 const formOf = async (id) => { if (!forms.has(id)) forms.set(id, expandedForm(await operationHandlers.operation_form(api, { id }))); return forms.get(id); };
 
-function required(form, skip = () => false) {
+function required(id, form, skip = () => false) {
   const input = {};
-  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && !skip(slot.key)) input[slot.key] = sample(slot.descriptor, slot.name);
+  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && !skip(slot.key)) input[slot.key] = sampleFor(id, slot);
   return input;
 }
 
@@ -50,7 +50,7 @@ test("every content pair copies through the real executor: the read's saved resp
   for (const pair of pairs) {
     const label = `${pair.operation} -> ${pair.consumer}`;
     const producer = await formOf(pair.operation);
-    const read = await operationHandlers.operation_call(api, { id: pair.operation, input: required(producer) }, signal);
+    const read = await operationHandlers.operation_call(api, { id: pair.operation, input: required(pair.operation, producer) }, signal);
     if (typeof read.result !== "string") { ungenerated += 1; continue; }
     const consumer = await formOf(pair.consumer);
     const top = pair.input.slice("body:".length);
@@ -58,7 +58,7 @@ test("every content pair copies through the real executor: the read's saved resp
     const returned = contractOf(pair.operation).response.variants.flatMap((variant) => (variant.members ?? []).map((member) => member.name));
     const from_result = Object.fromEntries(under.filter((slot) => returned.includes(slot.name)).map((slot) => [slot.key, { result: read.result, path: `response:${slot.name}` }]));
     const before = sent.length;
-    const reply = await operationHandlers.operation_call(api, { id: pair.consumer, input: required(consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
+    const reply = await operationHandlers.operation_call(api, { id: pair.consumer, input: required(pair.consumer, consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
     const violations = reply.violations ?? [];
     const outside = violations.filter((violation) => !under.some((slot) => slot.key === violation.key));
     const shape = violations.filter((violation) => under.some((slot) => slot.key === violation.key) && ["missing_required", "unknown_member", "wrong_type"].includes(violation.code) && !(violation.code === "unknown_member" && violation.path.includes("[")));
@@ -78,7 +78,7 @@ test("an optional body with a required member is left out whole when nothing is 
   for (const id of optional) {
     const form = await formOf(id);
     const before = sent.length;
-    const reply = await operationHandlers.operation_call(api, { id, input: required(form) }, signal);
+    const reply = await operationHandlers.operation_call(api, { id, input: required(id, form) }, signal);
     assert.equal(reply.error, undefined, `${id}: ${JSON.stringify(reply)}`);
     assert.ok(sent.length > before, id);
     assert.equal(sent[before].body ?? null, null, id);

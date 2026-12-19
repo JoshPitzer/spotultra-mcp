@@ -1,3 +1,3 @@
-import outcome from "../../config/outcomes/outcome.json" with { type: "json" };
+import { exchange } from "../shared/config.js";
 
-export const outcomesConfig = outcome;
+export const outcomesConfig = { statuses: exchange.statuses };

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
-import { liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
+import { liveOperations, sampleFor, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
@@ -35,7 +35,7 @@ test("every input the corpus says a sibling encodes takes a file's bytes as base
     assert.ok(leaf !== undefined && sibling !== undefined, `${id}: ${member.member}`);
     const top = list.split(".")[0];
     const input = {};
-    for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.name !== top && !slot.name.startsWith(`${top}.`)) input[slot.key] = sample(slot.descriptor, slot.name);
+    for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.name !== top && !slot.name.startsWith(`${top}.`)) input[slot.key] = sampleFor(id, slot);
     const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
     assert.notEqual(slot, undefined, `${id}: no slot for ${list}`);
     const before = calls.length;

@@ -9,5 +9,5 @@ export { isBinaryBody, overLimit as binaryOverLimit } from "./binary.js";
 export { acceptedValues, enumChoices, enumChoicesView, enumRefs, readCorpusEnum, type CorpusEnum, type EnumChoices } from "./enums.js";
 export { deprecatedInputs, deprecationView, type DeprecatedInput } from "./deprecation.js";
 export { RequestCompositionError } from "./types.js";
-export type { RequestEnum, RequestLimits, RequestViolation, ResolvedDescriptor, SensitiveInputBindings, RequestWirePolicy, ComposedOperationRequest } from "./types.js";
+export type { RequestEnum, RequestLimits, RequestViolation, ResolvedDescriptor, SensitiveInputBindings, ComposedOperationRequest } from "./types.js";
 export type { BodyFile, StreamedBody } from "../shared/wire.js";

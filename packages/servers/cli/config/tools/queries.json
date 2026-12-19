@@ -1,10 +1,14 @@
 {
-  "shape": {
-    "tables": "EVALUATE SELECTCOLUMNS(INFO.VIEW.TABLES(), \"Name\", [Name], \"IsHidden\", [IsHidden], \"Description\", [Description])",
-    "columns": "EVALUATE SELECTCOLUMNS(INFO.VIEW.COLUMNS(), \"Table\", [Table], \"Name\", [Name], \"Type\", [Type], \"DataType\", [DataType], \"IsHidden\", [IsHidden], \"FormatString\", [FormatString], \"DisplayFolder\", [DisplayFolder], \"DataCategory\", [DataCategory], \"SummarizeBy\", [SummarizeBy], \"SortByColumn\", [SortByColumn], \"Description\", [Description])",
-    "measures": "EVALUATE SELECTCOLUMNS(INFO.VIEW.MEASURES(), \"Table\", [Table], \"Name\", [Name], \"Expression\", [Expression], \"FormatString\", [FormatString], \"DisplayFolder\", [DisplayFolder], \"IsHidden\", [IsHidden], \"Description\", [Description])",
-    "relationships": "EVALUATE SELECTCOLUMNS(INFO.VIEW.RELATIONSHIPS(), \"FromTable\", [FromTable], \"FromColumn\", [FromColumn], \"ToTable\", [ToTable], \"ToColumn\", [ToColumn], \"IsActive\", [IsActive], \"CrossFilteringBehavior\", [CrossFilteringBehavior])"
+  "approved_shapes": {
+    "tables": "2dcbd3f61833bc57f25f21a59d84023d216ba152b782e139571b0679b4fc1de7",
+    "columns": "7227cd6698817375ca6ae47b47cf95a6f3735695ceb691d39293f47b32235d7e",
+    "measures": "b3208522995a8cc0dbbcd49b50badfdbff5faa6dd55c5d2064eb344c2175cfa5",
+    "relationships": "9d8d25606d5e1b5747cfdc8021030c33b5bf082ed2f9a11da58734963a5d8d9c"
   },
+  "root": [
+    "shape",
+    "include_nulls"
+  ],
   "column_name": {
     "source": "^.*\\[(.*)\\]$",
     "flags": "su"
@@ -23,14 +27,9 @@
       "source": "</?oii>",
       "flags": "gu"
     },
-    "max_length": 600,
-    "code_members": []
+    "max_length": 600
   },
   "milliseconds_per_second": 1000,
   "seconds_digits": 3,
-  "digit_base": 10,
-  "results_member": "results",
-  "error_member": "error",
-  "tables_member": "tables",
-  "rows_member": "rows"
+  "digit_base": 10
 }

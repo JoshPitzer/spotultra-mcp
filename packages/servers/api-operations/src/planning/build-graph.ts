@@ -19,13 +19,11 @@ export class PlanGraph {
   private readonly _deferred: Deferred[] = [];
   private readonly _goalSteps: string[] = [];
   private readonly _unfiltered = new Map<string, string[]>();
-  private _kinUsed = false;
   private readonly _goalContexts: StepContext[] = [];
   private _plannedContexts: readonly StepContext[] = [];
 
   get steps(): ReadonlyMap<string, StepView> { return this._steps; }
   get goalSteps(): readonly string[] { return this._goalSteps; }
-  get kinUsed(): boolean { return this._kinUsed; }
 
   constructor(private readonly corpus: Pick<PlanningCorpus, "kin" | "operation" | "readers" | "results">, private readonly request: Pick<PlanRequest, "goal">, private readonly catalog: Pick<PlanCatalog, "loaded">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly answers: Pick<PlanAnswers, "given">, private readonly feedback: Pick<PlanFeedback, "block">) {}
 
@@ -158,7 +156,6 @@ export class PlanGraph {
     }
     if (!entries.length) return;
     this._steps.get(stepKey)!.in_kind = entries;
-    this._kinUsed = true;
   }
 
   followUps(): FollowUp[] {

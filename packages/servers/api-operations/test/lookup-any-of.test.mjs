@@ -1,9 +1,10 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
@@ -104,15 +105,15 @@ async function setup(t, variant = {}) {
   for (const [key, document] of Object.entries(contracts)) {
     const [plane, id] = key.split("/");
     (ids[plane] ??= {})[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await write(root, `${key}/operation-contract/operation-contract.json`, document);
+    await writeFixtureOperation(root, key, document);
     await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...valueSources[key] });
     await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
     await write(root, `${key}/what-it-does.md`, `---\ncapability: onelake/anyof/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
   }
   await write(root, "index.json", { ids });
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   const state = { reads: [], sent: [], nextPage: undefined, loop: false, endless: false, failLater: false, paths: undefined, schemas: ["dbo", "sales"], schemasFailLater: false, tables: undefined, tablesFail: undefined };
   const json = (value, headers = {}, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
   const runtime = await createApiOperationsRuntime({

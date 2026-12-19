@@ -114,29 +114,27 @@ test("planning eligibility short-circuits unknown and required providers and pro
   await assert.rejects(enabled(optionalEntry.id), (error) => error === failure);
 });
 
-test("planning eligibility reads evidence after pending grants and refreshes grants on each call", async () => {
-  const entry = { id: "microsoft-graph/1", provider: "microsoft-graph", contract_path: "old/operation-contract/operation-contract.json" };
+test("optional planning evaluates all scope groups with current grants and never reads evidence", async () => {
+  const entry = { id: "microsoft-graph/1", provider: "microsoft-graph", delegated_scopes: {
+    kind: "required", all_of: [{ any_of: ["User.Read.All", "User.ReadBasic.All"] }, { any_of: ["Group.Read.All"] }],
+  } };
   const pending = deferred();
   let grant = pending.promise;
-  const catalog = { list: () => [entry], readText: () => assert.fail("evidence read before grants resolve") };
+  const catalog = { list: () => [entry], readText: () => assert.fail("no evidence reads") };
   const enabled = createPlanningEligibility(catalog, () => grant);
   const first = enabled(entry.id);
-  entry.contract_path = "new/operation-contract/operation-contract.json";
-  const reads = [];
-  catalog.readText = async (path) => {
-    reads.push(path);
-    return "Required Scope: User.Read.All or User.ReadBasic.All.";
-  };
-  pending.resolve(["https://graph.microsoft.com/user.readbasic.all"]);
+  pending.resolve(["https://graph.microsoft.com/user.readbasic.all", "Group.Read.All"]);
   assert.equal(await first, true);
-  assert.deepEqual(reads, ["new/evidence.md"]);
   grant = Promise.resolve(["Group.Read.All"]);
   assert.equal(await enabled(entry.id), false);
   grant = Promise.resolve(undefined);
   assert.equal(await enabled(entry.id), false);
-  assert.equal(reads.length, 2);
-  catalog.readText = async () => { throw new Error("evidence missing"); };
   grant = Promise.resolve([]);
+  entry.delegated_scopes = { kind: "unspecified" };
+  assert.equal(await enabled(entry.id), false);
+  delete entry.delegated_scopes;
+  assert.equal(await enabled(entry.id), false);
+  entry.delegated_scopes = { kind: "none" };
   assert.equal(await enabled(entry.id), true);
 });
 

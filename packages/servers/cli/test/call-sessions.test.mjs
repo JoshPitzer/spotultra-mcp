@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import { readFileSync } from "node:fs";
 import test, { mock } from "node:test";
+import { corpusRoot } from "./support/corpus.mjs";
 import * as core from "@spotultra/server-core";
 
-const configured = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8")).operations;
-const all = Object.values(configured).flatMap(Object.values);
-const corpus = { catalog: { entry(id) {
-  const operation = all.find((entry) => entry.id === id);
-  return { provider: id.split("/")[0], reference_id: id.split("/")[1], contract_sha256: "hash", operation: operation.name, path: operation.path };
-} } };
+const loaded = await core.loadOperationCorpus({ corpus_root: corpusRoot });
+const longRunning = structuredClone(loaded.catalog.longRunning);
+const corpus = { ...loaded, catalog: { ...loaded.catalog, longRunning } };
 const executorSettings = structuredClone(core.executorSettings);
 let state;
 mock.module("@spotultra/server-core", { namedExports: {
@@ -83,6 +80,7 @@ test("runtime sessions preserve per-call assembly, identity timing, injected obj
       assert.equal(call.polling, cli.environment.polling);
       assert.equal(call.artifacts, cli.environment.artifacts);
       assert.equal(call.identities, cli.environment.identities);
+      assert.equal(call.operations, cli.environment.operations);
       assert.equal(call.redact, redact);
       assert.equal(call.sleep, sleep);
       assert.deepEqual(call.context, { ...context, tenant_id: context.tenant_id.toLowerCase() });
@@ -134,12 +132,15 @@ test("withCall accepts an operation session without concrete assembly ingredient
   const artifacts = { bytes: async () => undefined, body: async () => undefined };
   const operationStatus = { classify: () => "unknown" };
   const polling = { delay: () => 123 };
-  const environment = { operationStatus, polling, artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
+  const operations = {};
+  const policies = Object.freeze({});
+  const environment = { policies, operations, operationStatus, polling, artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
     assert.equal(filesRoot, "/files");
     return work(session);
   } } };
   await withCall(environment, "/files", async (call) => {
-    assert.deepEqual(call, { ...session, operationStatus, polling, artifacts, identities, redact });
+    assert.deepEqual(call, { ...session, policies, operations, operationStatus, polling, artifacts, identities, redact });
+    assert.equal(call.policies, policies);
   });
 });
 
@@ -175,8 +176,9 @@ test("public invocation retains validation and identity acquisition failures wit
 
 test("runtime status classification retains raw equality, precedence and unknown values", async () => {
   const cli = await runtime();
-  const { lro } = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8"));
-  const policy = executorSettings.providers[lro.provider].lifecycle[lro.kind];
+  const policy = longRunning;
+  assert.equal(cli.environment.operationStatus.status.id, policy.status.id);
+  assert.equal(cli.environment.operationStatus.result.id, policy.result.id);
   const original = structuredClone(policy);
   const originalDelay = executorSettings.lifecycle.default_delay_ms;
   try {

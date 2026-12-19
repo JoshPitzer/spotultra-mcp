@@ -3,5 +3,8 @@
     "says": {
       "exactly_one": "Send exactly one of these members: the request is refused before anything is sent when it has none of them, or more than one."
     }
+  },
+  "body_min_properties": {
+    "says": "Send at least this many of the body's members: the request is refused before anything is sent when it has fewer."
   }
 }

@@ -1,0 +1,9 @@
+{
+  "tool": "deploy_item",
+  "root": ["kinds", "item_id", "item_type", "failure_message"],
+  "create": ["create"],
+  "both": ["create", "update"],
+  "actions": { "create": "create", "update": "update-definition" },
+  "area_separator": "-",
+  "plural": "s"
+}

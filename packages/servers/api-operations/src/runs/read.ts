@@ -2,7 +2,7 @@ import { runReadMembers } from "../protocol/runs.js";
 import type { RunView } from "./state.js";
 import { ApiOperationsError, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { selectionRefs } from "./run-facts.js";
+import { runsOnce, selectionRefs } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import { bytePage, itemView, json, origin, pageBytes, pendingItem, repeatedSteps, reviewedRecordRequest, reviewedRequest, setTargets, unfinished, writeRequest } from "./view-common.js";
@@ -85,8 +85,12 @@ function recordEvidencePage(run: RunView, offset: number, limit: number): JsonOb
 
 function filePage(run: RunView, offset: number, total: number, key: string, entries: readonly JsonObject[], fields: JsonObject = {}): JsonObject {
   const shown = bytePage(entries, pageBytes(run));
-  const next = offset + shown.length;
-  return { run_id: run.id, ...fields, total, offset, [key]: shown, ...(next < total ? { next_offset: next } : {}) };
+  return { run_id: run.id, ...fields, total, offset, [key]: shown, ...nextOffset(offset, shown.length, total) };
+}
+
+function nextOffset(offset: number, returned: number, total: number): JsonObject {
+  const next = offset + returned;
+  return next < total ? { next_offset: next } : {};
 }
 
 export function readView(run: RunView, read: unknown): JsonObject {
@@ -104,7 +108,7 @@ export function readView(run: RunView, read: unknown): JsonObject {
     const reviewed = run.confirmation.reviewed;
     if (reviewed !== undefined) return filePage(run, offset, reviewed.length, sections.writes, reviewed.slice(offset, offset + limit).map((write) => run.recordRun === undefined ? reviewedRequest(run, write) : { step: write.step, ...reviewedRecordRequest(run, write, true) }));
     const writes = run.confirmation.writes.slice(offset, offset + limit).map((write) => ({ step: write.step, ...writeRequest(write, pendingItem(run, write)) }));
-    return { run_id: run.id, total: run.confirmation.writes.length, offset, [sections.writes]: writes };
+    return { run_id: run.id, total: run.confirmation.writes.length, offset, [sections.writes]: writes, ...nextOffset(offset, writes.length, run.confirmation.writes.length) };
   }
   if (typeof readStep === "string") {
     if (read[readNames.records_read] !== true && repeatedSteps(run).some((step) => step.key === readStep)) {
@@ -113,7 +117,7 @@ export function readView(run: RunView, read: unknown): JsonObject {
         const result = filePage(run, offset, total, sections.records, rows as unknown as JsonObject[], { step: readStep, records_say: texts.repeated_say });
         return { ...result, ...foreign(run, rows.slice(0, (result[sections.records] as JsonValue[]).length).map((entry) => entry.record), offset) };
       }
-      return { run_id: run.id, step: readStep, total, offset, [sections.records]: json(rows), records_say: texts.repeated_say, ...foreign(run, rows.map((entry) => entry.record), offset) };
+      return { run_id: run.id, step: readStep, total, offset, [sections.records]: json(rows), records_say: texts.repeated_say, ...nextOffset(offset, rows.length, total), ...foreign(run, rows.map((entry) => entry.record), offset) };
     }
     const selection = run.selections.get(readStep);
     const child = run.childReads.get(readStep);
@@ -132,22 +136,23 @@ export function readView(run: RunView, read: unknown): JsonObject {
       const rows = all ?? selection.records;
       return filePage(run, offset, rows.length, sections.records, rows.slice(offset, offset + limit) as JsonObject[], { step: readStep, ...(all === undefined ? {} : { records_read: true }) });
     }
-    if (all !== undefined) return { run_id: run.id, step: readStep, records_read: true, total: all.length, offset, ...(parents === undefined ? { [sections.records]: json(all.slice(offset, offset + limit)) } : { [sections.records]: json(all.slice(offset, offset + limit).map((record, index) => ({ parent: parents[offset + index] ?? null, record }))), records_say: texts.parents_say }), ...foreign(run, all.slice(offset, offset + limit), offset) };
-    if (selection !== undefined) return { run_id: run.id, step: readStep, total: selection.records.length, offset, [sections.records]: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
+    if (all !== undefined) return { run_id: run.id, step: readStep, records_read: true, total: all.length, offset, ...(parents === undefined ? { [sections.records]: json(all.slice(offset, offset + limit)) } : { [sections.records]: json(all.slice(offset, offset + limit).map((record, index) => ({ parent: parents[offset + index] ?? null, record }))), records_say: texts.parents_say }), ...nextOffset(offset, all.slice(offset, offset + limit).length, all.length), ...foreign(run, all.slice(offset, offset + limit), offset) };
+    if (selection !== undefined) return { run_id: run.id, step: readStep, total: selection.records.length, offset, [sections.records]: json(selection.records.slice(offset, offset + limit)), ...nextOffset(offset, selection.records.slice(offset, offset + limit).length, selection.records.length), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
     const lookup = run.lookups.get(readStep);
     if (lookup !== undefined && run.recordRun !== undefined) {
       const slice = lookup.records.slice(offset, offset + limit);
       const result = filePage(run, offset, lookup.records.length, sections.records, slice as JsonObject[], { step: readStep, list_complete: lookup.complete });
       return { ...result, ...foreign(run, slice.slice(0, (result[sections.records] as JsonValue[]).length), offset) };
     }
-    if (lookup !== undefined) return { run_id: run.id, step: readStep, total: lookup.records.length, offset, list_complete: lookup.complete, [sections.records]: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
+    if (lookup !== undefined) return { run_id: run.id, step: readStep, total: lookup.records.length, offset, list_complete: lookup.complete, [sections.records]: json(lookup.records.slice(offset, offset + limit)), ...nextOffset(offset, lookup.records.slice(offset, offset + limit).length, lookup.records.length), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
     const scope = run.plan.sets && run.plan.steps.find((step) => step.key === readStep)?.repeat;
-    const items = scope ? (run.items ?? []).filter((item) => item.setRef === scope) : run.items ?? [];
+    const once = runsOnce(run, readStep);
+    const items = once ? run.once === undefined ? [] : [run.once] : scope ? (run.items ?? []).filter((item) => item.setRef === scope) : run.items ?? [];
     const held = items.length === 1 ? items[0]!.steps.get(readStep)?.records : undefined;
-    if (held !== undefined) return { run_id: run.id, step: readStep, total: held.length, offset, [sections.records]: json(held.slice(offset, offset + limit)), ...foreign(run, held.slice(offset, offset + limit), offset) };
-    const results = items.slice(offset, offset + limit).map((item) => ({ item: item.name, outcome: item.steps.get(readStep)?.outcome ?? null, result: json(item.steps.get(readStep)?.result ?? null) }));
+    if (held !== undefined) return { run_id: run.id, step: readStep, total: held.length, offset, [sections.records]: json(held.slice(offset, offset + limit)), ...nextOffset(offset, held.slice(offset, offset + limit).length, held.length), ...foreign(run, held.slice(offset, offset + limit), offset) };
+    const results = items.slice(offset, offset + limit).map((item) => ({ ...(once ? {} : { item: item.name }), outcome: item.steps.get(readStep)?.outcome ?? null, result: json(item.steps.get(readStep)?.result ?? null) }));
     if (run.fileRun !== undefined || run.recordRun !== undefined) return filePage(run, offset, items.length, sections.results, results, { step: readStep });
-    return { run_id: run.id, step: readStep, total: items.length, offset, [sections.results]: results };
+    return { run_id: run.id, step: readStep, total: items.length, offset, [sections.results]: results, ...nextOffset(offset, results.length, items.length) };
   }
   if (read[readNames.items] === true) {
     const items = run.items ?? [];

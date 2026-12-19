@@ -1,5 +1,6 @@
 import { readCorpusJson } from "./corpus.mjs";
-import { guid, shortMember } from "./builders.mjs";
+import { requestAddress } from "@spotultra/server-core";
+import { guid, sample, shortMember } from "./builders.mjs";
 
 export { guid, recordWith, sample, setDotted, shortMember } from "./builders.mjs";
 
@@ -15,9 +16,38 @@ export function contractOf(id) {
   return contracts.get(id);
 }
 
+export function trackingOperation(role) {
+  const matches = liveOperations.filter((id) => {
+    const tracking = contractOf(id).lifecycle_tracking;
+    return tracking?.kind === "fabric_core_lro" && tracking.role === role;
+  });
+  if (matches.length !== 1) throw new Error(`Expected one Fabric ${role} read, found ${matches.length}`);
+  return matches[0];
+}
+
 export function valueSourceOf(id) {
   if (!sources.has(id)) sources.set(id, readCorpusJson(id, "operation-contract", "operation-contract-value-source.json"));
   return sources.get(id);
+}
+
+const refused = new Map();
+
+function refusedBy(id) {
+  if (!refused.has(id)) {
+    const values = new Map();
+    for (const rule of valueSourceOf(id).service_refusals ?? []) {
+      const at = requestAddress(rule.member);
+      if (at !== undefined) values.set(`${at.location}:${at.path}`, rule.values);
+    }
+    refused.set(id, values);
+  }
+  return refused.get(id);
+}
+
+export function sampleFor(id, slot) {
+  const value = sample(slot.descriptor, slot.name);
+  const taken = refusedBy(id).get(slot.key) ?? [];
+  return taken.includes(value) ? slot.descriptor.permitted_values?.find((permitted) => !taken.includes(permitted)) ?? value : value;
 }
 
 export const enumValues = new Map();

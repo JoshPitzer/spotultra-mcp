@@ -1,4 +1,4 @@
-import { applyConcurrency, followPagination, header, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type PageSearch, type ReconciliationTracking } from "../lifecycle/index.js";
+import { applyConcurrency, followPagination, header, pollLongRunningOperation, reconcileAccepted, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type PageSearch, type ReconciliationTracking } from "../lifecycle/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
@@ -47,7 +47,7 @@ interface PreparedRequest {
 export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<PreparedRequest> {
   const reference = operation.contract.concurrency?.read;
   const expected = reference ? linked[operationKey(resolver.providerForPlane(reference.plane), reference.spotultraId)] : undefined;
-  const error_codes = (response: LifecycleResponse) => serviceErrorCodes(response, input.limits.json_max_depth);
+  const error_codes = (response: LifecycleResponse) => serviceErrorCodes(response, input.limits.json_max_depth, input.diagnostics);
   const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, error_codes, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}), ...(expected ? { expected_read_digest: expected } : {}) });
   const { applied, absent } = result;
   if (absent !== undefined) return { request: result.request, precondition: { applied: false, http_status: absent.status, error_code: absent.errorCode, plane: resolver.providerForPlane(absent.plane), id: absent.spotultraId } };
@@ -55,28 +55,21 @@ export async function preconditionRequest(input: OperationExecutorInput, resolve
   return { request: result.request, precondition: { applied: true, etag: applied.etag, plane: resolver.providerForPlane(applied.plane), id: applied.spotultraId } };
 }
 
-export function contractStatus(operation: ResolvedOperation, observed: number): number {
-  const aliases = operation.entry.wire_policy?.response_status_aliases;
-  const alias = aliases && typeof aliases === "object" && !Array.isArray(aliases) ? (aliases as Readonly<Record<string, unknown>>)[String(observed)] : undefined;
-  if (typeof alias === "number" && operation.contract.responseVariants.some((variant) => variant.status === alias)) return alias;
-  return observed;
-}
-
 export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly search?: PageSearch; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
-  const status = contractStatus(operation, response.status);
+  const status = response.status;
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
-    const refused = unmatchedResponse(response, input.limits);
-    throw new OperationExecutorError(refused.code, { ...refused.details, ...await requiredScopes(input, operation.entry, response.status) });
+    const refused = unmatchedResponse(response, input.limits, input.diagnostics);
+    throw new OperationExecutorError(refused.code, { ...refused.details, ...requiredScopes(operation.entry, response.status, values) });
   }
   const shared = {
-    contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
+    contract: operation.contract, variant, request, response,
     limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
   if (variant.lifecycle.kind === kinds.fabric_core_lro) {
-    const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];
-    if (!policy || typeof policy !== "object") throw new OperationExecutorError(codes.lifecycle_configuration_required);
-    return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
+    const policy = operation.longRunning;
+    if (!policy) throw new OperationExecutorError(codes.lifecycle_configuration_required);
+    return pollLongRunningOperation({ ...shared, policy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
   }
   if (variant.lifecycle.kind === kinds.accepted_with_reconciliation_read) {
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.follow ? { follow_itself: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
@@ -91,7 +84,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   }
   if (variant.pagination) return followPagination({
     ...shared,
-    continuation_token_only_body: operation.entry.wire_policy?.continuation_token_only_body === true,
+    continuation_token_only_body: operation.contract.transport?.continuation_token_only_body === true,
     ...(options.search ? { search: options.search } : {}),
   });
   return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };

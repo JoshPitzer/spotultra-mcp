@@ -49,7 +49,7 @@ export class RunReadStep {
       return view;
     });
     let outcome: InvocationOutcome;
-    try { outcome = read === undefined ? await this.trackedReads.read(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined); }
+    try { outcome = read === undefined ? await this.trackedReads.read(goal, item, values) : this.listOutcome(goal.key, read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined); }
     finally { this.progress.clearFlight(); }
     this.results.record(item, goal, outcome);
     if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; if (this.selection.holds(goal)) result.held = [...read.records]; }
@@ -65,9 +65,9 @@ export class RunReadStep {
     return selectable === undefined ? stated : resolveSelect(selectable, stated).paths;
   }
 
-  private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
+  private listOutcome(step: string, read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
     const asked = this.run.projection[argumentNames.max_items];
     const shown = typeof asked === "number" ? asked : limits.read_default_limit;
-    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, ...(read.beside === undefined ? {} : { body: read.beside }), result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
+    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, ...(read.beside === undefined ? {} : { body: read.beside }), result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), this.run.id, step, String(shown)]) } : {}), ...(read.complete ? {} : { list_complete: false }), ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
   }
 }

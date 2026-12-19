@@ -154,3 +154,42 @@ test("newly visible evidence prevents even a previously authorized repeat", asyn
   assert.equal(observed.earlier_write_verified, true);
   assert.equal(writes, 1);
 });
+
+test("a personal refresh recovers through its own details read and a cancelled refresh stays failed", async t => {
+  const calls = [];
+  const api = await tools(t, (url, init) => {
+    calls.push([init.method, new URL(url).pathname]);
+    return init.method === "POST"
+      ? json({}, 503, { "x-ms-request-id": guid(4) })
+      : json({ status: "Cancelled" });
+  });
+  const result = await api.send("power-bi/111", { "path:datasetId": guid(2) });
+  assert.equal(result.earlier_write_verified, true, JSON.stringify(result));
+  assert.equal(result.outcome, "failed");
+  const path = "/v1.0/myorg/datasets/" + guid(2) + "/refreshes";
+  assert.deepEqual(calls, [["POST", path], ["GET", path + "/" + guid(4)]]);
+});
+
+test("missing or malformed refresh IDs and inconclusive details cannot authorize a repeat", async t => {
+  for (const [header, details, expected] of [
+    [undefined, {}, ["POST"]],
+    ["not-a-uuid", {}, ["POST"]],
+    [guid(4), {}, ["POST", "GET", "GET"]],
+    [guid(4), { status: "Unknown" }, ["POST", "GET", "GET"]],
+  ]) {
+    const calls = [];
+    const api = await tools(t, (_url, init) => {
+      calls.push(init.method);
+      if (init.method === "POST") return json({}, 503, header ? { "x-ms-request-id": header } : {});
+      return json(details);
+    });
+    const args = { "path:datasetId": guid(2) };
+    const first = await api.send("power-bi/111", args);
+    assert.ok(first.retry_confirmation);
+    assert.equal(first.earlier_write_verified, undefined);
+    const second = await api.send("power-bi/111", args);
+    assert.equal(second.error.code, "write_outcome_uncertain");
+    assert.equal(second.retry_confirmation, first.retry_confirmation);
+    assert.deepEqual(calls, expected);
+  }
+});

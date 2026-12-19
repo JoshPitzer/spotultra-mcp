@@ -1,5 +1,4 @@
-import { listSchema } from "../planning/schema.js";
-import { acceptedValues, enumChoices, executionConfig, executorSettings, isLoaded, readCorpusEnum, shared, type CorpusEnum, type EnumChoices, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { acceptedValues, enumChoices, executionConfig, executorSettings, readCorpusEnum, shared, type CorpusEnum, type EnumChoices, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm } from "../planning/index.js";
 import { compilePlanningForm } from "./planning-form.js";
 import { createResultIndex } from "./planning-results.js";
@@ -41,14 +40,12 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       const entry = catalog.list().find((candidate) => candidate.id === id);
       return entry === undefined ? undefined : {
         id: entry.id, plane: entry.provider, reference_id: entry.reference_id, path: entry.path, name: entry.operation, summary: entry.summary, effect: entry.effect, contract_sha256: entry.contract_sha256,
+        ...(entry.long_running && catalog.longRunning ? { lifecycle_sha256: catalog.longRunning.sha256 } : {}),
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
         ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated.message }),
       };
     },
-    valueSource: (id: string) => {
-      const loaded = layer.operation(id);
-      return !isLoaded(loaded) ? loaded : { ...loaded, document: { ...loaded.document, ...(loaded.document.lists === undefined ? {} : { lists: loaded.document.lists.map((list) => listSchema(id, list)) }) } };
-    },
+    valueSource: (id: string) => layer.operation(id),
     async enumValues(ref: number): Promise<readonly JsonValue[]> {
       const document = await enumDocument(ref);
       return document === undefined ? [] : acceptedValues(document);

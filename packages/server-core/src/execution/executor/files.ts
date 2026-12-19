@@ -1,7 +1,7 @@
 import { matchingEncoding, type ShownFiles } from "../encoding.js";
 import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
-import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
+import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
@@ -54,6 +54,7 @@ function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Pl
 function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferEncoding | undefined): string {
   const body = operation.contract.body;
   if (place.slot === BODY_ROOT && isBinaryBody(body)) return files.written.bytes;
+  if (place.slot === BODY_ROOT && body?.wireFormat === shared.text.wire_format) return files.written.plain_text;
   if (encoding === files.base64.encoding) return files.written.base64;
   if (encoding !== undefined) refuse(place.slot, files.messages.encoding_unknown);
   return body?.wireFormat === shared.xml.wire_format ? files.written.xml_text : files.written.json_text;
@@ -62,7 +63,7 @@ function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferE
 function largest(operation: ResolvedOperation, place: Place): number | undefined {
   const body = operation.contract.body;
   if (place.slot !== BODY_ROOT || !isBinaryBody(body)) return undefined;
-  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes ?? (operation.entry.wire_policy as RequestWirePolicy | undefined)?.binary_max_bytes;
+  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes;
 }
 
 export type { FilePreparation } from "./file-review.js";

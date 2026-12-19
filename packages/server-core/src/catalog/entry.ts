@@ -1,3 +1,5 @@
+import { validSelector } from "../contracts/schema/selector.js";
+import { ApiOperationsError } from "../shared/errors.js";
 import { contractsConfig } from "../contracts/config.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
@@ -14,6 +16,8 @@ const layout = shared.corpus;
 const readMethods: readonly string[] = [shared.http.methods.get, shared.http.methods.head];
 
 interface ContractHead {
+  readonly selector?: unknown;
+  readonly response?: { readonly variants?: readonly { readonly lifecycle?: { readonly kind?: string; readonly result_status?: number } }[] };
   readonly plane: string;
   readonly operation: string;
   readonly method: string;
@@ -48,6 +52,13 @@ export async function deriveEntry(root: string, reference: OperationReference): 
   const contract_path = file(layout.documents.contract);
   const [contractBytes, overview] = await Promise.all([readCorpusBytes(root, contract_path), readCorpusBytes(root, file(layout.documents.what_it_does))]);
   const contract = JSON.parse(decodeText(contractBytes)) as ContractHead;
+  const selector = contract[contractKeys.selector];
+  if (selector !== undefined && !validSelector(selector)) {
+    const error = catalogConfig.errors.selector_invalid;
+    throw new ApiOperationsError(error.code, error.message_parts.join(contract_path));
+  }
+  const variants = contract.response?.variants;
+  const tracking = Array.isArray(variants) ? variants.find(v => v?.lifecycle?.kind === contractsConfig.grammar.lifecycle_kinds.fabric_core_lro)?.lifecycle : undefined;
   const description = parseMarkdown(decodeText(overview));
   const capability = description.fields[markdown.keys.capability] ?? "";
   const [domain = "", area = "", action = ""] = capability.split(derivation.capability_separator);
@@ -56,9 +67,12 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     domain, area, action, capability,
     operation: contract[contractKeys.operation], method: contract[contractKeys.method], path: contract[contractKeys.path], host: contract[contractKeys.host],
     effect: effectOf(contract), execution_identity: contract[contractKeys.execution_identity],
+    ...(tracking ? { long_running: { result_status: tracking.result_status } } : {}),
+    ...(Object.hasOwn(contract, contractKeys.lifecycle_tracking) ? { lifecycle_tracking: true } : {}),
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),
     documents: Object.fromEntries(Object.entries(layout.documents).map(([kind, name]) => [kind, file(name)])),
+    ...(selector === undefined ? {} : { selector }),
   };
 }

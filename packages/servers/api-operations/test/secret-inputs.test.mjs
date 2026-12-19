@@ -1,9 +1,10 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -43,7 +44,7 @@ test("operation_form states the inputs that take a secret before its slots, by s
     const keys = Object.keys(shown);
     assert.ok(keys.indexOf(reply.secret_inputs) < keys.indexOf("slots"), id);
     assert.equal(shown[reply.secret_inputs][reply.address], ADDRESS);
-    assert.ok(shown[reply.secret_inputs][reply.instruction].split("\n").includes(ADDRESS), id);
+    assert.ok(shown[reply.secret_inputs][reply.instruction].split("\n").some((line) => line === ADDRESS), id);
     const slots = new Set(shown.slots.map((slot) => slot.key));
     for (const [key, when] of members) assert.equal(slots.has(key), when !== always, `${id} ${key}`);
   }
@@ -155,21 +156,21 @@ async function syntheticRuntime(t) {
   const downloads = await mkdtemp(join(tmpdir(), "secret-inputs-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
   const shape = sourcesConfig.shape;
-  await write(root, "fabric/91/operation-contract/operation-contract.json", synthetic);
+  await writeFixtureOperation(root, "fabric/91", synthetic);
   await write(root, "fabric/91/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "91", rules: "value-source-rules.json", members: [person("displayName", true), person("signature", true), person("source", true)] });
   await write(root, "fabric/91/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "91", members: [] });
   await write(root, "fabric/91/what-it-does.md", "---\ncapability: things/links_createlink\npath: /v1/links\n---\n\n## What it does\n\nLinks_CreateLink.\n");
   await write(root, "fabric/91/search-terms.md", "## Search terms\n\n1. Links_CreateLink\n");
   await write(root, "index.json", { ids: { fabric: { 91: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules(shape));
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules(shape));
   const calls = [];
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async (url) => { calls.push(url); return new Response("{}", { status: 404 }); } });
   t.after(() => runtime.close());
   return { runtime, calls };
 }
 
-test("a body the operation's wire policy never sends is not blocked as a secret, while a withheld secret still is", async (t) => {
+test("a bodyless operation has no body input and a withheld secret still blocks planning", async (t) => {
   const answers = {
     "g1/path_parameters:workspaceGUID": { id: "aaaaaaaa-0000-4000-8000-000000000001" },
     "g1/path_parameters:itemGUID": { id: "bbbbbbbb-0000-4000-8000-000000000002" },
@@ -178,7 +179,7 @@ test("a body the operation's wire policy never sends is not blocked as a secret,
   const unsent = await operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers }, signal);
   assert.equal(unsent.blocked, undefined);
   assert.equal(unsent.runnable, true, JSON.stringify(unsent.questions));
-  assert.equal(inputEntries(await planOf(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers })).find((input) => input.ref === "g1/body:$root")?.state, "fixed");
+  assert.equal(inputEntries(await planOf(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers })).find((input) => input.ref === "g1/body:$root"), undefined);
   const { runtime } = await syntheticRuntime(t);
   const withheldSecret = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
   assert.equal(rowsOf(withheldSecret.blocked).find((entry) => entry.ref === "g1/body:signature")?.reason, planningTexts.blocked_sensitive);

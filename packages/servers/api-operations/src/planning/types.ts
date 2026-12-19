@@ -288,6 +288,7 @@ export interface FollowUp {
 export interface PlannedOperation {
   readonly id: string;
   readonly contract_sha256: string;
+  readonly lifecycle_sha256?: string;
   readonly value_source_sha256: string;
 }
 
@@ -348,6 +349,7 @@ export interface PlanningOperation {
   readonly summary: string;
   readonly effect: StepEffect;
   readonly contract_sha256: string;
+  readonly lifecycle_sha256?: string;
   readonly retired?: string;
   readonly deprecated?: string;
 }
@@ -390,7 +392,6 @@ export interface PlanningForm {
   itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
-  unsent?(member: string): boolean;
   longText?(member: string): boolean;
   takesArray?(member: string): boolean;
   fileBytes?(member: string): boolean;

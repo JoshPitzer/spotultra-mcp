@@ -1,3 +1,5 @@
+import type { DelegatedScopes } from "../shared/permissions.js";
+import type { LongRunningPolicy } from "../lifecycle/index.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import type { DeprecatedView } from "./deprecated.js";
 import type { RetiredView } from "./retired.js";
@@ -7,6 +9,9 @@ export type CatalogEffect = "read" | "write";
 export type FixedQueryValue = string | number | boolean;
 
 export interface CatalogEntry {
+  readonly delegated_scopes?: DelegatedScopes;
+  readonly long_running?: { readonly result_status?: number };
+  readonly lifecycle_tracking?: true;
   readonly id: string;
   readonly provider: string;
   readonly plane: string;
@@ -41,6 +46,7 @@ export interface CatalogFilters {
 }
 
 export interface OperationCatalog {
+  readonly longRunning?: LongRunningPolicy;
   search(dimensions?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
   hierarchy(filters?: CatalogFilters): JsonObject;
   describe(id: string): Promise<JsonObject>;

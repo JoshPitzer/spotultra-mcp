@@ -1,0 +1,8 @@
+{
+  "fallback": "unique_newer_id",
+  "client_error": {
+    "minimum": 400,
+    "maximum": 499
+  },
+  "no_fallback": "none"
+}

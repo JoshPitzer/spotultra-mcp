@@ -1,10 +1,11 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -66,13 +67,13 @@ async function setup(t, largest = 30000, extend = async () => {}) {
   await write(root, "index.json", { ids: { fabric: { 365: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }, 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
   for (const document of [producer, consumer]) {
     const id = document.spotultra_id;
-    await write(root, `fabric/${id}/operation-contract/operation-contract.json`, document);
+    await writeFixtureOperation(root, `fabric/${id}`, document);
     await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: items/item/${document.operation}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
   }
   await extend(root);
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/23/enum.json", { id: 23, type: "string", closed: false, values: ["InlineBase64"] });
   await write(root, "enum/272/enum.json", { id: 272, type: "string", closed: true, values: ["InlineBase64"] });
   const state = { account: "tester", sent: [], definition: definition(largest) };
@@ -254,7 +255,7 @@ const refresh = {
 async function withRefresh(t) {
   return setup(t, 30000, async (root) => {
     await write(root, "index.json", { ids: { fabric: Object.fromEntries(["365", "344", "900"].map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
-    await write(root, "fabric/900/operation-contract/operation-contract.json", refresh);
+    await writeFixtureOperation(root, "fabric/900", refresh);
     await write(root, "fabric/900/what-it-does.md", "---\ncapability: things/thing/Things_Refresh\npath: /v1/workspaces/{workspaceId}/refreshes\n---\n\n## What it does\n\nThings_Refresh.\n");
     await write(root, "fabric/900/search-terms.md", "## Search terms\n\n1. Things_Refresh\n");
     await write(root, "fabric/900/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "900", rules: "value-source-rules.json", members: [member("path_parameters:workspaceId", true, "person"), member("body:notifyOption", false, "person"), member("body:retryCount", false, "option")] });

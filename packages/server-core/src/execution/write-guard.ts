@@ -1,7 +1,7 @@
 import { shared } from "../shared/config.js";
 import type { LifecycleDispatch } from "../lifecycle/index.js";
 import { catalogConfig } from "../catalog/config.js";
-import { refreshCorrelation, recoverRefresh, type RecoveryDependencies } from "./recovery.js";
+import { writeCorrelation, recoverWrite, type RecoveryDependencies } from "./recovery.js";
 import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { lifecycleKinds } from "../lifecycle/support.js";
 import type { InvocationContext } from "../ports/index.js";
@@ -24,7 +24,7 @@ export async function dispatchWrite(parts: WriteGuardDependencies, ticket: Compo
   let correlation = previous?.correlation;
   let failure: unknown;
   async function verify(id: string | undefined, status?: number) {
-    const found = id ? await recoverRefresh(parts, ticket, context, observation, id, signal) : undefined;
+    const found = id ? await recoverWrite(parts, ticket, context, observation, id, signal) : undefined;
     if (!found) return undefined;
     keep = false;
     observation.earlier_write_verified = true;
@@ -41,7 +41,7 @@ export async function dispatchWrite(parts: WriteGuardDependencies, ticket: Compo
       const details = error instanceof OperationExecutorError ? error.details : {};
       if (uncertainOutcome(true, observation, details)) {
         keep = true;
-        correlation = refreshCorrelation(ticket, observation.write_request_id);
+        correlation = writeCorrelation(ticket, observation.write_correlation);
         const recovered = await verify(correlation, typeof details.http_status === "number" ? details.http_status : undefined);
         if (recovered) return recovered;
       } else if (observation.successful_write_response) keep = false;
@@ -49,7 +49,7 @@ export async function dispatchWrite(parts: WriteGuardDependencies, ticket: Compo
     }
     if (response.status >= executionConfig.invoke.server_error_minimum || response.status === executionConfig.invoke.timeout_status) {
       keep = true;
-      correlation = refreshCorrelation(ticket, observation.write_request_id);
+      correlation = writeCorrelation(ticket, observation.write_correlation);
       const recovered = await verify(correlation, response.status);
       if (recovered) return recovered;
     } else if (observation.successful_write_response) keep = false;

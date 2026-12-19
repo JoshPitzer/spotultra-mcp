@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,10 +6,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
+import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { corpusChange, corpusContent, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
+import { kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 
@@ -26,13 +27,13 @@ async function corpus(t, { retired = retirements } = {}) {
   const ids = Object.fromEntries(Object.keys(names).map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...(retired[id] === undefined ? {} : { retired: retired[id] }) }]));
   await write(root, "index.json", { ids: { fabric: ids } });
   for (const [id, name] of Object.entries(names)) {
-    await write(root, `fabric/${id}/operation-contract/operation-contract.json`, { plane: "Fabric", operation: name, method: "GET", path: `/v1/workspaces/${id}`, host: "api.fabric.microsoft.com", execution_identity: "delegated" });
+    await writeFixtureOperation(root, `fabric/${id}`, { plane: "Fabric", spotultra_id: id, operation: name, method: "GET", path: `/v1/workspaces/${id}`, host: "api.fabric.microsoft.com", execution_identity: "delegated" });
     const statement = retired[id] === undefined ? `Lists workspaces (${name}).` : `Retired by Microsoft; use the replacement named in the catalog.`;
     await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: workspaces/workspace/list\npath: /v1/workspaces/${id}\n---\n\n## What it does\n\n${statement}\n`);
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list workspaces\n2. ${name}\n`);
   }
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules());
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;
 }
@@ -87,7 +88,10 @@ test("value sources are not loaded for retired operations", async (t) => {
 
 test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
   const root = await corpus(t);
-  for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.gaps_file, sourcesConfig.layout.rules_file]) {
+  const installed = await corpusContent(root);
+  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["index.json"]);
+  assert.ok(installed.includes("planning/value-source-rules.json"));
+  for (const document of [undefined, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});
     const runtime = await offlineRuntime(t, context, root);
     const inspection = await inspectCorpus(root);
@@ -96,7 +100,7 @@ test("inspection reports the same layers as startup and keeps a readable catalog
     assert.equal(inspection.operations, runtime.catalog.list().length);
     assert.deepEqual(inspection.value_sources, valueSourceLayerView(runtime.sources));
     assert.deepEqual(inspection.in_kind, kinLayerView(runtime.planning.kin));
-    assert.deepEqual(inspection.capability_gaps, gapLayerView(runtime.gaps));
+    assert.deepEqual(Object.keys(inspection).sort(), ["in_kind", "operations", "operations_usable", ...(inspection.valid ? [] : ["problem"]), "valid", "value_sources"]);
   }
   const absent = join(root, "missing");
   assert.equal((await inspectCorpus(absent)).operations_usable, false);
@@ -130,7 +134,7 @@ test("a retirement record that is malformed or points at a missing or retired re
 test("a revision reports its retired operations, and a change counts newly retired operations apart from changed ones", async () => {
   const text = (index) => async (path) => {
     if (path === "index.json") return JSON.stringify(index);
-    if (path === "value-source-rules.json") return JSON.stringify(rules());
+    if (path === "planning/value-source-rules.json") return JSON.stringify(rules());
     throw new Error("missing");
   };
   const before = await corpusRevision(text({ ids: { fabric: { 58: {}, 60: {} } } }));

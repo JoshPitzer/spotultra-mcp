@@ -1,9 +1,10 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -111,7 +112,7 @@ const valueSources = {
     ],
   },
 };
-const scopes = { "microsoft-graph/1": "User.ReadBasic.All or User.Read.All", "microsoft-graph/2": "GroupMember.Read.All or Group.Read.All" };
+const scopes = { "microsoft-graph/1": ["User.ReadBasic.All", "User.Read.All"], "microsoft-graph/2": ["GroupMember.Read.All", "Group.Read.All"] };
 
 function matching(records, expression) {
   const tests = expression.split(" and ").map((part) => /^(\w+) eq '(.*)'$/u.exec(part)).map((found) => [found[1], found[2].replaceAll("''", "'").toLowerCase()]);
@@ -131,11 +132,11 @@ async function setup(t, granted) {
     await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
     await write(root, `${key}/what-it-does.md`, `---\ncapability: access/principals/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
     await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-    if (scopes[key] !== undefined) await write(root, `${key}/evidence.md`, `## Documentation sources\n\nRequired Scope: ${scopes[key]}. (\`paths\`)\n`);
   }
+  await writePermissions(root, contracts, scopes);
   await write(root, "index.json", { ids });
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/264/enum.json", { id: 264, type: "string", closed: false, values: kinds });
   await write(root, "enum/291/enum.json", { id: 291, type: "string", closed: false, values: ["Owner", "User", "UserWithReshare"] });
   const state = {

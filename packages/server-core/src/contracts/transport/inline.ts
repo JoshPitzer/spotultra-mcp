@@ -39,7 +39,7 @@ export function loadInlineBinary(
   requireClosedKeys(raw, CLOSED_KEYS.inline_binary);
   if (
     !required || membersPresent || !effectiveWrite ||
-    root.type !== TYPES.string || root.format !== shared.formats.names.binary ||
+    (root.type !== TYPES.string && root.type !== TYPES.binary) || root.format !== shared.formats.names.binary ||
     requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
     requireString(raw, KEYS.input_encoding) !== BASE64
   ) {

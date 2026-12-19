@@ -31,7 +31,7 @@ export interface TransportObservation {
   write_response_status?: number;
   earlier_write_verified?: boolean;
   original_write_http_status?: number;
-  write_request_id?: string;
+  write_correlation?: string;
   verified_poll?: { readonly url: string; readonly response: TransportResponse };
   retry_decision?: Readonly<Record<string, string | boolean>>;
   last_status?: number;
@@ -58,7 +58,7 @@ export function heldBody(response: Response): ReadableStream<Uint8Array> | null 
 }
 
 function download(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, overlay: ResponseOverlay, observation: TransportObservation): TransportResponse {
-  if (overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) {
+  if (overlay.media_types?.(response.status)?.includes(mediaType) === false) {
     void response.body?.cancel().catch(() => undefined);
     throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
   }
@@ -142,7 +142,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (mutation) {
       observation.write_attempted = true;
       delete observation.write_response_status;
-      delete observation.write_request_id;
+      delete observation.write_correlation;
     }
     try {
       const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
@@ -160,9 +160,8 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     observation.last_status = response.status;
     if (mutation) {
       observation.write_response_status = response.status;
-      const requestId = response.headers.get(executionConfig.invoke.refresh_evidence.header);
-      if (requestId) observation.write_request_id = requestId;
-      else delete observation.write_request_id;
+      const correlation = overlay.correlationHeader && response.headers.get(overlay.correlationHeader);
+      if (correlation) observation.write_correlation = correlation;
     }
     if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     return decodeResponse(response, request, overlay, input, deadline, fill !== undefined, filledToken, (headers, mediaType) => {

@@ -99,6 +99,12 @@ const xmlAnswers = {
     data: { CommittedBlocks: [{ Name: "QUFBQQ==", Size: 4194304 }, { Name: "QUFBQg==", Size: 1024 }], UncommittedBlocks: [{ Name: "QUFBQw==", Size: 512 }] },
   },
   "onelake/12": {
+    data: {
+      SignedOid: guid(1), SignedTid: guid(2),
+      SignedStart: "2026-01-15T10:00:00Z", SignedExpiry: "2026-01-16T10:00:00Z",
+      SignedService: "b", SignedVersion: "2026-06-06",
+    },
+    withheld: ["response:Value"],
     body: `<?xml version="1.0" encoding="utf-8"?><UserDelegationKey><SignedOid>${guid(1)}</SignedOid><SignedTid>${guid(2)}</SignedTid><SignedStart>2026-01-15T10:00:00Z</SignedStart><SignedExpiry>2026-01-16T10:00:00Z</SignedExpiry><SignedService>b</SignedService><SignedVersion>2026-06-06</SignedVersion><Value>c3dlZXA=</Value></UserDelegationKey>`,
   },
   "onelake/73": {
@@ -250,8 +256,8 @@ test("every read whose answer is XML returns its records from a document in the 
     const result = await call(api, id, answer.input);
     assert.equal(result.code, undefined, `${id}: ${JSON.stringify(result.diagnostic)}`);
     const data = JSON.parse(JSON.stringify(result.response.data));
-    if (answer.data === undefined) assert.ok(Object.keys(data).length >= 7, id);
-    else assert.deepEqual(data, answer.data, id);
+    assert.deepEqual(data, answer.data, id);
+    if (answer.withheld) assert.deepEqual(result.response.credential_material_withheld, answer.withheld, id);
   }
 });
 

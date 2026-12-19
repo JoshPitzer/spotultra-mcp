@@ -7,7 +7,7 @@ import { dataRootThreshold, findLongPathRisk, longPathRisk, windowsLongPaths } f
 const json = async (url) => JSON.parse(await readFile(new URL(url, import.meta.url), "utf8"));
 const settings = await json("../config/data/long-paths.json");
 const runtime = await json("../config/runtime.json");
-const layout = await json("../../servers/cli/config/layout/layout.json");
+import { layoutConfig as layout } from "../../servers/cli/dist/src/layout/config.js";
 const replace = await json("../../server-core/config/storage/replace.json");
 const flags = runtime.cli.flags;
 const guidCharacters = 36;

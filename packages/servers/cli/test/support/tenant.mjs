@@ -2,7 +2,8 @@ import { json } from "../../../../../test/support/http-response.mjs";
 
 function routeOf(id, contractOf) {
   const contract = contractOf(id);
-  const pattern = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{[^}]+\}$/u.test(piece) ? "([^/]+)" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
+  const capture = piece => contract.transport?.path_encoding?.[piece.slice(1, -1)] === "segments" ? "(.+)" : "([^/]+)";
+  const pattern = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{[^}]+\}$/u.test(piece) ? capture(piece) : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
   return { id, method: contract.method, pattern };
 }
 

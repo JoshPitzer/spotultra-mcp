@@ -1,5 +1,5 @@
 import { contractsConfig } from "../contracts/config.js";
-import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
+import type { LoadedOperationContract, ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import { MEMBER_SEPARATOR, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
@@ -176,20 +176,10 @@ function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember,
   return result;
 }
 
-export function decodeXmlResponse(text: string, descriptor: ResponseDescriptor, maxDepth: number, policy?: Readonly<Record<string, unknown>>): unknown {
+export function decodeXmlResponse(text: string, descriptor: ResponseDescriptor, maxDepth: number, policy?: LoadedOperationContract["transport"]): unknown {
   const root = parse(text, maxDepth);
   if (typeof policy?.response_xml_root === "string" && localName(root) !== policy.response_xml_root) throw invalid();
-  const arrays = policy?.response_xml_array_items;
-  const mapping: Record<string, string> = {};
-  if (arrays !== null && typeof arrays === "object" && !Array.isArray(arrays)) {
-    for (const [path, name] of Object.entries(arrays)) {
-      if (typeof name !== "string") throw new OperationExecutorError(codes.wire_policy_invalid);
-      mapping[path] = name;
-    }
-  }
-  const texts = policy?.response_xml_text;
-  if (texts !== undefined && (!Array.isArray(texts) || texts.some((entry) => typeof entry !== "string"))) throw new OperationExecutorError(codes.wire_policy_invalid);
-  return convert(root, descriptor, { arrays: mapping, texts: new Set(texts as readonly string[] | undefined) }, "");
+  return convert(root, descriptor, { arrays: policy?.response_xml_array_items ?? {}, texts: new Set(policy?.response_xml_text) }, "");
 }
 
 function record(node: XmlNode): unknown {

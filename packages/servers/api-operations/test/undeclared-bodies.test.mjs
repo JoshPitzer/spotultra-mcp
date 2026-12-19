@@ -1,9 +1,12 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
+import { readCorpusJson } from "./support/corpus.mjs";
+import { contractOf, trackingOperation } from "./support/generate.mjs";
+import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -58,15 +61,21 @@ async function runtime(t, documents, answer) {
   const root = await mkdtemp(join(tmpdir(), "undeclared-corpus-"));
   const downloads = await mkdtemp(join(tmpdir(), "undeclared-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
+  if (documents.some(doc => doc.response.variants.some(v => v.lifecycle.kind === "fabric_core_lro"))) {
+    const status = contractOf(trackingOperation("status"));
+    const ref = status.response.variants[0].members.find(m => m.name === status.lifecycle_tracking.state_path).enum_ref;
+    await put(root, `enum/${ref}/enum.json`, readCorpusJson("enum", String(ref), "enum.json"));
+    documents = [...documents, status, contractOf(trackingOperation("result"))];
+  }
   await put(root, "index.json", { ids: { fabric: Object.fromEntries(documents.map((document) => [document.spotultra_id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
   for (const document of documents) {
     const folder = `fabric/${document.spotultra_id}`;
-    await put(root, `${folder}/operation-contract/operation-contract.json`, document);
+    await writeFixtureOperation(root, folder, document);
     await put(root, `${folder}/what-it-does.md`, `---\ncapability: things/thing/${document.method.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\nWorks on a thing.\n`);
     await put(root, `${folder}/search-terms.md`, "## Search terms\n\n1. thing\n");
   }
-  await put(root, "routing-index.json", { entries: [] });
-  await put(root, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(root);
+  await put(root, sourcesConfig.layout.rules_file, rules);
   const calls = [];
   const api = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" },

@@ -1,15 +1,4 @@
 {
-  "name_member": "displayName",
-  "capacity_members": [
-    "sku",
-    "region",
-    "state"
-  ],
-  "reply": {
-    "matches": "matches",
-    "id": "id",
-    "name": "name",
-    "created": "created",
-    "capacities": "capacities"
-  }
+  "root": ["capacity"],
+  "capacity_reply": ["sku", "region", "state"]
 }

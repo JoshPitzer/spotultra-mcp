@@ -136,17 +136,17 @@ test("snapshot result selection preserves completed, confirmation, discarded, re
   };
   const cases = [
     ["completed single read", () => {}, { value: 7 }],
-    ["last goal with a result wins", (run) => {
+    ["several goal steps keep no single result; the steps table lists them", (run) => {
       run.plan.steps.push({ ...run.plan.steps[0], key: "g2" }, { ...run.plan.steps[0], key: "g3" });
       run.items[0].steps.set("g2", { outcome: "completed", result: { value: 8 } });
       run.items[0].steps.set("g3", { outcome: "completed" });
-    }, { value: 8 }],
+    }, undefined],
     ["confirmation without a result", (run) => { run.status = "needs_confirmation"; run.items[0].steps.clear(); run.confirmation = { writes: [] }; }, undefined],
     ["discarded hides questions and results", (run) => { run.discarded = 1; run.questions = [{ ref: "hidden", answer_forms: {} }]; }, undefined],
     ["repeated read", repeated, summary],
     ["capped repeated read keeps paging text", (run) => { repeated(run); run.projection = { max_items: 1 }; }, {
       ...summary, records_listed: 1,
-      rest: 'This reply holds the first 1 of 2 records, each under the record it was read for. The run holds all of them: read the rest with read {"step": "g1", "offset": 1}, or run again with max_items. Do not conclude that a record is missing from the ones shown here.',
+      rest: 'First 1 of 2 records, each under the record it was read for; the run holds all of them. For the rest, call operation_run with only {"run_id":"snapshot","read":{"step":"g1","offset":1}}. Do not conclude that a record is missing from the ones shown here.',
     }],
     ["single repeated item keeps raw result", (run) => {
       repeated(run); run.items.splice(1);

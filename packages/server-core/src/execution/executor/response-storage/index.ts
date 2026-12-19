@@ -1,6 +1,5 @@
 import type { LifecycleResponse, LifecycleResult } from "../../../lifecycle/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
-import { contractStatus } from "../../lifecycle.js";
 import { declaresNoBody, isBinaryResponse } from "../../projection.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
 import { executorConfig } from "../config.js";
@@ -19,7 +18,7 @@ async function responseTarget(parts: ExecutorParts, plan: SendPlan, result: Life
     return { contract: result.contract, enums: linked.enums, status: result.response.status };
   }
   if (result.response_contract_status !== undefined) return { contract: operation.contract, enums: operation.enums, status: result.response_contract_status };
-  if (result.pages_fetched !== undefined) return { contract: operation.contract, enums: operation.enums, status: contractStatus(operation, result.response.status) };
+  if (result.pages_fetched !== undefined) return { contract: operation.contract, enums: operation.enums, status: result.response.status };
   return undefined;
 }
 

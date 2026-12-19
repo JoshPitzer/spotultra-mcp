@@ -1,0 +1,12 @@
+{
+  "keys": {
+    "flag": ["flag", "value"],
+    "conditional": ["conditions"],
+    "presence": ["location", "name", "operator"],
+    "equality": ["location", "name", "operator", "value"]
+  },
+  "locations": ["query", "header"],
+  "equals": "equals",
+  "presence": ["present", "absent"],
+  "values": ["false", "true", null]
+}

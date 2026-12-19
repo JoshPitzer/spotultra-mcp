@@ -14,7 +14,7 @@ const configuration = {
 const calls = [];
 const location = { state: "ready", data_root: "/data", recorded_in: "/record.json" };
 const signIn = { configured: true, account_selected: true, account: { username: "test@example.invalid" } };
-const corpus = { state: "ready", root: "/corpus", value_sources: { status: "available", detail: "omit" }, in_kind: {}, capability_gaps: { status: "unavailable" }, detail: "omit" };
+const corpus = { state: "ready", root: "/corpus", value_sources: { status: "available", detail: "omit" }, in_kind: {}, detail: "omit" };
 mock.module("../dist/data/status.js", { namedExports: { dataLocationState: async () => { calls.push("location"); return location; } } });
 mock.module("../dist/onboarding/auth-dependencies.js", { namedExports: { authDependencies: async () => { calls.push("dependencies"); return {}; } } });
 mock.module("../dist/data/sync-notice.js", { namedExports: { findSyncFolder: async () => { calls.push("sync"); return undefined; } } });
@@ -58,7 +58,7 @@ test("status gathers each live observation once in the existing order and presen
   assert.equal(compact.operational, true);
   assert.equal(compact.restart_required, false);
   assert.equal(compact.to_do, undefined);
-  assert.deepEqual(compact.corpus, { state: "ready", root: "/corpus", value_sources: "available", in_kind: null, capability_gaps: "unavailable" });
+  assert.deepEqual(compact.corpus, { state: "ready", root: "/corpus", value_sources: "available", in_kind: null });
   const restart = operationalStatus(configuration, report, true);
   assert.equal(restart.operational, false);
   assert.equal(restart.restart_required, true);

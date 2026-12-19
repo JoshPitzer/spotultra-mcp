@@ -1,5 +1,5 @@
 import { runtimeConfig } from "./config.js";
-import { ApiOperationsError, validInvocationContext, type GapLayer, type InvocationContext, type OperationCatalog, type OperationExecutor, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, validInvocationContext, type InvocationContext, type OperationCatalog, type OperationExecutor, type ValueSourceLayer } from "@spotultra/server-core";
 import { composeClose, createCorpusComposition, type CorpusCompositionInput } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
@@ -12,7 +12,6 @@ export interface ApiOperationsRuntime {
   readonly catalog: OperationCatalog;
   readonly executor: OperationExecutor;
   readonly sources: ValueSourceLayer;
-  readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
@@ -23,7 +22,7 @@ const { errors } = runtimeConfig;
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
   const composition = await createCorpusComposition(input);
-  const { catalog, executor, sources, gaps, planning, runner } = composition;
+  const { catalog, executor, sources, planning, runner } = composition;
   let closed = false;
   let executorClosing: Promise<void> | undefined;
   const close = composeClose(composition.close, () => executorClosing ??= executor.close());
@@ -31,7 +30,6 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
     catalog,
     executor,
     sources,
-    gaps,
     planning,
     runner,
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {

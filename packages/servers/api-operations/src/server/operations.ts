@@ -86,15 +86,11 @@ async function withChains(runtime: ApiOperationsRuntime, found: JsonObject): Pro
   return { ...found, items };
 }
 
-function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
-  return runtime.gaps.status === statuses.unavailable ? { ...found, capability_gaps_unavailable: runtime.gaps.reason ?? null } : found;
-}
-
 export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
     const { [names.dimensions]: dimensions, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
     const found = await runtime.catalog.search(dimensions, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
-    const reply = withGaps(runtime, await withChains(runtime, found));
+    const reply = await withChains(runtime, found);
     return dimensions === undefined ? reply : compactItems(reply);
   },
   operation_hierarchy(runtime, request) {

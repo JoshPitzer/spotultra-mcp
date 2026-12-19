@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -7,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -60,11 +61,11 @@ async function corpus(t, document = contract) {
   const root = await mkdtemp(join(tmpdir(), "contract-corpus-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await write(root, "index.json", { ids: { fabric: { 70: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await write(root, "fabric/70/operation-contract/operation-contract.json", document);
+  await writeFixtureOperation(root, "fabric/70", document);
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(root);
+  await write(root, sourcesConfig.layout.rules_file, rules);
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
   return root;
 }
@@ -316,6 +317,44 @@ test("a request with no body at all sends none of a top-level member group, and 
   assert.deepEqual((await compose({ "body:displayName": "Sales", "body:definition.parts": [{ path: "a" }] })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
 });
 
+function updated(root = { type: "object", min_properties: 1 }, extra = []) {
+  return {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Items_UpdateThing", method: "PATCH", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    body: { required: true, root, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: false }, { name: "description", type: "string", required: false }, ...extra] },
+    response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+  };
+}
+
+test("a body with a least number of members is refused before anything is sent when it has fewer, and the form states the rule", async (t) => {
+  const root = await corpus(t, updated());
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  const runtime = await sendingRuntime(t, root);
+  const compose = async (values) => built(runtime, values);
+  const empty = await compose({});
+  assert.equal(empty.request, undefined, "nothing is sent");
+  assert.deepEqual(empty.violations.map((violation) => `${violation.path} ${violation.code} ${violation.bound} ${violation.limit} ${violation.members.join(",")}`), ["$root constraint_violated min_properties 1 displayName,description"]);
+  assert.deepEqual((await compose({ "body:description": "Sales" })).request.body, { description: "Sales" });
+  const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+  assert.deepEqual(form.body_min_properties, { min_properties: 1, members: ["displayName", "description"], says: executionConfig.form.body_min_properties.says });
+});
+
+test("an array element with a least number of members is refused when it has fewer", async (t) => {
+  const items = { name: "items", type: "array", required: false, items: { type: "object", min_properties: 1, members: [{ name: "objectId", type: "string", required: false }, { name: "logicalId", type: "string", required: false }] } };
+  const runtime = await sendingRuntime(t, await corpus(t, updated({ type: "object" }, [items])));
+  const compose = async (values) => built(runtime, values);
+  const refused = await compose({ "body:items": [{ objectId: "o-1" }, {}] });
+  assert.equal(refused.request, undefined, "nothing is sent");
+  assert.deepEqual(refused.violations.map((violation) => `${violation.code} ${violation.bound} ${violation.limit} ${violation.members.join(",")}`), ["constraint_violated min_properties 1 objectId,logicalId"]);
+  assert.deepEqual((await compose({ "body:items": [{ objectId: "o-1" }, { logicalId: "l-1" }] })).request.body, { items: [{ objectId: "o-1" }, { logicalId: "l-1" }] });
+});
+
+test("a least number of members must be a positive integer on an object", async (t) => {
+  const refused = async (document) => JSON.parse((await (await offlineRuntime(t, context, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
+  for (const document of [updated({ type: "object", min_properties: 0 }), updated({ type: "object", min_properties: "1" }), updated({ type: "object" }, [{ name: "comment", type: "string", required: false, min_properties: 1 }])]) {
+    assert.equal((await refused(document)).code, "operation_contract_invalid");
+  }
+});
+
 function writeContract(operation, body) {
   return {
     document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation, method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
@@ -541,9 +580,10 @@ test("an empty page is refused with the reason and the saved file", async (t) =>
   assert.ok(Object.hasOwn(reply, "content_length"));
 });
 
-async function bodyReply(t, document, response, evidence, projection = {}) {
+async function bodyReply(t, document, response, permissions, projection = {}) {
   const root = await corpus(t, document);
-  if (evidence !== undefined) await write(root, "fabric/70/evidence.md", evidence);
+  if (permissions !== undefined) await writeExecutionIdentity(root, "fabric/70", document, permissions);
+  await write(root, "fabric/70/evidence.md", "Required Scope: Unrelated.Read.All.");
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => response() });
@@ -883,11 +923,11 @@ test("a read saves the complete list even when its displayed preview is trimmed"
 });
 
 test("a refused call names the delegated scopes Microsoft documents for the operation", async (t) => {
-  const evidence = "# Evidence\n\nRequired Scope: `Report.ReadWrite.All` or `Report.Read.All`. (`paths[\"/v1/things\"][\"get\"].description`)\n";
-  const refused = await bodyReply(t, paged, () => new Response(null, { status: 401 }), evidence);
+  const permissions = { kind: "required", all_of: [{ any_of: ["Report.ReadWrite.All", "Report.Read.All"] }] };
+  const refused = await bodyReply(t, paged, () => new Response(null, { status: 401 }), permissions);
   assert.deepEqual(refused.required_scopes, ["Report.ReadWrite.All", "Report.Read.All"]);
   assert.equal(typeof refused.scope_hint, "string");
-  const read = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "content-type": "application/json" } }), evidence);
+  const read = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "content-type": "application/json" } }), permissions);
   assert.equal(read.required_scopes, undefined);
   const unstated = await bodyReply(t, paged, () => new Response(null, { status: 403 }));
   assert.equal(unstated.required_scopes, undefined);
@@ -913,5 +953,35 @@ test("a member of an array element typed as any scalar takes text, a number or t
   for (const contract of [anyScalar(topLevel), anyScalar(element, query)]) {
     const elsewhere = await offlineRuntime(t, context, await corpus(t, contract));
     assert.equal(JSON.parse((await elsewhere.executor.form({ plane: "fabric", id: "70" })).text).code, "operation_contract_invalid");
+  }
+});
+
+test("search and describe expose each contract selector including null flags and empty conditions", async (t) => {
+  for (const selector of [{ flag: "beta", value: null }, { flag: "preview", value: "true" }, { conditions: [] },
+    { conditions: [{ location: "header", name: "x-source", operator: "absent" }] }]) {
+    const root = await corpus(t, { ...contract, selector, response: { variants: [{ ...contract.response.variants[0], members: [member] }] } });
+    await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", {
+      document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [],
+    });
+    await write(root, "fabric/70/operation-contract/operation-contract-value-source.json", {
+      document: shape.documents.operation, plane: "Fabric", spotultra_id: "70", rules: "value-source-rules.json", members: [],
+    });
+    const runtime = await offlineRuntime(t, context, root);
+    const signal = new AbortController().signal;
+    const search = await operationHandlers.operation_search(runtime, { method: "GET" }, signal);
+    assert.deepEqual(search.items[0].selector, selector);
+    const result = await operationHandlers.operation_describe(runtime, { id: "fabric/70" }, signal);
+    assert.deepEqual(result.selector, selector);
+    assert.equal(result.form?.code, undefined);
+    assert.equal(result.form.execution_metrics.success, true);
+    assert.equal(result.form.response_variants.rows[0][0], 200);
+  }
+});
+
+test("a malformed contract selector refuses catalog loading", async (t) => {
+  for (const selector of [null, {}, { flag: "beta" }, { flag: "beta", value: false },
+    { conditions: [{ location: "query", name: "kind", operator: "equals" }] }]) {
+    const root = await corpus(t, { ...contract, selector });
+    await assert.rejects(offlineRuntime(t, context, root), /Invalid operation selector/u);
   }
 });

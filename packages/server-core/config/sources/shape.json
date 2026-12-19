@@ -1,15 +1,11 @@
 {
   "documents": {
     "operation": "operation-contract-value-source",
-    "rules": "operation-contract-value-source-rules",
-    "kin": "in-kind-lists",
-    "gaps": "capability-gaps"
+    "rules": "operation-contract-value-source-rules"
   },
   "root_shapes": {
     "operation": "document",
-    "rules": "rules",
-    "kin": "kin",
-    "gaps": "gaps"
+    "rules": "rules"
   },
   "type_separator": ":",
   "minimum_items": 2,
@@ -705,6 +701,7 @@
         "conditions": "list:object:condition"
       },
       "optional": {
+        "in_kind": "list:object:kin_read",
         "reach": "list:object:reach",
         "key": "nullable:distinct:pattern:response_address",
         "name": "nullable:pattern:response_address",
@@ -976,23 +973,11 @@
         "evidence": "text"
       }
     },
-    "kin": {
-      "required": {
-        "document": "text",
-        "groups": "list:object:kin_group"
-      }
-    },
-    "kin_group": {
-      "required": {
-        "id": "text",
-        "resource": "text",
-        "evidence": "text",
-        "reads": "list:object:kin_read"
-      }
-    },
     "kin_read": {
       "required": {
-        "list": "object:kin_list",
+        "group": "text",
+        "resource": "text",
+        "evidence": "text",
         "with": "object:kin_list",
         "members": "list:object:kin_member"
       },
@@ -1056,43 +1041,6 @@
       "required": {
         "operation": "pattern:operation_ref",
         "evidence": "text"
-      }
-    },
-    "gaps": {
-      "required": {
-        "document": "text",
-        "gaps": "list:object:gap"
-      }
-    },
-    "gap": {
-      "required": {
-        "id": "text",
-        "capability": "text",
-        "phrases": "list:text",
-        "statement": "text",
-        "evidence": "list:object:gap_evidence",
-        "nearest": "list:object:gap_nearest"
-      },
-      "optional": {
-        "not": "list:object:gap_not"
-      }
-    },
-    "gap_evidence": {
-      "required": {
-        "source": "text",
-        "says": "text"
-      }
-    },
-    "gap_nearest": {
-      "required": {
-        "operation": "pattern:operation_ref",
-        "gives": "text"
-      }
-    },
-    "gap_not": {
-      "required": {
-        "operation": "pattern:operation_ref",
-        "is": "text"
       }
     },
     "child_ordering": {

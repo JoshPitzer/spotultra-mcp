@@ -161,6 +161,25 @@ test("a delete whose work was interrupted is completed when the model is gone an
   }
 });
 
+test("an ItemNotFound diagnostic on a personal model cannot settle or repeat an interrupted deletion", async t => {
+  const fake = tenant({
+    "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: "My workspace", type: "Personal" })),
+    "power-bi/93": () => json({ error: { code: "ItemNotFound", message: "missing" } }, 404),
+    "power-bi/92": () => json(undefined, 200),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "personal-delete", steps: {
+    1: { tool: "delete_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "delete_status", wait_seconds: 10 },
+  } });
+  const { call } = await server(t, fake, data);
+  const settled = await call("delete_status", { subject, run_id: "personal-delete", step: 1 });
+  assert.equal(settled.status, "uncertain");
+  assert.equal(settled.error.code, errors.work_interrupted.code);
+  assert.equal(fake.of("power-bi/93").length, 1);
+  assert.equal(fake.of("power-bi/92").length, 0);
+});
+
 test("a read whose work was interrupted is made again by read_status", async (t) => {
   const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })) });
   const data = await dataFolder(t);

@@ -2,6 +2,7 @@ import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles } from "../planning/execution-contract.js";
 import { readOnly, repeatedSteps } from "./run-facts.js";
+import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
 const { codes, limits, members, texts } = runsConfig;
@@ -32,7 +33,7 @@ function repeatedReads(run: RunView): RepeatedReads {
       const read = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
       if (run.recordRun === undefined || item.index < limits.max_names) per.set(item, [...per.get(item) ?? [], { step: step.key, total: held.records.length, ...read, ...(held.list_complete === undefined ? {} : { list_complete: held.list_complete }), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
     }
-    summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), step.key, String(listed)]) } : {}) });
+    summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, step.key, String(listed)]) } : {}) });
   }
   const result = run.plan.sets ? { steps: run.plan.steps.filter((step) => step.role === roles.goal && step.repeat).map((step) => ({
     step: step.key, operation: step.operation, set: step.repeat!, selected: run.selections.get(step.repeat!)?.records.length ?? 0,
@@ -41,9 +42,14 @@ function repeatedReads(run: RunView): RepeatedReads {
   return { per, ...(result === undefined ? {} : { result }) };
 }
 
+export function multiStepGoal(run: RunView): boolean {
+  const items = run.items ?? [];
+  return items.length === 1 && run.plan.set === undefined && !run.plan.sets && Object.keys(itemOutcomes(run, items[0]!)).length > 1;
+}
+
 function singleResult(run: RunView): JsonObject | undefined {
   const items = run.items ?? [];
-  if (items.length !== 1) return undefined;
+  if (items.length !== 1 || multiStepGoal(run)) return undefined;
   const goals = run.plan.steps.filter((step) => step.role === roles.goal);
   const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
   return last?.result === undefined ? undefined : last.result as JsonObject;

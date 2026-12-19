@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../test/support/diagnostics-fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +53,11 @@ export async function addOperation(root, plane, id) {
   index.ids[plane] = { ...index.ids[plane], [id]: {} };
   await write(root, "index.json", JSON.stringify(index));
   const folder = `${plane}/${id}`;
-  await write(root, `${folder}/operation-contract/operation-contract.json`, JSON.stringify({ plane, operation: `Fixture_${id}`, method: "GET", path: `/v1/fixture/${id}`, host: "https://api.fabric.microsoft.com", execution_identity: "delegated" }));
+  const identity = { plane, spotultra_id: String(id), operation: `Fixture_${id}`, execution_identity: "delegated_only" };
+  await write(root, `${folder}/operation-contract/operation-contract.json`, JSON.stringify({ ...identity, method: "GET", path: `/v1/fixture/${id}`, host: "https://api.fabric.microsoft.com" }));
+  await write(root, `${folder}/execution-identity.json`, JSON.stringify({
+    document: "operation-execution-identity", ...identity, delegated_scopes: { kind: "unspecified" },
+  }));
   await write(root, `${folder}/what-it-does.md`, "Reads a fixture.\n");
   await write(root, `${folder}/search-terms.md`, "fixture\n");
 }
@@ -62,7 +67,7 @@ export async function corpusRepository(t, { planes = { fabric: ["1"], "power-bi"
   git(root, "init", "--quiet");
   await write(root, "index.json", JSON.stringify({ ids: {} }));
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await addOperation(root, plane, id);
-  await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
+  await copyServiceDiagnostics(root);
   await write(root, sourceLayout.rules_file, JSON.stringify(rules()));
   await write(root, "enum/1/enum.json", "{}");
   await write(root, "tools/build.sh", "echo never run\n");

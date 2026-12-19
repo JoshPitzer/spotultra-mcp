@@ -8,8 +8,8 @@ import { active, object } from "../errors.js";
 import { referencedValues } from "./references.js";
 import type { ExecutorParts } from "./parts.js";
 import { checkApproval, writeKey } from "../uncertain.js";
-import { followVerifiedRefresh } from "./dispatch.js";
-import { recoverRefresh } from "../recovery.js";
+import { followVerifiedWrite } from "./dispatch.js";
+import { recoverWrite } from "../recovery.js";
 import type { TransportObservation } from "../transport.js";
 
 const args = executorConfig.arguments;
@@ -44,9 +44,9 @@ export async function prepareCall(parts: ExecutorParts, request: Record<string, 
       const key = writeKey(ticket.operation.entry.id, ticket.request.display);
       const previous = parts.uncertain.get(context, key);
       if (previous?.correlation && !previous.active) {
-        const recovered = await recoverRefresh(parts, ticket, context, observation, previous.correlation, signal);
+        const recovered = await recoverWrite(parts, ticket, context, observation, previous.correlation, signal);
         if (recovered) {
-          const outcome = await followVerifiedRefresh(parts, ticket, context, observation, recovered, signal);
+          const outcome = await followVerifiedWrite(parts, ticket, context, observation, recovered, signal);
           parts.uncertain.resolved(context, key, previous.token);
           await parts.release(ticket);
           return { outcome };

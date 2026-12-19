@@ -30,17 +30,15 @@ async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: Li
   const { target, file, body, set_aside: aside } = stored;
   if (!target) return { document: {}, truncated: false };
   if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
-  const wirePolicy = plan.operation.entry.wire_policy;
   const response = await projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
     status: target.status, ...(plan.pageSearch ? { scanned_items: plan.pageSearch.scanned } : {}), ...(signal ? { signal } : {}),
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
-    ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
   });
   return { document: { response, ...savedDocument(stored) }, truncated: response.truncated === true };
 }
 
 function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<Record<string, unknown>> {
-  if (failure.response) return attachedServiceError(failure.response, parts.input.limits);
+  if (failure.response) return attachedServiceError(failure.response, parts.input.limits, parts.input.diagnostics);
   return failure.code === undefined ? {} : { code: failure.code };
 }
 
@@ -48,7 +46,7 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
   if (result.failed_page) return { page_error: failedRequest(parts, result.failed_page) };
   if (result.failed_poll) return { poll_error: failedRequest(parts, result.failed_poll) };
   if (result.outcome !== lifecycleConfig.outcomes.failed) return {};
-  const fields = errorFields(result.response, parts.input.limits.json_max_depth);
+  const fields = errorFields(result.response, parts.input.limits.json_max_depth, parts.input.diagnostics);
   return Object.keys(fields).length ? { operation_error: fields } : {};
 }
 

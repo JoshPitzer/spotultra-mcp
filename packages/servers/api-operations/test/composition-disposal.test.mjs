@@ -14,7 +14,7 @@ mock.module("@spotultra/server-core", { namedExports: {
   } }),
 } });
 mock.module("../dist/src/composition/layers.js", { namedExports: {
-  loadApiLayers: async () => { throw failure; },
+  loadApiKin: async () => { throw failure; },
 } });
 const { createCorpusComposition } = await import("../dist/src/composition/corpus.js");
 

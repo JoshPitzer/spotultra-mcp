@@ -1,0 +1,35 @@
+{
+  "admin_path": {
+    "source": "/admin(?:/|$)",
+    "flags": "iu"
+  },
+  "executor": {
+    "succeeded": "succeeded",
+    "in_progress": "in_progress",
+    "failed": "failed",
+    "download_files": "files"
+  },
+  "arguments": {
+    "time": "time",
+    "times": "times",
+    "timezone": "timezone",
+    "days": "days"
+  },
+  "failure_details": [
+    "http_status",
+    "error_code",
+    "error_message",
+    "error_message_truncated",
+    "error_text",
+    "error_text_truncated",
+    "request_ids",
+    "retry_guidance",
+    "retry_question",
+    "retry_confirmation",
+    "earlier_write_uncertain",
+    "retry_after",
+    "operation_error",
+    "poll_error",
+    "page_error"
+  ]
+}

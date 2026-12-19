@@ -26,7 +26,7 @@ import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, baseInput } from "./input-facts.js";
+import { containerOf, baseInput, isWithin } from "./input-facts.js";
 import { PlanInputRelations } from "./build-input-relations.js";
 import type { Known } from "./build-types.js";
 
@@ -127,7 +127,7 @@ export class PlanInputPlanner {
       }
       if (!this.slotted(context, member)) {
         if (this.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-        if (slotKeyOf(member[KEYS.member], context.form.server_keys) !== undefined || context.form.unsent?.(member[KEYS.member]) === true) { this.registry.record(baseInput(context, member, required, states.fixed)); continue; }
+        if (slotKeyOf(member[KEYS.member], context.form.server_keys) !== undefined) { this.registry.record(baseInput(context, member, required, states.fixed)); continue; }
         this.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
         this._unanswerable.add(key);
         if (required) this.feedback.block(key, member[KEYS.kind], texts.blocked_sensitive);
@@ -196,8 +196,8 @@ export class PlanInputPlanner {
     };
     const members = context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] !== valueKinds.from_inputs).map((member) => member[KEYS.member]);
     for (const group of context.form.required_groups ?? []) {
-      const under = members.filter((member) => isUnder(member, group.address));
-      if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
+      const under = members.filter((member) => isWithin(member, group.address));
+      if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isWithin(input.member, group.address)))) continue;
       const at = group.address.lastIndexOf(marker);
       const parent = !group.always ? containerOf(group.address) : at < 0 ? undefined : group.address.slice(0, at + marker.length);
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member.startsWith(parent) && given(member));

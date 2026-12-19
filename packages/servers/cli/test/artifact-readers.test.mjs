@@ -7,7 +7,8 @@ import { createPayloadReader } from "../dist/src/layout/payload-files.js";
 import { createDownloadedArtifactReader } from "../dist/src/operations/artifact-files.js";
 import { body, list } from "../dist/src/operations/call.js";
 import { operationsConfig } from "../dist/src/operations/config.js";
-import { operationFor, operations } from "../dist/src/operations/table.js";
+import { operationFor } from "../dist/src/operations/table.js";
+import { operations } from "./support/bindings.mjs";
 import { settleWrite } from "../dist/src/tools/files.js";
 import { check, endsOf } from "../dist/src/work/step-lifecycle.js";
 
@@ -45,15 +46,19 @@ test("download reader preserves inline identity, JSON values, page order, duplic
   await writeFile(join(root, "two.json"), JSON.stringify({ value: [2] }));
   await writeFile(join(root, "other.json"), JSON.stringify({ value: "ignored" }));
   const document = { download: { path: root, [operationsConfig.executor.download_files]: ["two.json", null, "other.json", "one.json", "two.json"] } };
-  assert.deepEqual(await reader.body(document), { value: [2, "é", 1, 2] });
-  assert.deepEqual(await reader.body({ download: { path: root, [operationsConfig.executor.download_files]: [] } }), { value: [] });
+  assert.deepEqual(await reader.body(document, "value"), { value: [2, "é", 1, 2] });
+  assert.deepEqual(await reader.body({ download: { path: root, [operationsConfig.executor.download_files]: [] } }, "value"), { value: [] });
+  await assert.rejects(reader.body(document));
+  await writeFile(join(root, "rows.json"), JSON.stringify({ value: ["unused"], records: ["selected"] }));
+  const custom = { download: { path: root, [operationsConfig.executor.download_files]: ["rows.json"] } };
+  assert.deepEqual(await reader.body(custom, "records"), { records: ["selected"] });
   const single = { download: { path: join(root, "one.json") }, response: { data: inline } };
   assert.deepEqual(await reader.body(single), { value: ["é", 1] });
   assert.deepEqual(await reader.bytes(single), Buffer.from(JSON.stringify({ value: ["é", 1] })));
   await writeFile(join(root, "bad.json"), "invalid");
   await assert.rejects(reader.body({ download: { path: join(root, "bad.json") } }), SyntaxError);
   for (const method of ["body", "bytes"]) await assert.rejects(reader[method]({ download: { path: join(root, "missing") } }), { code: "ENOENT" });
-  await assert.rejects(reader.body({ download: { path: root, [operationsConfig.executor.download_files]: ["missing"] } }), { code: "ENOENT" });
+  await assert.rejects(reader.body({ download: { path: root, [operationsConfig.executor.download_files]: ["missing"] } }, "value"), { code: "ENOENT" });
 });
 
 test("operation body consumers use structural readers with opaque artifact references", async () => {
@@ -64,7 +69,7 @@ test("operation body consumers use structural readers with opaque artifact refer
     return value;
   } } };
   assert.equal(await body(call, { document }), value);
-  assert.equal(await list(call, { document }), value.value);
+  assert.equal(await list(call, { document, collection: "value" }), value.value);
   const error = new Error("reader failure");
   await assert.rejects(body({ artifacts: { async body() { throw error; } } }, { document }), (caught) => caught === error);
 });
@@ -80,6 +85,8 @@ test("file settlement owns Buffer equality and uncertainty while readers own art
       args: { workspace: "00000000-0000-4000-8000-000000000002", item: "00000000-0000-4000-8000-000000000003", path: "data.bin", payload: "upload" },
       environment: {
         catalog: "/no-filesystem-needed",
+        policies: { responses: { collection: () => undefined } },
+        operations,
         identities: new Map([[operation.id, {}]]),
         redact: (value) => value,
         payloads: {

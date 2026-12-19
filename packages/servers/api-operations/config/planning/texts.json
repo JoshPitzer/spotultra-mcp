@@ -137,7 +137,7 @@
     "The corpus binds no input of ",
     " from the record, so it cannot be read for each record."
   ],
-  "whole_body_label": "the request",
+  "whole_body_label": "at least one body field",
   "clarify_reasons": {
     "fits_several": [
       "The word given, ",

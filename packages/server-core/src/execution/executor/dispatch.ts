@@ -3,14 +3,14 @@ import { catalogConfig } from "../../catalog/config.js";
 import type { LifecycleRequest, LifecycleResponse, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
 import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
-import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
+import { operationLifecycle, preconditionRequest } from "../lifecycle.js";
 import { isBinaryResponse, isFinalResponse } from "../projection.js";
 import { pagedInventory } from "../paged-inventory.js";
 import { pagedSearch } from "../paged-search.js";
 import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
-import type { recoverRefresh } from "../recovery.js";
+import type { recoverWrite } from "../recovery.js";
 import { dispatchWrite, headerTracking, withVerifiedPoll } from "../write-guard.js";
 import { followedWrite } from "../uncertain.js";
 import { responseOverlay } from "../wire.js";
@@ -45,10 +45,10 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const values = ticket.request.bound_values;
   const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
-  const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
-  const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
-  const response = await dispatchWrite(parts, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final, headerTracked: headerTracking(ticket) }), signal);
-  const status = contractStatus(operation, response.status);
+  const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
+  const final = (status: number): boolean => isFinalResponse(operation.contract, status);
+  const response = await dispatchWrite(parts, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.contract), download, final, headerTracked: headerTracking(ticket) }), signal);
+  const status = response.status;
   const inventory = pagedInventory(operation, status, ticket.policy, parts.input.lifecycle);
   const pager = createPager(parts, ticket, signal, inventory);
   const pageSearch = pagedSearch(operation, status, ticket.policy.match, parts.input.limits.projection, signal);
@@ -62,7 +62,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   return report(parts, plan, status, result, context, observation, false, signal, pager.files, inventory?.received);
 }
 
-export async function followVerifiedRefresh(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverRefresh>>>, signal?: AbortSignal) {
+export async function followVerifiedWrite(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverWrite>>>, signal?: AbortSignal) {
   const operation = ticket.operation;
   const read = createOperationTransport(parts.input, context, executionLane(operation), observation, false, parts.dispatcher);
   let first = true;

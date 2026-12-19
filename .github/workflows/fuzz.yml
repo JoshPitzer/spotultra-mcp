@@ -1,0 +1,32 @@
+name: Fuzz tests
+on:
+  pull_request:
+  schedule:
+    - cron: '13 7 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Install locked test dependencies
+        working-directory: fuzz
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check randomized examples
+        working-directory: fuzz
+        run: npm test

@@ -11,7 +11,7 @@ test("chain fixture exports and catalog documents stay stable", () => {
   assert.equal(fixtures.documentOf("fabric/2").members[0].source, fixtures.sources.workspaces);
   assert.equal(corpus.valueSource("fabric/2").document.members[0].source, fixtures.sources.workspaces);
   assert.equal(corpus.kin, fixtures.noKin);
-  assert.equal(fixtures.kinDocument().groups[0].reads[0].members, fixtures.kinForward.members);
+  assert.equal(fixtures.kinDocument()["fabric/70"].lists[0].in_kind[0].members, fixtures.kinForward.members);
 });
 
 test("handler families preserve shared records and final overrides", () => {

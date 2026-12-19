@@ -1,5 +1,5 @@
 import { encodedTexts } from "./encoding.js";
-import { composeRequest, deprecatedInputs, type BodyFile, type ComposedOperationRequest, type DeprecatedInput, type RequestWirePolicy } from "../requests/index.js";
+import { composeRequest, deprecatedInputs, type BodyFile, type ComposedOperationRequest, type DeprecatedInput } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
@@ -43,7 +43,6 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
     ...(reviewKey === undefined ? {} : { review_key: reviewKey }),
     ...(input.bindings ? { bindings: input.bindings } : {}),
     ...(operation.entry.fixed_query ? { fixed_query: operation.entry.fixed_query } : {}),
-    ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy as RequestWirePolicy } : {}),
   });
 }
 

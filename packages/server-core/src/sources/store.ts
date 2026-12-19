@@ -1,3 +1,4 @@
+import { isObject } from "../shared/json.js";
 import { mapBounded } from "../catalog/concurrency.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
@@ -16,6 +17,7 @@ interface ValueSourceOperation {
 type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
+const rulesName = layout.rules_file.split(shared.paths.separator).at(-1);
 const statuses = sourcesConfig.statuses as { readonly [K in ValueSourceStatus]: K };
 
 function corpusPath(...segments: string[]): string {
@@ -34,12 +36,17 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   if (acquired.kind === "unreadable") return failure(errors.operation.unreadable, file);
   const { content, value } = acquired;
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
-  if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
+  if (violations.length) {
+    const problem = failure(errors.operation.shape, violations.join(errors.violations.separator));
+    const lists = isObject(value) ? value[KEYS.lists] : undefined;
+    return Array.isArray(lists) && lists.some((list) => isObject(list) && KEYS.in_kind in list)
+      ? { ...problem, invalidInKind: true } : problem;
+  }
   const document = value as ValueSourceDocument;
   const addresses = document[KEYS.members].map((entry) => entry[KEYS.member]);
   const repeated = addresses.find((address, index) => addresses.indexOf(address) !== index);
   if (repeated !== undefined) return failure(errors.operation.shape, interleave(errors.violations.repeated_entry, [repeated, errors.violations.path_root + errors.violations.path_member + KEYS.members]));
-  if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== layout.rules_file) return failure(errors.operation.identity, file);
+  if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== rulesName) return failure(errors.operation.identity, file);
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }
 

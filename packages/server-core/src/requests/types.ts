@@ -11,6 +11,7 @@ export interface RequestEnum {
 }
 
 export interface ResolvedDescriptor extends Omit<RequestDescriptor, "enum_ref" | "items" | "members"> {
+  readonly metadata_header?: true;
   readonly input_encoding?: string;
   readonly content_type?: string;
   readonly max_decoded_bytes?: number;
@@ -84,17 +85,6 @@ export interface SensitiveInputBindings {
   resolve(name: string): Uint8Array | null;
 }
 
-export interface RequestWirePolicy {
-  readonly request_body?: "none";
-  readonly xml_root?: string;
-  readonly xml_array_items?: Readonly<Record<string, string>>;
-  readonly path_encoding?: Readonly<Record<string, "segments">>;
-  readonly query_serialization?: Readonly<Record<string, "repeat" | "comma" | "json">>;
-  readonly binary_encoding?: "base64";
-  readonly binary_max_bytes?: number;
-  readonly media_type?: string;
-}
-
 export interface ComposeRequestInput {
   readonly contract: LoadedOperationContract;
   readonly raw?: Readonly<Record<string, unknown>>;
@@ -104,7 +94,6 @@ export interface ComposeRequestInput {
   readonly bindings?: SensitiveInputBindings;
   readonly base_url?: string;
   readonly fixed_query?: Readonly<Record<string, JsonScalar>>;
-  readonly wire_policy?: RequestWirePolicy;
   readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
   readonly stand_ins?: ReadonlyMap<string, StandIn>;

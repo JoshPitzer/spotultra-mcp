@@ -30,8 +30,8 @@ export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSet
     if (entry === undefined || scopes === undefined || scopes.length === 0) {
       throw new GatewayError(scopesMissing.code, fill(scopesMissing.message, { resource }));
     }
-    resources[resource] = { scopes: scopes.map((scope) => `${entry.audience}${settings.sign_in_scopes.separator}${scope}`) };
-    if (!consent.has(entry.permissions)) consent.set(entry.permissions, resources[resource].scopes);
+    resources[resource] = { scopes: configured[resource]!.scopes };
+    if (!consent.has(entry.permissions)) consent.set(entry.permissions, scopes.map((scope) => `${entry.audience}${settings.sign_in_scopes.separator}${scope}`));
   }
   const authentication: AuthenticationSettings = { ...settings.authentication, resources };
   return { settings: authentication, consent_scopes: [...consent.values()].flat() };

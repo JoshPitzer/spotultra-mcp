@@ -1,0 +1,15 @@
+{
+  "document": "operation-execution-identity",
+  "identity_keys": ["document", "plane", "spotultra_id", "operation", "execution_identity", "authority", "delegated_scopes"],
+  "kinds": ["required", "none", "unspecified", "inherited", "application_only"],
+  "required_keys": ["kind", "all_of"],
+  "other_keys": ["kind"],
+  "group_keys": ["any_of", "when", "item_type_from"],
+  "condition_keys": ["input", "equals", "nonempty", "present"],
+  "context_keys": ["context"],
+  "input": { "source": "^body:[A-Za-z_][A-Za-z0-9_]*(?:\\[\\])?(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", "flags": "u" },
+  "scope": { "source": "^(?:[A-Za-z][A-Za-z0-9]*|\\{itemType\\})(?:\\.[A-Za-z][A-Za-z0-9]*)+$", "flags": "u" },
+  "item_placeholder": "{itemType}",
+  "item_name": { "source": "^[A-Za-z][A-Za-z0-9]*$", "flags": "u" },
+  "error": { "code": "operation_permissions_invalid", "message": "The execution identity or delegated scopes are invalid, incomplete or inconsistent with the installed catalog. Update the corpus and restart the client." }
+}

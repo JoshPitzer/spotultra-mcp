@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import * as real from "node:fs/promises";
@@ -71,10 +72,14 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   });
   await write(corpus, "index.json", { ids: { fabric: { 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
   await write(corpus, "fabric/344/operation-contract/operation-contract.json", contract);
+  await write(corpus, "fabric/344/execution-identity.json", {
+    document: "operation-execution-identity", plane: contract.plane, spotultra_id: "344", operation: contract.operation,
+    execution_identity: contract.execution_identity, delegated_scopes: { kind: "unspecified" },
+  });
   await write(corpus, "fabric/344/what-it-does.md", `---\ncapability: items/item/create\npath: ${contract.path}\n---\n\n## What it does\n\nCreates an item.\n`);
   await write(corpus, "fabric/344/search-terms.md", "## Search terms\n\n1. create an item\n");
-  await write(corpus, "routing-index.json", { entries: [] });
-  await write(corpus, "value-source-rules.json", rules);
+  await copyServiceDiagnostics(corpus);
+  await write(corpus, "planning/value-source-rules.json", rules);
   const files = folder(dataRoot);
   const fetched = [];
   const runtime = await createApiOperationsRuntime({

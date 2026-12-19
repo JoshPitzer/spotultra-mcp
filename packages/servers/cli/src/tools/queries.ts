@@ -5,7 +5,7 @@ import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { queryFileLocation, queryFolderLocation } from "../layout/query-paths.js";
 import { body, read, withCall, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
+import { type ConfiguredOperation, operationFor, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, type Final, type StepContext } from "../work/steps.js";
@@ -29,8 +29,8 @@ function daxError(text: string): string {
   return (found ?? text.slice(0, settings.dax_error.max_length)).replace(markup, "").slice(0, settings.dax_error.max_length);
 }
 
-function daxFailure(text: string, carrier: unknown): { readonly error: string; readonly error_code: string | null } {
-  return { error: daxError(text), error_code: errorCode(carrier, settings.dax_error.code_members) };
+function daxFailure(call: Call, text: string, carrier: unknown): { readonly error: string; readonly error_code: string | null } {
+  return { error: daxError(text), error_code: errorCode(carrier, [], call.policies.diagnostics) };
 }
 
 function renamed(row: unknown): unknown {
@@ -44,25 +44,26 @@ function elapsed(started: number): number {
 }
 
 async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, query: string): Promise<QueryAnswer> {
+  const policy = call.policies.queries;
   const started = performance.now();
-  const answer = await read(call, operation, slotValues(operation, { ...on, queries: [{ [operationsConfig.query_body.query]: query }], include_nulls: operationsConfig.query_body.include_nulls }));
+  const answer = await read(call, operation, slotValues(operation, { ...on, queries: [{ [policy.query]: query }], include_nulls: policy.include_nulls }));
   if (!answer.ok) {
     const text = typeof answer.failure.error_text === "string" ? answer.failure.error_text : JSON.stringify(answer.failure);
-    return { answer: daxFailure(text, text), seconds: elapsed(started) };
+    return { answer: daxFailure(call, text, text), seconds: elapsed(started) };
   }
   const value = await body(call, answer);
-  const results = isObject(value) ? value[settings.results_member] : undefined;
+  const results = isObject(value) ? value[policy.results] : undefined;
   const result = Array.isArray(results) ? results[0] : undefined;
   if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message, error_code: null }, seconds: elapsed(started) };
-  if (result[settings.error_member] !== undefined) return { answer: daxFailure(JSON.stringify(result), result), seconds: elapsed(started) };
-  const tables = result[settings.tables_member];
+  if (result[policy.error] !== undefined) return { answer: daxFailure(call, JSON.stringify(result), result), seconds: elapsed(started) };
+  const tables = result[policy.tables];
   const table = Array.isArray(tables) ? tables[0] : undefined;
-  const rows = isObject(table) ? table[settings.rows_member] : undefined;
+  const rows = isObject(table) ? table[policy.rows] : undefined;
   return { answer: { answer: Array.isArray(rows) ? rows.map(renamed) : [] }, seconds: elapsed(started) };
 }
 
 async function queryOperation(call: Call, on: Target): Promise<ConfiguredOperation> {
-  return operationFor(operations.execute_queries, await isPersonal(call, on.workspace));
+  return operationFor(call.operations.execute_queries, await isPersonal(call, on.workspace));
 }
 
 export async function readModelShape(step: StepContext): Promise<Final> {
@@ -72,7 +73,7 @@ export async function readModelShape(step: StepContext): Promise<Final> {
     const operation = await queryOperation(call, on);
     const shape = places.shape;
     await step.environment.downloads.clear([...itemFolder(subject, on.item), ...shape]);
-    for (const [name, query] of Object.entries(settings.shape)) {
+    for (const [name, query] of Object.entries(call.policies.queries.shape)) {
       const answered = await runQuery(call, operation, on, query);
       const inItem = [...shape, jsonFile(name)];
       await fileAnswer(step, inItem, [...itemFolder(subject, on.item), ...inItem], answered.answer, answered.seconds);

@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -31,10 +32,23 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   t.after(() => rm(root, { recursive: true, force: true }));
   git(root, "init", "--quiet", "-b", "main");
   await write(root, "index.json", JSON.stringify({ ids: Object.fromEntries(Object.entries(planes).map(([plane, ids]) => [plane, Object.fromEntries(ids.map((id) => [id, {}]))])) }));
-  await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
-  await write(root, "value-source-rules.json", JSON.stringify({}));
+  await copyServiceDiagnostics(root);
+  await write(root, "cli/exchange/operations.yaml", "read_workspace:\n  workspace: fabric/1\n");
+  for (const path of ["cli/exchange/deployment.json", "cli/exchange/schedules.json", "cli/exchange/responses.json", "cli/model/queries.json"]) await write(root, path, "{}");
+  await write(root, "servers/microsoft/servers.json", "[]");
+  await write(root, "cli/model/shape.yaml", "other: excluded\n");
+  await write(root, "cli/exchange/tools.yaml", "other: excluded\n");
+  await write(root, "cli/config/settings.yaml", "other: excluded\n");
+  await write(root, "cli/README.md", "excluded\n");
+  await write(root, "planning/value-source-rules.json", JSON.stringify({}));
   await write(root, "enum/1/enum.json", "{}");
-  for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, "{}");
+  for (const [plane, ids] of Object.entries(planes)) for (const id of ids) {
+    const identity = { plane: plane === "fabric" ? "Fabric" : "PowerBI", spotultra_id: id, operation: "Things_Get", execution_identity: "either" };
+    await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, JSON.stringify({ document: "operation-contract", ...identity }));
+    await write(root, `${plane}/${id}/execution-identity.json`, JSON.stringify({
+      document: "operation-execution-identity", ...identity, delegated_scopes: { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] },
+    }));
+  }
   await write(root, "tools/build.sh", "echo never run\n");
   await write(root, "docs/notes.md", "notes\n");
   await write(root, "README.md", "readme\n");
@@ -84,7 +98,15 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.equal(result.ref, "main");
   const installed = join(data, directory);
   const names = (await readdir(installed)).filter((name) => name !== ".git").sort();
-  assert.deepEqual(names, ["enum", "fabric", "index.json", "power-bi", "routing-index.json", "value-source-rules.json"]);
+  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "planning", "power-bi", "servers"]);
+  assert.deepEqual(await readdir(join(installed, "planning")), ["value-source-rules.json"]);
+  assert.deepEqual((await readdir(join(installed, "cli"))).sort(), ["exchange", "model"]);
+  assert.deepEqual((await readdir(join(installed, "cli/exchange"))).sort(), ["deployment.json", "operations.yaml", "responses.json", "schedules.json"]);
+  assert.deepEqual(await readdir(join(installed, "cli/model")), ["queries.json"]);
+  assert.deepEqual(await readdir(join(installed, "servers/microsoft")), ["service-errors.json"]);
+  assert.equal((await readFile(join(installed, "cli/exchange/operations.yaml"), "utf8")).replaceAll("\r\n", "\n"), "read_workspace:\n  workspace: fabric/1\n");
+  const identity = JSON.parse(await readFile(join(installed, "fabric/1/execution-identity.json"), "utf8"));
+  assert.deepEqual(identity.delegated_scopes, { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] });
   assert.equal(git(installed, "config", "--get", settings.ref_config_key), "main");
   assert.deepEqual((await readdir(data)).sort(), [directory]);
 });
@@ -122,7 +144,7 @@ test("an update never discards local changes, local commits or a foreign or unma
   git(installed, "checkout", "--quiet", "--", "index.json");
   const foreign = await setupCorpus(input(data, { repository: other, update: true }));
   assert.equal(foreign.error.code, "corpus_foreign_origin");
-  await writeFile(join(installed, "routing-index.json"), "{\"entries\":[1]}");
+  await writeFile(join(installed, "index.json"), (await readFile(join(installed, "index.json"), "utf8")) + "\n");
   git(installed, "commit", "--quiet", "-am", "local");
   const committed = await setupCorpus(input(data, { repository: repo, update: true }));
   assert.equal(committed.error.code, "corpus_local_commits");
@@ -142,9 +164,9 @@ test("a corpus that fails validation is never installed, and a failed update ret
   assert.match(refused.error.message, /fixture refused/u);
   assert.deepEqual(await readdir(data), []);
   const first = await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "value-source-rules.json", JSON.stringify({ broken: true }));
+  await write(repo, "planning/value-source-rules.json", JSON.stringify({ broken: true }));
   git(repo, "commit", "--quiet", "-am", "broken");
-  const rejectBroken = inspector(async (root) => !(await readFile(join(root, "value-source-rules.json"), "utf8")).includes("broken"));
+  const rejectBroken = inspector(async (root) => !(await readFile(join(root, "planning/value-source-rules.json"), "utf8")).includes("broken"));
   const undone = await setupCorpus(input(data, { repository: repo, update: true, inspector: rejectBroken }));
   assert.equal(undone.error.code, "corpus_update_invalid");
   assert.equal(git(join(data, directory), "rev-parse", "HEAD"), first.commit);
@@ -397,8 +419,8 @@ test("a check or update with local changes or commits never discards them and sa
   const data = await dataRoot(t);
   await setupCorpus(input(data, { repository: repo }));
   const installed = join(data, directory);
-  await write(repo, "routing-index.json", JSON.stringify({ entries: [], next: true }));
-  await commitAll(repo, "routing");
+  await write(repo, "index.json", (await readFile(join(repo, "index.json"), "utf8")) + "\n");
+  await commitAll(repo, "inventory");
   await writeFile(join(installed, "index.json"), "edited locally");
   const check = await checkCorpus(maintained(data));
   assert.equal(check.state, "update_available");

@@ -1,7 +1,7 @@
 import { composeClose } from "./close.js";
 import { finishedRunRetentionMs } from "./run-retention.js";
-import { loadApiLayers } from "./layers.js";
-import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { loadApiKin } from "./layers.js";
+import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createPlanningEligibility, type PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
@@ -33,7 +33,6 @@ export interface CorpusComposition {
   readonly executor: OperationExecutor;
   readonly sources: ValueSourceLayer;
   readonly kin: KinLayer;
-  readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: OwnedRunner;
   close(abortWorkers?: boolean): Promise<void>;
@@ -59,7 +58,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   });
   try {
-    const { kin, gaps } = await loadApiLayers(corpus);
+    const kin = await loadApiKin(corpus);
     const enabled = createPlanningEligibility(catalog, (resource) => input.credentials.optional?.(resource));
     const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
     const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
@@ -70,7 +69,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     const acceptedReads = createAcceptedReads(catalog, planning.operation);
     const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
     const close = composeClose(runner.close, () => store.clear());
-    return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close });
+    return Object.freeze({ catalog, executor, sources, kin, planning, runner, close });
   } catch (error) {
     await executor.close().catch(() => undefined);
     throw error;

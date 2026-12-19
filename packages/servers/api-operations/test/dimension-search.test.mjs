@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { catalogConfig } from "@spotultra/server-core";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
-import { writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
@@ -38,7 +39,7 @@ async function corpus(t) {
   const marks = (operation) => ({ ...(operation.deprecated === undefined ? {} : { deprecated: operation.deprecated }), ...(operation.retired === undefined ? {} : { retired: operation.retired }) });
   await write(root, "index.json", { ids: { fabric: Object.fromEntries(Object.entries(operations).map(([id, operation]) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...marks(operation) }])) } });
   for (const [id, operation] of Object.entries(operations)) {
-    await write(root, `fabric/${id}/operation-contract/operation-contract.json`, {
+    await writeFixtureOperation(root, `fabric/${id}`, {
       document: "operation-contract", plane: "Fabric", spotultra_id: id, operation: operation.name, method: operation.method ?? "GET", path: operation.path, host: "api.fabric.microsoft.com", execution_identity: "either",
       response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
     });
@@ -48,8 +49,8 @@ async function corpus(t) {
   }
   await write(root, "fabric/8/dimensions/01.json", { plane: "fabric", id: "8", confidence: 9, values: listReports, problems: [], written_at: "2026-12-12T00:00:00+00:00" });
   await write(root, "fabric/3/dimensions/01.json", { plane: "fabric", id: "3", confidence: 9, values: { ...listReports, resource: "unindexedthing" }, problems: [], written_at: "2026-12-12T00:00:00+00:00" });
-  await write(root, "routing-index.json", { entries: [] });
-  await write(root, "value-source-rules.json", rules());
+  await copyServiceDiagnostics(root);
+  await write(root, "planning/value-source-rules.json", rules());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["a"] });
   return root;
 }

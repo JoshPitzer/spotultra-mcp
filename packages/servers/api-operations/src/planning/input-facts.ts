@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, readPath, requestAddress, shortMember, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isObject, isUnder, readPath, requestAddress, shortMember, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import type { InputState, PlanInput } from "./types.js";
 import type { OfferedValues } from "./build-types.js";
@@ -15,6 +15,10 @@ export function containerOf(address: string): string {
   const enclosing = enclosingAddress(address, sourcesConfig.addresses.member_separator);
   const section = requestAddress(address)?.section;
   return enclosing.length > 0 || section === undefined ? enclosing : section + sourcesConfig.addresses.separator;
+}
+
+export function isWithin(member: string, address: string): boolean {
+  return isUnder(member, address) || requestAddress(address)?.path.length === 0 && member.startsWith(address);
 }
 
 export function rowOf(address: string): string | undefined {

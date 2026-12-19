@@ -4,6 +4,36 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- MCP installs and reads the shared rules from `planning/value-source-rules.json`. Update the corpus with this build and restart the client. Each operation still identifies the rules by filename.
+- MCP reads cross-plane list relationships from each originating list’s value-source document. Update the corpus and restart the client. Inspection still reports the number of supplementary reads and no longer reports a separate file path.
+- MCP no longer installs or validates `capability-gaps.json`. Status replies omit `capability_gaps`, and search replies omit `capability_gaps_unavailable`. The relevant operation summaries now explain item access and workspace roles.
+- Update the installed corpus with this MCP build and restart the client. MCP requires delegated scopes on each live operation and a validated Microsoft service error profile. `operation_describe` shows scope alternatives, and permission errors can identify missing grants.
+- The CLI reads operation bindings, schedules, deployment roles, response fields and model queries from the corpus. It checks them against the supported operations and request inputs at startup.
+- The CLI uses the model, refresh and job contracts for scheduling and history matching. Exclusive job requests return `uncertain` when a listed job has a missing or unknown state, so the CLI avoids starting a duplicate run.
+- The corpus now specifies which writes MCP can verify after an uncertain response. Update the corpus and restart MCP to keep automatic verification for Power BI refreshes in My Workspace and group workspaces.
+- Fabric polling and CLI deployment recovery use the same status and result contracts. The server validates both roles and the status enum before running operations.
+- The planner reads Power BI refresh and Fabric job history rules directly from the corpus. Update the corpus before using this build and restart the client. Plans now track changes to those rules through the value-source files they use.
+- MCP now reads request encoding, XML layout, paging, upload limits and response rules from the installed operation contracts. Update the corpus alongside MCP and restart the client. The operation form no longer includes a separate `wire_policy` field.
+- OneLake Blob metadata now takes an object of names and string values in `header:x-ms-meta`. Each entry becomes its own header. Setting metadata replaces the previous set.
+- A run of one record whose plan has several goal steps now returns a `steps` table of step, operation, name, ID, HTTP status and outcome, in place of the last step's result. Each step's full response is read with `read {"step": ...}`. Single-step runs reply as before.
+- When a run reply holds only part of a list, `result.rest` gives the whole `operation_run` call that reads the rest, including the run ID, step and offset. Paged `read` replies include `next_offset` while records remain. `list_complete` appears only when the list was not fully read. A completed read-only run with one goal step also lists the records it looked up to fill its inputs.
+- The server instructions name the `spotultra/api-operations` planner first.
+- A contract can state the least number of members a request body or object takes (`min_properties`). A request with fewer is refused before anything is sent, `operation_form` states the rule as `body_min_properties`, and `operation_plan` asks for at least one body field before it reports the plan runnable. Update the corpus with this build and restart the client.
+- Sign-in and token requests ask for each Microsoft resource's configured `/.default` scope, so the request stays short however many permissions the app has. The permissions setup lists for the Power BI Service API now include 32 more Fabric item permissions.
+
+### Fixed
+
+- With the updated corpus, direct Power BI capacity reads retain `users` when supplied, including empty arrays. Admin capacity reads also retain `azureResourceId` on rows that contain it.
+- The CLI identifies missing items and OneLake paths using each read operation’s HTTP status and service code. Separate recovery rules keep an interrupted write uncertain when the read cannot establish its outcome.
+- A CLI refresh with a known request ID waits for its own history entry. A different refresh can no longer trigger a full-table follow-up in its place. The CLI reports `uncertain` when the match is ambiguous or the polling limit for missing records is reached.
+- Ranged OneLake reads use their declared 206 response. Query Blob Contents can return its result stream on 202, while DFS Append remains accepted until the separate flush.
+- OneLake undelete accepts a deletion ID selector or no selector. A path-prefixed selector is rejected before sending the request.
+- A read goal that runs once beside a set of records now returns its own result, in `goal_results` and through `read {"step": ...}`. It used to return one empty row for each record of the set.
+
+- Airflow requirements deployment (`fabric/134`) now sends raw UTF-8 text when the corpus declares a plain-text request body. Inline and streamed inputs preserve quotes and line breaks.
+
 ## 0.3.0 — 2026-12-13
 
 ### Breaking

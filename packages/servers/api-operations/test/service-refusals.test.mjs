@@ -1,3 +1,4 @@
+import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,10 +8,11 @@ import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 import { context, corpusRoot, signal } from "./support/corpus.mjs";
+import { trackingOperation } from "./support/generate.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const operations = ["fabric/677", "fabric/678", "fabric/679"];
-const files = ["operation-contract/operation-contract.json", "operation-contract/operation-contract-value-source.json", "operation-contract/operation-contract-value-directory.json", "what-it-does.md", "search-terms.md"];
+const files = ["operation-contract/operation-contract.json", "operation-contract/operation-contract-value-source.json", "operation-contract/operation-contract-value-directory.json", "what-it-does.md", "search-terms.md", "execution-identity.json"];
 const workspace = "11111111-2222-4333-8444-000000000001";
 const report = "11111111-2222-4333-8444-000000000002";
 const payload = Buffer.from("<Report/>").toString("base64");
@@ -29,15 +31,16 @@ async function fixture(t, refusals) {
   const downloads = await mkdtemp(join(tmpdir(), "refusals-downloads-"));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
   const index = JSON.parse(await readFile(join(corpusRoot, "index.json"), "utf8"));
-  const ids = { fabric: Object.fromEntries(operations.map((id) => [id.split("/")[1], index.ids.fabric[id.split("/")[1]]])) };
-  for (const id of operations) {
+  const included = [...operations, trackingOperation("status"), trackingOperation("result")];
+  const ids = { fabric: Object.fromEntries(included.map((id) => [id.split("/")[1], index.ids.fabric[id.split("/")[1]]])) };
+  for (const id of included) {
     await mkdir(join(root, id, "operation-contract"), { recursive: true });
     for (const file of files) await cp(join(corpusRoot, id, file), join(root, id, file));
   }
   await cp(join(corpusRoot, "enum"), join(root, "enum"), { recursive: true });
-  await cp(join(corpusRoot, "value-source-rules.json"), join(root, "value-source-rules.json"));
+  await cp(join(corpusRoot, "planning/value-source-rules.json"), join(root, "planning/value-source-rules.json"));
   await writeFile(join(root, "index.json"), JSON.stringify({ ids }));
-  await writeFile(join(root, "routing-index.json"), JSON.stringify({ entries: [] }));
+  await copyServiceDiagnostics(root);
   for (const id of operations) {
     const path = join(root, id, files[1]);
     const { service_refusals: _published, ...source } = JSON.parse(await readFile(path, "utf8"));

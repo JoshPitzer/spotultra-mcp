@@ -7,7 +7,6 @@ interface CorpusInspection {
   readonly operations: number;
   readonly value_sources: JsonObject;
   readonly in_kind?: JsonObject;
-  readonly capability_gaps?: JsonObject;
   readonly problem?: string;
 }
 

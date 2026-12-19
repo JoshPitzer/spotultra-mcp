@@ -1,13 +1,15 @@
+import type { DelegatedScopes } from "../shared/permissions.js";
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { InvocationContext } from "../shared/identity.js";
 import type { Sleep } from "../shared/wait.js";
-import type { LifecycleLimits } from "../lifecycle/index.js";
+import type { LifecycleLimits, LongRunningPolicy } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import type { RequestLimits, RequestEnum } from "../requests/index.js";
 
 export type { InvocationContext } from "../shared/identity.js";
 
 export interface OperationEntry {
+  readonly delegated_scopes?: DelegatedScopes;
   readonly id: string;
   readonly provider: string;
   readonly plane: string;
@@ -15,7 +17,6 @@ export interface OperationEntry {
   readonly contract_path: string;
   readonly contract_sha256: string;
   readonly fixed_query?: Readonly<Record<string, string | number | boolean>>;
-  readonly wire_policy?: Readonly<Record<string, unknown>>;
   readonly effect: "read" | "write";
   readonly execution_identity: string;
   readonly summary?: string;
@@ -38,7 +39,6 @@ export interface ProviderPolicy {
   readonly resource: string;
   readonly origins: readonly string[];
   readonly optional?: boolean;
-  readonly lifecycle?: Readonly<Record<string, unknown>>;
   readonly location_hosts?: readonly { readonly source: string; readonly flags: string }[];
 }
 
@@ -126,12 +126,29 @@ export interface InputEncoding {
   readonly when: { readonly member: string; readonly values: readonly string[] };
 }
 
+export interface ServiceDiagnostics {
+  readonly code_paths: readonly string[];
+  readonly message_paths: readonly string[];
+  readonly code_headers: readonly string[];
+  readonly id_headers: readonly string[];
+  readonly detail_codes: readonly { readonly list: string; readonly code: string }[];
+  readonly analysis_services: {
+    readonly details_member: string;
+    readonly code_member: string;
+    readonly detail_member: string;
+    readonly value_member: string;
+    readonly analysis_services_code: string;
+  };
+}
+
 export interface OperationExecutorInput {
+  readonly diagnostics: ServiceDiagnostics;
   readonly catalog: OperationCatalogSource;
   readonly credentials: OperationCredentialSource;
   readonly providers: Readonly<Record<string, ProviderPolicy>>;
   readonly limits: OperationExecutorLimits;
   readonly lifecycle: LifecycleLimits;
+  readonly longRunning?: LongRunningPolicy;
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;

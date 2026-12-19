@@ -6,7 +6,6 @@ export type AuthenticationReport = JsonObject & { readonly account?: { readonly 
 export type CorpusReport = JsonObject & {
   readonly value_sources?: JsonObject;
   readonly in_kind?: JsonObject;
-  readonly capability_gaps?: JsonObject;
 };
 
 export type DataReport = JsonObject & {

@@ -551,10 +551,17 @@ const reverse = {
 };
 
 export function kinDocument({ writes, reads } = {}) {
-  return {
-    document: shape.documents.kin,
-    groups: [{ id: "connections", resource: "Connections and gateway data sources", evidence: "test", reads: reads ?? [{ ...forward, ...(writes === undefined ? {} : { writes }) }, reverse] }],
-  };
+  const documents = {};
+  for (const { list } of [forward, reverse]) {
+    const document = structuredClone(documentOf(list.operation));
+    document.lists[0].key = [list.key];
+    documents[list.operation] = document;
+  }
+  for (const { list, ...declaration } of reads ?? [{ ...forward, ...(writes === undefined ? {} : { writes }) }, reverse]) {
+    const owner = documents[list.operation].lists.find((entry) => entry.records === list.records);
+    (owner.in_kind ??= []).push({ group: "connections", resource: "Connections and gateway data sources", evidence: "test", ...declaration });
+  }
+  return documents;
 }
 
 export const kinForward = forward;

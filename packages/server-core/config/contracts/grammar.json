@@ -1,6 +1,21 @@
 {
   "closed_keys": {
+    "transport": [
+      "metadata_header",
+      "path_encoding",
+      "query_serialization",
+      "continuation_token_only_body",
+      "zero_content_length",
+      "empty_response",
+      "enforce_artifact_media_types",
+      "xml_root",
+      "xml_array_items",
+      "response_xml_root",
+      "response_xml_array_items",
+      "response_xml_text"
+    ],
     "top_level": [
+      "transport",
       "document",
       "plane",
       "spotultra_id",
@@ -15,8 +30,37 @@
       "response",
       "effect",
       "concurrency",
-      "execution_identity"
+      "diagnostics",
+      "lifecycle_tracking",
+      "refresh",
+      "job",
+      "workspace",
+      "shortcut",
+      "execution_identity",
+      "selector"
     ],
+    "refresh_model": ["role", "member", "value"],
+    "refresh_start": ["role", "request", "not_refreshable", "daily_refresh_limit_status"],
+    "refresh_history": ["role", "history", "history_completion", "correlation", "error_code_members"],
+    "refresh_reference": ["role", "from"],
+    "refresh_from": ["plane", "spotultra_id"],
+    "refresh_request": ["notify", "full"],
+    "refresh_full": ["type", "apply_policy", "table"],
+    "refresh_refusal": ["status", "refused_status"],
+    "refresh_fields": ["top", "latest_top", "collection", "id", "request_id", "refresh_type", "exception"],
+    "refresh_completion": ["state_path", "pending_values", "additional_failed_values"],
+    "refresh_correlation": ["case_sensitive", "without_request_id", "plain_types", "full_types"],
+    "job_run": ["role", "job_types", "execution"],
+    "job_list": ["role", "start", "unqualified_start_suffix"],
+    "job_detail": ["role", "id", "failure_message"],
+    "job_type": ["job_type", "parameter_type"],
+    "job_execution": ["parameters", "value", "type"],
+    "workspace": ["personal"],
+    "workspace_personal": ["member", "value"],
+    "shortcut": ["conflict_policy", "read"],
+    "shortcut_read": ["plane", "spotultra_id"],
+    "diagnostics": ["item_not_found", "path_not_found"],
+    "not_found_diagnostic": ["status", "error_codes"],
     "response_container": [
       "variants"
     ],
@@ -70,6 +114,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values"
     ],
     "root": [
@@ -86,6 +131,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "nullable"
@@ -105,6 +151,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "nullable",
@@ -185,6 +232,7 @@
       "exclusive_maximum",
       "min_items",
       "max_items",
+      "min_properties",
       "not_values",
       "sensitivity",
       "credential_input",
@@ -312,6 +360,21 @@
       "kind",
       "result_status"
     ],
+    "lifecycle_tracking_status": [
+      "kind",
+      "role",
+      "operation_id_header",
+      "state_path",
+      "pending_values",
+      "succeeded_values",
+      "failed_values"
+    ],
+    "lifecycle_tracking_result": [
+      "kind",
+      "role",
+      "transient_result_statuses",
+      "result_status_aliases"
+    ],
     "lifecycle_accepted_untrackable": [
       "kind"
     ],
@@ -321,6 +384,7 @@
       "reads"
     ],
     "reconciliation_read": [
+      "recover_uncertain_write",
       "plane",
       "spotultra_id",
       "target",
@@ -397,6 +461,7 @@
   },
   "multipart_part_name": "file",
   "sql_token_template_token": "{sql_token}",
+  "not_found_status": 404,
   "absent_lifecycle": {
     "kind": "absent",
     "statuses": [
@@ -454,6 +519,8 @@
     "token": "token",
     "json_text": "json_text"
   },
+  "job_roles": { "run": "run", "list": "list", "detail": "detail" },
+  "refresh_roles": { "model": "model", "start": "start", "history": "history" },
   "read_effect": "read",
   "coercions": {
     "canonical_base10_integer_string": "integer",

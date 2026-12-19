@@ -13,8 +13,12 @@ npm run check:boundaries
 npm run check:source
 npm run check:literals
 python3 scripts/check-source-config.py
+python3 scripts/cli-exchange.py check --corpus ../spotultra-corpus
+SPOTULTRA_TEST_CORPUS_ROOT="$PWD/../spotultra-corpus" python3 scripts/test/cli-exchange.test.py
 node scripts/check-npm-release.mjs
 ```
+
+The exchange check compares the CLI configuration with the reviewed corpus checkout. When the shared protocol or layout changes, regenerate it with `python3 scripts/cli-exchange.py build --corpus ../spotultra-corpus` and review the resulting `packages/servers/cli/config/shared/exchange.json` diff.
 
 The build compiles the workspaces, bundles the CLI, and links the local `spotultra-mcp` executable. The checks cover package boundaries, source conventions, and configured literal rules. `check-source-config.py` parses the workflow, configuration and data files, and `check-npm-release.mjs` checks the published package's name, version and repository; the Source checks workflow runs both.
 
@@ -26,7 +30,13 @@ Run a targeted test after building. For example, the setup tests use temporary d
 node --experimental-test-module-mocks --test packages/spotultra-mcp/test/setup-corpus.test.mjs
 ```
 
-`npm test` builds and runs the package test suites. Corpus-dependent tests use a sibling checkout named `spotultra-corpus` or the folder set by `SPOTULTRA_TEST_CORPUS_ROOT`. That folder must contain `index.json`. Local tests use fixtures, mocked Microsoft calls, and loopback HTTP listeners. These tests leave browser sign-in, OS credential storage, and live Microsoft endpoints to release verification.
+Run the package suites with an explicit corpus path so every test sees the same checkout.
+
+```sh
+SPOTULTRA_TEST_CORPUS_ROOT="$PWD/../spotultra-corpus" npm test
+```
+
+Set `SPOTULTRA_TEST_CORPUS_ROOT` to the absolute path of your corpus checkout if it is elsewhere. That folder must contain `index.json`. Local tests use fixtures, mocked Microsoft calls, and loopback HTTP listeners. These tests leave browser sign-in, OS credential storage, and live Microsoft endpoints to release verification.
 
 ## Test a release package
 

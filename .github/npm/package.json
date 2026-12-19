@@ -2,6 +2,6 @@
   "name": "spotultra-npm-toolchain",
   "private": true,
   "dependencies": {
-    "npm": "11.19.1"
+    "npm": "12.2.3"
   }
 }

@@ -323,3 +323,42 @@ test("an empty read selection does not block review of an independent write sele
   assert.equal(done.status, "completed");
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
 });
+
+const twoReports = [{ id: "r-1", name: "Sales" }, { id: "r-2", name: "Costs" }];
+const twoDeletes = { operations: ["power-bi/12", "power-bi/12"] };
+const twoDeleteAnswers = {
+  "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/path_parameters:reportId": { match: { name: "Sales" } },
+  "g2/path_parameters:groupId": { match: { name: "ABC" } }, "g2/path_parameters:reportId": { match: { name: "Costs" } },
+};
+
+test("a run of several goal steps on one item lists every step's target and outcome instead of one step's result", async () => {
+  const { invoker, start, call } = setup(deleteHandlers([], twoReports));
+  const pending = await start(twoDeletes, twoDeleteAnswers);
+  assert.equal(pending.steps, undefined);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deletedReports(invoker), ["r-1", "r-2"]);
+  assert.equal(done.result, undefined);
+  assert.deepEqual(tableRows(done.steps, "step"), [
+    { step: "g1", operation: "power-bi/12", name: "Sales", id: "r-1", http_status: 200, outcome: "completed" },
+    { step: "g2", operation: "power-bi/12", name: "Costs", id: "r-2", http_status: 200, outcome: "completed" },
+  ]);
+});
+
+test("a failed step among several goal steps shows in the steps table and keeps its error", async () => {
+  const { start, call } = setup(deleteHandlers(["r-2"], twoReports, ownedByOther));
+  const pending = await start(twoDeletes, twoDeleteAnswers);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "failed");
+  assert.deepEqual(tableRows(done.steps, "step").map((row) => [row.step, row.name, row.http_status, row.outcome]), [["g1", "Sales", 200, "completed"], ["g2", "Costs", 403, "failed"]]);
+  assert.equal(done.outcome.errors[0].step, "g2");
+  assert.equal(done.outcome.errors[0].error.error_code, "InsufficientPrivileges");
+});
+
+test("a run of one goal step has no steps table", async () => {
+  const { start, call } = setup(deleteHandlers([], twoReports));
+  const pending = await start({ operations: ["power-bi/12"] }, { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/path_parameters:reportId": { match: { name: "Sales" } } });
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(done.steps, undefined);
+});

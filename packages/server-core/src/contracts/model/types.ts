@@ -46,6 +46,7 @@ export interface RequestDescriptor {
   readonly exclusive_maximum?: boolean;
   readonly min_items?: number;
   readonly max_items?: number;
+  readonly min_properties?: number;
   readonly not_values?: readonly JsonScalar[];
   readonly items?: RequestDescriptor;
   readonly members?: readonly RequestMember[];
@@ -207,6 +208,7 @@ export interface TerminalContinuation {
 }
 
 export type ReconciliationRead = OperationIdentityReference & {
+  readonly recoverUncertainWrite?: true;
   readonly completion: ReconciliationCompletion;
   readonly result?: ReconciliationResult;
   readonly initial?: string;
@@ -333,7 +335,50 @@ export interface EtagConcurrencyPolicy {
     | { readonly location: "body"; readonly name: string };
 }
 
+export type LifecycleTracking =
+  | {
+    readonly kind: "fabric_core_lro";
+    readonly role: "status";
+    readonly operation_id_header: string;
+    readonly state_path: string;
+    readonly pending_values: readonly string[];
+    readonly succeeded_values: readonly string[];
+    readonly failed_values: readonly string[];
+  }
+  | {
+    readonly kind: "fabric_core_lro";
+    readonly role: "result";
+    readonly transient_result_statuses: readonly number[];
+    readonly result_status_aliases: Readonly<Record<string, number>>;
+  };
+
 export interface LoadedOperationContract {
+  readonly notFoundDiagnostic?: {
+    readonly kind: "item_not_found" | "path_not_found";
+    readonly status: number;
+    readonly errorCodes: readonly string[];
+  };
+  readonly lifecycleTracking?: LifecycleTracking;
+  readonly recovery?: {
+    readonly read: ReconciliationRead;
+    readonly status: number;
+    readonly header: string;
+    readonly slot: string;
+  };
+  readonly transport?: {
+    readonly metadata_header?: string;
+    readonly path_encoding?: Readonly<Record<string, "segments">>;
+    readonly query_serialization?: Readonly<Record<string, "repeat" | "comma">>;
+    readonly continuation_token_only_body?: true;
+    readonly zero_content_length?: true;
+    readonly empty_response?: true;
+    readonly enforce_artifact_media_types?: true;
+    readonly xml_root?: string;
+    readonly xml_array_items?: Readonly<Record<string, string>>;
+    readonly response_xml_root?: string;
+    readonly response_xml_array_items?: Readonly<Record<string, string>>;
+    readonly response_xml_text?: readonly string[];
+  };
   readonly sourceDocument: Readonly<Record<string, unknown>>;
   readonly plane: Plane;
   readonly spotultraId: string;

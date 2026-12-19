@@ -1,33 +1,68 @@
-import type { OperationEntry, OperationExecutorInput } from "../ports/index.js";
-import { shared } from "../shared/config.js";
-import { pattern } from "../shared/pattern.js";
+import { catalogConfig } from "../catalog/config.js";
+import { scopeKinds } from "../catalog/permissions.js";
+import type { OperationEntry } from "../ports/index.js";
+import { addressValues } from "../shared/addresses.js";
 import { interleave } from "../shared/interleave.js";
+import { isObject } from "../shared/json.js";
+import { pattern } from "../shared/pattern.js";
+import type { DelegatedScopes, ScopeCondition, ScopeGroup } from "../shared/permissions.js";
 import { executionConfig } from "./config.js";
 
 const settings = executionConfig.service_errors.required_scopes;
-const line = pattern(settings.line);
 const permissionCode = pattern(settings.permission_code);
-const contractDocument = shared.corpus.documents.contract;
+const placeholder = catalogConfig.permissions.item_placeholder;
+const itemName = pattern(catalogConfig.permissions.item_name);
+type Inputs = Readonly<Record<string, unknown>>;
 
-export async function documentedScopes(readText: OperationExecutorInput["catalog"]["readText"], contractPath: string): Promise<readonly string[]> {
-  if (!contractPath.endsWith(contractDocument)) return [];
-  const evidence = contractPath.slice(0, contractPath.length - contractDocument.length) + shared.corpus.documents.evidence;
-  let text: string;
-  try { text = await readText(evidence, settings.evidence_max_bytes); }
-  catch { return []; }
-  const statement = text.split(settings.line_break).map((entry) => entry.split(settings.source_marker)[0]!).find((entry) => line.test(entry));
-  return [...new Set(statement?.match(pattern(settings.scope)) ?? [])];
+function applies(when: ScopeCondition | undefined, values?: Inputs): boolean | undefined {
+  if (!when) return true;
+  if (!values || "context" in when) return undefined;
+  const supplied = Object.hasOwn(values, when.input) ? [values[when.input]] : addressValues(values, when.input);
+  if ("equals" in when) return supplied.some(value => value === when.equals);
+  if ("nonempty" in when) return supplied.some(value => Array.isArray(value) && value.length > 0);
+  return supplied.some(value => value !== undefined && value !== null);
 }
 
-export function holdsAny(documented: readonly string[], granted: readonly string[]): boolean {
-  const held = new Set(granted.map((scope) => scope.slice(scope.lastIndexOf(settings.scope_separator) + 1).toLowerCase()));
-  return documented.length === 0 || documented.some((scope) => held.has(scope.toLowerCase()));
+function activeGroups(groups: readonly ScopeGroup[], values?: Inputs): ScopeGroup[] {
+  return groups.flatMap(group => {
+    const active = applies(group.when, values);
+    if (active === false) return [];
+    const type = group.item_type_from && values?.[group.item_type_from];
+    const any_of = typeof type === "string" && itemName.test(type) ? group.any_of.map(name => name.replace(placeholder, type)) : group.any_of;
+    return [{ any_of, ...(active === undefined && group.when ? { when: group.when } : {}) }];
+  });
 }
 
-export async function requiredScopes(input: OperationExecutorInput, entry: OperationEntry, status: number): Promise<Readonly<Record<string, unknown>>> {
+function grants(scopes: readonly string[]): Set<string> {
+  return new Set(scopes.map(scope => scope.slice(scope.lastIndexOf(settings.scope_separator) + 1).toLowerCase()));
+}
+
+function assess(groups: readonly ScopeGroup[], held: ReadonlySet<string>) {
+  const missing: (readonly string[])[] = [];
+  let conditional = false;
+  for (const group of groups) {
+    if (group.any_of.some(scope => held.has(scope.toLowerCase()) && !scope.includes(placeholder))) continue;
+    if (group.when || group.any_of.some(scope => scope.includes(placeholder))) conditional = true;
+    else missing.push(group.any_of);
+  }
+  return { missing, met: missing.length ? false : conditional ? null : true };
+}
+
+export function satisfiesScopes(requirements: DelegatedScopes | undefined, granted: readonly string[], values?: Inputs): boolean {
+  if (requirements?.kind === scopeKinds.none) return true;
+  if (requirements?.kind !== scopeKinds.required) return false;
+  return assess(activeGroups(requirements.all_of, values), grants(granted)).met === true;
+}
+
+export function requiredScopes(entry: OperationEntry, status: number, values: Inputs): Readonly<Record<string, unknown>> {
   if (!settings.statuses.includes(status)) return {};
-  const scopes = await documentedScopes(input.catalog.readText, entry.contract_path);
-  return scopes.length ? { required_scopes: scopes, scope_hint: settings.hint } : {};
+  const requirements = entry.delegated_scopes;
+  if (requirements?.kind === scopeKinds.inherited) return { scope_requirements: requirements, scope_hint: settings.inherited };
+  if (requirements?.kind !== scopeKinds.required || entry.execution_identity === scopeKinds.application_only) return {};
+  const all_of = activeGroups(requirements.all_of, values);
+  if (!all_of.length) return {};
+  const scopes = all_of.flatMap(group => group.when ? [] : group.any_of.filter(name => !name.includes(placeholder)));
+  return { required_scopes: [...new Set(scopes)], scope_requirements: { kind: requirements.kind, all_of }, scope_hint: settings.hint };
 }
 
 export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
@@ -36,10 +71,16 @@ export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted:
   const reason = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : undefined;
   const other = reason !== undefined && !permissionCode.test(reason) ? interleave(settings.other_reason, [reason]) : undefined;
   if (granted === undefined) return { scope_hint: other ?? settings.hint + settings.unchecked };
-  const held = new Set(granted.map((scope) => scope.slice(scope.lastIndexOf(settings.scope_separator) + 1).toLowerCase()));
-  const granted_scopes = required.filter((scope) => held.has(scope.toLowerCase()));
-  const not_granted = required.filter((scope) => !held.has(scope.toLowerCase()));
-  const code = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : settings.no_code;
+  const held = grants(granted);
+  const granted_scopes = required.filter(scope => held.has(scope.toLowerCase()));
+  const not_granted = required.filter(scope => !held.has(scope.toLowerCase()));
+  const groups = details.scope_requirements;
+  if (isObject(groups) && groups.kind === scopeKinds.required && Array.isArray(groups.all_of)) {
+    const { met, missing } = assess(groups.all_of as unknown as ScopeGroup[], held);
+    const scope_hint = other ?? (met === null ? settings.unresolved : met ? settings.satisfied : settings.missing_groups);
+    return { granted_scopes, not_granted, scope_requirements_met: met, missing_scope_groups: missing, scope_hint };
+  }
+  const code = reason ?? settings.no_code;
   const scope_hint = other !== undefined && not_granted.length > 0 ? other : granted_scopes.length === 0 ? settings.hint
     : not_granted.length === 0 ? interleave(settings.all_granted, [code])
       : interleave(settings.some_granted, [granted_scopes.join(settings.list_separator), not_granted.join(settings.list_separator), code]);

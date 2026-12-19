@@ -49,6 +49,11 @@ export function validateDescriptorMetadata(context: ContractValidationContext, o
     fail();
   }
 
+  const minProperties = readOwnDataValue(obj, KEYS.min_properties);
+  if (minProperties.present && (!isNonnegativeInteger(minProperties.value) || minProperties.value === 0)) {
+    fail();
+  }
+
   const minimum = readOwnDataValue(obj, KEYS.minimum);
   const maximum = readOwnDataValue(obj, KEYS.maximum);
   if (minimum.present && !isFiniteNumber(minimum.value)) {
@@ -97,6 +102,9 @@ export function validateDescriptorMetadata(context: ContractValidationContext, o
     fail();
   }
   if ((minItems.present || maxItems.present) && type !== TYPES.array) {
+    fail();
+  }
+  if (minProperties.present && type !== TYPES.object) {
     fail();
   }
 }

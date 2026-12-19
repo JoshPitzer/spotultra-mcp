@@ -1,12 +1,12 @@
 import { runReadMembers } from "../protocol/runs.js";
 import { ReplyForms, listsView, roles, setLists, table, tableOf, type Question } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
-import { runProjection } from "./projection.js";
+import { multiStepGoal, runProjection } from "./projection.js";
 import { readView } from "./read.js";
 import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntry, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
 import { progress } from "./view-progress.js";
-import { confirmationView } from "./view-confirmation.js";
-import { outcomeOf } from "./progress.js";
+import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
+import { itemOutcomes, outcomeOf } from "./progress.js";
 import { catalogConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { conditionsView } from "./condition-sentences.js";
@@ -95,6 +95,16 @@ function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, per: Pa
   return outcomeShown(run, view) ? { [sections.outcome]: view } : {};
 }
 
+function stepsView(run: RunView): JsonObject {
+  if (!multiStepGoal(run) || run.confirmation !== undefined && !run.sent) return {};
+  const item = run.items![0]!;
+  const rows = Object.entries(itemOutcomes(run, item)).map(([key, outcome]) => ({
+    [keys.step]: key, [sections.operation]: run.plan.steps.find((step) => step.key === key)?.operation ?? null,
+    ...stepTarget(run, key), [members.error.http_status]: item.steps.get(key)?.http_status ?? null, [sections.outcome]: outcome,
+  }));
+  return tableOf(sections.steps, rows, columns.steps, keys.step);
+}
+
 function followUps(run: RunView): JsonObject {
   return tableOf(sections.follow_ups, run.plan.follow_ups.map((entry) => ({ [keys.step]: entry.step, [sections.operation]: entry.result_operation })), columns.follow_ups, keys.step);
 }
@@ -113,6 +123,11 @@ export function goalResults(run: RunView): JsonObject {
   return pages.length ? { [sections.goal_results]: Object.fromEntries(pages) } : {};
 }
 
+function readTargets(run: RunView): JsonObject {
+  if (run.status !== statuses.completed || !readOnly(run) || multiStepGoal(run)) return {};
+  return lookedUp(run, new Set(run.plan.steps.filter((step) => step.role === roles.goal).map((step) => step.key)));
+}
+
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };
@@ -128,6 +143,8 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...itemsView(run, targets, repeated.per),
+    ...stepsView(run),
+    ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),

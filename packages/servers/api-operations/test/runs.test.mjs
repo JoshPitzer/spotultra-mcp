@@ -16,7 +16,7 @@ test("a read-only chain looks up the named workspace, reads the goal list to its
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/1", "fabric/2"]);
   assert.equal(invoker.sent[1].values["path:workspaceId"], "ws-abc");
   assert.equal(result.result.total, items.length);
-  assert.equal(result.result.list_complete, true);
+  assert.equal(result.result.list_complete, undefined);
   assert.equal(result.steps, undefined);
   const lookup = await call({ run_id: result.run_id, read: { step: "g1/path_parameters:workspaceId" } });
   assert.deepEqual(lookup.records.map((record) => record.displayName), ["ABC"]);
