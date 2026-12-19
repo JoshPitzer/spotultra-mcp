@@ -4,6 +4,13 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-19
+
+### Changed
+
+- A read goal that runs once for each record of a set returns each parent's read as columns of the `items` table (`total`, `records`, and `records_read`, `records_listed` and `list_complete` when they apply) in place of a `reads` list in each row. Where a parent has several repeated read steps, each value is keyed by step, as `outcome` is. `list_complete` appears only when the list was not fully read. The reply for 24 parents with one selected field fell from 4,746 to 3,091 characters.
+- The `spotultra/api-operations` instructions page gives the `spotultra_search` call that reads the `operation_plan` instructions, to be read before planning.
+
 ## 0.4.0 — 2026-12-19
 
 ### Breaking

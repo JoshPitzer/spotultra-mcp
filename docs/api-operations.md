@@ -149,7 +149,7 @@ A name that resolves to nothing is refused before any request is sent: a single 
 
 ### A read repeated over a set
 
-A read goal that runs once for each record of a set (the items of every workspace) keeps each parent's records. The report gives, under each item, `reads` with that parent's `total`, `list_complete` and records, and under `result` the total over all parents, how many parents were read and how many records are listed; `max_items` is the number of records listed over all parents. `read {"step": "<goal>", "offset": n}` pages through all of them, each with its `parent`.
+A read goal that runs once for each record of a set (the items of every workspace) keeps each parent's records. The report gives each parent's read as columns of `items`: `total`, `records`, `records_read` when the list has conditions of its own, `records_listed` when fewer records are listed than read, and `list_complete` only when the list was not fully read. Where a parent has several repeated read steps, each of these is keyed by step, as `outcome` is. Under `result` it gives the total over all parents, how many parents were read and how many records are listed; `max_items` is the number of records listed over all parents. `read {"step": "<goal>", "offset": n}` pages through all of them, each with its `parent`.
 
 When the read has a condition on its own records, every parent is read before anything is concluded. A parent with no matching record has a total of 0. "No records satisfy the stated conditions" is concluded once, after the last parent, with the values the parents hold (as a note of a completed run when the plan only reads); the excluded values a condition names are checked against all parents together.
 

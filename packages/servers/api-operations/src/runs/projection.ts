@@ -1,7 +1,7 @@
 import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { roles } from "../planning/execution-contract.js";
-import { readOnly, repeatedSteps } from "./run-facts.js";
+import { roles, type PlanStep } from "../planning/execution-contract.js";
+import { appliesToItem, readOnly, repeatedSteps } from "./run-facts.js";
 import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
@@ -10,14 +10,22 @@ const argumentNames = executionConfig.arguments;
 const sections = members.sections;
 
 interface RepeatedReads {
-  readonly per: ReadonlyMap<RunItemView, JsonObject[]>;
+  readonly per: ReadonlyMap<RunItemView, JsonObject>;
   readonly result?: JsonObject;
 }
 
+function readFacts(steps: readonly PlanStep[], item: RunItemView, reads: readonly JsonObject[]): JsonObject {
+  const named = reads.map(({ step, ...facts }) => [String(step), facts] as const);
+  if (steps.filter((step) => appliesToItem(step, item)).length === 1) return named[0]![1];
+  const members = [...new Set(named.flatMap(([, facts]) => Object.keys(facts)))];
+  return Object.fromEntries(members.map((member) => [member, Object.fromEntries(named.flatMap(([step, facts]) => facts[member] === undefined ? [] : [[step, facts[member]!]]))]));
+}
+
 function repeatedReads(run: RunView): RepeatedReads {
-  const per = new Map<RunItemView, JsonObject[]>();
+  const read = new Map<RunItemView, JsonObject[]>();
   const summaries = new Map<string, JsonObject>();
-  for (const step of repeatedSteps(run)) {
+  const steps = repeatedSteps(run);
+  for (const step of steps) {
     const asked = run.projection[argumentNames.max_items];
     const limit = typeof asked === "number" ? asked : limits.read_default_limit;
     let listed = 0;
@@ -30,8 +38,8 @@ function repeatedReads(run: RunView): RepeatedReads {
       listed += shown.length;
       total += held.records.length;
       parents += 1;
-      const read = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
-      if (run.recordRun === undefined || item.index < limits.max_names) per.set(item, [...per.get(item) ?? [], { step: step.key, total: held.records.length, ...read, ...(held.list_complete === undefined ? {} : { list_complete: held.list_complete }), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+      const whole = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
+      if (run.recordRun === undefined || item.index < limits.max_names) read.set(item, [...read.get(item) ?? [], { step: step.key, total: held.records.length, ...whole, ...(held.list_complete === false ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
     }
     summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, step.key, String(listed)]) } : {}) });
   }
@@ -39,6 +47,7 @@ function repeatedReads(run: RunView): RepeatedReads {
     step: step.key, operation: step.operation, set: step.repeat!, selected: run.selections.get(step.repeat!)?.records.length ?? 0,
     ...summaries.get(step.key), read: { step: step.key },
   })) } : [...summaries.values()].at(-1);
+  const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
   return { per, ...(result === undefined ? {} : { result }) };
 }
 
@@ -56,7 +65,7 @@ function singleResult(run: RunView): JsonObject | undefined {
 }
 
 export function runProjection(run: RunView): { questions: boolean; result?: JsonObject; repeated: RepeatedReads } {
-  const empty: RepeatedReads = { per: new Map<RunItemView, JsonObject[]>() };
+  const empty: RepeatedReads = { per: new Map<RunItemView, JsonObject>() };
   if (run.discarded !== undefined) return { questions: false, repeated: empty };
   const repeated = run.fileRun === undefined ? repeatedReads(run) : empty;
   const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
