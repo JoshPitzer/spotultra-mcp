@@ -32,7 +32,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
   const relationship = child.expanded;
   assert.ok(relationship.operators.includes("count_where"));
   assert.ok(relationship.operators.includes("latest_where"));
-  assert.match(relationship.ordering.basis, /learn.microsoft.com/u);
+  assert.match(relationship.ordering.basis, /learn\.microsoft\.com/u);
   const dates = rowsOf(relationship.conditions, "member").filter((entry) => entry.compare === "date" && !entry.member.includes("[]"));
   assert.ok(dates.length > 0 && dates.every((entry) => entry.comparison.unit === "UTC instant" && entry.field_operand));
   assert.equal(discovery.condition_forms, undefined);

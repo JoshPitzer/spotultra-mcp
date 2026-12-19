@@ -44,7 +44,7 @@ test("operation_form states the inputs that take a secret before its slots, by s
     const keys = Object.keys(shown);
     assert.ok(keys.indexOf(reply.secret_inputs) < keys.indexOf("slots"), id);
     assert.equal(shown[reply.secret_inputs][reply.address], ADDRESS);
-    assert.ok(shown[reply.secret_inputs][reply.instruction].split("\n").includes(ADDRESS), id);
+    assert.ok(shown[reply.secret_inputs][reply.instruction].split("\n").some((line) => line === ADDRESS), id);
     const slots = new Set(shown.slots.map((slot) => slot.key));
     for (const [key, when] of members) assert.equal(slots.has(key), when !== always, `${id} ${key}`);
   }
