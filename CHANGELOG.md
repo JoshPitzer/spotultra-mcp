@@ -4,8 +4,16 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-19
+
+### Breaking
+
+- This build requires the new operations corpus layout. Update the MCP and corpus together, restart the MCP client and rebuild saved plans. The routing index has been replaced by selectors in operation contracts. Use SpotUltra CLI 0.4.0 for the matching release.
+
 ### Changed
 
+- The GitHub release includes signed build provenance for the npm archive. See [SECURITY.md](SECURITY.md) for verification instructions.
+- Updated the HTTP client dependency `undici` from 8.14.0 to 8.14.1.
 - MCP installs and reads the shared rules from `planning/value-source-rules.json`. Update the corpus with this build and restart the client. Each operation still identifies the rules by filename.
 - MCP reads cross-plane list relationships from each originating list’s value-source document. Update the corpus and restart the client. Inspection still reports the number of supplementary reads and no longer reports a separate file path.
 - MCP no longer installs or validates `capability-gaps.json`. Status replies omit `capability_gaps`, and search replies omit `capability_gaps_unavailable`. The relevant operation summaries now explain item access and workspace roles.
