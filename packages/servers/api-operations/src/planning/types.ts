@@ -390,6 +390,7 @@ export interface PlanningForm {
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
+  elementViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
   longText?(member: string): boolean;

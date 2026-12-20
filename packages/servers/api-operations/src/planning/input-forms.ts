@@ -104,6 +104,10 @@ export function checkStated(context: StepContext, member: ValueMember, key: stri
   checkLeaves(member, key, stated, exact);
 }
 
+export function checkStatedElements(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
+  for (const element of Array.isArray(value) ? value.filter((entry) => entry !== null) : [value]) refuseViolations(context, member, key, element, context.form.elementViolations?.(member[KEYS.member], element) ?? [], remedy);
+}
+
 export function checkStatedItems(context: StepContext, member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean, remedy = ""): void {
   for (const item of stated) refuseViolations(context, member, key, item, context.form.itemViolations?.(member[KEYS.member], item) ?? [], remedy);
   checkLeaves(member, key, stated, exact);
