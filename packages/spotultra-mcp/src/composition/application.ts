@@ -96,7 +96,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const status = await createOperationalStatus({
     initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
     reload, authenticate: createLocalAuthentication,
-    corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector },
+    corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector(configuration.settings) },
   });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   let search: SearchParts | undefined;

@@ -53,6 +53,8 @@ test("a plain setup creates spotultra-data, creates _operations in it and instal
   assert.deepEqual((await readdir(data)).sort(), [corpus, settings.data.catalog_directory, settings.data.downloads_directory, settings.data.files_directory, settings.data.runs_directory, settings.data.user_directory].sort());
   assert.deepEqual((await readdir(join(data, corpus))).filter((name) => name !== ".git").sort(), contentOnly);
   assert.equal(git(join(data, corpus), "config", "--get", "remote.origin.url"), shippedRepository);
+  for (const path of settings.server_directory.corpus) assert.equal(await readFile(join(data, corpus, path), "utf8"), "[]", `${path}: the server list the gateway reads is installed`);
+  for (const folder of Object.values(settings.instructions_files.corpus)) assert.deepEqual(await readdir(join(data, corpus, folder, "fixture-server")), [settings.instructions_files.server_file + settings.instructions_files.extension], `${folder}: the instruction pages the gateway reads are installed`);
   const status = await run(["status", ...state], env, directory);
   assert.equal(status.reply.corpus.state, "ready");
   assert.equal(status.reply.corpus.source, settings.corpus.sources.installed);
