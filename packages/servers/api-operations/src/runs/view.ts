@@ -83,10 +83,10 @@ function outcomeShown(run: RunView, view: JsonObject): boolean {
   return Object.entries(isObject(outcomes) ? outcomes : {}).some(([step, outcome]) => outcome !== run.status && outcome !== outcomeOf(run, undefined, step));
 }
 
-function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, per: Parameters<typeof itemView>[3]): JsonObject {
+function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, repeated: ReturnType<typeof runProjection>["repeated"]): JsonObject {
   const items = run.items ?? [];
   if (items.length > 1 || run.plan.set !== undefined) {
-    const shown = capped(items).map((item) => itemRow(itemView(run, item, targets, per)));
+    const shown = (repeated.rows ?? capped(items)).map((item) => itemRow(itemView(run, item, targets, repeated.per)));
     const paged = run.fileRun === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run));
     return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets) };
   }
@@ -142,7 +142,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? (run.items ?? []).length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
-    ...itemsView(run, targets, repeated.per),
+    ...itemsView(run, targets, repeated),
     ...stepsView(run),
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),

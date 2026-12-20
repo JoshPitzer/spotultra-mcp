@@ -64,13 +64,13 @@ test("a read with a condition on its own records, repeated over a set, reads eve
     assert.deepEqual([none.result.total, none.result.read_for], [0, 2], entry.id);
     assert.ok(none.notes.some((note) => /^No records of .* satisfy the stated conditions\./u.test(note) && /other 0/u.test(note)), `${entry.id} notes the values the parents hold: ${JSON.stringify(none.notes)}`);
     assert.doesNotMatch(JSON.stringify([none.items, none.notes]), /\bsent\b|not_sent|stopped/iu, `${entry.id}: a read that finds nothing says nothing about sending or stopping`);
-    assert.deepEqual(itemRows(none).map((item) => item.outcome), ["completed", "completed"], `${entry.id}: every parent was read`);
+    assert.deepEqual([none.counts.records, itemRows(none)], [{ completed: 2 }, []], `${entry.id}: every parent was read, and a parent that returned nothing has no row`);
     for (const [matching, totals] of [[[parents[1]], [0, 1]], [[parents[0]], [1, 0]], [parents, [1, 1]]]) {
       const found = await run(matching);
       assert.deepEqual([found.status, found.error, state.reads.length], ["completed", undefined, 2], `${entry.id} ${matching.length} matching: ${JSON.stringify(found.error)}`);
       const items = itemRows(found);
-      assert.deepEqual(items.map((item) => item.total), totals, entry.id);
-      assert.deepEqual(items.map((item) => item.records_read), [2, 2], entry.id);
+      assert.deepEqual(items.map((item) => [item.id, item.total, item.records_read]), matching.map((parent) => [parent, 1, 2]), entry.id);
+      assert.deepEqual([found.counts.records, totals.length], [{ completed: 2 }, 2], entry.id);
       assert.ok(items.every((item) => item.records.every((record) => record[entry.short] === wanted)), entry.id);
       assert.deepEqual([found.result.total, found.result.read_for], [matching.length, 2], entry.id);
       assert.equal(readAs(found).length, 1, entry.id);

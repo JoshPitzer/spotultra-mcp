@@ -7,11 +7,25 @@ import { runsConfig } from "./config.js";
 
 const { codes, limits, members, texts } = runsConfig;
 const argumentNames = executionConfig.arguments;
+const invoked = executionConfig.invoke.statuses;
 const sections = members.sections;
 
 interface RepeatedReads {
   readonly per: ReadonlyMap<RunItemView, JsonObject>;
+  readonly rows?: readonly RunItemView[];
   readonly result?: JsonObject;
+}
+
+function nothingRead(steps: readonly PlanStep[], item: RunItemView): boolean {
+  const read = steps.filter((step) => appliesToItem(step, item)).map((step) => item.steps.get(step.key));
+  if (read.length === 0 || read.length !== item.steps.size) return false;
+  return read.every((held) => held !== undefined && held.outcome === invoked.completed && held.records?.length === 0 && held.list_complete !== false && held.note === undefined && held.error === undefined && held.returned === undefined && held.handle_tokens === undefined);
+}
+
+function shownItems(run: RunView, steps: readonly PlanStep[]): readonly RunItemView[] {
+  const items = run.items ?? [];
+  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? items : items.filter((item) => !nothingRead(steps, item));
+  return told.slice(0, limits.max_names);
 }
 
 function readFacts(steps: readonly PlanStep[], item: RunItemView, reads: readonly JsonObject[]): JsonObject {
@@ -25,6 +39,8 @@ function repeatedReads(run: RunView): RepeatedReads {
   const read = new Map<RunItemView, JsonObject[]>();
   const summaries = new Map<string, JsonObject>();
   const steps = repeatedSteps(run);
+  const rows = shownItems(run, steps);
+  const row = new Set(rows);
   for (const step of steps) {
     const asked = run.projection[argumentNames.max_items];
     const limit = typeof asked === "number" ? asked : limits.read_default_limit;
@@ -34,12 +50,12 @@ function repeatedReads(run: RunView): RepeatedReads {
     for (const item of run.items ?? []) {
       const held = item.steps.get(step.key);
       if (held?.records === undefined) continue;
-      const shown = held.records.slice(0, Math.max(limit - listed, 0));
+      const shown = row.has(item) ? held.records.slice(0, Math.max(limit - listed, 0)) : [];
       listed += shown.length;
       total += held.records.length;
       parents += 1;
       const whole = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
-      if (run.recordRun === undefined || item.index < limits.max_names) read.set(item, [...read.get(item) ?? [], { step: step.key, total: held.records.length, ...whole, ...(held.list_complete === false ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+      if (row.has(item)) read.set(item, [...read.get(item) ?? [], { step: step.key, total: held.records.length, ...whole, ...(held.list_complete === false ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
     }
     summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, step.key, String(listed)]) } : {}) });
   }
@@ -48,7 +64,7 @@ function repeatedReads(run: RunView): RepeatedReads {
     ...summaries.get(step.key), read: { step: step.key },
   })) } : [...summaries.values()].at(-1);
   const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
-  return { per, ...(result === undefined ? {} : { result }) };
+  return { per, rows, ...(result === undefined ? {} : { result }) };
 }
 
 export function multiStepGoal(run: RunView): boolean {
