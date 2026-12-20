@@ -421,7 +421,7 @@ export interface RehearsalRefusal {
 }
 
 export interface PlanningCorpus {
-  rehearse?(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[]): Promise<RehearsalRefusal | undefined>;
+  rehearse?(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[], placed: readonly string[]): Promise<RehearsalRefusal | undefined>;
   readonly layer: ValueSourceLayer;
   readonly kin: KinLayer;
   operation(id: string): PlanningOperation | undefined;

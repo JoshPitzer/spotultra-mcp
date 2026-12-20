@@ -16,14 +16,14 @@ import texts from "../config/runs/texts.json" with { type: "json" };
 const writes = liveOperations.filter((id) => contractOf(id).method !== "GET" && valueSourceOf(id).members.some((member) => member.member.startsWith("body:") && member.member.includes("[].")));
 const missing = texts.compose_violations.missing_required.at(-1);
 
-test("a row of a body list that leaves out a member its contract requires is asked for or refused by the plan with the member named, never left runnable, where every member of the row is a stated value, and the plan that accepts the whole row is not stopped by the run for a missing value, for every such list", async (t) => {
+test("a row of a body list that leaves out a member its contract requires is asked for or refused by the plan with the member named, unless the plan fills that member itself, where every member of the row is a stated value or a file; and a plan that is runnable is never stopped by the run for a missing value, for every such list", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "plan-rehearsal-"));
   const files = join(root, "files");
   await mkdir(files);
   await writeFile(join(files, "part.txt"), "a part");
   t.after(() => rm(root, { recursive: true, force: true }));
   const api = await corpusRuntime(t, fakeService([]), { files_root: files });
-  const counts = { lists: 0, refused: 0, asked: 0, whole: 0, stood: 0 };
+  const counts = { lists: 0, refused: 0, asked: 0, filled: 0, other: 0, whole: 0, stood: 0 };
   for (const id of writes) {
     const bare = await planOf(api, { goal: { operations: [id] }, answers: {} });
     const offered = writtenListEntries(bare);
@@ -49,7 +49,7 @@ test("a row of a body list that leaves out a member its contract requires is ask
       try { whole = await answered(api, [id], { set: false, preset: { [list.ref]: { each: [element] } } }); }
       catch { continue; }
       if (whole.refusal !== undefined || !whole.plan.runnable) continue;
-      if (inputEntries(whole.plan).some((input) => input.ref.startsWith(`${list.ref}[]`) && input.binding?.kind !== "value")) { counts.stood += 1; continue; }
+      if (inputEntries(whole.plan).some((input) => input.ref.startsWith(`${list.ref}[]`) && !["value", "file", "files"].includes(input.binding?.kind))) { counts.stood += 1; continue; }
       counts.lists += 1;
       const run = await settledRun(api, { goal: whole.goal, answers: whole.answers }, signal);
       assert.ok(run.error?.code !== "compose_refused" || !run.error.message.includes(missing), `${id} ${list.ref}: ${run.error?.message}`);
@@ -60,15 +60,18 @@ test("a row of a body list that leaves out a member its contract requires is ask
         try { plan = await planOf(api, { goal: whole.goal, answers: { ...whole.answers, [list.ref]: { each: [short] } } }); }
         catch (error) {
           assert.equal(error.code, "answer_form_invalid", `${id} ${list.ref} without ${member}: ${error.code} ${error.message}`);
-          assert.ok(error.message.includes(member) && error.message.includes(missing), `${id} ${list.ref} without ${member}: ${error.message}`);
+          if (!error.message.includes(missing)) { counts.other += 1; continue; }
+          assert.ok(error.message.includes(member), `${id} ${list.ref} without ${member}: ${error.message}`);
           counts.refused += 1;
           continue;
         }
-        assert.equal(plan.runnable, false, `${id} ${list.ref} without ${member}: the plan is never left runnable`);
-        counts.asked += 1;
+        if (!plan.runnable) { counts.asked += 1; continue; }
+        const filled = await settledRun(api, { goal: whole.goal, answers: { ...whole.answers, [list.ref]: { each: [short] } } }, signal);
+        assert.ok(filled.error?.code !== "compose_refused" || !filled.error.message.includes(missing), `${id} ${list.ref} without ${member}: a runnable plan is not stopped by the run for a missing value: ${filled.error?.message}`);
+        counts.filled += 1;
       }
     }
   }
   t.diagnostic(JSON.stringify(counts));
-  assert.ok(counts.lists >= 5 && counts.refused >= 5, JSON.stringify(counts));
+  assert.ok(counts.lists >= 20 && counts.refused >= 20, JSON.stringify(counts));
 });

@@ -37,15 +37,15 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     if (!forms.has(id)) forms.set(id, readForm(id));
     return forms.get(id)!;
   }
-  async function rehearse(id: string, entries: readonly RehearsalEntry[], substituted: readonly string[]): Promise<RehearsalRefusal | undefined> {
+  async function rehearse(id: string, entries: readonly RehearsalEntry[], substituted: readonly string[], placed: readonly string[]): Promise<RehearsalRefusal | undefined> {
     if (invoker === undefined) return undefined;
     const entry = catalog.entry(id);
     const slots = (await form(id)).slot_keys;
     const attempt = await invoker.compose({ plane: entry.provider, id: entry.reference_id, ...splitFiles(assemble(entries, slots), executionConfig.files.key) });
     if (!("error" in attempt)) { invoker.release(attempt.composed); return undefined; }
     const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
-    const own = ownViolations(violations, substituted, slots);
-    if (violations.length > 0 ? own.length === 0 : substituted.some((member) => requestAddress(member)?.section === planningConfig.refs.body_section)) return undefined;
+    const own = ownViolations(violations, substituted, slots, placed);
+    if (violations.length > 0 ? own.length === 0 : [...substituted, ...placed].some((member) => requestAddress(member)?.section === planningConfig.refs.body_section)) return undefined;
     const key = own[0]?.key;
     return { says: executionViolationsSay({ ...attempt.error, violations: own }), ...(typeof key === "string" ? { member: requestMember(key) } : {}) };
   }

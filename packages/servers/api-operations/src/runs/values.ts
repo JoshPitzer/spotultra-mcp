@@ -1,4 +1,4 @@
-import { readPath, requestAddress, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isUnder, readPath, requestAddress, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 
 const { addresses } = sourcesConfig;
 
@@ -76,9 +76,15 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   write(next, name, body.slice(end), value, member, spread, unplaced);
 }
 
-export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>): T[] {
+function unindexed(path: string): string {
+  const { index_open: open, index_close: close } = shared.addresses;
+  return path.split(open).map((part, at) => at === 0 ? part : part.slice(part.indexOf(close))).join(open);
+}
+
+export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>, placed: Iterable<string> = []): T[] {
   const stood = new Set([...substituted].flatMap((member) => [slotKeyOf(member, slotKeys) ?? member, ...slotKeysWithin(member, slotKeys).map((inner) => inner.key)]));
-  return violations.filter((violation) => !stood.has(String(violation.key ?? "")));
+  const held = [...placed].flatMap((member) => { const address = requestAddress(member); return address === undefined ? [] : [address.path]; });
+  return violations.filter((violation) => !stood.has(String(violation.key ?? "")) && !held.some((path) => isUnder(unindexed(String(violation.path ?? "")), path)));
 }
 
 export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>, unplaced: string[] = []): Record<string, unknown> {
