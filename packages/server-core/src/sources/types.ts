@@ -365,6 +365,12 @@ export interface ListEntry {
   readonly key?: readonly string[] | null;
   readonly name?: string | null;
   readonly match_on?: readonly string[];
+  readonly restates?: readonly RestatedInput[];
+}
+
+export interface RestatedInput {
+  readonly member: string;
+  readonly input: string;
 }
 
 interface ChoiceBranch {

@@ -3,6 +3,7 @@ import { KEYS, executionConfig, interleave, isObject, resolveSelect, selectedRec
 import type { ProgressItem, ReadStepCapability, RunProgressState } from "./state.js";
 import { runsConfig } from "./config.js";
 import { recordOrigin } from "./run-facts.js";
+import { restatedMembers, withoutRestated } from "./restated-inputs.js";
 import { kinComplete } from "./match.js";
 import { RunStop } from "./run-errors.js";
 import type { ListRead, OwnRead } from "./types.js";
@@ -42,8 +43,10 @@ export class RunReadStep {
       this.run.ownReads.set(goal.key, gathered);
       read = { ...read, records: [...matched.records] };
     }
+    const selected = read === undefined ? [] : this.selected(goal);
+    const restated = read === undefined || selected.length > 0 ? [] : restatedMembers(list!, this.run.plan.inputs.filter((input) => input.step === goal.key), entries, item.identity);
     const shown = read === undefined ? undefined : read.records.map((record) => {
-      const view = selectedRecord(record, list![KEYS.records], this.selected(goal));
+      const view = withoutRestated(selectedRecord(record, list![KEYS.records], selected), restated);
       const origin = recordOrigin(this.run, record);
       if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
       return view;
