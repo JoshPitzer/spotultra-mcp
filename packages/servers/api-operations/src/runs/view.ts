@@ -113,7 +113,8 @@ function followUps(run: RunView): JsonObject {
 export function goalResults(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
-  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key)).map((step) => {
+  const { single } = runProjection(run);
+  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key) && step.key !== single).map((step) => {
     const page = readView(run, { [readNames.step]: step.key });
     return [step.key, {
       [sections.total]: page[sections.total] ?? null, [sections.records]: page[sections.records] ?? page[sections.results] ?? [],

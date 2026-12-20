@@ -1,7 +1,7 @@
 import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles, type PlanStep } from "../planning/execution-contract.js";
-import { appliesToItem, readOnly, repeatedSteps } from "./run-facts.js";
+import { appliesToItem, readOnly, readsSet, repeatedSteps } from "./run-facts.js";
 import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
@@ -72,19 +72,25 @@ export function multiStepGoal(run: RunView): boolean {
   return items.length === 1 && run.plan.set === undefined && !run.plan.sets && Object.keys(itemOutcomes(run, items[0]!)).length > 1;
 }
 
-function singleResult(run: RunView): JsonObject | undefined {
+interface SingleResult {
+  readonly step: string;
+  readonly result: JsonObject;
+}
+
+function singleResult(run: RunView): SingleResult | undefined {
   const items = run.items ?? [];
   if (items.length !== 1 || multiStepGoal(run)) return undefined;
   const goals = run.plan.steps.filter((step) => step.role === roles.goal);
-  const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
-  return last?.result === undefined ? undefined : last.result as JsonObject;
+  const last = [...goals].reverse().find((step) => items[0]!.steps.get(step.key)?.result !== undefined);
+  return last === undefined ? undefined : { step: last.key, result: items[0]!.steps.get(last.key)!.result as JsonObject };
 }
 
-export function runProjection(run: RunView): { questions: boolean; result?: JsonObject; repeated: RepeatedReads } {
+export function runProjection(run: RunView): { questions: boolean; result?: JsonObject; single?: string; repeated: RepeatedReads } {
   const empty: RepeatedReads = { per: new Map<RunItemView, JsonObject>() };
   if (run.discarded !== undefined) return { questions: false, repeated: empty };
   const repeated = run.fileRun === undefined ? repeatedReads(run) : empty;
   const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
-  const result = run.plan.sets ? repeated.result : singleResult(run) ?? repeated.result ?? nothing;
-  return { questions: run.questions.length > 0, repeated, ...(result === undefined ? {} : { result }) };
+  const alone = run.plan.sets ? undefined : singleResult(run);
+  const result = run.plan.sets ? repeated.result : readsSet(run) ? repeated.result ?? alone?.result ?? nothing : alone?.result ?? repeated.result ?? nothing;
+  return { questions: run.questions.length > 0, repeated, ...(result === undefined ? {} : { result }), ...(alone !== undefined && result === alone.result ? { single: alone.step } : {}) };
 }
