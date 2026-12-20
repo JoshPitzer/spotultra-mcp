@@ -7,7 +7,7 @@ test("chain fixture exports and catalog documents stay stable", () => {
   assert.deepEqual(Object.keys(fixtures), ["completed", "connectionHandlers", "connections", "context", "datasets", "datasources", "documentOf", "enums", "fakeInvoker", "folders", "gateways", "groups", "items", "kinDocument", "kinForward", "kinOperations", "listHandlers", "namedConnections", "noKin", "operationIds", "otherContext", "planningCorpus", "refreshHandlers", "refreshes", "reports", "roleAssignments", "roleHandlers", "rulesDocument", "shape", "sources", "stages", "workspaces"]);
   const corpus = fixtures.planningCorpus();
   const loaded = fixtures.operationIds.map((id) => corpus.valueSource(id));
-  assert.equal(createHash("sha256").update(JSON.stringify(loaded)).digest("hex"), "9d26b13b215635519f6d29e96ee25fbf36d676630b123eac7666118979f1ba11");
+  assert.equal(createHash("sha256").update(JSON.stringify(loaded)).digest("hex"), "4d2b55dbad084bdf98253517941e4dd49bac61f528f66cc136e9a24f3d84b087");
   assert.equal(fixtures.documentOf("fabric/2").members[0].source, fixtures.sources.workspaces);
   assert.equal(corpus.valueSource("fabric/2").document.members[0].source, fixtures.sources.workspaces);
   assert.equal(corpus.kin, fixtures.noKin);
@@ -76,7 +76,7 @@ test("rules fixtures preserve vocabulary, fields and array identity per fresh do
   assert.deepEqual(first, {
     document: fixtures.shape.documents.rules,
     kinds: Object.fromEntries(fixtures.shape.vocabularies.kind.map((kind) => [kind, "meaning"])),
-    meanings: "meanings", encoded: "encoded",
+    meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
     ...Object.fromEntries(lists.map((key) => [key, ["rule"]])),
     basis: "basis",
   });

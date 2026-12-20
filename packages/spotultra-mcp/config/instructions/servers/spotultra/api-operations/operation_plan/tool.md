@@ -29,6 +29,7 @@ Only when present:
 
 | Key | Do |
 |---|---|
+| `if_omitted`, keyed by ref | What the service does when that optional ref is left out: applies `value`, takes the value of the `from` ref, or `effect`. Leave the ref out when that meets the request; answer it otherwise. For an optional ref not listed, the plan has no verified statement of what happens when it is left out. |
 | `read_as` rows `[ref, value, word]` | A value read from the person's word: tell the person when it is not plainly what they said. |
 | `unchecked` rows `[ref, value, lists]` | A value naming an existing thing, used unchecked. With `lists`, the person named the record: answer `match`. Otherwise confirm the value with the person. |
 | `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |

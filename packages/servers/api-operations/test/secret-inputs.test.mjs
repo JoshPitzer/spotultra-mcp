@@ -133,11 +133,11 @@ test("a plan's optional input that takes an address states the condition, and a 
 const rules = (shape) => {
   const lines = ["rule"];
   return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
   };
 };
-const person = (name, required) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test" });
+const person = (name, required) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
 const synthetic = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "91", operation: "Links_CreateLink", method: "POST", path: "/v1/links", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
   body: {

@@ -12,6 +12,7 @@ interface ObjectShape {
   readonly select?: string;
   readonly shapes?: Readonly<Record<string, string>>;
   readonly one_of?: readonly string[];
+  readonly present_when?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
 const { shape, errors } = sourcesConfig;
@@ -85,6 +86,9 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       checkType(value, types.list + shape.type_separator + rest, path, out);
       return;
     case types.json:
+      return;
+    case types.constant:
+      if (JSON.stringify(value) !== rest) out.add(text.wrong_type, [type, path]);
       return;
     case types.scalar:
       if (!scalar(value)) out.add(text.wrong_type, [type, path]);
@@ -177,6 +181,12 @@ function checkObject(value: unknown, name: string, path: string, out: Violations
   if (exclusive !== undefined && exclusive.filter((key) => Object.hasOwn(value, key)).length !== 1) out.add(text.exactly_one, [exclusive.join(text.list_separator), path]);
   const atMostOne = definition.at_most_one_of;
   if (atMostOne !== undefined && atMostOne.filter((key) => Object.hasOwn(value, key)).length > 1) out.add(text.at_most_one, [atMostOne.join(text.list_separator), path]);
+  for (const [key, when] of Object.entries(definition.present_when ?? {})) {
+    const due = Object.entries(when).every(([other, expected]) => value[other] === expected);
+    const where = Object.entries(when).map(([other, expected]) => other + text.condition_equals + JSON.stringify(expected)).join(text.list_separator);
+    if (due && !Object.hasOwn(value, key)) out.add(text.present_missing, [key, where, path]);
+    if (!due && Object.hasOwn(value, key)) out.add(text.present_refused, [key, where, path]);
+  }
 }
 
 export function shapeViolations(value: unknown, shapeName: string, limit: number): readonly string[] {

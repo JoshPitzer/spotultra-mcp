@@ -19,7 +19,7 @@ const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 const text = (name, extra = {}) => ({ name, type: "string", ...extra });
@@ -50,7 +50,7 @@ const contracts = {
     query_parameters: { members: [text("$select", { required: true, fixed_value: "id,displayName" })] }, response: listed([text("id"), text("displayName")]),
   },
 };
-const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
+const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...(required || kind === "runtime" ? {} : { if_omitted: { documented: false, basis: "rule:test" } }), ...extra });
 const workspaceMember = member("path_parameters:workspaceId", true, "person");
 const tables = {
   operation: "fabric/61", collection: tablesPath, scope: "caller", records: "response:value[]", identity: "response:value[].name", name: "response:value[].name",

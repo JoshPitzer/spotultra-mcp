@@ -58,7 +58,7 @@ function list(records, show, conditions, paging = { by: "none" }) {
 }
 
 function member(name, required, kind, extra = {}) {
-  return { member: name, required, kind, basis: "rule:test", ...extra };
+  return { member: name, required, kind, basis: "rule:test", ...(required || kind === "runtime" ? {} : { if_omitted: { documented: false, basis: "rule:test" } }), ...extra };
 }
 
 const exportContext = [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }, { input: "path_parameters:reportId", from: "path_parameters:reportId" }];

@@ -324,6 +324,7 @@ export interface Plan {
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly unopened: readonly UnopenedChoice[];
+  readonly if_omitted: Readonly<Record<string, JsonObject>>;
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;

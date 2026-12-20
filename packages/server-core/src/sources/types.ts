@@ -27,7 +27,7 @@ type AcceptsFrom = "person" | "gap";
 
 export type ChoiceApplies = "always" | "when-present";
 
-export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "several" | "plural" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
+export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "several" | "plural" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map" | "constant";
 
 export interface Paging {
   readonly by: PagingMode;
@@ -272,6 +272,31 @@ interface PersonForm {
   readonly named?: string;
 }
 
+export interface OmittedValue {
+  readonly value: JsonValue;
+  readonly basis: string;
+  readonly evidence: string;
+}
+
+export interface OmittedFrom {
+  readonly from: string;
+  readonly basis: string;
+  readonly evidence: string;
+}
+
+export interface OmittedEffect {
+  readonly effect: string;
+  readonly basis: string;
+  readonly evidence: string;
+}
+
+export interface OmissionUndocumented {
+  readonly documented: false;
+  readonly basis: string;
+}
+
+export type Omission = OmittedValue | OmittedFrom | OmittedEffect | OmissionUndocumented;
+
 export interface ValueMember {
   readonly member: string;
   readonly required: boolean;
@@ -291,6 +316,7 @@ export interface ValueMember {
   readonly default?: PersonDefault;
   readonly sign_in_name?: SignInName;
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
+  readonly if_omitted?: Omission;
 }
 
 interface ConditionFilter {
@@ -474,6 +500,18 @@ export function isGapResource(resource: IdentitySource | GapResource | undefined
 
 export function isIdentitySource(source: ValueMember["source"]): source is IdentitySource {
   return source !== undefined && KEYS.operation in source && KEYS.records in source;
+}
+
+export function isOmittedValue(statement: Omission): statement is OmittedValue {
+  return KEYS.value in statement;
+}
+
+export function isOmittedFrom(statement: Omission): statement is OmittedFrom {
+  return KEYS.from in statement;
+}
+
+export function isOmittedEffect(statement: Omission): statement is OmittedEffect {
+  return KEYS.effect in statement;
 }
 
 export function takesList(member: ValueMember): boolean {
