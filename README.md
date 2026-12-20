@@ -1,5 +1,7 @@
 # SpotUltra MCP
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18408/badge)](https://www.bestpractices.dev/projects/18408)
+
 **One MCP for Power BI, Fabric and OneLake, covering far more than Microsoft's own MCP tools.**
 
 Hand your AI assistant whole jobs across your tenant, and get back the answer instead of a transcript of every step. Ask for "the refresh history of every semantic model in every workspace I can access." SpotUltra works out the steps, finds the workspaces and models, and runs the job on the server. In our test across 69 workspaces, that took 73 requests to Microsoft but only 6 calls from the assistant, and none of the workspace lists entered the conversation.
