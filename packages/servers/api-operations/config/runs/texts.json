@@ -781,6 +781,11 @@
     " (",
     "), on the same path."
   ],
+  "accepted_read_record": [
+    " The operation that reads the record this one acts on is ",
+    " (",
+    ")."
+  ],
   "member_not_returned": [
     " The list returns no ",
     " for any of its ",

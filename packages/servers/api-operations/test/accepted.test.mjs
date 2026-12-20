@@ -95,6 +95,43 @@ test("the accepted note names a read on the same path for the writes that have o
   }
 });
 
+test("an accepted write with no read on its own path names the read of the record it acts on, one step up its path, and a write that has a read on its own path does not", async (t) => {
+  const api = await corpusRuntime(t, async () => json(undefined, 404));
+  const accepted = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
+    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
+    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
+  });
+  const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
+  const acting = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) === undefined);
+  assert.ok(acting.length >= 2, String(acting.length));
+  for (const entry of acting) {
+    const read = acceptedReads.readOfRecord(entry.id);
+    assert.notEqual(read, undefined, `${entry.id}: ${entry.path}`);
+    assert.equal(api.catalog.entry(read.id).path, entry.path.slice(0, entry.path.lastIndexOf("/")), entry.id);
+    assert.equal(api.catalog.entry(read.id).effect, "read");
+  }
+});
+
+test("the note of a write the service only accepts names the read of the record it acts on when nothing on its own path reads it", async (t) => {
+  const workspace = { id: "aaaaaaaa-0000-4000-8000-000000000001", displayName: "Acted On", type: "Workspace" };
+  const capacity = { id: "bbbbbbbb-0000-4000-8000-000000000002", displayName: "Capacity One", sku: "F2", state: "Active", region: "West" };
+  const api = await corpusRuntime(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (init.method === "GET" && path === "/v1/workspaces") return json({ value: [workspace] });
+    if (init.method === "GET" && path === "/v1/capacities") return json({ value: [capacity] });
+    if (init.method === "POST" && path.endsWith("/assignToCapacity")) return json(undefined, 202);
+    return json({ errorCode: "NotFound" }, 404);
+  });
+  const request = { goal: { operations: ["fabric/153"] }, answers: { "g1/path_parameters:workspaceId": { match: { displayName: workspace.displayName } }, "g1/body:capacityId": { match: { displayName: capacity.displayName } } } };
+  const pending = await settledRun(api, request, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
+  const read = createAcceptedReads(api.catalog, api.planning.operation).readOfRecord("fabric/153");
+  assert.match(done.outcome.notes[0], new RegExp(`The operation that reads the record this one acts on is ${read.id.replace("/", "\\/")} \\(${read.name}\\)\\.$`, "u"));
+  assert.doesNotMatch(done.outcome.notes[0], /on the same path/u);
+});
+
 test("every write the corpus declares as only accepted is told apart from the form, and every other write is not; a write that is tracked is not called accepted-only", async (t) => {
   const api = await corpusRuntime(t, async () => json(undefined, 404));
   const counts = { accepted: 0, other: 0 };

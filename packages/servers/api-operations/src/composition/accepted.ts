@@ -8,12 +8,19 @@ const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: seg
 const escaped = pattern(compositionConfig.formats.location.escaped);
 
 export function createAcceptedReads(catalog: OperationCatalog, describe: (id: string) => PlanningOperation | undefined): AcceptedReads {
+  function readAtPath(id: string, pathOf: (written: string) => string): PlanningOperation | undefined {
+    const written = catalog.list().find((candidate) => candidate.id === id);
+    const path = written === undefined ? undefined : pathOf(written.path);
+    const reads = written === undefined ? [] : catalog.list().filter((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === path);
+    const read = reads.find((candidate) => candidate.deprecated === undefined) ?? reads[0];
+    return read === undefined ? undefined : describe(read.id);
+  }
   return {
     readOnPath(id: string) {
-      const written = catalog.list().find((candidate) => candidate.id === id);
-      const reads = written === undefined ? [] : catalog.list().filter((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
-      const read = reads.find((candidate) => candidate.deprecated === undefined) ?? reads[0];
-      return read === undefined ? undefined : describe(read.id);
+      return readAtPath(id, (written) => written);
+    },
+    readOfRecord(id: string) {
+      return readAtPath(id, (written) => written.slice(0, Math.max(written.lastIndexOf(shared.paths.separator), 0)));
     },
     readAt(location: string) {
       let target: URL;

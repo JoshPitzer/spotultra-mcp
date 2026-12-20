@@ -5,6 +5,7 @@ import type { RunDisk } from "./persistence-contracts.js";
 
 export interface AcceptedReads {
   readOnPath(operation: string): PlanningOperation | undefined;
+  readOfRecord?(operation: string): PlanningOperation | undefined;
   readAt(location: string): { readonly operation: PlanningOperation; readonly values: Readonly<Record<string, string>> } | undefined;
 }
 
