@@ -60,7 +60,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   try {
     const kin = await loadApiKin(corpus);
     const enabled = createPlanningEligibility(catalog, (resource) => input.credentials.optional?.(resource));
-    const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
+    const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings, executor.invoker);
     const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
     const started = Date.now();
     const kept = disk === undefined ? [] : await removeExpired(disk, started);

@@ -15,6 +15,7 @@ import { PlanResultBuilder } from "./build-result.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { tokenBound } from "./references.js";
 import { validRefsView } from "./view.js";
+import { rehearsePlan } from "./rehearsal.js";
 
 const { errors, refs } = planningConfig;
 
@@ -82,6 +83,7 @@ class Planner {
     const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key) && !unused.includes(key));
     const plan = this.output.result(unused);
     if (unknown !== undefined) refuse(errors.ref_unknown, [], { [refs.replies.ref]: unknown, [refs.replies.reply]: validRefsView(plan, this.forms.refRows(this.registry.inputs, this.inputPlanner.proposals, this.inputPlanner.readConditions, this.inputPlanner.answeredReads)) });
+    await rehearsePlan(this.corpus, plan);
     return plan;
   }
 }

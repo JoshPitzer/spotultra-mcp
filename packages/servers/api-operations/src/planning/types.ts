@@ -410,7 +410,18 @@ export interface PlanningForm {
   declaredScope?(member: string): DeclaredScope | undefined;
 }
 
+export interface RehearsalEntry {
+  readonly member: string;
+  readonly value: JsonValue;
+}
+
+export interface RehearsalRefusal {
+  readonly says: string;
+  readonly member?: string;
+}
+
 export interface PlanningCorpus {
+  rehearse?(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[]): Promise<RehearsalRefusal | undefined>;
   readonly layer: ValueSourceLayer;
   readonly kin: KinLayer;
   operation(id: string): PlanningOperation | undefined;

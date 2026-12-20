@@ -76,6 +76,11 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   write(next, name, body.slice(end), value, member, spread, unplaced);
 }
 
+export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>): T[] {
+  const stood = new Set([...substituted].flatMap((member) => [slotKeyOf(member, slotKeys) ?? member, ...slotKeysWithin(member, slotKeys).map((inner) => inner.key)]));
+  return violations.filter((violation) => !stood.has(String(violation.key ?? "")));
+}
+
 export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>, unplaced: string[] = []): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   const spread: Spread[] = [];
