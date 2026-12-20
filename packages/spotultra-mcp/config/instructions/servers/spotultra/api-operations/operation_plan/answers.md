@@ -1,6 +1,6 @@
 Forms used less often. The others are in the tool instructions.
 
-- `each` (an input holding several IDs, or a `written_lists` list): one object per element. `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`. In a `written_lists` row every member is written as its plain value, never as `{"value":...}`; a file member takes `{"file":"<path>"}`: `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"loader.ipynb"},"payloadType":"InlineBase64"}]}`
+- `each` (an input holding several IDs, or a `written_lists` list): one object per element. `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`. In a `written_lists` row every member is written as its plain value, never as `{"value":...}`; a file member takes `{"file":"<path>"}`, and where the service takes base64 (e.g. `payloadType` `InlineBase64`) the file's bytes are encoded for you while typed text must already be base64: `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"loader.ipynb"},"payloadType":"InlineBase64"}]}`
 - `file`: the content of a file in `files_to_send`. `{"file":"definition.json"}`
 - `set_of_files`: one request per file in `files_to_send`. `{"set":{"folder":"exports"}}` or `{"set":{"files":["a.json","b.json"]}}`
 - `from_record` `{set, members}`: for each record of that set, copy one of those members. `{"from_record":{"set":"g1/path_parameters:notebookId","member":"displayName"}}`
