@@ -12,14 +12,14 @@ import type { RunCatalog } from "./execution-catalog.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunTrackedReads } from "./execution-tracked-reads.js";
-import { TraversalOutcome, type RunStepResults, type PassOverStep } from "./execution-step-results.js";
+import { TraversalOutcome, type RunStepResults, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
 
 const { limits, texts } = runsConfig;
 const invoked = executionConfig.invoke.statuses;
 const argumentNames = executionConfig.arguments;
 
 export class RunReadStep {
-  constructor(private readonly run: ReadStepCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight">, private readonly catalog: Pick<RunCatalog, "ownList" | "preparedForm">, private readonly lists: Pick<RunLists, "readList">, private readonly selection: Pick<RunSelection, "matching" | "holds">, private readonly trackedReads: Pick<RunTrackedReads, "tracked" | "read">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep) {}
+  constructor(private readonly run: ReadStepCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight">, private readonly catalog: Pick<RunCatalog, "ownList" | "preparedForm">, private readonly lists: Pick<RunLists, "readList">, private readonly selection: Pick<RunSelection, "matching" | "holds">, private readonly trackedReads: Pick<RunTrackedReads, "tracked" | "read">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep, private readonly passGone: PassGoneParent) {}
 
   async execute(item: ProgressItem, goal: PlanStep, values: Record<string, unknown>, entries: MemberValue[], waitsOn: readonly string[]): Promise<TraversalOutcome> {
     if (waitsOn.length) return TraversalOutcome.Stall;
@@ -32,6 +32,7 @@ export class RunReadStep {
       if (error instanceof RunStop && error.outcome !== undefined) {
         this.results.record(item, goal, error.outcome);
         await this.results.settle(item, goal);
+        if (this.passGone(item, goal, error.outcome)) return TraversalOutcome.Break;
       }
       throw error;
     }

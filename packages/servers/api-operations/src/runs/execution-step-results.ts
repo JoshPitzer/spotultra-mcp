@@ -14,6 +14,7 @@ const headerNames = shared.http.headers;
 
 export enum TraversalOutcome { Continue, Break, Stall, Return }
 export type PassOverStep = (item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome) => boolean;
+export type PassGoneParent = (item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome) => boolean;
 
 export class RunStepResults {
   constructor(private readonly run: StepResultsCapability, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly acceptedReads: AcceptedReads | undefined, private readonly tokens: Pick<RunTokens, "written" | "handleTokens" | "extract">) {}

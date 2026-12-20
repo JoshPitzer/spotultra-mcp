@@ -171,7 +171,7 @@ export function choiceItem(run: Pick<RunView, "items" | "plan">, question: Quest
   return item !== undefined && choiceScope(run, item, step) === facts.selection_scope ? item : undefined;
 }
 
-export function readOnly(run: RunView): boolean {
+export function readOnly(run: Pick<RunView, "plan">): boolean {
   return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === catalogConfig.effects.write);
 }
 
