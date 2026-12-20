@@ -8,7 +8,7 @@ Runs a plan: its operations, repeated per record where the plan says, stopping f
 
 - The plan's `goal` and `answers`, and a new random `start_token`: the same token returns the same run, even after it ended, so a start that errored or timed out can be repeated unchanged. Without one, a repeated start starts a second run. A new run, after a discard or stop too, takes a new token.
 - Optional: `select`, `max_items`, `max_bytes` (parameters).
-- With every ref known, a run may start without a plan call. `plan_not_runnable`: a question is open; call `operation_plan` with the same goal and answers.
+- With every ref known, a run may start without a plan call. `plan_not_runnable`: a question is open or an input is blocked; `reply` holds them as `operation_plan` returns them: answer and start again.
 
 ## Next call
 
