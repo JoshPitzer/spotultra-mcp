@@ -128,6 +128,12 @@ function readTargets(run: RunView): JsonObject {
   return lookedUp(run, new Set(run.plan.steps.filter((step) => step.role === roles.goal).map((step) => step.key)));
 }
 
+export function runningView(run: RunView): JsonObject {
+  const items = run.items ?? [];
+  const { counts } = progress(run, items, setTargets(run));
+  return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run, run.confirmation !== undefined) };
+}
+
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };

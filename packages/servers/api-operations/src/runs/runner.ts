@@ -8,7 +8,7 @@ import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, ownerKey, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
-import { goalResults, runView } from "./view.js";
+import { goalResults, runView, runningView } from "./view.js";
 import type { RunnerDependencies, OwnedRunner } from "./runner-types.js";
 import { Execution } from "./execution.js";
 import { createRunFactory } from "./run-creation.js";
@@ -85,8 +85,9 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
   }
   const refreshing = new Map<string, { original: Confirmation; done: Promise<RunState>; withdrawn?: true }>();
   function view(run: RunState, held = false): JsonObject {
-    const shown = statusView(run);
-    if (!working.holds(run.id) && run.status !== running) return shown;
+    if (!working.holds(run.id) && run.status !== running) return statusView(run);
+    updateRecordProgress(run);
+    const shown = runningView(run);
     return held ? { ...shown, status: running } : { ...shown, status: running, wait_seconds: limits.wait_seconds };
   }
   async function settle(run: RunState, signal: AbortSignal): Promise<JsonObject> {
