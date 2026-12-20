@@ -1,5 +1,6 @@
 import { runRequestMembers } from "../protocol/runs.js";
-import { planRequestMembers, roles } from "../planning/execution-contract.js";
+import { buildPlan, parsePlanRequest, planRequestMembers, planView, replyMembers, roles } from "../planning/execution-contract.js";
+import { plannedConditions } from "./condition-sentences.js";
 import { ApiOperationsError, executionConfig, interleave, resolveSelect, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";
@@ -27,7 +28,10 @@ export function createStartRequestHandler(deps: RunnerDependencies, { plan, fres
     const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
     if (repeated !== undefined) return settle(repeated, signal);
     const computed = await plan(request);
-    if (!computed.plan.runnable) refuse(errors.not_runnable);
+    if (!computed.plan.runnable) {
+      const asked = await buildPlan(deps.corpus, parsePlanRequest({ [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }) }));
+      throw new ApiOperationsError(errors.not_runnable.code, errors.not_runnable.message, { [replyMembers.reply]: { ...planView(asked), ...plannedConditions(asked) } });
+    }
     const projection: Record<string, unknown> = {};
     for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
     const selecting = projection[argumentNames.select];
