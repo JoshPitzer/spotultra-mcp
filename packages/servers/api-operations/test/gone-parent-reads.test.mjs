@@ -67,7 +67,9 @@ test("a read over a set carries on past a parent the service reports as not foun
     const denied = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     assert.equal(state.reads.length, 1, `${entry.id}: a refusal that is not a missing parent stops the run`);
     assert.deepEqual([denied.status, denied.error?.code], ["stopped", "failed"], `${entry.id}: ${JSON.stringify(denied.error)}`);
-    assert.deepEqual(itemRows(denied).map((item) => item.outcome), ["failed", "not_sent"], entry.id);
+    assert.deepEqual([itemRows(denied).map((item) => [item.id, item.outcome]), denied.counts.records, denied.not_completed], [[[parents[0], "failed"]], { failed: 1, not_sent: 1 }, undefined], `${entry.id}: the parent that was never read is counted and has no entry`);
+    const unfinished = await settledRun(api, { run_id: denied.run_id, read: { not_completed: true } }, signal);
+    assert.deepEqual(unfinished.not_completed.map((item) => [item.id, item.state]), [[parents[0], "failed"], [parents[1], "not_sent"]], `${entry.id}: read still names the parent that was never read`);
     proven += 1;
   }
   t.diagnostic(`${proven} lists proven`);

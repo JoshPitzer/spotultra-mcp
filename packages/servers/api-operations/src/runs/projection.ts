@@ -1,7 +1,7 @@
 import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles, type PlanStep } from "../planning/execution-contract.js";
-import { appliesToItem, readOnly, readsSet, repeatedSteps } from "./run-facts.js";
+import { appliesToItem, readOnly, readsSet, repeatedSteps, unreachedRead } from "./run-facts.js";
 import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
@@ -24,7 +24,8 @@ function nothingRead(steps: readonly PlanStep[], item: RunItemView): boolean {
 
 function shownItems(run: RunView, steps: readonly PlanStep[]): readonly RunItemView[] {
   const items = run.items ?? [];
-  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? items : items.filter((item) => !nothingRead(steps, item));
+  const reached = items.filter((item) => !unreachedRead(run, item));
+  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? reached : reached.filter((item) => !nothingRead(steps, item));
   return told.slice(0, limits.max_names);
 }
 

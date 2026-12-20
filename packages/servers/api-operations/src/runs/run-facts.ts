@@ -175,6 +175,10 @@ export function readOnly(run: Pick<RunView, "plan">): boolean {
   return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === catalogConfig.effects.write);
 }
 
+export function unreachedRead(run: Pick<RunView, "plan" | "recordRun" | "fileRun">, item: RunItemView): boolean {
+  return run.recordRun === undefined && run.fileRun === undefined && readOnly(run) && [...item.steps.values()].every((result) => result.outcome === runsConfig.codes.outcomes.not_sent);
+}
+
 export function readsSet(run: Pick<RunView, "plan">): boolean {
   return run.plan.set !== undefined && readOnly(run);
 }

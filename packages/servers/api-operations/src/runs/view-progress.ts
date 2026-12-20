@@ -2,6 +2,7 @@ import type { RunView, RunItemView, StateView } from "./state.js";
 import type { JsonObject } from "@spotultra/server-core";
 import { bytePage, pageBytes, unfinished, type Targets } from "./view-common.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
+import { unreachedRead } from "./run-facts.js";
 import { runsConfig } from "./config.js";
 import type { RecordRun } from "./types.js";
 
@@ -39,7 +40,7 @@ export function progress(run: RunView, items: readonly RunItemView[], targets: T
     for (const [step, outcome] of Object.entries(outcomes)) tally(steps[step] ??= {}, String(outcome));
     if (!settled(state)) {
       openCount += 1;
-      if (open.length < limits.max_names && !rows.has(item)) open.push(unfinished(run, item, targets)!);
+      if (open.length < limits.max_names && !rows.has(item) && !unreachedRead(run, item)) open.push(unfinished(run, item, targets)!);
     }
   }
   return { counts: { records, steps }, ...(openCount ? { not_completed_count: openCount, ...(open.length ? { [sections.not_completed]: run.fileRun === undefined ? open : bytePage(open, pageBytes(run)) } : {}) } : {}) };

@@ -29,7 +29,8 @@ test("run status and paged reads use the same configured item and unfinished col
   for (const stage of ["ordinary", "files", "records"]) {
     const run = deps.store.create(ownerKey(context), (id) => factory.fresh(id, ownerKey(context), undefined, computed, {}));
     const names = Array.from({ length: runsConfig.limits.max_names + 1 }, (_, index) => `item ${index + 1}`);
-    run.items = names.map((name, index) => ({ name, index, identity: name, steps: new Map() }));
+    const goal = run.plan.steps.find((step) => step.role === "goal").key;
+    run.items = names.map((name, index) => ({ name, index, identity: name, steps: new Map([[goal, { outcome: "refused" }]]) }));
     const review = { phase: "review", cursor: 0, reviewed: [], approved: new Map(), progress: new RecordProgress() };
     if (stage === "records") run.recordRun = review;
     if (stage === "files") run.fileRun = { ...review, totalBytes: 0 };
