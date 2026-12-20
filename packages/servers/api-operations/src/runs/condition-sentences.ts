@@ -96,9 +96,22 @@ export function conditionsView(entries: ReadAs): JsonObject {
   return Object.keys(refs).length ? { [members.sections.conditions_read_as]: refs } : {};
 }
 
+export interface SetConditions {
+  readonly ref: string;
+  readonly records: string;
+  readonly where: readonly SetCondition[];
+}
+
+export function setConditions(plan: Pick<Plan, "inputs" | "steps">): readonly SetConditions[] {
+  return plan.inputs.flatMap((input) => {
+    const records = plan.steps.find((step) => step.key === input.ref)?.source?.[KEYS.records];
+    return input.binding?.kind === bindings.set && records !== undefined ? [{ ref: input.ref, records, where: input.binding.where }] : [];
+  });
+}
+
 export function plannedConditions(plan: Plan): JsonObject {
   const context: SentenceContext = { steps: plan.steps };
   const own = plan.steps.map((step) => [ownListRef(step.key), readAs(context, step.own?.source[KEYS.records], step.own?.where ?? [])] as const);
-  const sets = plan.inputs.map((input) => [input.ref, input.binding?.kind === bindings.set ? readAs(context, plan.steps.find((step) => step.key === input.ref)?.source?.[KEYS.records], input.binding.where) : []] as const);
+  const sets = setConditions(plan).map((set) => [set.ref, readAs(context, set.records, set.where)] as const);
   return conditionsView([...own, ...sets]);
 }
