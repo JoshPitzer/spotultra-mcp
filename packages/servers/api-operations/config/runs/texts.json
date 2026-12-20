@@ -407,6 +407,19 @@
     ": ",
     ""
   ],
+  "step_failed": [
+    "",
+    " failed: HTTP ",
+    ", code ",
+    "",
+    "."
+  ],
+  "step_not_sent": [
+    "",
+    " was not sent: code ",
+    "",
+    "."
+  ],
   "caller_scope_of": [
     "Only the records of ",
     " that the signed-in account can access were read."

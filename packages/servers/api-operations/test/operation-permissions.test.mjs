@@ -49,7 +49,7 @@ test("the catalog describes permissions and 403 advice distinguishes granted alt
   const first = await call(id, input);
   assert.equal(first.http_status, 403);
   assert.equal(first.scope_requirements_met, true);
-  assert.deepEqual(first.missing_scope_groups, []);
+  assert.deepEqual([first.missing_scope_groups, first.not_granted, first.granted_scopes, first.required_scopes, first.scope_requirements], [undefined, undefined, undefined, undefined, undefined]);
   assert.match(first.scope_hint, /meets the documented/u);
   grant = ["Workspace.ReadWrite.All"];
   const partial = await call("fabric/153", { ...input, "body:capacityId": guid(2) });

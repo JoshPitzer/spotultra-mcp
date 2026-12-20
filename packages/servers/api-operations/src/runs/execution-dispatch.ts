@@ -21,6 +21,7 @@ import { executionUnsigned, executionSignInPause } from "./execution-interruptio
 import { RunReadStep } from "./execution-read-step.js";
 import { RunWriteStep } from "./execution-write-step.js";
 import { RunStepResults, TraversalOutcome, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
+import { executionStepSays } from "./execution-failures.js";
 
 const { codes, texts } = runsConfig;
 const statuses = codes.statuses;
@@ -182,7 +183,7 @@ export class RunDispatch {
     }
     this.lifecycle.status(outcome.status === invoked.failed || outcome.status === invoked.refused ? statuses.failed : statuses.stopped);
     const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
-    this.lifecycle.stop({ reason: outcome.status, detail: where });
+    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(where, goal.operation, outcome) });
     this.release(texts.not_sent);
   }
 }

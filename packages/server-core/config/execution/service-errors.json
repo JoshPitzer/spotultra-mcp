@@ -29,6 +29,10 @@
       "Microsoft's reason for this refusal is ",
       ", which does not name a permission, so this is not reported as a missing scope. The scopes Microsoft documents for the operation are listed in required_scopes for reference."
     ],
+    "other_reason_met": [
+      "Microsoft's reason for this refusal is ",
+      ", which does not name a permission, and the signed-in account holds the scopes Microsoft documents for this operation."
+    ],
     "all_granted": [
       "The signed-in account holds every scope Microsoft documents for this operation, so this refusal is not a missing permission. Microsoft's reason: ",
       "."

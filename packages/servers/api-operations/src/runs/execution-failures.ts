@@ -43,6 +43,12 @@ function executionAnswer(operation: string, outcome: InvocationOutcome, error: R
   };
 }
 
+export function executionStepSays(where: string, operation: string, outcome: InvocationOutcome): string {
+  if (outcome.error === undefined) return where;
+  const answer = executionAnswer(operation, outcome, outcome.error);
+  return answer.facts[errorMembers.http_status] === undefined ? interleave(texts.step_not_sent, [where, answer.code, answer.message]) : interleave(texts.step_failed, [where, answer.http, answer.code, answer.message]);
+}
+
 export function executionFailure(operation: string, outcome: InvocationOutcome): RunStop {
   const answer = executionAnswer(operation, outcome, outcome.error ?? {});
   return new RunStop(outcome.status, interleave(texts.read_failed, [operation, answer.http, answer.code, answer.message]), undefined, outcome, { ...answer.facts, resumable: false });

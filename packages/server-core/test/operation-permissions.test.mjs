@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { catalogConfig } from "../dist/src/catalog/config.js";
 import { loadPermissions } from "../dist/src/catalog/permissions.js";
-import { requiredScopes, satisfiesScopes, scopeAdvice } from "../dist/src/execution/scopes.js";
+import { requiredScopes, satisfiesScopes, scopeAdvice, withScopeAdvice } from "../dist/src/execution/scopes.js";
 
 const fixture = id => ({ id: "fixture/" + id, reference_id: String(id), plane: "Fixture", operation: "Read_" + id, execution_identity: "delegated_only" });
 const entry = fixture(42);
@@ -24,7 +24,8 @@ test("catalog attaches an immutable declaration to the live operation only", asy
   assert.throws(() => loaded.delegated_scopes.all_of[0].any_of.push("Other.All"));
   const details = requiredScopes(loaded, 403, {});
   assert.deepEqual(details.required_scopes, group.any_of);
-  assert.deepEqual(scopeAdvice(details, ["Fixture.Read.All"]).missing_scope_groups, []);
+  assert.deepEqual(Object.keys(scopeAdvice(details, ["Fixture.Read.All"])).sort(), ["scope_hint", "scope_requirements_met"]);
+  assert.equal(scopeAdvice(details, ["Fixture.Read.All"]).scope_requirements_met, true);
   assert.deepEqual(requiredScopes(loaded, 500, {}), {});
 });
 
@@ -110,4 +111,19 @@ test("unresolved context does not produce a definitive missing permission diagno
   assert.equal(satisfiesScopes({ kind: "inherited" }, []), false);
   assert.equal(satisfiesScopes({ kind: "application_only" }, ["Fixture.Read.All"]), false);
   assert.equal(satisfiesScopes({ kind: "none" }, []), true);
+});
+
+test("an account that holds the documented scopes is told so once, without the scope lists; one that lacks a scope, or cannot be checked, is given them", async () => {
+  const [loaded] = await read({ ...doc(valid), authority: [{ source: "fixture", statement: "User" }] });
+  const refused = { http_status: 403, error_code: "FeatureNotAvailable", ...requiredScopes(loaded, 403, {}) };
+  const held = withScopeAdvice(refused, ["Fixture.Read.All"]);
+  assert.deepEqual(Object.keys(held).sort(), ["error_code", "http_status", "scope_hint", "scope_requirements_met"]);
+  assert.equal(held.scope_requirements_met, true);
+  assert.match(held.scope_hint, /FeatureNotAvailable, which does not name a permission, and the signed-in account holds the scopes/u);
+  const lacking = withScopeAdvice(refused, []);
+  assert.deepEqual([lacking.required_scopes, lacking.not_granted, lacking.missing_scope_groups, lacking.scope_requirements_met], [group.any_of, group.any_of, [group.any_of], false]);
+  assert.deepEqual(lacking.scope_requirements, refused.scope_requirements);
+  const unchecked = withScopeAdvice(refused, undefined);
+  assert.deepEqual(unchecked.required_scopes, group.any_of);
+  assert.equal(typeof unchecked.scope_hint, "string");
 });

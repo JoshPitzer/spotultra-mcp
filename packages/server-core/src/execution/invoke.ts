@@ -23,7 +23,7 @@ import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
 import { dispatchWrite, headerTracking, withVerifiedPoll } from "./write-guard.js";
 import { appliedWrite, followedWrite, requestDigest, uncertainOutcome, writeKey, decision } from "./uncertain.js";
-import { scopeAdvice } from "./scopes.js";
+import { withScopeAdvice } from "./scopes.js";
 import { attachedServiceError } from "./service-error.js";
 
 const codes = executionConfig.codes;
@@ -88,7 +88,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
   }
   function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, signal?: AbortSignal): InvocationOutcome {
     const raw = errorDetails(error);
-    const details = { ...raw, ...observation.retry_decision, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
+    const details = { ...withScopeAdvice(raw, observation.granted), ...observation.retry_decision, ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === effects.write;
     const sent = write ? observation.write_attempted === true || observation.successful_write_response || observation.earlier_write_verified === true : observation.attempted > 0;
     const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;

@@ -371,3 +371,17 @@ test("a run of one goal step has no steps table", async () => {
   assert.equal(done.status, "completed");
   assert.equal(done.steps, undefined);
 });
+
+test("a write that the service refuses states the service's reason in the run's error message, and a write that was never sent states why it was not", async () => {
+  const refused = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "FeatureNotAvailable", error_message: "The feature is not available" } };
+  const { start, call } = setup(deleteHandlers(["m-0"], manyReports, refused));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual([done.status, done.error.code], ["failed", "failed"]);
+  assert.equal(done.error.message, "g1 for Report 0 failed: HTTP 403, code FeatureNotAvailable: The feature is not available.");
+  const unsent = { status: "refused", sent: false, error: { code: "request_too_large" } };
+  const other = setup(deleteHandlers(["m-0"], manyReports, unsent));
+  const waiting = await other.start(deleteGoal, deleteAll);
+  const stopped = await other.call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(stopped.error.message, "g1 for Report 0 was not sent: code request_too_large.");
+});

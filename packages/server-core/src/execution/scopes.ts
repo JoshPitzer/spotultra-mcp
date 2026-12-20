@@ -77,7 +77,8 @@ export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted:
   const groups = details.scope_requirements;
   if (isObject(groups) && groups.kind === scopeKinds.required && Array.isArray(groups.all_of)) {
     const { met, missing } = assess(groups.all_of as unknown as ScopeGroup[], held);
-    const scope_hint = other ?? (met === null ? settings.unresolved : met ? settings.satisfied : settings.missing_groups);
+    if (met === true) return { scope_requirements_met: met, scope_hint: other === undefined ? settings.satisfied : interleave(settings.other_reason_met, [reason!]) };
+    const scope_hint = other ?? (met === null ? settings.unresolved : settings.missing_groups);
     return { granted_scopes, not_granted, scope_requirements_met: met, missing_scope_groups: missing, scope_hint };
   }
   const code = reason ?? settings.no_code;
@@ -85,4 +86,11 @@ export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted:
     : not_granted.length === 0 ? interleave(settings.all_granted, [code])
       : interleave(settings.some_granted, [granted_scopes.join(settings.list_separator), not_granted.join(settings.list_separator), code]);
   return { granted_scopes, not_granted, scope_hint };
+}
+
+export function withScopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
+  const advice = scopeAdvice(details, granted);
+  if (advice.scope_requirements_met !== true) return { ...details, ...advice };
+  const { required_scopes: _required, scope_requirements: _requirements, ...rest } = details;
+  return { ...rest, ...advice };
 }
