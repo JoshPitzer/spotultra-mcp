@@ -516,7 +516,8 @@ test("a record whose step failed carries the service's code and message in read 
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
   assert.equal(done.status, "failed");
-  assert.equal(done.not_completed[0].failures[0].error_code, "InvalidRequest");
+  assert.equal(done.not_completed, undefined);
+  assert.equal(itemRows(done)[1].failures[0].error_code, "InvalidRequest");
   const items = await call({ run_id: started.run_id, read: { items: true } });
   assert.deepEqual(items.items[1].failures, [{ step: "g1", http_status: 200, error_code: "InvalidRequest", error_message: "Notebook content is empty" }]);
 });

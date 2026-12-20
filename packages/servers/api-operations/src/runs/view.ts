@@ -86,9 +86,10 @@ function outcomeShown(run: RunView, view: JsonObject): boolean {
 function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, repeated: ReturnType<typeof runProjection>["repeated"]): JsonObject {
   const items = run.items ?? [];
   if (items.length > 1 || run.plan.set !== undefined) {
-    const shown = (repeated.rows ?? capped(items)).map((item) => itemRow(itemView(run, item, targets, repeated.per)));
+    const listed = repeated.rows ?? capped(items);
+    const shown = listed.map((item) => itemRow(itemView(run, item, targets, repeated.per)));
     const paged = run.fileRun === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run));
-    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets) };
+    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets, new Set(listed.slice(0, paged.length))) };
   }
   if (items.length !== 1) return {};
   const view = itemView(run, items[0]!, targets);
@@ -130,7 +131,7 @@ function readTargets(run: RunView): JsonObject {
 
 export function runningView(run: RunView): JsonObject {
   const items = run.items ?? [];
-  const { counts } = progress(run, items, setTargets(run));
+  const { counts } = progress(run, items, setTargets(run), new Set());
   return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run, run.confirmation !== undefined) };
 }
 

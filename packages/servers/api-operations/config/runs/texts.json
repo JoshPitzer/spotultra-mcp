@@ -48,7 +48,7 @@
   "records_failed": [
     "",
     " of ",
-    " records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice."
+    " records did not complete; each is named with the reason on its row in items or, where it has no row, in not_completed. The other records are done and nothing was sent twice."
   ],
   "throttled_pause": [
     "Paused for throttling: the service asked to wait ",

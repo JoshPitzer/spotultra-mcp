@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tableRows } from "./support/runs.mjs";
 import { RecordProgress, updateRecordProgress } from "../dist/src/runs/progress.js";
 import { createRunFactory } from "../dist/src/runs/run-creation.js";
 import { runsConfig } from "../dist/src/runs/config.js";
@@ -129,12 +130,12 @@ test("rendering reads prepared progress and leaves execution changes for the pro
   updateRecordProgress(run);
   const after = view();
   assert.deepEqual(after.counts.records, { not_started: 1, refused: 1 });
-  assert.deepEqual(after.not_completed.map((item) => item.item), ["first", "second"]);
+  assert.deepEqual([tableRows(after.items, "item").map((item) => item.item), after.not_completed_count, after.not_completed], [["first", "second"], 2, undefined]);
   assert.deepEqual(view(), after);
   run.items[0].steps.get(step).note = "x".repeat(runsConfig.limits.record_batch.manifest_page_bytes);
   const bounded = view();
   assert.equal(bounded.not_completed_count, 2);
-  assert.deepEqual(bounded.not_completed.map((item) => item.item), ["first"]);
+  assert.deepEqual([tableRows(bounded.items, "item").map((item) => item.item), bounded.not_completed.map((item) => item.item)], [["first"], ["second"]]);
   const page = runView(run, deps, 0, { not_completed: true, offset: 1, limit: 1 });
   assert.equal(page.total, 2);
   assert.equal(page.offset, 1);

@@ -113,7 +113,8 @@ test("a set that repeats per record takes the one-time step's value for every re
   assert.equal(stopped.status, "failed");
   assert.deepEqual(tableRows(stopped.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
   assert.deepEqual(itemRows(stopped).map((item) => [item.item, item.outcome]), [["Sales", "completed"], ["Costs", "failed"], ["Margins", "not_sent"]]);
-  assert.deepEqual(stopped.not_completed.map((entry) => [entry.item, entry.state]), [["Costs", "failed"], ["Margins", "not_sent"]]);
+  assert.deepEqual([stopped.not_completed, stopped.not_completed_count], [undefined, 2]);
+  assert.deepEqual((await call({ run_id: one.run_id, read: { not_completed: true } })).not_completed.map((entry) => [entry.item, entry.state]), [["Costs", "failed"], ["Margins", "not_sent"]]);
   assert.deepEqual(invoker.sent.filter((entry) => entry.id !== "fabric/1" && entry.id !== "fabric/2").map((entry) => entry.id), ["fabric/6", "fabric/7", "fabric/7"]);
   await assert.rejects(call({ run_id: one.run_id, continue: true }), { code: "run_not_waiting" });
   await assert.rejects(call({ run_id: one.run_id, confirm: two.confirmation.digest }), { code: "confirmation_mismatch" });
