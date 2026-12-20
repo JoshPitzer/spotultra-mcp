@@ -4,6 +4,28 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- Update the corpus with this build and restart the client. A list in the corpus can state which field of its records repeats one of the request's inputs (`restates`). A read leaves that field out of each record when the reply or the request already states the value: the parent's `id`, an ID the request gave, or a record found by `match`. A field named in `select` is still returned.
+- A read-only run over a set carries on past a parent the service reports as not found (HTTP 404) and reads the rest. The parent's row gives the service's reason and the run ends `failed` with `records_failed`. Any other failure still stops the run at that parent, and writes are unchanged.
+- In a read-only run over a set, `items` has a row only for a parent that returned records or did not complete. A parent that returned nothing, or that the run never reached, has no row and no `not_completed` entry; `item_count`, `counts` and `result.read_for` state them, and `read` names them. `records_listed` counts only the records in the rows shown.
+- A list read over a set has the same shape whether the set matches one record or several: the records on the record's row and the counts in `result`. `goal_results` no longer repeats the step `result` holds.
+- A reply for a run that is still running holds `run_id`, `status`, `wait_seconds`, `item_count`, `counts` and `conditions_read_as`. The `items` table and `not_completed` come with the reply once the run stops; `read` returns each item's state at any time.
+- A failed step is stated once per item, under `errors`, or under `failures` where no error was stored for it. `not_completed` lists only unfinished items that have no row in `items`; `not_completed_count` still counts them all.
+- A run stopped by a failed write gives the service's status, code and message in `error.message`, as a failed read does. A write that was never sent says why.
+- For a 401 or 403 where the account meets the documented scopes, the reply carries `scope_requirements_met: true` and `scope_hint` only. The scope lists are sent when a scope is missing or cannot be checked.
+- Before a plan says `runnable` it builds each goal request with the request builder the run uses, with a stand-in for each value known only at run time, and refuses what the builder refuses: a value of the wrong type, a required member left out of a body list's row, two alternatives where one is allowed. Typed text for an input the corpus declares as base64 is refused when it is not base64. An input that is a list of records inside each element of a list is reported as blocked, with `operation_call` named for it.
+- A run refused with `plan_not_runnable` carries the plan's reply under `reply`, as `operation_plan` returns it for the same goal and answers.
+- `conditions_read_as` covers every set a request states, in the plan and in the run, and a confirmation echoes a set's conditions with those of the sets it sits inside.
+- Records that share a name are no longer told apart by a field that differs only by holding the record's own ID, such as a URL.
+- The note of a write the service only accepts names the read of the record the write acted on when no read exists on the write's own path.
+- Every message a read-only run can end with is worded for a read.
+- The `spotultra/api-operations` instructions say that a read takes `select` with the fields the person asked about, that writes which do not need each other's results can share one goal and one confirmation, and that every member of a `written_lists` row is written as its plain value.
+
+### Fixed
+
+- An installed corpus now includes the server list and the Microsoft servers' instruction pages. On an installed corpus `spotultra_search` with `{"mode":"servers"}` answered `directory_unavailable` and no `microsoft/*` server's instructions were found. Update the corpus with this build.
+
 ## 0.4.1 — 2026-12-19
 
 ### Changed
