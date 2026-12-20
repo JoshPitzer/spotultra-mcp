@@ -129,6 +129,7 @@
     "The list ",
     " read for each record is not described in the corpus, so its conditions cannot be stated."
   ],
+  "blocked_list_in_row": "This input takes a list of records inside each element of a list, and a plan cannot build that. Make the request with operation_call, with the IDs written out.",
   "blocked_search_each": [
     "The corpus has ",
     " searched in its own list for each record, but gives it no list of its own, so the plan cannot run while it is needed."
