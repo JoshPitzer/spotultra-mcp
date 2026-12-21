@@ -3,5 +3,6 @@
   "input": "input",
   "dimensions": "dimensions",
   "offset": "offset",
-  "limit": "limit"
+  "limit": "limit",
+  "full": "full"
 }

@@ -24,7 +24,7 @@
     },
     "parent": {
       "question": "What does it belong to?",
-      "definition": "The thing with its own ID directly above the resource and below the scope, such as the lakehouse of a table. Not the scope, and not something it is assigned or bound to.",
+      "definition": "The thing with its own ID directly above the resource and below the scope, such as the <parent> of a <resource>. Not the scope, and not something it is assigned or bound to.",
       "default": null
     },
     "scope": {

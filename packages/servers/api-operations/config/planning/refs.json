@@ -38,6 +38,7 @@
     "ask": "ask",
     "form": "form",
     "runnable": "runnable",
+    "next": "next",
     "without_content": "without_content",
     "read_conditions": "read_conditions",
     "written_lists": "written_lists",

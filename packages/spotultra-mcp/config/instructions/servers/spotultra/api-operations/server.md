@@ -2,9 +2,9 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 
 **Plan first**, for named records or more than one REST call. Before any other call here, read the planner's instructions with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations","tool":"operation_plan"}`
-Then plan with `spotultra_call`:
+Then plan once with `spotultra_call`, to see the questions:
 `{"tool":"operation_plan","arguments":{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
-until the reply is `runnable`, then `operation_run` with the same `goal` and `answers`; a read also takes `select` with the fields the person asked about, named as the plan lists them under the list's conditions, and returns every field without it. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
+Then send the same `goal` with your `answers` to `operation_run`, not to the plan again: it starts when nothing is open, and otherwise sends nothing and returns the open questions. A read also takes `select` with the fields the person asked about, named as the plan lists them under the list's conditions, and returns every field without it. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
 
 | Call | Use it to |
 |---|---|

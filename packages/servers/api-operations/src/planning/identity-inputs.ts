@@ -123,6 +123,14 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
   return { kind: bindings.select, ...selectSpec(key, answer, source, listFor) };
 }
 
+export function recordMembersFor(anchor: IdentitySource, list: ListEntry | undefined, source: IdentitySource): string[] {
+  return (list?.[KEYS.conditions] ?? []).filter((condition) => {
+    const resource = condition[KEYS.resource];
+    return condition[KEYS.compare] === compareModes.identity && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records]
+      && !isArrayMember(shortMember(anchor[KEYS.records], condition[KEYS.member]));
+  }).map((condition) => condition[KEYS.member]);
+}
+
 export function matchNamed(source: IdentitySource): ReadonlySet<string> {
   return new Set([...source[KEYS.match_on], ...(source[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])].map((member) => shortMember(source[KEYS.records], member)));
 }

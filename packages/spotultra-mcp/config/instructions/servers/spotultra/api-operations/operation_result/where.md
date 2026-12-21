@@ -3,7 +3,7 @@ Keeps only items whose field matches. Use it when you know which field to test.
 ```json
 {"result":"<result>","where":[{"path":"response:value[].type","equals":"Workspace"}]}
 {"result":"<result>","where":[{"path":"response:value[].description","contains":"retired"}]}
-{"result":"<result>","where":[{"path":"response:value[].tags[].displayName","contains":"crm"}],"select":["displayName"]}
+{"result":"<result>","where":[{"path":"response:value[].<list>[].<field>","contains":"<text>"}],"select":["<field>"]}
 ```
 
 - `path`: the full path to one field, `[]` at each list. A short name is refused.

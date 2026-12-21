@@ -4,7 +4,7 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "dimensions_argument": "dimensions", "limit_argument": "limit", "offset_argument": "offset", "filter_arguments": { "path": "path", "domain": "domain", "method": "method" } },
-      "description": "{\"dimensions\":[\"list\",\"workspace\",\"whole\",null,\"tenant\",\"accessible to caller\",\"user\"],\"limit\":10} when you know what the request must do but not the endpoint; {\"path\":\"/v1/workspaces/{}/reports\",\"method\":\"GET\"} when you know the endpoint. Each row's id (e.g. fabric/567) goes to operation_plan for named records or more than one REST call, or to operation_call for one call with values you have. by_name lists, by id, the inputs operation_plan can look up from a name.",
+      "description": "{\"dimensions\":[\"<action>\",\"<resource>\",\"<part>\",\"<parent>\",\"<scope>\",\"<selection>\",\"<access>\"],\"limit\":10} when you know what the request must do but not the endpoint; {\"path\":\"/v1/workspaces/{}/reports\",\"method\":\"GET\"} when you know the endpoint. Each row's id (e.g. fabric/567) goes to operation_plan for named records or more than one REST call, or to operation_call for one call with values you have. by_name lists, by id, the inputs operation_plan can look up from a name.",
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -12,7 +12,7 @@
         "properties": {
           "dimensions": {
             "type": "array",
-            "description": "[\"list\",\"workspace\",\"whole\",null,\"tenant\",\"accessible to caller\",\"user\"] describes listing the workspaces you can access. Give seven values by meaning, in this order: [action, resource, part, parent, scope, selection, access]. The reply lists the operations whose labels are closest, best fit first, as rows of id, operation, method, path and sources; use the id of the row whose method and path fit. Values are lowercase, at most 4 words, with no IDs or names; use the default where nothing applies, and JSON null where the default is null. A value listed in values_in_no_operation matched nothing: change it.",
+            "description": "[\"<action>\",\"<resource>\",\"<part>\",\"<parent>\",\"<scope>\",\"<selection>\",\"<access>\"]: one value for each dimension. Give seven values by meaning, in this order: [action, resource, part, parent, scope, selection, access]. The reply lists the operations whose labels are closest, best fit first, as rows of id, operation, method, path and sources; use the id of the row whose method and path fit. Values are lowercase, at most 4 words, with no IDs or names; use the default where nothing applies, and JSON null where the default is null. A value listed in values_in_no_operation matched nothing: change it.",
             "minItems": { "$count": "dimensions.names" },
             "maxItems": { "$count": "dimensions.names" },
             "items": false,
@@ -57,6 +57,10 @@
             "type": "string",
             "minLength": 1,
             "description": "{\"path\":\"/v1/workspaces/{}/reports\"} returns the operations at that endpoint, one for each method, with their plane/id; add method to keep one, and where several remain, their selector shows the query values that pick each. Give the path from the version on (/v1/..., /v1.0/myorg/...), without host or query string, with each caller-supplied value as {}; a multi-segment value such as Files/a/b.csv is one {}. Parameter names are not compared, case does not matter, and everything else must match. On total 0, search by dimensions instead."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "{\"path\":\"<path>\",\"full\":false} (default) returns: id, operation, method, path, effect, domain, area, by_name, selector, retired\n{\"path\":\"<path>\",\"full\":true}: every field"
           }
         }
       },
@@ -204,7 +208,7 @@
               "properties": {
                 "match": {
                   "type": "object",
-                  "description": "{\"match\":{\"displayName\":\"Silver\",\"type\":\"Lakehouse\"}}: one record named by the person, keyed by a member listed in the form's match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (e.g. an item type, to tell same-named records apart), or by the members of one list in match_by_list. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run returns them as candidates to pick from. For two or more named records use set (any_of) or each."
+                  "description": "{\"match\":{\"<member>\":\"<value>\"}}: one record named by the person, keyed by a member listed in the form's match (e.g. displayName, or name on some APIs), match_also (dates, numbers, allowed values) or narrow_by (to tell same-named records apart), or by the members of one list in match_by_list. Whole value, case and outer spaces ignored; looked up within the parent records answered for the same step, when the plan runs. If several records fit, the run returns them as candidates to pick from. For two or more named records use set (any_of) or each."
                 },
                 "id": {
                   "type": "string",
@@ -314,7 +318,7 @@
                 }
               }
             },
-            "description": "{\"answers\":{\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}}: each ref mapped to one form its forms[<form key>] lists. Refs are the ref column of questions, optional, read_conditions and written_lists rows, and g<N>/ + under + member for a branch member (e.g. g1/body:target.oneLake.itemId). Leave it out until a reply shows the refs, or send answers for refs you already know. Also answer optional inputs that carry what the person asked for (new names, settings, filters); inputs filled from an earlier step need none. Answers are not stored: resend all on every call."
+            "description": "{\"answers\":{\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}}: each ref mapped to one form its forms[<form key>] lists. Refs are the ref column of questions, optional, read_conditions and written_lists rows, and g<N>/ + under + member for a branch member. Leave it out until a reply shows the refs, or send answers for refs you already know. Also answer optional inputs that carry what the person asked for (new names, settings, filters); inputs filled from an earlier step need none. Answers are not stored: resend all on every call."
           },
           "expand": {
             "type": "array",

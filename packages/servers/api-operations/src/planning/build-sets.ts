@@ -35,6 +35,7 @@ export class PlanSets {
 
   registerIdentity(key: string, source: IdentitySource): void { this._identitySources.set(key, source); }
   registerListInput(key: string): void { this._listInputs.add(key); }
+  holdsList(key: string): boolean { return this._listInputs.has(key); }
   select(set: PlannedSet): void { this._selected.push(set); }
 
   compatible(left: IdentitySource | undefined, right: IdentitySource | undefined): boolean {

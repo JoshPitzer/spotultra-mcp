@@ -1,7 +1,7 @@
-import { checkSameAsTarget } from "./identity-inputs.js";
+import { checkSameAsTarget, recordMembersFor } from "./identity-inputs.js";
 import { personQuestion, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, memberName, sourcesConfig, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, memberName, shortMember, sourcesConfig, type IdentitySource, type ListEntry, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -15,6 +15,7 @@ const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
 
 type SameAsRelation = { readonly ref: string; readonly target: string };
+type RecordMemberRelation = { readonly ref: string; readonly anchor: string; readonly member: string; readonly listOf: (source: IdentitySource) => ListEntry | undefined };
 type FromRecordRelation = { readonly ref: string; readonly step: string; readonly set: string; readonly member: string };
 type QualifierRelation = { readonly ref: string; readonly context: StepContext; readonly member: ValueMember; readonly prompt?: PersonPrompt };
 type HandOverContextRelation = { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] };
@@ -23,14 +24,16 @@ type ProducerContextRelation = { readonly consumer: string; readonly producer: s
 export class PlanInputRelations {
   private readonly _sameAs: SameAsRelation[] = [];
   private readonly _fromRecord: FromRecordRelation[] = [];
+  private readonly _recordMembers: RecordMemberRelation[] = [];
   private readonly _qualifiers: QualifierRelation[] = [];
   private readonly _handOverContexts: HandOverContextRelation[] = [];
   private readonly _producerContexts: ProducerContextRelation[] = [];
 
-  constructor(private readonly registry: Pick<PlanInputRegistry, "byRef" | "replace">, private readonly graph: Pick<PlanGraph, "steps">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "resolveSameAs" | "sameAsCandidates">, private readonly feedback: Pick<PlanFeedback, "questions" | "removeAt">, private readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[]) {}
+  constructor(private readonly registry: Pick<PlanInputRegistry, "byRef" | "replace">, private readonly graph: Pick<PlanGraph, "steps">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "resolveSameAs" | "sameAsCandidates">, private readonly feedback: Pick<PlanFeedback, "questions" | "removeAt">, private readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[]) {}
 
   deferSameAs(entry: SameAsRelation): void { this._sameAs.push(entry); }
   deferFromRecord(entry: FromRecordRelation): void { this._fromRecord.push(entry); }
+  deferRecordMember(entry: RecordMemberRelation): void { this._recordMembers.push(entry); }
   deferQualifier(entry: QualifierRelation): void { this._qualifiers.push(entry); }
   deferHandOverContext(entry: HandOverContextRelation): void { this._handOverContexts.push(entry); }
   deferProducerContext(entry: ProducerContextRelation): void { this._producerContexts.push(entry); }
@@ -39,6 +42,7 @@ export class PlanInputRelations {
     this.finishProducerContexts();
     this.finishHandOverContexts();
     this.finishSameAs();
+    this.finishRecordMembers();
   }
 
   finishAfterSets(): void {
@@ -94,6 +98,20 @@ export class PlanInputRelations {
       const source = this.sets.identitySources.get(entry.ref)!;
       if (this.registry.byRef.get(this.sets.resolveSameAs(entry.ref))?.binding?.kind === bindings.same_as) formInvalid(entry.ref, texts.selection_dependency_cycle);
       checkSameAsTarget(entry.ref, target, this.sets.compatible(source, this.sets.identitySources.get(entry.target)), () => this.sets.sameAsCandidates(entry.ref, source));
+    }
+  }
+
+  private finishRecordMembers(): void {
+    for (const entry of this._recordMembers) {
+      const source = this.sets.identitySources.get(entry.ref)!;
+      const anchor = this.registry.byRef.get(entry.anchor);
+      const anchorSource = this.sets.identitySources.get(entry.anchor);
+      const names = anchor !== undefined && anchor.ref !== entry.ref && anchorSource !== undefined && !this.sets.holdsList(anchor.ref) && (anchor.binding?.kind === bindings.select || anchor.state === states.unresolved);
+      const members = names ? recordMembersFor(anchorSource, entry.listOf(anchorSource), source) : [];
+      const full = names ? members.find((candidate) => shortMember(anchorSource[KEYS.records], candidate) === entry.member) : undefined;
+      if (!names || full === undefined) formInvalid(entry.ref, reasons.record_member_target + (names ? members.map((candidate) => shortMember(anchorSource[KEYS.records], candidate)).join(texts.list_separator) : ""));
+      const input = this.registry.byRef.get(entry.ref)!;
+      this.registry.replace({ ...input, binding: { kind: bindings.same_record, anchor: entry.anchor, record_member: full } });
     }
   }
 

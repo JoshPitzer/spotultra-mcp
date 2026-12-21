@@ -204,6 +204,8 @@ interface OptionalInput {
   readonly ref: string;
   readonly kind: ValueKind;
   readonly match?: readonly string[];
+  readonly id?: string;
+  readonly from_record?: readonly { readonly set: string; readonly members: readonly string[] }[];
   readonly values?: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly instruction?: string;
