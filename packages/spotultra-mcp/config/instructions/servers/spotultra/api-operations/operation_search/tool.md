@@ -5,7 +5,7 @@ Finds a REST operation's `id` (e.g. `fabric/567`) for `operation_form` and `oper
 {"method":"GET","path":"/v1/workspaces/{}/reports"}
 ```
 
-`spotultra_search` operations mode takes these parameters except `provider`, `area` and `effect`, which need `spotultra_call`.
+`spotultra_search` operations mode takes these parameters except `provider`, `area`, `effect` and `full`, which need `spotultra_call`.
 
 Filters combine with AND. Always set `limit` with dimensions or filters: without it every match returns.
 
@@ -17,6 +17,7 @@ Filters combine with AND. Always set `limit` with dimensions or filters: without
 | `provider` | One API: `fabric`, `power-bi`, `onelake`, `microsoft-graph`. |
 | `domain`, `area` | One resource family or part of one: copy the value from `operation_hierarchy` or a path search item; a guess returns `total: 0` with no hint. |
 | `method`, `effect` | One HTTP verb, or only `read`/`write` operations. |
+| `full` | With `path`: `true` returns each whole item, `sources` included. Without it, a path search returns a short summary of each. |
 
 | Reply shows | Do |
 |---|---|

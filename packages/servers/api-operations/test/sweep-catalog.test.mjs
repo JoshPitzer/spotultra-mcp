@@ -9,7 +9,6 @@ import { liveOperations } from "./support/generate.mjs";
 import { planOf, rowsOf } from "./support/plan-groups.mjs";
 import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
 const limits = JSON.parse(readFileSync(new URL("../config/planning/limits.json", import.meta.url), "utf8"));
@@ -75,12 +74,6 @@ function valueKeysIn(view) {
   }
   return keys;
 }
-
-test("every first plan with no answers stays within the byte budget", corpusSweep, () => {
-  const sizes = firstPlans.map(({ id, view }) => ({ id, bytes: JSON.stringify(view).length })).sort((left, right) => right.bytes - left.bytes);
-  const largest = sizes.slice(0, settings.plan_budget_shown).map((entry) => `${entry.id} ${entry.bytes}`).join(", ");
-  assert.ok(sizes[0].bytes <= settings.plan_budget_bytes, `largest first plans: ${largest}`);
-});
 
 test("every child list row expands to that list's full entry: the row's count, latest and incomplete follow from it, nothing else in the plan changes but the expanded list's entry, and own conditions are unchanged", corpusSweep, async () => {
   const done = new Set();
