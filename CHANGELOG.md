@@ -4,6 +4,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-20
+
 ### Changed
 
 - Update the corpus with this build and restart the client. A plan now says what the service does when an optional input is left out. `operation_plan` returns `if_omitted`, keyed by ref, for each optional input the plan lists whose behaviour the corpus states: `{"value": …}` (the value the service applies), `{"from": "<ref>"}` (it takes that input's value) or `{"effect": "…"}`. An input leaves the table once it is answered, and for an optional input not listed the plan has no verified statement. The corpus must carry an `if_omitted` statement on every request member that is not required and not a runtime value; a value-source file without it does not load. `operation_form` and `operation_describe` show each statement with its `basis` and `evidence`.
