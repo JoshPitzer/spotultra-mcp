@@ -29,7 +29,7 @@ function internal(request) {
 }
 
 function resolved(reply, rows) {
-  return rows.map(({ values, ...row }) => ({ ...row, ...(values === undefined || values === null ? {} : { values: reply.values[values] }) }));
+  return rows.map(({ values, operators, ...row }) => ({ ...row, ...(operators === undefined || operators === null ? {} : { operators: reply.operators[operators] }), ...(values === undefined || values === null ? {} : { values: reply.values[values] }) }));
 }
 
 function childRows(reply, key) {
@@ -120,6 +120,28 @@ test("an enumeration repeated in lists is sent once under values, each condition
   const single = new ReplyForms();
   listsView({ a: lists.a }, undefined, single);
   assert.deepEqual(Object.keys(single.toJson().values), ["v1", "v2"]);
+});
+
+test("an operator list repeated in lists is sent once under operators, each condition names its key, and resolving gives back every operator", async () => {
+  const text = ["any_of", "none_of", "starts_with", "ends_with", "contains", "absent", "present"];
+  const several = ["any_of", "none_of", "absent", "present"];
+  const lists = {
+    a: { list: "A", conditions: [{ member: "name", compare: "value", operators: text }, { member: "owner", compare: "value", operators: text }, { member: "type", compare: "fixed_values", operators: several, values: ["Report"] }] },
+    b: { list: "B", conditions: [{ member: "title", compare: "value", operators: text }, { member: "x/1", compare: "child_list", list: "X", operators: ["where", "none"], conditions: [{ member: "kind", compare: "identity", operators: several }] }] },
+  };
+  const forms = new ReplyForms();
+  const shown = listsView(lists, undefined, forms).lists;
+  const { operators } = forms.toJson();
+  assert.deepEqual(operators, { o1: text, o2: several });
+  assert.deepEqual(rowsOf(shown.a.conditions), [{ member: "name", compare: "value", operators: "o1" }, { member: "owner", compare: "value", operators: "o1" }, { member: "type", compare: "fixed_values", operators: "o2", values: "v1" }]);
+  assert.deepEqual(rowsOf(shown.b.conditions), [{ member: "title", compare: "value", operators: "o1" }]);
+  const [child] = rowsOf(shown.b.child_lists);
+  assert.deepEqual(rowsOf(child.expanded.conditions).map((row) => operators[row.operators]), [several]);
+  assert.equal(new ReplyForms().toJson().operators, undefined);
+  const plain = await view({ goal: refreshGoal, answers: inGroup, lists: true });
+  const rows = Object.values(plain.lists).flatMap((list) => rowsOf(list.conditions));
+  assert.ok(rows.length > 0 && rows.every((row) => row.operators === undefined || Array.isArray(plain.operators[row.operators])));
+  assert.equal(new Set(Object.values(plain.operators).map((list) => JSON.stringify(list))).size, Object.keys(plain.operators).length);
 });
 
 test("questions never use values_in: answer forms name a values key instead of repeating the values", async () => {

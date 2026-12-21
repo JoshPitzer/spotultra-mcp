@@ -67,8 +67,8 @@ function sharedList(list: unknown, shared: Shared): unknown {
   return ref;
 }
 
-function retiredOf(retired: unknown, shared: Shared): unknown {
-  return isObject(retired) && retired.replaced_by !== undefined ? { ...retired, replaced_by: linksOf(retired.replaced_by, shared, replacementOf) } : retired;
+function retiredOf(retired: unknown): unknown {
+  return isObject(retired) ? retired.message : retired;
 }
 
 function itemFields(shared: Shared): Fields {
@@ -78,7 +78,7 @@ function itemFields(shared: Shared): Fields {
     const followers = linksOf(item.produced_for, shared);
     if (followers !== undefined) shared.followers.set(String(id), followers);
     if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
-    if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired, shared));
+    if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired));
     if (item.by_name !== undefined) shared.byName.set(String(id), item.by_name);
     return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
   };

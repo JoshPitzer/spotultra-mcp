@@ -1,4 +1,4 @@
-Fills the reply's `lists`: for each list a form's `set` names, `lists[key].conditions` rows `[member, compare, operators, values]` (`values` names a `values` key), and `lists[key].child_lists` rows `[member, list, conditions, latest, incomplete]`.
+Fills the reply's `lists`: for each list a form's `set` names, `lists[key].conditions` rows `[member, compare, operators, values]` (`operators` names an `operators` key, `values` a `values` key), and `lists[key].child_lists` rows `[member, list, conditions, latest, incomplete]`.
 
 ```json
 {"goal":{"operations":["fabric/567"]},"lists":true}
@@ -10,6 +10,8 @@ Fills the reply's `lists`: for each list a form's `set` names, `lists[key].condi
 ## Condition forms
 
 A condition's `operators` say which of these forms it takes.
+
+`id` names a record's own ID on every list that has one, whatever the field is called; the field's own name works too. Field names and text values ignore letter case.
 
 ### `expressions`
 

@@ -205,6 +205,7 @@ export class RunBatches {
       delete result.body;
       delete result.headers;
       delete result.records;
+      delete result.lists;
       if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) result.result = { result_omitted: true };
       if (result.error !== undefined && Buffer.byteLength(JSON.stringify(result.error)) > limits.file_batch.result_bytes) {
         const error = result.error;

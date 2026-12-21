@@ -12,4 +12,4 @@ export interface StepContext {
   readonly depth: number;
 }
 
-export { ref, ownListRef } from "./references.js";
+export { ref } from "./references.js";

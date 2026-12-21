@@ -2,7 +2,7 @@ import type { RunView, RunItemView, StateView } from "./state.js";
 import { conditionSays, conditionsView, setConditions, type ReadAs, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
 import { KEYS, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, excludesValues, ownListRef, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
+import { bindings, excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs, sourceRef, runsOnce, inputOf, planStep, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
@@ -210,7 +210,7 @@ function selectedSays(run: RunView, records: string, where: readonly SetConditio
 }
 
 export function ownReadAs(run: RunView): ReadAs {
-  return run.plan.steps.flatMap((step) => step.own === undefined ? [] : [[ownListRef(step.key), selectedSays(run, step.own.source[KEYS.records], step.own.where, run.selections.get(step.key))] as const]);
+  return run.plan.steps.flatMap((step) => (step.own ?? []).map((entry) => [entry.ref, selectedSays(run, entry.source[KEYS.records], entry.where, run.selections.get(entry.key))] as const));
 }
 
 export function setReadAs(run: RunView, set?: PlanSet): ReadAs {

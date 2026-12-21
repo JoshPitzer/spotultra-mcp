@@ -783,6 +783,7 @@
         "in_kind": "list:object:kin_read",
         "reach": "list:object:reach",
         "key": "nullable:distinct:pattern:response_address",
+        "own_id": "distinct:pattern:response_address",
         "name": "nullable:pattern:response_address",
         "match_on": "list:pattern:response_address",
         "restates": "list:object:restated_input"

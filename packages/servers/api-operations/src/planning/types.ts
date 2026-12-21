@@ -70,6 +70,7 @@ export interface SetCondition {
   readonly mapped_from?: JsonValue;
   readonly group?: { readonly operator: "all_of" | "$or"; readonly of: readonly SetCondition[] };
   readonly branches?: readonly (readonly SetCondition[])[];
+  readonly same_id?: true;
   readonly coalesce?: readonly string[];
   readonly tests?: readonly ConditionTest[];
   readonly or_absent?: true;
@@ -249,7 +250,7 @@ export interface PlanStep {
   readonly condition_match?: SelectSpec;
   readonly in_kind?: readonly PlanKin[];
   readonly if_unlisted?: readonly UnlistedProbe[];
-  readonly own?: OwnList;
+  readonly own?: readonly OwnList[];
   readonly held?: string;
   readonly at?: readonly number[];
   readonly after: readonly string[];
@@ -260,9 +261,15 @@ export interface OwnSource extends IdentitySource {
   readonly label: string | null;
 }
 
-export interface OwnList {
-  readonly source: OwnSource;
+export interface OwnPlace {
+  readonly ref: string;
+  readonly key: string;
+  readonly name?: string;
   readonly list: ListEntry;
+}
+
+export interface OwnList extends OwnPlace {
+  readonly source: OwnSource;
   readonly where: readonly SetCondition[];
 }
 
@@ -276,6 +283,7 @@ export interface ReadConditions {
   readonly ref: string;
   readonly step: string;
   readonly conditions_in: string;
+  readonly on_request?: true;
 }
 
 export interface FollowUp {

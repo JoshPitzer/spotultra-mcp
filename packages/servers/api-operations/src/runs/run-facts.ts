@@ -2,12 +2,16 @@ import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-in
 import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { bindings, ownListPrefix, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import type { RunState, GoneParent, OuterRecord, RecordOrigin, RecordToken } from "./types.js";
+import type { RunState, GoneParent, OuterRecord, RecordOrigin, RecordToken, StepList } from "./types.js";
 import { hasIdentity } from "./match.js";
 
 export { sourceRef } from "./identity-index.js";
+
+const { sections } = runsConfig.members;
+
+export type HeldList = Omit<StepList, "asked">;
 
 export function recordOrigin(run: Pick<RunView, "origins">, record: unknown): RecordOrigin | undefined {
   return record !== null && typeof record === "object" ? run.origins.get(record) : undefined;
@@ -72,6 +76,24 @@ export function copiedMembers(run: Pick<RunView, "plan">, step: PlanStep): reado
     if (binding?.kind === bindings.from_record && fromStep(binding.set)) return [binding.member];
     return [];
   });
+}
+
+export function ownListStep(run: Pick<RunView, "plan">, key: string): string {
+  return run.plan.steps.find((step) => step.role === roles.goal && key.startsWith(ownListPrefix(step.key)))?.key ?? key;
+}
+
+export function listKeys(step: PlanStep): readonly string[] {
+  const own = (step.own ?? []).map((entry) => entry.key);
+  return own.length === 0 ? [step.key] : own;
+}
+
+export function heldList(run: Pick<RunView, "plan">, item: RunItemView, key: string): HeldList | undefined {
+  const result = item.steps.get(ownListStep(run, key));
+  if (result === undefined) return undefined;
+  if (result.lists !== undefined) return result.lists[key];
+  if (result.records === undefined) return undefined;
+  const read = isObject(result.result) && typeof result.result[sections.records_read] === "number" ? { records_read: result.result[sections.records_read] as number } : {};
+  return { records: result.records, complete: result.list_complete !== false, returned: true, ...read };
 }
 
 export function appliesToItem(step: PlanStep, item: RunItemView): boolean {
@@ -186,5 +208,5 @@ export function readsSet(run: Pick<RunView, "plan">): boolean {
 export function repeatedSteps(run: RunView): PlanStep[] {
   const items = run.items ?? [];
   if (items.length <= runsConfig.limits.singular && !run.plan.sets && !readsSet(run)) return [];
-  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === catalogConfig.effects.read && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
+  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === catalogConfig.effects.read && !runsOnce(run, step.key) && items.some((item) => { const held = item.steps.get(step.key); return held?.records !== undefined || held?.lists !== undefined; }));
 }

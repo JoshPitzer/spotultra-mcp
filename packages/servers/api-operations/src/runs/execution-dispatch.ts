@@ -18,6 +18,7 @@ import type { RunTransport } from "./execution-transport.js";
 import { RunTrackedReads } from "./execution-tracked-reads.js";
 import { executionGone, executionHeld, executionGoals, executionPassed } from "./execution-facts.js";
 import { executionUnsigned, executionSignInPause } from "./execution-interruption.js";
+import { RunOwnLists } from "./execution-own-lists.js";
 import { RunReadStep } from "./execution-read-step.js";
 import { RunWriteStep } from "./execution-write-step.js";
 import { RunStepResults, TraversalOutcome, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
@@ -47,7 +48,7 @@ export class RunDispatch {
     this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens);
     const passOver: PassOverStep = (item, goal, outcome) => this.passOver(item, goal, outcome);
     const passGone: PassGoneParent = (item, goal, outcome) => this.passGone(item, goal, outcome);
-    this.readStep = new RunReadStep(run, progress, catalog, lists, selection, this.trackedReads, this.results, passOver, passGone);
+    this.readStep = new RunReadStep(progress, new RunOwnLists(run, catalog, lists, selection), selection, this.trackedReads, this.results, passOver, passGone);
     this.writeStep = new RunWriteStep(deps.invoker, deps.disk, run, progress, context, signal, now, sleep, catalog, inputs, transport, tokens, review, this.trackedReads, this.results, passOver);
   }
 

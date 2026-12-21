@@ -19,7 +19,7 @@ async function plannedSource(stated) {
   datasets.document = structuredClone(datasets.document);
   Object.assign(datasets.document.lists[0], stated);
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const { key, identity, name, match_on, label } = plan.steps.find((step) => step.key === "g1").own.source;
+  const { key, identity, name, match_on, label } = plan.steps.find((step) => step.key === "g1").own[0].source;
   return { key, identity, name, match_on, label, records };
 }
 

@@ -85,7 +85,7 @@ export class PlanForms {
   }
 
   shownLists(lists: Readonly<Record<string, JsonObject>>, readConditions: readonly ReadConditions[], expand: readonly ListChild[] | undefined): string[] {
-    const shown = new Set([...this._answered, ...readConditions.map((entry) => entry.conditions_in), ...(expand ?? []).map((entry) => entry.list)]);
+    const shown = new Set([...this._answered, ...readConditions.filter((entry) => entry.on_request !== true).map((entry) => entry.conditions_in), ...(expand ?? []).map((entry) => entry.list)]);
     return Object.keys(lists).filter((key) => this.request.lists === true || shown.has(key));
   }
 

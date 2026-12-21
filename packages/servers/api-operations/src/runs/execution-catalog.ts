@@ -41,13 +41,11 @@ export class RunCatalog {
   }
 
   listEntry(operation: string, records: string): ListEntry | undefined {
-    const loaded = this.deps.corpus.valueSource(operation);
-    return isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === records) : undefined;
+    return this.lists(operation).find((list) => list[KEYS.records] === records);
   }
 
-  ownList(operation: string): ListEntry | undefined {
+  lists(operation: string): readonly ListEntry[] {
     const loaded = this.deps.corpus.valueSource(operation);
-    const lists = isLoaded(loaded) ? loaded.document[KEYS.lists] ?? [] : [];
-    return lists.length === 1 ? lists[0] : undefined;
+    return isLoaded(loaded) ? loaded.document[KEYS.lists] ?? [] : [];
   }
 }

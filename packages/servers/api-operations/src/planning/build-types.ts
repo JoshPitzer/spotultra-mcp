@@ -27,7 +27,7 @@ export interface MutableStep {
   repeat?: string;
   in_kind?: PlanKin[];
   if_unlisted?: UnlistedProbe[];
-  own?: OwnList;
+  own?: OwnList[];
   held?: string;
   at?: readonly number[];
   after: Set<string>;

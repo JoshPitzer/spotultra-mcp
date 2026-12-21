@@ -1,5 +1,5 @@
 import { KEYS, compareModes, interleave, isArrayMember, shortMember, type JsonObject } from "@spotultra/server-core";
-import { bindings, excludesValues, fragmentAlso, fragmentSays, ownListRef, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/execution-contract.js";
+import { bindings, excludesValues, fragmentAlso, fragmentSays, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { Selection } from "./types.js";
 
@@ -111,7 +111,7 @@ export function setConditions(plan: Pick<Plan, "inputs" | "steps">): readonly Se
 
 export function plannedConditions(plan: Plan): JsonObject {
   const context: SentenceContext = { steps: plan.steps };
-  const own = plan.steps.map((step) => [ownListRef(step.key), readAs(context, step.own?.source[KEYS.records], step.own?.where ?? [])] as const);
+  const own = plan.steps.flatMap((step) => (step.own ?? []).map((entry) => [entry.ref, readAs(context, entry.source[KEYS.records], entry.where)] as const));
   const sets = setConditions(plan).map((set) => [set.ref, readAs(context, set.records, set.where)] as const);
   return conditionsView([...own, ...sets]);
 }

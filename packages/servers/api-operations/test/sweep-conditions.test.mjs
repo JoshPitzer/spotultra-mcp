@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
-import { allLists, conditionCase, consumersOf, enumOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { allLists, conditionCase, consumersOf, enumOf, liveOperations, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { inputEntries, planOf } from "./support/plan-groups.mjs";
 
 const lists = allLists();
@@ -57,11 +57,13 @@ function check(condition, records, generated, label) {
   assert.equal(satisfies({ id: "x" }, records, [condition], new Map()), false, `${label}: a record without the member is not selected`);
 }
 
+const supplied = new Set(liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "identity" && member.source?.operation !== undefined).map((member) => `${member.source.operation} ${member.source.records}`)));
+
 test("every condition of every list a set can be selected from is planned and matched: a record holding the value is selected, one holding another value or none is not", corpusSweep, async () => {
   const counts = { lists: 0, conditions: 0, byShape: {} };
   const unreached = [];
   for (const { operation, list } of lists) {
-    if (!reachable(operation, list.records)) { unreached.push(operation); continue; }
+    if (!reachable(operation, list.records)) { unreached.push({ operation, records: list.records }); continue; }
     counts.lists += 1;
     for (const condition of list.conditions) {
       const generated = conditionCase(condition, list.records);
@@ -88,7 +90,7 @@ test("every condition of every list a set can be selected from is planned and ma
   for (const depth of [0, 1, 2, 3]) assert.ok(counts.byShape[`value/arrays:${depth}`] > 0, `no text condition at ${depth} array levels was exercised: ${JSON.stringify(counts.byShape)}`);
   for (const compare of ["value", "fixed_values", "identity", "date", "number"]) assert.ok(Object.keys(counts.byShape).some((shape) => shape.startsWith(`${compare}/`)), compare);
   assert.ok(counts.lists >= 150 && counts.conditions >= 2000, JSON.stringify(counts));
-  assert.ok(unreached.length < lists.length / 3, `${unreached.length} lists have no set consumer`);
+  assert.deepEqual(unreached.filter(({ operation, records }) => supplied.has(`${operation} ${records}`)), [], "every list that supplies an ID to an input is exercised");
 });
 
 test("every child-list condition is planned with a condition of its child list, and the child's condition is matched the same way", async () => {
@@ -131,7 +133,7 @@ test("every list takes 'has no value' for one condition of every kind it offers:
       taken.add(kind);
       assert.deepEqual([made.condition.member, made.condition.applied], [condition.member, "after-reading"], label);
       const holds = (record) => satisfies(record, list.records, [made.condition], new Map());
-      assert.equal(holds({ id: "x" }), true, `${label}: a record without the field`);
+      assert.equal(holds({}), true, `${label}: a record without the field`);
       assert.equal(holds(recordWith(generated.short, generated.yes, generated.yes)), false, `${label}: a record holding a value`);
       assert.equal(holds(recordWith(generated.short, null, null)), true, `${label}: a record holding null`);
       const ordered = condition.compare === "date" || condition.compare === "number";

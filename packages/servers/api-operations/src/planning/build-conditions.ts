@@ -1,4 +1,5 @@
-import { conditionToken, conditionSelection, matchNamed } from "./identity-inputs.js";
+import { operators } from "./comparison-primitives.js";
+import { conditionToken, conditionSelection, matchesByName } from "./identity-inputs.js";
 import { ref } from "./step-context.js";
 import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
 import { appliedModes, bindings, roles, valueKinds } from "./codes.js";
@@ -12,7 +13,7 @@ import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanFeedback } from "./build-state.js";
 import { matchOf } from "./element-answers.js";
-import { conditionKey, inChildList, fragmentOperators, perRecord, arrayOf, resourceSteps, comparisonsCompatible } from "./condition-facts.js";
+import { conditionKey, inChildList, fragmentOperators, perRecord, arrayOf, resourceSteps, comparisonsCompatible, namesCondition, statedConditions } from "./condition-facts.js";
 import type { Beside, SupplierQueue } from "./build-types.js";
 
 const { errors, limits, refs, texts, words } = planningConfig;
@@ -21,8 +22,11 @@ const reasons = errors.reasons;
 function singleRecord(stated: JsonValue, resource: ListCondition["resource"]): boolean {
   if (matchOf(stated) !== undefined) return true;
   if (!isObject(stated) || resource === undefined || isGapResource(resource)) return false;
-  const named = matchNamed(resource);
-  return Object.keys(stated).every((key) => named.has(key));
+  return matchesByName(resource, Object.keys(stated));
+}
+
+function holdsForEach(stated: JsonValue): boolean {
+  return isObject(stated) && Object.keys(stated).some((word) => excludesValues(word) || operators[word]?.primitive === "absent");
 }
 
 export class PlanConditions {
@@ -32,11 +36,15 @@ export class PlanConditions {
 
   constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
 
-  async conditions(setRef: string, offered: readonly ListCondition[], list: ListEntry | undefined, where: Readonly<Record<string, JsonValue>>, depth: number, child: boolean, consumer?: string): Promise<SetCondition[]> {
+  async conditions(setRef: string, offered: readonly ListCondition[], list: ListEntry | undefined, stated: Readonly<Record<string, JsonValue>>, depth: number, child: boolean, consumer?: string): Promise<SetCondition[]> {
     if (depth > limits.max_depth) formInvalid(setRef, reasons.where_expression);
+    const named = Object.entries(stated).map(([name, raw]) => ({ name, raw, found: statedConditions(list, offered, name) }));
+    const members = named.flatMap((entry) => entry.found);
+    if (new Set(members).size !== members.length) formInvalid(setRef, reasons.where_expression);
+    const where: Readonly<Record<string, JsonValue>> = Object.fromEntries(named.flatMap((entry) => entry.found.map((condition) => [conditionKey(list!, condition), entry.raw] as const)));
     const available = new Map(offered.map((condition) => [conditionKey(list!, condition), condition]));
     const result: SetCondition[] = [];
-    for (const [name, raw] of Object.entries(where)) {
+    for (const { name, raw, found } of named) {
       if (name === "$or") {
         const invalid: Invalid = conditionInvalid(setRef, name);
         if (available.has(name) && !Array.isArray(raw)) invalid(reasons.where_expression);
@@ -53,9 +61,11 @@ export class PlanConditions {
         result.push(await this.coalesced(setRef, offered, list!, raw, depth, child, consumer));
         continue;
       }
-      const condition = available.get(name) ?? offered.find((entry) => entry[KEYS.member] === name) ?? conditionInvalid(setRef, name)(reasons.where_members + [...available].filter(([, entry]) => this.catalog.offerable(entry)).map(([key, entry]) => this.forms.memberLabel(key, entry)).join(texts.list_separator));
-      const conditionRef = ref(setRef, refs.where_marker + name);
-      result.push(await this.condition(setRef, conditionRef, condition, raw, depth, child, false, { list: list!, offered, where, ...(consumer === undefined ? {} : { consumer }) }));
+      if (found.length === 0) conditionInvalid(setRef, name)(reasons.where_members + [...available].filter(([, entry]) => this.catalog.offerable(entry)).map(([key, entry]) => this.forms.memberLabel(key, entry)).join(texts.list_separator));
+      const stated: SetCondition[] = [];
+      for (const condition of found) stated.push(await this.condition(setRef, ref(setRef, refs.where_marker + conditionKey(list!, condition)), condition, raw, depth, child, false, { list: list!, offered, where, ...(consumer === undefined ? {} : { consumer }) }));
+      if (stated.length === 1 || holdsForEach(raw)) result.push(...stated);
+      else result.push({ member: list![KEYS.records], compare: compareModes.value, applied: appliedModes["after-reading"], ref: ref(setRef, refs.where_marker + name), same_id: true, branches: stated.map((condition) => [condition]) });
     }
     if (expressionBranches(result) > limits.max_condition_branches) formInvalid(setRef, reasons.where_expression);
     for (const excluded of result.filter((entry) => excludesValues(entry.alternatives?.operator))) {
@@ -149,20 +159,21 @@ export class PlanConditions {
       return { ...base, value: given };
     }
     const listed = condition[KEYS.resource];
+    const identity = typeof given === "number" && Number.isSafeInteger(given) ? String(given) : given;
     const lookup = listed !== undefined && isGapResource(listed) ? listed[KEYS.lookup] : undefined;
     const resource = lookup !== undefined && isObject(given) ? await this.lookupSource(invalid, lookup, beside) : listed;
     if (resource === undefined || isGapResource(resource)) {
       const gap = resource?.[KEYS.gap] ?? "";
-      if (!gap.startsWith(words.external_gap_prefix) || typeof given !== "string") {
+      if (!gap.startsWith(words.external_gap_prefix) || typeof identity !== "string") {
         this.feedback.block(conditionRef, condition[KEYS.compare], interleave(texts.blocked_resource_gap, [gap]));
         return base;
       }
-      if (blank(given)) invalid(reasons.where_blank);
-      return { ...base, value: given };
+      if (blank(identity)) invalid(reasons.where_blank);
+      return { ...base, value: identity };
     }
-    if (typeof given === "string") {
-      if (blank(given)) invalid(reasons.where_blank);
-      return { ...base, value: given };
+    if (typeof identity === "string") {
+      if (blank(identity)) invalid(reasons.where_blank);
+      return { ...base, value: identity };
     }
     return this.selected(setRef, conditionRef, condition, resource, given, depth, beside, base);
   }
@@ -245,7 +256,7 @@ export class PlanConditions {
   }
 
   private scalarField(list: ListEntry, offered: readonly ListCondition[], path: string, invalid: Invalid): ListCondition {
-    const field = offered.find((entry) => conditionKey(list, entry) === path || entry[KEYS.member] === path);
+    const field = offered.find((entry) => namesCondition(list, entry, path));
     if (field === undefined || field[KEYS.child] !== undefined || isArrayMember(field[KEYS.member].slice(list[KEYS.records].length))) invalid(reasons.where_expression);
     return field!;
   }

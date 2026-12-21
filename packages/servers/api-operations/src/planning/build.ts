@@ -13,6 +13,7 @@ import { PlanSets } from "./build-sets.js";
 import { PlanInputPlanner } from "./build-inputs.js";
 import { PlanResultBuilder } from "./build-result.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
+import { ownPlaces } from "./own-lists.js";
 import { tokenBound } from "./references.js";
 import { validRefsView } from "./view.js";
 import { rehearsePlan } from "./rehearsal.js";
@@ -62,10 +63,10 @@ class Planner {
     for (const context of contexts) {
       this.graph.addGoal(context, previous);
       previous = context.key;
-      const own = context.loaded.document[KEYS.lists] ?? [];
-      if (context.operation.effect === effects.read && own.length === 1) await this.graph.attachKin(context.key, context.operation.id, own[0]![KEYS.records]);
+      const own = context.operation.effect === effects.read ? ownPlaces(context.key, context.loaded.document[KEYS.lists] ?? []) : [];
+      for (const place of own) await this.graph.attachKin(context.key, context.operation.id, place.list[KEYS.records]);
       await this.inputPlanner.members(context);
-      if (context.operation.effect === effects.read && own.length === 1 && own[0]![KEYS.conditions].length > 0) await this.inputPlanner.ownList(context, own[0]!);
+      for (const place of own) if (own.length > 1 || place.list[KEYS.conditions].length > 0) await this.inputPlanner.ownList(context, place);
     }
     while (this.graph.hasDeferred()) {
       const task = this.graph.takeDeferred();

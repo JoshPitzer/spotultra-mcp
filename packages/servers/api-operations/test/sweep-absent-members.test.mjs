@@ -9,6 +9,11 @@ import { settledRun } from "./support/runs.mjs";
 const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 const textCondition = (list) => list.conditions.find((entry) => entry.compare === "value" && entry.basis === undefined && !/[.[]/u.test(shortMember(list.records, entry.member)));
 
+function servedBy(id) {
+  const { method, host, path } = contractOf(id);
+  return routeFor(method, `https://${host}${path.replace(/\{[^}]+\}/gu, guid(1))}`)?.id;
+}
+
 function withoutMember(state) {
   const generated = fakeService();
   return async (url, init) => {
@@ -35,7 +40,7 @@ test("a read whose condition is on a member the list returns for no record says 
   for (const id of liveOperations) {
     const list = contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1 ? valueSourceOf(id).lists[0] : undefined;
     const condition = list === undefined ? undefined : textCondition(list);
-    if (condition === undefined || plainKey(list.records).includes(".")) continue;
+    if (condition === undefined || plainKey(list.records).includes(".") || servedBy(id) !== id) continue;
     const member = shortMember(list.records, condition.member);
     Object.assign(state, { operation: undefined });
     let made;
