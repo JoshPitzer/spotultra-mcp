@@ -66,6 +66,10 @@
     "match_value": "each member under match takes one value: a non-empty text, a number or true or false, never null, a list or an object",
     "answer_blank": "the answer's text is empty: give the ID, token, ref or path",
     "value_blank": "this input takes an existing or exact value, and null or empty text names nothing: give the value",
+    "value_not_encoded": [
+      "this input is sent as ",
+      " and the text given is not in that encoding: give text already encoded, or {\"file\":\"<path>\"} to have a file's bytes encoded"
+    ],
     "where_blank": "a condition value names nothing when it is null or empty text: give the value, or state a missing value with absent",
     "where_members": "set.where may name only these conditions: ",
     "where_form": "a date or number condition is stated as an object: one bound, one lower and one upper bound together, a bound with or_absent set to true, or absent set to true alone. This condition takes: ",

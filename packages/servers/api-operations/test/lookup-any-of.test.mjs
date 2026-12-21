@@ -21,7 +21,7 @@ const lake = "aaaaaaaa-0000-4000-8000-000000000002";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 const uuid = (name, extra = {}) => ({ name, type: "string", format: "uuid", ...extra });
@@ -60,7 +60,7 @@ const contracts = {
     body: body([{ name: "paths", type: "array", required: true, items: { type: "string" } }]), response: created,
   }),
 };
-const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
+const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...(required || kind === "runtime" ? {} : { if_omitted: { documented: false, basis: "rule:test" } }), ...extra });
 const schemaSource = {
   operation: "fabric/60", collection: schemasPath, scope: "caller", records: "response:schemas[]", identity: "response:schemas[].name", name: "response:schemas[].name", match_on: ["response:schemas[].name"], paging: continuation,
   context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: "path_parameters:itemId" }],

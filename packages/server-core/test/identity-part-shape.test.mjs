@@ -67,10 +67,10 @@ test("a source context binds from a member, with a suffix, from the person's mat
 });
 
 test("a member may be joined from other inputs, and a value condition may carry a source lookup", () => {
-  valid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: "/" }, basis: "rule:test" }, "member");
-  invalid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId"], separator: "/" }, basis: "rule:test" }, "member");
-  invalid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: "" }, basis: "rule:test" }, "member");
-  valid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: " " }, basis: "rule:test" }, "member");
+  valid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: "/" }, basis: "rule:test", if_omitted: { documented: false, basis: "rule:test" } }, "member");
+  invalid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId"], separator: "/" }, basis: "rule:test", if_omitted: { documented: false, basis: "rule:test" } }, "member");
+  invalid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: "" }, basis: "rule:test", if_omitted: { documented: false, basis: "rule:test" } }, "member");
+  valid({ member: "body:members[].sourcePath", required: false, kind: "from_inputs", source: { parts: ["path_parameters:workspaceId", "path_parameters:itemId"], separator: " " }, basis: "rule:test", if_omitted: { documented: false, basis: "rule:test" } }, "member");
   valid({ member: "response:value[].target.oneLake.path", compare: "value", applied: "after-reading", lookup: { source } }, "condition_value");
 });
 

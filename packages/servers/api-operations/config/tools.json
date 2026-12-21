@@ -12,7 +12,7 @@
         "properties": {
           "dimensions": {
             "type": "array",
-            "description": "[\"list\",\"workspace\",\"whole\",null,\"tenant\",\"accessible to caller\",\"user\"] describes listing the workspaces you can access: action list, resource workspace, part whole, parent null, scope tenant, selection accessible to caller, access user. Give seven values by meaning, in this order: [action, resource, part, parent, scope, selection, access]. The reply lists the operations whose labels are closest, best fit first, as rows of id, operation, method, path and sources; use the id of the row whose method and path fit. Values are lowercase, at most 4 words, with no IDs or names; use the default where nothing applies, and JSON null where the default is null. A value listed in values_in_no_operation matched nothing: change it.",
+            "description": "[\"list\",\"workspace\",\"whole\",null,\"tenant\",\"accessible to caller\",\"user\"] describes listing the workspaces you can access. Give seven values by meaning, in this order: [action, resource, part, parent, scope, selection, access]. The reply lists the operations whose labels are closest, best fit first, as rows of id, operation, method, path and sources; use the id of the row whose method and path fit. Values are lowercase, at most 4 words, with no IDs or names; use the default where nothing applies, and JSON null where the default is null. A value listed in values_in_no_operation matched nothing: change it.",
             "minItems": { "$count": "dimensions.names" },
             "maxItems": { "$count": "dimensions.names" },
             "items": false,

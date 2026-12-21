@@ -22,12 +22,12 @@ const tenant = "11111111-2222-4333-8444-555555555555";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 const text = (name, required = false) => ({ name, type: "string", required });
-const member = (name, required = false) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test" });
-const fixed = (name, values, required = false) => ({ member: `body:${name}`, required, kind: "fixed_values", source: { values }, basis: "rule:test" });
+const member = (name, required = false) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
+const fixed = (name, values, required = false) => ({ member: `body:${name}`, required, kind: "fixed_values", source: { values }, basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
 const at = (paths) => paths.map((path) => `body:${path}`);
 const published = (discriminator) => discriminator.scope === undefined ? undefined : { member: `body:${discriminator.scope.path}`, values: discriminator.scope.values };
 const choiceOf = (where, discriminator, applies, scope) => ({

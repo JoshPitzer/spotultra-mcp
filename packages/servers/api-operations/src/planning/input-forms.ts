@@ -4,7 +4,7 @@ import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Question, ValueViolation } from "./types.js";
-import { blank } from "./words.js";
+import { blank, mapAllowedValue } from "./words.js";
 
 const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
@@ -90,6 +90,17 @@ export function checkAccepted(member: ValueMember, key: string, stated: readonly
   formInvalid(key, interleave(reasons.form_not_accepted, [JSON.stringify(unfit), listed]));
 }
 
+export function checkEncoded(member: ValueMember, key: string, value: JsonValue, given: (member: string) => JsonValue | undefined): void {
+  const encoded = member[KEYS.encoded];
+  const forms: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.encoded_forms;
+  const governing = encoded === undefined ? undefined : given(encoded[KEYS.when][KEYS.member]);
+  if (encoded === undefined || governing === undefined || !Object.hasOwn(forms, encoded[KEYS.as])) return;
+  const accepted = pattern(forms[encoded[KEYS.as]]!);
+  const stated = Array.isArray(value) ? value : [value];
+  const applies = (index: number): boolean => mapAllowedValue(Array.isArray(governing) ? governing[index] ?? null : governing, encoded[KEYS.when][KEYS.values]) !== undefined;
+  if (stated.some((entry, index) => typeof entry === "string" && applies(index) && !accepted.test(entry))) formInvalid(key, interleave(reasons.value_not_encoded, [encoded[KEYS.as]]));
+}
+
 export function checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
   refuseViolations(context, member, key, value, context.form.violations?.(member[KEYS.member], value) ?? [], remedy);
 }
@@ -102,6 +113,10 @@ function checkLeaves(member: ValueMember, key: string, stated: readonly JsonValu
 export function checkStated(context: StepContext, member: ValueMember, key: string, value: JsonValue, stated: readonly JsonValue[], exact: boolean, remedy?: string): void {
   checkValue(context, member, key, value, remedy);
   checkLeaves(member, key, stated, exact);
+}
+
+export function checkStatedElements(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
+  for (const element of Array.isArray(value) ? value.filter((entry) => entry !== null) : [value]) refuseViolations(context, member, key, element, context.form.elementViolations?.(member[KEYS.member], element) ?? [], remedy);
 }
 
 export function checkStatedItems(context: StepContext, member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean, remedy = ""): void {

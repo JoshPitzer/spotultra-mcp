@@ -148,10 +148,10 @@ test("snapshot result selection preserves completed, confirmation, discarded, re
       ...summary, records_listed: 1,
       rest: 'First 1 of 2 records, each under the record it was read for; the run holds all of them. For the rest, call operation_run with only {"run_id":"snapshot","read":{"step":"g1","offset":1}}. Do not conclude that a record is missing from the ones shown here.',
     }],
-    ["single repeated item keeps raw result", (run) => {
+    ["a set of one record is summarized as a set of several is", (run) => {
       repeated(run); run.items.splice(1);
       run.items[0].steps.get("g1").result = { value: 9 };
-    }, { value: 9 }],
+    }, { ...summary, total: 1, read_for: 1, records_listed: 1 }],
     ["multiple sets prefer repeated summary", (run) => {
       repeated(run); run.plan.sets = [run.plan.set]; run.plan.steps[0].repeat = "selected";
       run.items[0].steps.get("g1").result = { value: 9 };

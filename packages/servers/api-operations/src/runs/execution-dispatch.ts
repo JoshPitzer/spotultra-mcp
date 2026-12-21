@@ -16,11 +16,12 @@ import type { RunLists } from "./execution-lists.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunTransport } from "./execution-transport.js";
 import { RunTrackedReads } from "./execution-tracked-reads.js";
-import { executionHeld, executionGoals, executionPassed } from "./execution-facts.js";
+import { executionGone, executionHeld, executionGoals, executionPassed } from "./execution-facts.js";
 import { executionUnsigned, executionSignInPause } from "./execution-interruption.js";
 import { RunReadStep } from "./execution-read-step.js";
 import { RunWriteStep } from "./execution-write-step.js";
-import { RunStepResults, TraversalOutcome, type PassOverStep } from "./execution-step-results.js";
+import { RunStepResults, TraversalOutcome, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
+import { executionStepSays } from "./execution-failures.js";
 
 const { codes, texts } = runsConfig;
 const statuses = codes.statuses;
@@ -45,7 +46,8 @@ export class RunDispatch {
     this.trackedReads = new RunTrackedReads(run, progress, inputs, catalog, transport, tokens, sleep, signal);
     this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens);
     const passOver: PassOverStep = (item, goal, outcome) => this.passOver(item, goal, outcome);
-    this.readStep = new RunReadStep(run, progress, catalog, lists, selection, this.trackedReads, this.results, passOver);
+    const passGone: PassGoneParent = (item, goal, outcome) => this.passGone(item, goal, outcome);
+    this.readStep = new RunReadStep(run, progress, catalog, lists, selection, this.trackedReads, this.results, passOver, passGone);
     this.writeStep = new RunWriteStep(deps.invoker, deps.disk, run, progress, context, signal, now, sleep, catalog, inputs, transport, tokens, review, this.trackedReads, this.results, passOver);
   }
 
@@ -152,7 +154,14 @@ export class RunDispatch {
   }
 
   private passOver(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
+    if (this.passGone(item, goal, outcome)) return true;
     if (this.run.on_failure === undefined || !passable.includes(outcome.status) || runsOnce(this.run, goal.key)) { this.halt(item, goal, outcome); return false; }
+    this.endRecord(item, texts.record_skipped);
+    return true;
+  }
+
+  private passGone(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
+    if (runsOnce(this.run, goal.key) || !executionGone(this.run, outcome.status, outcome.http_status)) return false;
     this.endRecord(item, texts.record_skipped);
     return true;
   }
@@ -174,7 +183,7 @@ export class RunDispatch {
     }
     this.lifecycle.status(outcome.status === invoked.failed || outcome.status === invoked.refused ? statuses.failed : statuses.stopped);
     const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
-    this.lifecycle.stop({ reason: outcome.status, detail: where });
+    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(where, goal.operation, outcome) });
     this.release(texts.not_sent);
   }
 }

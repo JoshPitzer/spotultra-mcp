@@ -27,7 +27,8 @@
     "object": "object",
     "positive": "positive",
     "several": "several",
-    "plural": "plural"
+    "plural": "plural",
+    "constant": "constant"
   },
   "patterns": {
     "request_address": {
@@ -154,6 +155,7 @@
         "kinds": "keys_of:kind",
         "meanings": "text",
         "encoded": "text",
+        "if_omitted": "text",
         "choices": "list:text",
         "reading_a_list": "list:text",
         "context": "list:text",
@@ -240,7 +242,13 @@
         "reason": "text",
         "many": "object:many",
         "records": "object:record_rules",
-        "meanings": "map:list:text"
+        "meanings": "map:list:text",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "member_fixed_values": {
@@ -253,7 +261,13 @@
       },
       "optional": {
         "reason": "text",
-        "meanings": "map:list:text"
+        "meanings": "map:list:text",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "member_person": {
@@ -271,7 +285,13 @@
         "encoded": "object:encoded",
         "qualifies": "list:pattern:request_address",
         "lookup": "object:person_lookup",
-        "default": "object:person_default"
+        "default": "object:person_default",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "person_default": {
@@ -318,7 +338,13 @@
         "basis": "text"
       },
       "optional": {
-        "reason": "text"
+        "reason": "text",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "member_from_inputs": {
@@ -330,7 +356,13 @@
         "basis": "text"
       },
       "optional": {
-        "reason": "text"
+        "reason": "text",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "from_inputs_source": {
@@ -347,7 +379,13 @@
         "basis": "text"
       },
       "optional": {
-        "reason": "text"
+        "reason": "text",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
       }
     },
     "member_runtime": {
@@ -373,7 +411,48 @@
       "optional": {
         "reason": "text",
         "lookup": "object:lookup",
-        "sign_in_name": "object:sign_in_name"
+        "sign_in_name": "object:sign_in_name",
+        "if_omitted": "object:if_omitted"
+      },
+      "present_when": {
+        "if_omitted": {
+          "required": false
+        }
+      }
+    },
+    "if_omitted": {
+      "one_of": [
+        "if_omitted_value",
+        "if_omitted_from",
+        "if_omitted_effect",
+        "if_omitted_undocumented"
+      ]
+    },
+    "if_omitted_value": {
+      "required": {
+        "value": "json",
+        "basis": "text",
+        "evidence": "text"
+      }
+    },
+    "if_omitted_from": {
+      "required": {
+        "from": "pattern:request_address",
+        "basis": "text",
+        "evidence": "text"
+      }
+    },
+    "if_omitted_effect": {
+      "required": {
+        "effect": "pattern:non_blank",
+        "basis": "text",
+        "evidence": "text"
+      }
+    },
+    "if_omitted_undocumented": {
+      "required": {
+        "documented": "constant:false",
+        "basis": "text"
       }
     },
     "person_lookup": {
@@ -705,7 +784,8 @@
         "reach": "list:object:reach",
         "key": "nullable:distinct:pattern:response_address",
         "name": "nullable:pattern:response_address",
-        "match_on": "list:pattern:response_address"
+        "match_on": "list:pattern:response_address",
+        "restates": "list:object:restated_input"
       }
     },
     "condition": {
@@ -833,6 +913,17 @@
         "whole_list": "text",
         "evidence": "text",
         "basis": "text"
+      }
+    },
+    "restated_input": {
+      "required": {
+        "member": "pattern:response_address",
+        "input": "pattern:request_address",
+        "basis": "text"
+      },
+      "optional": {
+        "evidence": "text",
+        "reason": "text"
       }
     },
     "choice": {

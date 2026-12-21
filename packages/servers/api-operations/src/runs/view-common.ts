@@ -1,8 +1,8 @@
 import type { RunView, RunItemView, StateView } from "./state.js";
-import { conditionSays, conditionsView, type ReadAs, type SentenceContext } from "./condition-sentences.js";
+import { conditionSays, conditionsView, setConditions, type ReadAs, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
 import { KEYS, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, excludesValues, ownListRef, table, testReadings, type SetCondition } from "../planning/execution-contract.js";
+import { bindings, excludesValues, ownListRef, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs, sourceRef, runsOnce, inputOf, planStep, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
@@ -76,7 +76,7 @@ export function itemView(run: RunView, item: RunItemView, targets: Targets, read
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
-  const failures = reasons(item);
+  const failures = reasons(item).filter((failure) => !errorsSeen.some((seen) => seen.step === failure.step));
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
     const response = result.result?.response;
     const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
@@ -213,11 +213,9 @@ export function ownReadAs(run: RunView): ReadAs {
   return run.plan.steps.flatMap((step) => step.own === undefined ? [] : [[ownListRef(step.key), selectedSays(run, step.own.source[KEYS.records], step.own.where, run.selections.get(step.key))] as const]);
 }
 
-export function setReadAs(run: RunView, set = run.plan.set): ReadAs {
-  const binding = set === undefined ? undefined : inputOf(run, set.ref)?.binding;
-  const records = set === undefined ? undefined : planStep(run, set.ref)?.source?.[KEYS.records];
-  if (binding?.kind !== bindings.set || records === undefined) return [];
-  return [[set!.ref, selectedSays(run, records, binding.where, run.selections.get(set!.ref))]];
+export function setReadAs(run: RunView, set?: PlanSet): ReadAs {
+  const within = set === undefined ? undefined : [...set.ancestors ?? [], ...(set.outer === undefined ? [] : [set.outer]), set.ref];
+  return setConditions(run.plan).filter((stated) => within === undefined || within.includes(stated.ref)).map((stated) => [stated.ref, selectedSays(run, stated.records, stated.where, run.selections.get(stated.ref))] as const);
 }
 
 export function conditionsReadAs(run: RunView, set = run.plan.set): JsonObject {

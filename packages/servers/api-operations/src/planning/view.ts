@@ -44,10 +44,14 @@ function optionalForm(entry: Plan["optional"][number]): JsonObject {
   };
 }
 
-function optionalRows(plan: Pick<Plan, "optional" | "unopened" | "questions">): FormRow[] {
+export function shownUnopened(plan: Pick<Plan, "unopened" | "questions">): Plan["unopened"] {
   const asked = new Set(plan.questions.map((question) => question.ref));
+  return plan.unopened.filter((choice) => choice.selected_by === undefined || !asked.has(ref(choice.step, choice.selected_by)));
+}
+
+function optionalRows(plan: Pick<Plan, "optional" | "unopened" | "questions">): FormRow[] {
   const inputs = plan.optional.map((entry) => ({ ref: entry.ref, form: optionalForm(entry) }));
-  const unopened = plan.unopened.filter((choice) => choice.selected_by === undefined || !asked.has(ref(choice.step, choice.selected_by))).map((choice) => ({
+  const unopened = shownUnopened(plan).map((choice) => ({
     ref: choice.ref,
     form: {
       [answers.modes.branch]: choice.branches.map((branch) => ({ [view.value]: branch })),
@@ -96,6 +100,7 @@ export function planView(plan: Plan): JsonObject {
     ...forms.toJson(),
     ...lists,
     ...optional,
+    ...(Object.keys(plan.if_omitted).length ? { [names.if_omitted]: { ...plan.if_omitted } } : {}),
     ...readAsView(plan),
     ...uncheckedView(plan.inputs),
     ...(plan.without_content.length ? { [names.without_content]: [...plan.without_content] } : {}),

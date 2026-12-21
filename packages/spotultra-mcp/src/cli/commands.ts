@@ -67,7 +67,7 @@ async function runSetup(configuration: ApplicationConfiguration, arguments_: Arg
 
 async function runCorpusMaintenance(configuration: ApplicationConfiguration, command: Arguments["command"]): Promise<CommandResult> {
   const maintain = command === "corpus_check" ? checkCorpus : updateCorpus;
-  const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });
+  const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector(configuration.settings) });
   return jsonResult(reply, reply.error !== undefined || reply.state === corpusStates.not_installed || reply.state === corpusStates.not_managed);
 }
 
@@ -101,7 +101,7 @@ async function runAuthentication(configuration: ApplicationConfiguration, argume
   const authentication = createLocalAuthentication(configuration);
   let reply;
   if (arguments_.command === "login") reply = await runLoginCommand(configuration, authentication, arguments_);
-  else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
+  else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector(configuration.settings));
   else reply = await authentication.logout();
   return jsonResult(reply);
 }

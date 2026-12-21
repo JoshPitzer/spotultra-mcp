@@ -44,6 +44,7 @@ export class IdentityBindings {
     this.ports.sets.registerIdentity(key, source);
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
+    if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray?.(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, member[KEYS.kind], planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
       if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
       const carried = await this.carriedParent(context, member, source);

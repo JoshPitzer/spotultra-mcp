@@ -1,5 +1,9 @@
 {
   "access_denied_status": 403,
+  "stated_bindings": [
+    "value",
+    "select"
+  ],
   "statuses": {
     "needs_answer": "needs_answer",
     "needs_confirmation": "needs_confirmation",

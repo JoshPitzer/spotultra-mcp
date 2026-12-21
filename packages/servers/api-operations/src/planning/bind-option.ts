@@ -1,4 +1,4 @@
-import { checkValue } from "./input-forms.js";
+import { checkStatedElements, checkValue } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
@@ -29,6 +29,7 @@ export class OptionBindings {
     if (answer === undefined) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
     if (answer.value === undefined) formInvalid(key, reasons.value_required);
     checkValue(context, member, key, answer.value);
+    checkStatedElements(context, member, key, answer.value);
     this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
   }
 }

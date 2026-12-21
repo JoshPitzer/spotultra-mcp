@@ -2,10 +2,10 @@ Plans REST operations for `operation_run`. Planning sends nothing and keeps noth
 
 ## Calls
 
-1. Send the goal: `{"goal":{"operations":["fabric/567"]}}`, IDs from `operation_search` in the order they run for each record. List only the job's operations: the lookups that turn names into IDs are added. List an earlier operation only when its output is part of the job (read a definition, then create from it); the later input is filled from it.
+1. Send the goal: `{"goal":{"operations":["fabric/567"]}}`, IDs from `operation_search` in the order they run for each record. List only the job's operations: the lookups that turn names into IDs are added. List an earlier operation only when its output is part of the job (read a definition, then create from it); the later input is filled from it. Several writes that do not need each other's results may share one goal: they are confirmed together, and each is sent only if those before it completed, so writes that must not block each other go in separate runs.
 2. Answer refs, and call again with the identical `goal` and every answer so far.
 3. Repeat until `runnable: true` and every detail the person gave is answered, `optional` inputs included.
-4. Call `operation_run` with the same `goal` and `answers`.
+4. Call `operation_run` with the same `goal` and `answers`. For a read, add `select` with the fields the person asked about, e.g. `"select":["displayName"]`: the names are the members listed under the list's `conditions` in this reply. Without `select` every field of every record is returned.
 
 ```json
 {"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}
@@ -29,6 +29,7 @@ Only when present:
 
 | Key | Do |
 |---|---|
+| `if_omitted`, keyed by ref | What the service does when that optional ref is left out: applies `value`, takes the value of the `from` ref, or `effect`. Leave the ref out when that meets the request; answer it otherwise. For an optional ref not listed, the plan has no verified statement of what happens when it is left out. |
 | `read_as` rows `[ref, value, word]` | A value read from the person's word: tell the person when it is not plainly what they said. |
 | `unchecked` rows `[ref, value, lists]` | A value naming an existing thing, used unchecked. With `lists`, the person named the record: answer `match`. Otherwise confirm the value with the person. |
 | `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |

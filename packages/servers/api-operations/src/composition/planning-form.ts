@@ -136,6 +136,15 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     validateValue(value, items, key, member, found, executorSettings.limits.requests);
     return viewed(items, found);
   };
+  const elementViolations = (member: string, value: JsonValue): readonly ValueViolation[] => {
+    const at = slotOf(member);
+    const key = at?.key;
+    const descriptor = (at?.within ?? []).filter((segment) => isArrayMember(segment)).length === 1 ? describedAt(at) : undefined;
+    if (key === undefined || descriptor === undefined) return [];
+    const found: RequestViolation[] = [];
+    validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
+    return viewed(descriptor, found);
+  };
   const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
   const groups = [
     ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: true })),
@@ -196,5 +205,5 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
   };
   const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, itemViolations, secret, secretInput, longText, takesArray, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
+  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, itemViolations, elementViolations, secret, secretInput, longText, takesArray, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
 }

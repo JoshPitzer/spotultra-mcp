@@ -73,9 +73,9 @@ test("two records of a set with the same name are told apart by the member that 
   assert.equal(pending.confirmation.set.targets_listed, undefined);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.deepEqual(itemRows(done).map((item) => [item.item, item.id, item.show.type]), [["C12_Lake", "lk-1", "Lakehouse"], ["C12_Lake", "lk-2", "SemanticModel"]]);
-  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.id, entry.show.type]), [["C12_Lake", "lk-2", "SemanticModel"]]);
+  assert.deepEqual([done.not_completed, done.not_completed_count], [undefined, 1]);
   const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
-  assert.equal(page.not_completed[0].show.type, "SemanticModel");
+  assert.deepEqual(page.not_completed.map((entry) => [entry.item, entry.id, entry.show.type]), [["C12_Lake", "lk-2", "SemanticModel"]]);
 });
 
 test("the confirmation of a write to one looked-up record names that record beside the request", async () => {

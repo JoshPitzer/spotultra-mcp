@@ -220,7 +220,7 @@ test("bulk batches group scalar fields copied from their selected leaf records",
   const corpus = planningCorpus();
   const original = corpus.valueSource;
   const loaded = original("fabric/3");
-  const extended = { ...loaded, document: { ...loaded.document, members: [...loaded.document.members, { member: "body:label", required: false, kind: "person", basis: "rule:test" }] } };
+  const extended = { ...loaded, document: { ...loaded.document, members: [...loaded.document.members, { member: "body:label", required: false, kind: "person", basis: "rule:test", if_omitted: { documented: false, basis: "rule:test" } }] } };
   corpus.valueSource = (id) => id === "fabric/3" ? extended : original(id);
   const form = corpus.form;
   corpus.form = async (id) => {

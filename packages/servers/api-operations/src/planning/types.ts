@@ -324,6 +324,7 @@ export interface Plan {
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly unopened: readonly UnopenedChoice[];
+  readonly if_omitted: Readonly<Record<string, JsonObject>>;
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
@@ -390,6 +391,7 @@ export interface PlanningForm {
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
+  elementViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
   longText?(member: string): boolean;
@@ -409,7 +411,18 @@ export interface PlanningForm {
   declaredScope?(member: string): DeclaredScope | undefined;
 }
 
+export interface RehearsalEntry {
+  readonly member: string;
+  readonly value: JsonValue;
+}
+
+export interface RehearsalRefusal {
+  readonly says: string;
+  readonly member?: string;
+}
+
 export interface PlanningCorpus {
+  rehearse?(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[], placed: readonly string[]): Promise<RehearsalRefusal | undefined>;
   readonly layer: ValueSourceLayer;
   readonly kin: KinLayer;
   operation(id: string): PlanningOperation | undefined;

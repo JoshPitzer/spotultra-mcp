@@ -68,10 +68,10 @@ test("stated answers produce a backward chain whose lookups run before the write
 test("the plan digest is deterministic and changes with the answers", async () => {
   const first = await plan(goal(["fabric/3"]), moveAnswers);
   const second = await plan(goal(["fabric/3"]), structuredClone(moveAnswers));
-  assert.equal(first.plan_sha256, "26dc0fe6b17bf109f57d7dafcc5eef0d729386b3bdcf4528b42cdbf14225fa79");
+  assert.equal(first.plan_sha256, "5b98271e6a0250d94966ce6b4813c922cde8e7c682e2f5aaeed77409e52130d1");
   assert.equal(first.plan_sha256, second.plan_sha256);
   const changed = await plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:targetFolderId": { match: { displayName: "Q1" } } });
-  assert.equal(changed.plan_sha256, "90854305d93709512cdeda3bafd5ee7b7e2463eca28c55f6b3a4291a5e69c931");
+  assert.equal(changed.plan_sha256, "2ea39b038e0e30bc7cfe0811d592b35c02e7329bc25ec6b920d04d552783cd5e");
   assert.notEqual(changed.plan_sha256, first.plan_sha256);
 });
 

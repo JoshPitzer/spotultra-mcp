@@ -42,7 +42,10 @@
     "read_conditions": "read_conditions",
     "written_lists": "written_lists",
     "expanded": "expanded",
-    "reply": "reply"
+    "reply": "reply",
+    "if_omitted": "if_omitted",
+    "from": "from",
+    "effect": "effect"
   },
   "goal_prefix": "g",
   "choice_marker": "choice:",

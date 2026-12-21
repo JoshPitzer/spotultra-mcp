@@ -28,7 +28,9 @@ test("run status and paged reads use the same configured item and unfinished col
   const computed = await factory.plan({ goal: { operations: ["fabric/2"] } });
   for (const stage of ["ordinary", "files", "records"]) {
     const run = deps.store.create(ownerKey(context), (id) => factory.fresh(id, ownerKey(context), undefined, computed, {}));
-    run.items = ["first", "second"].map((name, index) => ({ name, index, identity: name, steps: new Map() }));
+    const names = Array.from({ length: runsConfig.limits.max_names + 1 }, (_, index) => `item ${index + 1}`);
+    const goal = run.plan.steps.find((step) => step.role === "goal").key;
+    run.items = names.map((name, index) => ({ name, index, identity: name, steps: new Map([[goal, { outcome: "refused" }]]) }));
     const review = { phase: "review", cursor: 0, reviewed: [], approved: new Map(), progress: new RecordProgress() };
     if (stage === "records") run.recordRun = review;
     if (stage === "files") run.fileRun = { ...review, totalBytes: 0 };
@@ -38,12 +40,13 @@ test("run status and paged reads use the same configured item and unfinished col
     const status = await call({ run_id: run.id, status: true });
     for (const name of ["items", "not_completed"]) {
       const page = await call({ run_id: run.id, read: { [name]: true, offset: 1, limit: 1 } });
-      assert.equal(page.total, 2);
+      assert.equal(page.total, names.length);
       assert.equal(Object.hasOwn(page, name), false);
       assert.equal(Object.hasOwn(status, name), false);
       assert.deepEqual(status[keys[name]], original[name]);
-      assert.deepEqual(page[keys[name]].map((entry) => entry.item), entriesOf(original[name]).slice(1).map((entry) => entry.item));
+      assert.deepEqual(page[keys[name]].map((entry) => entry.item), [names[1]]);
     }
+    assert.deepEqual([entriesOf(original.items).map((entry) => entry.item), original.not_completed.map((entry) => entry.item)], [names.slice(0, -1), names.slice(-1)], `${stage}: each unfinished item is stated once, on its row or in not_completed`);
   }
 });
 

@@ -83,12 +83,13 @@ function outcomeShown(run: RunView, view: JsonObject): boolean {
   return Object.entries(isObject(outcomes) ? outcomes : {}).some(([step, outcome]) => outcome !== run.status && outcome !== outcomeOf(run, undefined, step));
 }
 
-function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, per: Parameters<typeof itemView>[3]): JsonObject {
+function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, repeated: ReturnType<typeof runProjection>["repeated"]): JsonObject {
   const items = run.items ?? [];
   if (items.length > 1 || run.plan.set !== undefined) {
-    const shown = capped(items).map((item) => itemRow(itemView(run, item, targets, per)));
+    const listed = repeated.rows ?? capped(items);
+    const shown = listed.map((item) => itemRow(itemView(run, item, targets, repeated.per)));
     const paged = run.fileRun === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run));
-    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets) };
+    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets, new Set(listed.slice(0, paged.length))) };
   }
   if (items.length !== 1) return {};
   const view = itemView(run, items[0]!, targets);
@@ -112,7 +113,8 @@ function followUps(run: RunView): JsonObject {
 export function goalResults(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
-  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key)).map((step) => {
+  const { single } = runProjection(run);
+  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key) && step.key !== single).map((step) => {
     const page = readView(run, { [readNames.step]: step.key });
     return [step.key, {
       [sections.total]: page[sections.total] ?? null, [sections.records]: page[sections.records] ?? page[sections.results] ?? [],
@@ -126,6 +128,12 @@ export function goalResults(run: RunView): JsonObject {
 function readTargets(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || multiStepGoal(run)) return {};
   return lookedUp(run, new Set(run.plan.steps.filter((step) => step.role === roles.goal).map((step) => step.key)));
+}
+
+export function runningView(run: RunView): JsonObject {
+  const items = run.items ?? [];
+  const { counts } = progress(run, items, setTargets(run), new Set());
+  return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run, run.confirmation !== undefined) };
 }
 
 export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
@@ -142,7 +150,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? (run.items ?? []).length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
-    ...itemsView(run, targets, repeated.per),
+    ...itemsView(run, targets, repeated),
     ...stepsView(run),
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),

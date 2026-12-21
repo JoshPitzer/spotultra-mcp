@@ -418,7 +418,9 @@ test("while the run follows a job, its view names the step and the record it is 
   const working = await call({ run_id: started.run_id, status: true });
   assert.equal(working.status, running);
   assert.equal(working.waiting_on, undefined);
-  assert.equal(itemRows(working).filter((item) => item.outcome === "in_progress").length, 1, JSON.stringify(working));
+  assert.deepEqual([working.items, working.counts.steps.g1.in_progress], [undefined, 1], JSON.stringify(working));
+  const listed = await call({ run_id: started.run_id, read: { items: true } });
+  assert.equal(listed.items.filter((item) => item.outcomes.g1 === "in_progress").length, 1, JSON.stringify(listed));
   held.open();
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
@@ -456,14 +458,16 @@ test("while a run works, a record not yet reached is not_started and the record 
   await runner.idle();
   const waiting = await call({ run_id: started.run_id, status: true });
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
-  let working = await call({ run_id: started.run_id, status: true });
-  while (itemRows(working).find((item) => item.item === "Report 1").outcome !== "in_progress") {
+  const listing = () => call({ run_id: started.run_id, read: { items: true } });
+  let listed = await listing();
+  while (listed.items.find((item) => item.item === "Report 1").outcomes.g1 !== "in_progress") {
     await new Promise((resolve) => setImmediate(resolve));
-    working = await call({ run_id: started.run_id, status: true });
+    listed = await listing();
   }
-  assert.deepEqual(itemRows(working).map((item) => item.outcome), ["completed", "in_progress", "not_started"]);
-  assert.equal(JSON.stringify(working).includes("awaiting_confirmation"), false);
-  assert.deepEqual(working.counts.steps.g1, { completed: 1, in_progress: 1, not_started: 1 });
+  const working = await call({ run_id: started.run_id, status: true });
+  assert.deepEqual(listed.items.map((item) => item.outcomes.g1), ["completed", "in_progress", "not_started"]);
+  assert.equal(JSON.stringify([working, listed]).includes("awaiting_confirmation"), false);
+  assert.deepEqual([working.status, working.items, working.counts.steps.g1], [running, undefined, { completed: 1, in_progress: 1, not_started: 1 }]);
   held.open();
   await runner.idle();
   const read = await stageRun({ "fabric/45": () => completed({ ok: true }, { result: { response: { ok: true } } }) });
@@ -512,7 +516,8 @@ test("a record whose step failed carries the service's code and message in read 
   await runner.idle();
   const done = await call({ run_id: started.run_id, status: true });
   assert.equal(done.status, "failed");
-  assert.equal(done.not_completed[0].failures[0].error_code, "InvalidRequest");
+  assert.equal(done.not_completed, undefined);
+  assert.equal(itemRows(done)[1].failures[0].error_code, "InvalidRequest");
   const items = await call({ run_id: started.run_id, read: { items: true } });
   assert.deepEqual(items.items[1].failures, [{ step: "g1", http_status: 200, error_code: "InvalidRequest", error_message: "Notebook content is empty" }]);
 });

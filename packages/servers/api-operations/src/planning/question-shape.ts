@@ -1,6 +1,7 @@
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
+import { ref } from "./references.js";
 import type { MemberForms, Question } from "./types.js";
 
 const { answers: names, refs, texts } = planningConfig;
@@ -32,6 +33,14 @@ export function memberForms({ ask, answer_forms }: Question): MemberForms {
 export function choiceMembers(question: Question): readonly string[] {
   const branches = question.answer_forms.branch;
   return question.kind !== questionKinds.choice || !Array.isArray(branches) ? [] : branches.flatMap(branchMembers);
+}
+
+export function choiceOptional(question: Question): readonly { readonly step: string; readonly member: string }[] {
+  const branches = question.answer_forms.branch;
+  const at = question.ref.lastIndexOf(ref("", refs.choice_marker));
+  if (question.kind !== questionKinds.choice || !Array.isArray(branches) || at < 0) return [];
+  const step = question.ref.slice(0, at);
+  return branches.flatMap(branchOptional).map((member) => ({ step, member }));
 }
 
 function conditionsIn(forms: JsonValue | undefined): string[] {

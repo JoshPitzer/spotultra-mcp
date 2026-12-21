@@ -21,7 +21,7 @@ function setup(parameters, key, copied) {
   if (copied) {
     const writer = corpus.valueSource("power-bi/81");
     writer.document = structuredClone(writer.document);
-    writer.document.members = writer.document.members.map((member) => member.member === "body:updateDetails[].newValue" ? { member: member.member, required: member.required, kind: "same_record", source: { input: "body:updateDetails[].name", record_member: "response:value[].currentValue" } } : member);
+    writer.document.members = writer.document.members.map((member) => member.member === "body:updateDetails[].newValue" ? { member: member.member, required: member.required, kind: "same_record", source: { input: "body:updateDetails[].name", record_member: "response:value[].currentValue" }, if_omitted: member.if_omitted } : member);
   }
   const invoker = fakeInvoker({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));

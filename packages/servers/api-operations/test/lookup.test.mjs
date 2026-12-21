@@ -23,7 +23,7 @@ const stated = "dddddddd-0000-4000-8000-000000000006";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 const kinds = ["EntireTenant", "Group", "ServicePrincipal", "ServicePrincipalProfile", "User"];
@@ -74,7 +74,7 @@ const directorySource = (operation, collection, match) => ({
   match_on: match.map((name) => `response:value[].${name}`), paging: { by: "continuation", uri: "response:@odata.nextLink" }, match_filter: filter,
 });
 const sources = { User: directorySource("microsoft-graph/1", "/v1.0/users", ["displayName", "userPrincipalName", "mail"]), Group: directorySource("microsoft-graph/2", "/v1.0/groups", ["displayName", "mail"]) };
-const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
+const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...(required || kind === "runtime" ? {} : { if_omitted: { documented: false, basis: "rule:test" } }), ...extra });
 const directoryList = (match) => [{ records: "response:value[]", scope: "tenant", paging: { by: "continuation", uri: "response:@odata.nextLink" }, show: ["response:value[].displayName"], conditions: match.map((name) => ({ member: `response:value[].${name}`, compare: "value", applied: "after-reading" })) }];
 const directoryMembers = (select) => [member("query_parameters:$filter", false, "option"), member("query_parameters:$select", true, "fixed_values", { source: { fixed_value: select } })];
 const valueSources = {

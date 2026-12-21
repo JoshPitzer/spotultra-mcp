@@ -112,6 +112,7 @@ Plans, runs, confirmations and refusals use one top-level key for each concept, 
 | Lists that answers are looked up in | `lists` | Keyed by the list key a form's `set` names. Each entry holds that list's `conditions` table (`member`, `compare`, `operators`, `values`), and `child_lists` where it has them. Present only for lists whose conditions are shown. |
 | Alternatives the agent chooses between | `forms[key].branch` | Table of `branch`, `members`, `optional`, `forms`, with `under`, the members' common prefix (`{branch}` stands for the row's branch). |
 | Inputs the agent may answer | `optional` | Table of `ref`, `form`. |
+| What the service does when an optional input is left out | `if_omitted` | Keyed by ref: `value`, `from` (a ref) or `effect`. Present only for the listed inputs whose behaviour the corpus states. |
 | The run and its state | `run_id`, `status` | Strings. |
 | What the agent confirms | `confirmation` | `digest`, with tables `targets` (`ref`, `name`, `id`, `records_read`), `defaulted` (`ref`, `value`, `from`) and `writes` (`operation`, `method`, `url`, `body`). `skip_failures` holds the second digest. |
 | Candidates for an open question | `candidates` | Keyed by ref: `records_read`, and a table of `token`, `name`, `id`, with `list` when the candidates come from several lists. |

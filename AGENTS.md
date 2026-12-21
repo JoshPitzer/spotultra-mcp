@@ -19,6 +19,11 @@
 - On a development branch, do not update `CHANGELOG.md`, `CONTRIBUTING.md` or other documentation as you go. Development involves many changes, tests and reverts that these files should not record.
 - Update them once, when preparing a merge into `main`, and only for the net change that merge brings. See [Before you push](CONTRIBUTING.md#before-you-push).
 
+## Backward compatibility
+
+- SpotUltra MCP is in major version 0. Until it reaches major version 1, do not engineer backward compatibility: no optional fallback, tolerance for an older shape, deprecation period or migration path, in code, configuration, replies or tests.
+- The MCP and the operations corpus ship together. A change that needs both lands in both repositories, and neither is designed to work with an older copy of the other.
+
 ## Merging into main
 
 - Never merge, rebase, cherry-pick, push or fast-forward anything into `main`, locally or on the remote, unless the user has explicitly approved that merge in this conversation. This includes merging a pull request.

@@ -129,8 +129,17 @@ export function recordName(record: unknown, source: Named, selectedBy: readonly 
   return recordNaming(record, source, selectedBy).name;
 }
 
+function onlyIdentity(source: IdentitySource, member: string, records: readonly unknown[]): boolean {
+  const rest = records.map((record) => {
+    const id = memberValue(record, source[KEYS.records], source[KEYS.identity]);
+    const value = memberValue(record, source[KEYS.records], member);
+    return typeof id === "string" && id.length > 0 && typeof value === "string" && value.includes(id) ? value.split(id).join("") : undefined;
+  });
+  return rest.every((left) => left !== undefined && left === rest[0]);
+}
+
 function differing(source: IdentitySource, members: readonly string[], records: readonly unknown[]): readonly string[] {
-  return members.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source[KEYS.records], member) ?? null))).size > 1);
+  return members.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source[KEYS.records], member) ?? null))).size > 1 && !onlyIdentity(source, member, records));
 }
 
 function empty(value: unknown): boolean {

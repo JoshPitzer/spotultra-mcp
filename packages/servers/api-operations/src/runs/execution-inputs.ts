@@ -8,7 +8,7 @@ import { runsConfig } from "./config.js";
 import { memberValue, recordName, sendsDerived } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
-import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
+import { assemble, FileReference, ownViolations, splitFiles, type MemberValue } from "./values.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
@@ -297,9 +297,7 @@ export class RunInputs {
         const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.catalog.slots(goal.operation)), executionConfig.files.key) });
         if (!("error" in attempt)) { this.deps.invoker.release(attempt.composed); continue; }
         const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
-        const slots = await this.catalog.slots(goal.operation);
-        const stood = new Set([...evaluation.substituted].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
-        const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
+        const own = ownViolations(violations, evaluation.substituted, await this.catalog.slots(goal.operation));
         if (violations.length > 0 && own.length === 0) continue;
         for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
         for (const write of pending) this.progress.forgetResult(write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item), write.step);

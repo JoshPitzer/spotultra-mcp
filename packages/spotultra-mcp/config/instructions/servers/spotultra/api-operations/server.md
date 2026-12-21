@@ -4,7 +4,7 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 `{"mode":"servers","server_id":"spotultra/api-operations","tool":"operation_plan"}`
 Then plan with `spotultra_call`:
 `{"tool":"operation_plan","arguments":{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
-until the reply is `runnable`, then `operation_run` with the same `goal` and `answers`. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
+until the reply is `runnable`, then `operation_run` with the same `goal` and `answers`; a read also takes `select` with the fields the person asked about, named as the plan lists them under the list's conditions, and returns every field without it. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
 
 | Call | Use it to |
 |---|---|

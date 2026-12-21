@@ -28,6 +28,7 @@ const ownedByOther = ownershipFailure();
 const acceptedOnly = { status: "accepted", sent: true, http_status: 202 };
 
 const threeReports = manyReports.slice(0, 3);
+const unfinished = async (call, run) => (await call({ run_id: run.run_id, read: { not_completed: true } })).not_completed;
 
 test("an uncertain write stops the run and is never resent", async () => {
   const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => ({ status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } }) }));
@@ -72,7 +73,8 @@ test("a set's confirmation offers carrying on past refused records as a second d
   assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
   assert.deepEqual(done.counts.records, { completed: 1, failed: 1, not_sent: manyReports.length - 2 });
   assert.equal(done.not_completed_count, manyReports.length - 1);
-  assert.deepEqual(done.not_completed[0].failures, [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }]);
+  assert.equal(done.not_completed, undefined);
+  assert.deepEqual((await unfinished(call, pending))[0].failures, [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }]);
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures }), { code: "confirmation_mismatch" });
   assert.equal(deletedReports(invoker).length, 2);
 });
@@ -83,13 +85,16 @@ test("with the person's choice a refused record is passed over, every other reco
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures });
   assert.equal(done.status, "failed");
   assert.equal(done.error.code, "records_failed");
-  assert.equal(done.error.message, `1 of ${manyReports.length} records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice.`);
+  assert.equal(done.error.message, `1 of ${manyReports.length} records did not complete; each is named with the reason on its row in items or, where it has no row, in not_completed. The other records are done and nothing was sent twice.`);
   assert.equal(done.on_failure, undefined);
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
   assert.deepEqual(done.counts, { records: { completed: manyReports.length - 1, failed: 1 }, steps: { g1: { completed: manyReports.length - 1, failed: 1 } } });
   assert.equal(done.not_completed_count, 1);
-  assert.deepEqual(done.not_completed, [{ item: "Report 1", id: "m-1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
+  assert.equal(done.not_completed, undefined);
+  const refused = itemRows(done).find((item) => item.id === "m-1");
+  assert.deepEqual([refused.outcome, refused.failures, refused.errors.map((entry) => [entry.step, entry.http_status, entry.error.error_code, entry.error.error_message])], ["failed", undefined, [["g1", 403, "InsufficientPrivileges", "The caller is not the owner."]]]);
   const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
+  assert.deepEqual(page.not_completed, [{ item: "Report 1", id: "m-1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
   assert.equal(page.total, 1);
   assert.equal(page.not_completed[0].item, "Report 1");
   await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
@@ -105,7 +110,7 @@ test("a request that could not be sent for one record is passed over like a refu
   assert.equal(done.error.code, "records_failed");
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
   assert.deepEqual(done.counts.records, { refused: 4, completed: manyReports.length - 4 });
-  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.state, entry.failures[0].code]), ["Report 0", "Report 1", "Report 3", "Report 4"].map((name) => [name, "refused", "request_too_large"]));
+  assert.deepEqual((await unfinished(call, pending)).map((entry) => [entry.item, entry.state, entry.failures[0].code]), ["Report 0", "Report 1", "Report 3", "Report 4"].map((name) => [name, "refused", "request_too_large"]));
 });
 
 for (const failureCount of [3, manyReports.length]) {
@@ -118,8 +123,9 @@ for (const failureCount of [3, manyReports.length]) {
     assert.equal(done.counts.records.failed, failureCount);
     assert.equal(done.counts.records.completed ?? 0, manyReports.length - failureCount);
     assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
-    assert.deepEqual(done.not_completed.map((item) => item.id), failed.map((report) => report.id));
-    assert.ok(done.not_completed.every((item) => item.failures[0].error_code === "InsufficientPrivileges"));
+    const open = await unfinished(call, pending);
+    assert.deepEqual(open.map((item) => item.id), failed.map((report) => report.id));
+    assert.ok(open.every((item) => item.failures[0].error_code === "InsufficientPrivileges"));
   });
 }
 
@@ -132,8 +138,9 @@ test("an uncertain outcome still stops the run under the choice to carry on, and
   assert.equal(done.error.code, "uncertain");
   assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
   assert.deepEqual(done.counts.records, { completed: 1, uncertain: 1, not_sent: manyReports.length - 2 });
-  assert.equal(done.not_completed[0].state, "uncertain");
-  assert.match(done.not_completed[0].notes[0], /never resent/u);
+  const open = await unfinished(call, pending);
+  assert.equal(open[0].state, "uncertain");
+  assert.match(open[0].notes[0], /never resent/u);
   await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
   const again = await start(deleteGoal, deleteAll);
   assert.equal(again.status, "stopped");
@@ -162,7 +169,7 @@ test("when a record takes several operations, a refused step skips the rest for 
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/12", "r-1"], ["power-bi/10", "r-2"], ["power-bi/10", "r-3"], ["power-bi/12", "r-3"]]);
   assert.deepEqual(itemRows(done).map((item) => [item.item, item.outcome.g1, item.outcome.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "completed", "completed"]]);
   assert.deepEqual(done.counts, { records: { completed: 2, failed: 1 }, steps: { g1: { completed: 2, failed: 1 }, g2: { completed: 2, not_sent: 1 } } });
-  assert.deepEqual(done.not_completed[0].notes, ["Not sent, because an earlier step for this record did not complete."]);
+  assert.deepEqual((await unfinished(call, pending))[0].notes, ["Not sent, because an earlier step for this record did not complete."]);
   assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3 + 2);
 });
 
@@ -202,7 +209,8 @@ test("a long-running operation that ends failed is passed over with the reason i
   const pending = await start(deleteGoal, deleteAll);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures });
   assert.equal(done.error.code, "records_failed");
-  assert.deepEqual(done.not_completed, [{ item: "Report 2", id: "m-2", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }] }]);
+  assert.deepEqual(itemRows(done).find((item) => item.id === "m-2").failures, [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }]);
+  assert.deepEqual(await unfinished(call, pending), [{ item: "Report 2", id: "m-2", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }] }]);
 });
 
 test("a set sent as separate requests carries on past a refused request under the choice, and the confirmation says so", async () => {
@@ -267,8 +275,9 @@ test("a later step that needs an accepted step to have finished is not sent for 
   assert.equal(done.error.code, "steps_after_accepted");
   assert.match(done.error.message, /^2 of 3 records have a later step that was not sent/u);
   assert.deepEqual(done.counts.records, { not_sent: 2, completed: 1 });
-  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.state]), [["Sales", "not_sent"], ["Margins", "not_sent"]]);
-  assert.ok(done.not_completed[0].notes.some((note) => /only accepted by the service/u.test(note)));
+  const open = await unfinished(call, pending);
+  assert.deepEqual(open.map((entry) => [entry.item, entry.state]), [["Sales", "not_sent"], ["Margins", "not_sent"]]);
+  assert.ok(open[0].notes.some((note) => /only accepted by the service/u.test(note)));
   assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, 3 + 1);
 });
 
@@ -361,4 +370,18 @@ test("a run of one goal step has no steps table", async () => {
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(done.steps, undefined);
+});
+
+test("a write that the service refuses states the service's reason in the run's error message, and a write that was never sent states why it was not", async () => {
+  const refused = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "FeatureNotAvailable", error_message: "The feature is not available" } };
+  const { start, call } = setup(deleteHandlers(["m-0"], manyReports, refused));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual([done.status, done.error.code], ["failed", "failed"]);
+  assert.equal(done.error.message, "g1 for Report 0 failed: HTTP 403, code FeatureNotAvailable: The feature is not available.");
+  const unsent = { status: "refused", sent: false, error: { code: "request_too_large" } };
+  const other = setup(deleteHandlers(["m-0"], manyReports, unsent));
+  const waiting = await other.start(deleteGoal, deleteAll);
+  const stopped = await other.call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(stopped.error.message, "g1 for Report 0 was not sent: code request_too_large.");
 });

@@ -171,12 +171,20 @@ export function choiceItem(run: Pick<RunView, "items" | "plan">, question: Quest
   return item !== undefined && choiceScope(run, item, step) === facts.selection_scope ? item : undefined;
 }
 
-export function readOnly(run: RunView): boolean {
+export function readOnly(run: Pick<RunView, "plan">): boolean {
   return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === catalogConfig.effects.write);
+}
+
+export function unreachedRead(run: Pick<RunView, "plan" | "recordRun" | "fileRun">, item: RunItemView): boolean {
+  return run.recordRun === undefined && run.fileRun === undefined && readOnly(run) && [...item.steps.values()].every((result) => result.outcome === runsConfig.codes.outcomes.not_sent);
+}
+
+export function readsSet(run: Pick<RunView, "plan">): boolean {
+  return run.plan.set !== undefined && readOnly(run);
 }
 
 export function repeatedSteps(run: RunView): PlanStep[] {
   const items = run.items ?? [];
-  if (items.length <= runsConfig.limits.singular && !run.plan.sets) return [];
+  if (items.length <= runsConfig.limits.singular && !run.plan.sets && !readsSet(run)) return [];
   return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === catalogConfig.effects.read && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
 }

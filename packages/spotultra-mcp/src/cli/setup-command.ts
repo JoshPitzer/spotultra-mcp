@@ -67,7 +67,7 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
     update: arguments_.update_corpus,
     program: launcher,
     settings: settings.corpus,
-    inspector: corpusInspector,
+    inspector: corpusInspector(configuration.settings),
   }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
   const complete = corpus.error === undefined && [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
   return {

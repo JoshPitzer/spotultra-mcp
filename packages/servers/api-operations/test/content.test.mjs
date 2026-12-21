@@ -24,7 +24,7 @@ const item = "cccccccc-0000-4000-8000-000000000003";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 
@@ -185,7 +185,7 @@ test("a reference is refused when its slot is given twice, is not a body input, 
   assert.deepEqual(await refusal({ "body:definition.parts": { result } }), ["result_reference_invalid", references.form]);
 });
 
-const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
+const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...(required || kind === "runtime" ? {} : { if_omitted: { documented: false, basis: "rule:test" } }), ...extra });
 const encodedBy = (sibling) => ({ as: "base64", when: { member: sibling, values: ["InlineBase64"] } });
 const valueSources = {
   365: { members: [member("path_parameters:workspaceId", true, "person"), member("path_parameters:itemId", true, "person")] },

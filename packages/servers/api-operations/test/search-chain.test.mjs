@@ -9,7 +9,7 @@ const signal = new AbortController().signal;
 const enabled = async (operation) => operation !== "fabric/4";
 
 const entry = (id, operation, marks = {}) => ({ id, operation, method: "GET", path: `/v1/${id}`, ...marks });
-const identity = (member, operation, required = true) => ({ member, required, kind: "identity", source: { operation, collection: "c", scope: "tenant", records: "response:value", identity: "response:value[].id", name: null, match_on: [], paging: { by: "none" } }, basis: "b" });
+const identity = (member, operation, required = true) => ({ member, required, kind: "identity", source: { operation, collection: "c", scope: "tenant", records: "response:value", identity: "response:value[].id", name: null, match_on: [], paging: { by: "none" } }, basis: "b", ...(required ? {} : { if_omitted: { documented: false, basis: "b" } }) });
 const handle = (member, producer, required = true) => ({ member, required, kind: "runtime", source: { handled_by: "h", produced_by: producer, returns: "response:id" }, basis: "b" });
 
 function layer(documents) {
@@ -28,8 +28,8 @@ const sources = layer({
   "fabric/3": [identity("path_parameters:thingId", "fabric/1"), identity("path_parameters:parentId", "fabric/2")],
   "fabric/7": [identity("path_parameters:parentId", "fabric/2"), handle("path_parameters:jobId", "fabric/1")],
   "fabric/8": [handle("path_parameters:jobId", "fabric/1")],
-  "fabric/10": [{ member: "body:name", required: true, kind: "person", basis: "b" }, { member: "body:path", required: false, kind: "person", basis: "b", lookup: { source: identity("x", "fabric/4").source } }],
-  "fabric/9": [handle("path_parameters:jobId", "fabric/1", false), { member: "body:path", required: false, kind: "person", basis: "b", lookup: { source: identity("x", "fabric/2").source } }],
+  "fabric/10": [{ member: "body:name", required: true, kind: "person", basis: "b" }, { member: "body:path", required: false, kind: "person", basis: "b", if_omitted: { documented: false, basis: "b" }, lookup: { source: identity("x", "fabric/4").source } }],
+  "fabric/9": [handle("path_parameters:jobId", "fabric/1", false), { member: "body:path", required: false, kind: "person", basis: "b", if_omitted: { documented: false, basis: "b" }, lookup: { source: identity("x", "fabric/2").source } }],
 });
 
 test("a chain follows required identity inputs to the operations that supply them, through a cycle, and names whose input each supplies", async () => {

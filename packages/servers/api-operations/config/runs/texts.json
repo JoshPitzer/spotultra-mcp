@@ -48,7 +48,7 @@
   "records_failed": [
     "",
     " of ",
-    " records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice."
+    " records did not complete; each is named with the reason on its row in items or, where it has no row, in not_completed. The other records are done and nothing was sent twice."
   ],
   "throttled_pause": [
     "Paused for throttling: the service asked to wait ",
@@ -407,18 +407,59 @@
     ": ",
     ""
   ],
+  "step_failed": [
+    "",
+    " failed: HTTP ",
+    ", code ",
+    "",
+    "."
+  ],
+  "step_not_sent": [
+    "",
+    " was not sent: code ",
+    "",
+    "."
+  ],
   "caller_scope_of": [
     "Only the records of ",
     " that the signed-in account can access were read."
   ],
   "read_wording": [
     {
-      "of_a_write": ", so nothing was concluded from it and nothing was sent.",
-      "of_a_read": ", so nothing was concluded from it."
+      "of_a_write": "; nothing is resent.",
+      "of_a_read": "; nothing is read again."
     },
     {
-      "of_a_write": ", so nothing was concluded and nothing was sent.",
-      "of_a_read": ", so nothing was concluded."
+      "of_a_write": " were not sent, because the earlier steps",
+      "of_a_read": " were not read, because the earlier steps"
+    },
+    {
+      "of_a_write": " The other records are done and nothing was sent twice.",
+      "of_a_read": " The other records are done."
+    },
+    {
+      "of_a_write": " Nothing more is sent; a write that was being sent when it was cancelled is reported as uncertain and is never resent.",
+      "of_a_read": " Nothing more is read."
+    },
+    {
+      "of_a_write": " Nothing more was sent.",
+      "of_a_read": " Nothing more was read."
+    },
+    {
+      "of_a_write": "; nothing already sent is sent again.",
+      "of_a_read": "; nothing already read is read again."
+    },
+    {
+      "of_a_write": "; nothing it already sent is sent again.",
+      "of_a_read": "; nothing it already read is read again."
+    },
+    {
+      "of_a_write": " Nothing was sent again.",
+      "of_a_read": " Nothing was read again."
+    },
+    {
+      "of_a_write": ", so nothing was concluded from it and nothing was sent.",
+      "of_a_read": ", so nothing was concluded from it."
     },
     {
       "of_a_write": " Nothing was selected and nothing was sent.",
@@ -433,20 +474,12 @@
       "of_a_read": "."
     },
     {
-      "of_a_write": " Nothing was sent;",
-      "of_a_read": " Nothing was returned;"
-    },
-    {
       "of_a_write": " Nothing was sent.",
       "of_a_read": ""
     },
     {
       "of_a_write": "Not sent, because",
       "of_a_read": "Not read, because"
-    },
-    {
-      "of_a_write": "Not sent:",
-      "of_a_read": "Not read:"
     }
   ],
   "unnamed_targets": [
@@ -780,6 +813,11 @@
     " The operation that reads what this one starts is ",
     " (",
     "), on the same path."
+  ],
+  "accepted_read_record": [
+    " The operation that reads the record this one acts on is ",
+    " (",
+    ")."
   ],
   "member_not_returned": [
     " The list returns no ",

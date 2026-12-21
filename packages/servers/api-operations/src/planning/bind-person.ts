@@ -1,4 +1,4 @@
-import { checkStated, personQuestion, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
+import { checkEncoded, checkStated, checkStatedElements, personQuestion, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
@@ -66,6 +66,8 @@ export class PersonBindings {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
       checkStated(context, member, key, answer.value, stated, exact, options.remedy);
+      checkStatedElements(context, member, key, answer.value, options.remedy);
+      checkEncoded(member, key, answer.value, (other) => this.ports.answers.answer(ref(context.key, other))?.value);
       this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, options) }));
       return;
     }
