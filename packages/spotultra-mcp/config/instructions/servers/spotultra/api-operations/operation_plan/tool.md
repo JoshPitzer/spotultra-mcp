@@ -1,6 +1,6 @@
 Plans REST operations for `operation_run`. Planning sends nothing and keeps nothing between calls.
 
-The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values` and `runnable`, and the forms `match`, `value`, `branch`, `from_record` and `set`. Read them with `spotultra_search`:
+The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values`, `written_lists` and `runnable`, and the forms `match`, `value`, `branch`, `from_record`, `set`, `returned`, `each` and `file`. Read them with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations"}`
 This page adds only what they leave out.
 
@@ -31,7 +31,6 @@ Only when present:
 | `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |
 | `conditions_read_as` | Tell the person how their conditions were read. |
 | `read_conditions` rows `[ref, list]` | Optional: `{"set":{"where":{...}}}` on that ref keeps only matching records. An operation that returns several lists has one ref for each (`g1/list:<name>`); send `lists: true` to see their conditions. A run then returns only the lists you answer; `{"set":"all"}` asks for one whole. |
-| `written_lists` rows `[ref, members]` | Body lists the person writes: answer with `each`. |
 | `blocked` rows `[ref, reason]` | No answer can fill these: the plan cannot run; tell the person why. |
 | `unused_answers` | Answers not used; nothing to do. |
 
@@ -50,7 +49,7 @@ Only when present:
 - `values` (a values key): answer `value` with one of them, or with the person's word for one.
 - `branch`: `forms` gives a member's form; answer the others with `value`, and the next reply asks about any that need more.
 - `token`: a candidate an `operation_run` reply listed, on that run.
-- `each`, `file`, `set_of_files`, `default_elements`, `one_of`, `accepts`: parameter `answers`.
+- `file` paths, `set_of_files`, `default_elements`, `one_of`, `accepts`: parameter `answers`.
 
 ## Errors
 

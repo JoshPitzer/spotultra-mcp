@@ -18,6 +18,7 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `optional` rows `[ref, form]`: answer those the person's words cover (a name, a setting, a place). Nothing is put in one you leave out, also when an earlier step made the record: its form's `returned` then lists the step and field to answer with.
 - `forms[key]`: the answers a ref accepts, with their details; give exactly one.
 - `values[key]`: allowed values.
+- `written_lists` rows `[ref, members, files]`: lists you write yourself, such as a definition's `parts`. Answer the ref with `each`.
 - `runnable: true`: nothing is open.
 
 ## Answers
@@ -29,7 +30,8 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `set` (a list key): many records; later operations repeat for each. `{"set":"all"}`, or `{"set":{"where":{"displayName":{"starts_with":"Test"}}}}`
 
 - `returned`: a value an earlier operation of the goal returns, for any input, listed in its form or not: its step and the field. `{"returned":{"step":"g1","member":"id"}}`. A required ID an earlier step returns is filled in without an answer.
-- `file`, where the content comes from a file: its full path. A text in the file is replaced by a value an earlier step returns with `{"file":{"path":"<path>","fill":{"<text>":{"step":"g1","member":"id"}}}}`.
+- `each` (a `written_lists` ref, or an input holding several IDs): one object per element. In a written list each member is its plain value, never `{"value":...}`, and a member under `files` takes a `file` answer; where the service takes base64 a file's bytes are encoded for you, and typed text must already be base64. `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}`, or `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`
+- `file`, where the content comes from a file: its full path, `{"file":"<path>"}`. A text in the file is replaced, everywhere and as it is, by a value an earlier step returns with `{"file":{"path":"<path>","fill":{"<text>":{"step":"g1","member":"id"}}}}`.
 
 For a reply key or a form not described here, read the planner's instructions with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations","tool":"operation_plan"}`
