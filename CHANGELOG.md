@@ -4,6 +4,27 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-21
+
+### Breaking
+
+- This build reads the operations corpus that declares every list an operation returns and each record's own ID (`own_id`). Update the MCP and corpus together and restart the client. An earlier build installs that corpus but cannot plan the 18 operations whose lists state `own_id`.
+
+### Changed
+
+- A file sent in a request body can be anywhere the MCP can read: give its full path in `operation_call` `from_file` and in the planner's `file` and `set` answers. `spotultra-data/files` is now the default folder, where a relative path is looked up, and no longer the only folder read. Links are followed. A set of files from another folder names each file from that folder on, such as `exports/a.json`.
+- The server instructions send all the REST work of a job to the `spotultra/api-operations` planner, also when the IDs are known and when the job includes a KQL or SQL query. `operation_call` is for a job that is one request, and other `microsoft/*` tools for what no REST operation does.
+- An operation that returns several lists offers each under its own ref, `g1/list:<name>`. A run returns the lists asked for, `other_lists` gives the totals of the rest, and `read` with that ref as `step` returns any of them without a new request.
+- `id` names a record's own ID in the conditions of every list that states one, beside the field's own name. Field names in conditions ignore letter case.
+- `operation_search` with `path` returns a short summary of each operation. `full: true` returns every field.
+- An input that takes an ID can be filled `from_record`: the ID is read from a member of a record another input names.
+- The `spotultra/api-operations` instructions page holds the call order, the plan reply and the common answers, so a plan no longer needs the `operation_plan` page first. After one plan, the answers go straight to `operation_run`, which returns the open questions when something is missing.
+
+### Fixed
+
+- Lookups on two lists of one operation in one run shared the first list's records, so a selective deploy could take a semantic model's ID for a report of the same name. Each list now keeps its own records.
+- A planner run that cannot read a file names the path and the reason. It gave only an error code before.
+
 ## 0.5.0 — 2026-12-20
 
 ### Changed
