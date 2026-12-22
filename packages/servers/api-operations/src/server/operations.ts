@@ -8,10 +8,12 @@ import { operationChain } from "../planning/chain.js";
 import { compactItems } from "./compact.js";
 import { describeView } from "./describe-view.js";
 import { formView } from "./form-view.js";
+import { summaryItems } from "./summary.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
 const { errors, result } = serverConfig;
+const pathArgument = serverConfig.tools.find((tool) => tool.catalog_search !== undefined)?.catalog_search?.filter_arguments.path;
 const names = planningConfig.arguments;
 const executorNames = executionConfig.arguments;
 const { statuses } = sourcesConfig;
@@ -88,10 +90,11 @@ async function withChains(runtime: ApiOperationsRuntime, found: JsonObject): Pro
 
 export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
-    const { [names.dimensions]: dimensions, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
+    const { [names.dimensions]: dimensions, [names.offset]: offset, [names.limit]: limit, [names.full]: full, ...filters } = request;
     const found = await runtime.catalog.search(dimensions, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
     const reply = await withChains(runtime, found);
-    return dimensions === undefined ? reply : compactItems(reply);
+    if (dimensions !== undefined) return compactItems(reply);
+    return full === true || pathArgument === undefined || filters[pathArgument] === undefined ? reply : summaryItems(reply);
   },
   operation_hierarchy(runtime, request) {
     return runtime.catalog.hierarchy(request as CatalogFilters);

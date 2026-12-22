@@ -37,8 +37,9 @@ test("direct and planned Fabric catalog searches send only the service token aft
   const planned = await settledRun(api, { goal, answers}, signal);
   assert.deepEqual(requests, expected);
   assert.equal(planned.status, "completed");
-  assert.equal(planned.result.result_complete, true);
-  assert.deepEqual(planned.result.response.data.value.map((item) => item.id), [guid(1), guid(2), guid(3)]);
+  assert.equal(planned.result.total, 3);
+  assert.equal(Object.hasOwn(planned.result, "list_complete"), false);
+  assert.deepEqual(planned.result.records.map((item) => item.id), [guid(1), guid(2), guid(3)]);
 });
 
 test("one Fabric inventory follows service-issued tokens on either side of 8 KiB and in larger paging links", async (t) => {

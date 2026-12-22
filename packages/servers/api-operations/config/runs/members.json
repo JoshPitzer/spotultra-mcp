@@ -38,7 +38,10 @@
     "next_offset": "next_offset",
     "list_complete": "list_complete",
     "headers": "headers",
-    "steps": "steps"
+    "steps": "steps",
+    "lists": "lists",
+    "other_lists": "other_lists",
+    "fields": "fields"
   },
   "held": {
     "record_digest": "record_digest"
@@ -121,6 +124,10 @@
       "ref",
       "read",
       "sent"
+    ],
+    "other_lists": [
+      "ref",
+      "total"
     ]
   },
   "table_keys": {

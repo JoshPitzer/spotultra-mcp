@@ -1,7 +1,7 @@
 import type { RunView, RunItemView } from "./state.js";
-import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { executionConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles, type PlanStep } from "../planning/execution-contract.js";
-import { appliesToItem, readOnly, readsSet, repeatedSteps, unreachedRead } from "./run-facts.js";
+import { appliesToItem, heldList, listKeys, readOnly, readsSet, repeatedSteps, unreachedRead } from "./run-facts.js";
 import { itemOutcomes } from "./progress.js";
 import { runsConfig } from "./config.js";
 
@@ -16,22 +16,32 @@ interface RepeatedReads {
   readonly result?: JsonObject;
 }
 
-function nothingRead(steps: readonly PlanStep[], item: RunItemView): boolean {
+function nothingRead(run: RunView, steps: readonly PlanStep[], item: RunItemView): boolean {
   const read = steps.filter((step) => appliesToItem(step, item)).map((step) => item.steps.get(step.key));
   if (read.length === 0 || read.length !== item.steps.size) return false;
-  return read.every((held) => held !== undefined && held.outcome === invoked.completed && held.records?.length === 0 && held.list_complete !== false && held.note === undefined && held.error === undefined && held.returned === undefined && held.handle_tokens === undefined);
+  return read.every((held) => held !== undefined && held.outcome === invoked.completed && held.note === undefined && held.error === undefined && held.returned === undefined && held.handle_tokens === undefined)
+    && steps.filter((step) => appliesToItem(step, item)).flatMap(listKeys).every((key) => { const list = heldList(run, item, key); return list?.returned === true && list.complete && list.records.length === 0; });
 }
 
 function shownItems(run: RunView, steps: readonly PlanStep[]): readonly RunItemView[] {
   const items = run.items ?? [];
   const reached = items.filter((item) => !unreachedRead(run, item));
-  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? reached : reached.filter((item) => !nothingRead(steps, item));
+  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? reached : reached.filter((item) => !nothingRead(run, steps, item));
   return told.slice(0, limits.max_names);
+}
+
+function unasked(run: RunView, steps: readonly PlanStep[]): readonly string[] {
+  return [...new Set((run.items ?? []).flatMap((item) => steps.flatMap((step) => Object.entries(item.steps.get(step.key)?.lists ?? {}).filter(([, list]) => !list.asked).map(([ref]) => ref))))];
+}
+
+function stepSummary(summaries: ReadonlyMap<string, JsonObject>, step: PlanStep | undefined): JsonObject | undefined {
+  const found = (step === undefined ? [] : listKeys(step)).map((key) => summaries.get(key)).filter((entry) => entry !== undefined);
+  return found.length > 1 ? { [sections.lists]: found } : found[0];
 }
 
 function readFacts(steps: readonly PlanStep[], item: RunItemView, reads: readonly JsonObject[]): JsonObject {
   const named = reads.map(({ step, ...facts }) => [String(step), facts] as const);
-  if (steps.filter((step) => appliesToItem(step, item)).length === 1) return named[0]![1];
+  if (steps.filter((step) => appliesToItem(step, item)).flatMap(listKeys).length === 1) return named[0]![1];
   const members = [...new Set(named.flatMap(([, facts]) => Object.keys(facts)))];
   return Object.fromEntries(members.map((member) => [member, Object.fromEntries(named.flatMap(([step, facts]) => facts[member] === undefined ? [] : [[step, facts[member]!]]))]));
 }
@@ -42,30 +52,31 @@ function repeatedReads(run: RunView): RepeatedReads {
   const steps = repeatedSteps(run);
   const rows = shownItems(run, steps);
   const row = new Set(rows);
-  for (const step of steps) {
+  for (const key of steps.flatMap(listKeys)) {
     const asked = run.projection[argumentNames.max_items];
     const limit = typeof asked === "number" ? asked : limits.read_default_limit;
     let listed = 0;
     let total = 0;
     let parents = 0;
     for (const item of run.items ?? []) {
-      const held = item.steps.get(step.key);
-      if (held?.records === undefined) continue;
+      const held = heldList(run, item, key);
+      if (held === undefined) continue;
       const shown = row.has(item) ? held.records.slice(0, Math.max(limit - listed, 0)) : [];
       listed += shown.length;
       total += held.records.length;
       parents += 1;
-      const whole = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
-      if (row.has(item)) read.set(item, [...read.get(item) ?? [], { step: step.key, total: held.records.length, ...whole, ...(held.list_complete === false ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+      const whole = held.records_read === undefined ? {} : { [sections.records_read]: held.records_read };
+      if (row.has(item)) read.set(item, [...read.get(item) ?? [], { step: key, total: held.returned ? held.records.length : null, ...whole, ...(!held.complete ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
     }
-    summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, step.key, String(listed)]) } : {}) });
+    summaries.set(key, { step: key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, key, String(listed)]) } : {}) });
   }
   const result = run.plan.sets ? { steps: run.plan.steps.filter((step) => step.role === roles.goal && step.repeat).map((step) => ({
     step: step.key, operation: step.operation, set: step.repeat!, selected: run.selections.get(step.repeat!)?.records.length ?? 0,
-    ...summaries.get(step.key), read: { step: step.key },
-  })) } : [...summaries.values()].at(-1);
+    ...stepSummary(summaries, step), ...(listKeys(step).length > 1 ? {} : { read: { step: listKeys(step)[0]! } }),
+  })) } : stepSummary(summaries, steps.at(-1));
+  const others = unasked(run, steps);
   const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
-  return { per, rows, ...(result === undefined ? {} : { result }) };
+  return { per, rows, ...(result === undefined ? {} : { result: { ...result, ...(others.length ? { [sections.other_lists]: [...others] } : {}) } }) };
 }
 
 export function multiStepGoal(run: RunView): boolean {

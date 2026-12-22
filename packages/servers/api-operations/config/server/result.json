@@ -7,5 +7,9 @@
     "offset": "offset",
     "next_offset": "next_offset"
   },
-  "reply": "reply"
+  "reply": "reply",
+  "summary": {
+    "fields": ["id", "operation", "method", "path", "effect", "domain", "area", "by_name", "selector"],
+    "trimmed": { "retired": ["replaced_by", "message"] }
+  }
 }

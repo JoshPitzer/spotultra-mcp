@@ -9,7 +9,7 @@ The corpus is the only operation format. An operation is identified by `<plane-d
 - `corpus_root`: the reference corpus root read by the catalog and the operation executor.
 - `user_root` (optional): the user directory holding the optional `credential-bindings.json` (`{ "bindings": { "<name>": { "environment": "<VARIABLE>", "encoding": "base64" | "utf8" } } }`).
 - `downloads_root`: the absolute path of the folder where operation responses are saved.
-- `files_root` (optional): the folder from which a request body can read a user-supplied file.
+- `files_root` (optional): the default folder for files sent in a request body, in which a relative path is looked up. A full path is read where the file is, with or without this folder.
 - `runs_root` (optional): the folder that holds this server's runs (`spotultra-data/runs/api-operations`).
 - `invocation`, `credentials` and an optional `fetch`.
 

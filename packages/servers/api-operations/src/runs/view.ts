@@ -1,4 +1,4 @@
-import { runReadMembers } from "../protocol/runs.js";
+import { runReadMembers, runRequestMembers } from "../protocol/runs.js";
 import { ReplyForms, listsView, roles, setLists, table, tableOf, type Question } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { multiStepGoal, runProjection } from "./projection.js";
@@ -154,6 +154,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...stepsView(run),
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
+    ...(confirmation === undefined || run.status !== statuses.needs_confirmation || typeof confirmation.digest !== "string" ? {} : { next: { if_the_person_approves: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.confirm]: confirmation.digest }, if_not: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.discard]: true } } }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),
     ...(result === undefined ? {} : { result }),

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { executionConfig } from "@spotultra/server-core";
+import { createFileReader, executionConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
@@ -30,7 +30,7 @@ function folder(files, options = {}) {
   const find = async (path) => {
     if (!data.has(path)) throw new Error("File missing or outside fixture");
     const value = data.get(path);
-    return { path, location: path, bytes: typeof value === "number" ? value : Buffer.byteLength(value), revision: revisions.get(path) ?? "original" };
+    return { path, destination: path, location: path, bytes: typeof value === "number" ? value : Buffer.byteLength(value), revision: revisions.get(path) ?? "original" };
   };
   const reader = {
     find,
@@ -143,6 +143,20 @@ test("a folder of files is sent in one run, one request for each file: the confi
   const done = await confirm(api, waiting);
   assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(calls.map((call) => [call.path, call.streamed, sha256(call.body)]), expected.map((path) => [path, true, sha256(files[path])]));
+});
+
+test("a folder outside the default one is sent under its own name, and the confirmation shows each file's full path", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "file-set-home-"));
+  const elsewhere = await mkdtemp(join(tmpdir(), "file-set-elsewhere-"));
+  t.after(() => Promise.all([home, elsewhere].map((path) => rm(path, { recursive: true, force: true }))));
+  await mkdir(join(elsewhere, "exports", "deep"), { recursive: true });
+  for (const path of ["exports/a.csv", "exports/deep/b.csv"]) await writeFile(join(elsewhere, path), path);
+  const calls = [];
+  const api = await corpusRuntime(t, service(calls), { files_root: { reader: createFileReader(home) } });
+  const waiting = await run(api, await planFor(api, { folder: join(elsewhere, "exports") }));
+  assert.deepEqual(waiting.confirmation?.files.map((entry) => entry.file), ["exports/a.csv", "exports/deep/b.csv"].map((path) => join(elsewhere, path)), JSON.stringify(waiting.error));
+  assert.equal((await confirm(api, waiting)).status, "completed");
+  assert.deepEqual(calls.map((call) => [call.path, String(call.body)]), [["exports/a.csv", "exports/a.csv"], ["exports/deep/b.csv", "exports/deep/b.csv"]]);
 });
 
 test("files named one by one are a set too; a file that is not there stops the run before anything is sent, and so does a folder without files", async (t) => {
@@ -439,7 +453,7 @@ test("a revision change while a file is checked again after approval blocks disp
   assert.equal(waiting.status, "needs_confirmation");
   const stopped = await confirm(api, waiting);
   assert.deepEqual([stopped.status, stopped.error?.code, starts, calls.length], ["stopped", "compose_refused", [0, 0], 0]);
-  assert.match(stopped.error.message, /could not be composed for batch\/a\.csv: the composer answered file_changed\.$/u);
+  assert.match(stopped.error.message, /could not be composed for batch\/a\.csv: the composer answered file_changed\. A file changed after it was shown for review/u);
 });
 
 test("stream authentication withholds a same-size modified block and an uncertain attempt never replays", async (t) => {

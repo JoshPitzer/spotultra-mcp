@@ -12,12 +12,13 @@ import { DefaultBindings } from "./bind-default.js";
 import { SourceSupply } from "./source-supply.js";
 import { ownSource } from "./identity-inputs.js";
 import { inputLabel } from "./input-forms.js";
-import { ownListRef, ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ListEntry, type ValueMember } from "@spotultra/server-core";
+import { placeLabel } from "./own-lists.js";
+import { ref, type StepContext } from "./step-context.js";
+import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, choiceStatuses, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { refuse, formInvalid, selectedSet } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type MemberForms, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type MemberForms, type OwnPlace, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
 import type { ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -64,7 +65,7 @@ export class PlanInputPlanner {
   get unanswerable(): ReadonlySet<string> { return this._unanswerable; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormant" | "elementLists" | "given" | "lookupKind" | "markUsed" | "peek" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt" | "replaceAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormant" | "elementLists" | "given" | "lookupKind" | "markUsed" | "peek" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt" | "replaceAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
     this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals });
     this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
@@ -258,17 +259,17 @@ export class PlanInputPlanner {
     }
   }
 
-  async ownList(context: StepContext, list: ListEntry): Promise<void> {
-    const key = ownListRef(context.key);
-    const source = ownSource(context.operation.id, context.operation.path, list);
+  async ownList(context: StepContext, place: OwnPlace): Promise<void> {
+    const { ref: key, list } = place;
+    const source = ownSource(context.operation.id, placeLabel(place, context.operation.path), list);
     const answer = this.answers.answer(key);
     const listed = answer === undefined ? await this.forms.listConditions(source, list) : await this.forms.answeredConditions(source, list);
-    if (answer === undefined) { this._readConditions.push({ ref: key, step: context.key, conditions_in: listed }); return; }
+    if (answer === undefined) { this._readConditions.push({ ref: key, step: context.key, conditions_in: listed, ...(place.key === context.key ? {} : { on_request: true as const }) }); return; }
     this._answeredReads.push({ ref: key, conditions_in: listed });
     if (!selectedSet(answer.set)) formInvalid(key, reasons.own_list_form);
     const stated = answer.set === wholeSet ? [] : await this.compiler.conditions(key, list[KEYS.conditions], list, answer.set.where, context.depth, false, context.key);
     const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: appliedModes["after-reading"] }));
-    this.graph.setOwn(context.key, { source, list, where });
+    this.graph.addOwn(context.key, { ...place, source, where });
   }
 
   finishBeforeSets(): void { this.relations.finishBeforeSets(); }

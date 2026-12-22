@@ -7,7 +7,7 @@ import { ref } from "./step-context.js";
 import { ReplyForms, tableOf, type FormRow } from "./reply-tables.js";
 import { choiceMembers } from "./question-shape.js";
 
-const { answers, refs } = planningConfig;
+const { answers, refs, texts } = planningConfig;
 const names = refs.replies;
 const view = refs.form_view;
 const columns = refs.tables;
@@ -95,6 +95,7 @@ export function planView(plan: Plan): JsonObject {
   const lists = listsView(Object.fromEntries(plan.shown_lists.map((key) => [key, plan.lists[key]!])), plan.expanded, forms);
   return {
     [names.runnable]: plan.runnable,
+    ...(plan.runnable || plan.blocked.length ? {} : { [names.next]: texts.next_run }),
     ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
     ...questions,
     ...forms.toJson(),

@@ -265,8 +265,8 @@ function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonV
   if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
   const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);
-  if (condition.compare === compareModes.value && condition.resource_step === undefined) return (value) => equalValue(value, condition.value);
-  return (value) => target !== undefined && equalValue(value, target);
+  if (condition.compare === compareModes.value && condition.resource_step === undefined) return (value) => equalValue(value, condition.value) || typeof condition.value === "string" && sameScalar(value, condition.value);
+  return (value) => target !== undefined && (equalValue(value, target) || condition.compare === compareModes.identity && typeof target === "string" && sameScalar(value, target));
 }
 
 export type SelectionTruth = boolean | undefined;

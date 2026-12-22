@@ -66,7 +66,7 @@ test("an operation with no links, or without a value-source file, carries no cha
 test("across the real corpus, a search hit carries the operations its inputs are read from and those that take its handle, and the items are unchanged otherwise", async () => {
   const api = await sharedRuntime();
   const chain = async (request, id) => {
-    const found = await operationHandlers.operation_search(api, request, signal);
+    const found = await operationHandlers.operation_search(api, { ...request, full: true }, signal);
     const item = found.items.find((candidate) => candidate.id === id);
     assert.ok(item, id);
     return item;

@@ -51,7 +51,7 @@ function undecidedOf(result) {
 
 function evidenceOf(result) {
   const selection = result.state.selections.get("g1");
-  return selection.records.map((record) => ({ id: recordIdentity(record, result.request.plan.steps.find((step) => step.key === "g1").own.source) ?? null, matched_in: result.state.matched.get(record) }));
+  return selection.records.map((record) => ({ id: recordIdentity(record, result.request.plan.steps.find((step) => step.key === "g1").own[0].source) ?? null, matched_in: result.state.matched.get(record) }));
 }
 
 async function parity(where, records, expected, options = {}) {

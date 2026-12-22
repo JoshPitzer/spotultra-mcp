@@ -2,7 +2,7 @@ import { inputLabel, inputReason } from "./input-forms.js";
 import { listLabel, matchNames, noListFits } from "./identity-inputs.js";
 import { lookupListRef, pooledRef, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
-import { KEYS, interleave, isAnyOfLookup, isLoaded, isObject, isSourceLookup, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isAnyOfLookup, isLoaded, isObject, isSourceLookup, sameNameKey, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -10,7 +10,7 @@ import type { PlanningCorpus, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { Known } from "./build-types.js";
 import type { PlanCatalog } from "./build-catalog.js";
-import { conditionKey } from "./condition-facts.js";
+import { conditionNames } from "./condition-facts.js";
 
 const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
@@ -64,7 +64,7 @@ export class LookupSources {
   resolveSet(context: StepContext, member: ValueMember, lookup: MemberLookup, known: Known, where: Match | undefined, key: string): Promise<Resolution> {
     return this.resolved(context, member, lookup, known, [], where === undefined ? undefined : whereNames(where), key, (source) => {
       const list = this.ports.catalog.listOf(source);
-      return list === undefined ? [] : list[KEYS.conditions].flatMap((condition) => [conditionKey(list, condition), condition[KEYS.member]]);
+      return list === undefined ? [] : conditionNames(list);
     });
   }
 
@@ -123,7 +123,7 @@ export class LookupSources {
     }
     const listed = choice === undefined ? sources : sources.filter((source) => sourceKey(source) === branch);
     if (key !== undefined) this.setAside(key, listed, sources);
-    const fitting = stated === undefined ? listed : listed.filter((source) => { const held = names(source); return stated.every((name) => held.includes(name)); });
+    const fitting = stated === undefined ? listed : listed.filter((source) => { const held = new Set(names(source).map(sameNameKey)); return stated.every((name) => held.has(sameNameKey(name))); });
     if (!fitting.length) return { none: listed };
     return this.enabled(context, member, fitting);
   }

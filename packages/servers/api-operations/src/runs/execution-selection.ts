@@ -305,7 +305,8 @@ export class RunSelection {
     if (records.length === 0) {
       this.state.remember(step.key, { records, identities: [], names: [], read, ...(unverified?.length ? { unverified } : {}), ...(undecided.length ? { undecided } : {}) });
       const explanation = emptySelectionExplanation(source, read, found, observedConditions(step, source, read, where), unreadable, gone, callerScoped);
-      const lacking = this.unreturned(read, source[KEYS.records], conditionLeaves(where).filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).flatMap(conditionMembers));
+      const checked = where.filter((condition) => condition.same_id !== true || conditionLeaves([condition]).every((leaf) => this.unreturned(read, source[KEYS.records], conditionMembers(leaf)).length > 0));
+      const lacking = this.unreturned(read, source[KEYS.records], conditionLeaves(checked).filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).flatMap(conditionMembers));
       if (lacking.length) throw this.notReturned(source[KEYS.collection], source[KEYS.records], lacking, read.records.length, explanation.missingRest());
       const none = explanation.none();
       const scope = this.run.plan.sets?.find((set) => set.ref === step.key || set.outer === step.key || set.ancestors?.includes(step.key));
@@ -327,17 +328,17 @@ export class RunSelection {
   }
 
   ownSelections(goals: readonly PlanStep[], items: readonly RunItemView[]): void {
-    for (const goal of goals) {
-      const gathered = this.run.ownReads.get(goal.key);
-      if (goal.own === undefined || gathered === undefined) continue;
+    for (const { goal, own } of goals.flatMap((step) => (step.own ?? []).map((entry) => ({ goal: step, own: entry })))) {
+      const gathered = this.run.ownReads.get(own.key);
+      if (gathered === undefined) continue;
       const due = items.filter((item) => appliesToItem(goal, item) && item.withheld === undefined && runsOnce(this.run, goal.key) === (item === this.run.once));
       const every = due.every((item) => gathered.has(item.index));
       const reads = [...gathered.values()];
       const all: ListRead = { ...unitedRead(reads.map((entry) => entry.read)), ...(due.length > 1 ? { parents: reads.flatMap((entry) => entry.read.records.map(() => entry.parent)) } : {}) };
       const excluded = reads.flatMap((entry) => entry.excluded ?? []);
-      const found: Matching = { records: reads.flatMap((entry) => entry.records), where: goal.own.where.filter((condition) => condition.compare !== compareModes.child_list), undecided: reads.flatMap((entry) => entry.undecided), ...(excluded.length ? { excluded } : {}) };
+      const found: Matching = { records: reads.flatMap((entry) => entry.records), where: own.where.filter((condition) => condition.compare !== compareModes.child_list), undecided: reads.flatMap((entry) => entry.undecided), ...(excluded.length ? { excluded } : {}) };
       if (!every && found.records.length === 0) continue;
-      try { this.state.remember(goal.key, this.selection(goal, goal.own.source, all, found, false)); }
+      try { this.state.remember(own.key, this.selection({ ...goal, key: own.key }, own.source, all, found, false)); }
       catch (error) {
         if (!(error instanceof RunStop) || every) throw error;
       }

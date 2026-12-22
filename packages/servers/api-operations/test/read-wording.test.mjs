@@ -3,7 +3,7 @@ import test from "node:test";
 import texts from "../config/runs/texts.json" with { type: "json" };
 
 const writeOnly = [
-  "files_unavailable", "record_review_changed", "sign_in_not_sent", "approval_changed", "uncertain", "steps_after_accepted",
+  "record_review_changed", "sign_in_not_sent", "approval_changed", "uncertain", "steps_after_accepted",
   "set_confirmed_later_one", "set_confirmed_later", "later_write_refused", "discarded", "discarded_after_writes", "uncertain_restart",
 ];
 const ofTheRequest = ["converted", "step_not_sent", "compose_violations/members_exclusive", "identity_unsendable_record", "identity_unsendable_set", "identity_unsendable"];

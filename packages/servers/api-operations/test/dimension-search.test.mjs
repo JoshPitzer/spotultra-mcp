@@ -246,7 +246,7 @@ test("a deprecated match is listed apart and does not raise the best score; a re
   assert.equal(ids(found).includes("fabric/6"), false);
   assert.deepEqual(idsOf(found.deprecated_matches.operations), ["fabric/6"]);
   assert.deepEqual(ids(found), ["fabric/3", "fabric/7"]);
-  assert.equal(found.retired["fabric/7"].removed_on, "2026-10-01");
+  assert.match(found.retired["fabric/7"], /^fabric\/7 \(Reports_ListRetired\) was retired by Microsoft on 2026-10-01\. Use fabric\/3 /u);
 });
 
 test("offset and limit page the ordered result", async (t) => {

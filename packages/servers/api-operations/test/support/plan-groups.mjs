@@ -77,7 +77,7 @@ export function stepEntries(plan) {
     role: step.role,
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind }),
-    ...(step.own?.where.length ? { where: step.own.where } : {}),
+    ...(step.own?.some((entry) => entry.where.length) ? { where: step.own.flatMap((entry) => entry.where) } : {}),
     ...(step.held === undefined ? {} : { held: step.held }),
     ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })) } }),
     ...(step.after.length ? { after: [...step.after] } : {}),

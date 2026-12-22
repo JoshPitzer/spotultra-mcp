@@ -30,9 +30,18 @@ export class RunTrackedReads {
   }
 
   async read(goal: PlanStep, item: ProgressItem, values: Record<string, unknown>): Promise<InvocationOutcome> {
+    return await this.settled(goal, item, values) ?? this.transport.read(goal.operation, values, true);
+  }
+
+  async unfinished(goal: PlanStep, item: ProgressItem, values: Record<string, unknown>): Promise<InvocationOutcome | undefined> {
+    const settled = await this.settled(goal, item, values);
+    return settled?.status === invoked.completed ? undefined : settled;
+  }
+
+  private async settled(goal: PlanStep, item: ProgressItem, values: Record<string, unknown>): Promise<InvocationOutcome | undefined> {
     const tracking = this.run.plan.inputs.find((input) => input.step === goal.key && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined && executionHeld(this.run, item, input.binding.step)?.outcome === invoked.accepted);
     const state = tracking?.binding?.kind === bindings.hand_over ? tracking.binding.state : undefined;
-    if (tracking === undefined || state === undefined || tracking.binding?.kind !== bindings.hand_over) return this.transport.read(goal.operation, values, true);
+    if (tracking === undefined || state === undefined || tracking.binding?.kind !== bindings.hand_over) return undefined;
     const producer = tracking.binding.step;
     const poll = state[KEYS.operation] === goal.operation ? values : await this.stateValues(state, producer, item);
     for (;;) {
@@ -43,7 +52,7 @@ export class RunTrackedReads {
         const producerItem = resultItem(this.run, item, producer);
         const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
         if (result !== undefined) result.outcome = invoked.completed;
-        return state[KEYS.operation] === goal.operation ? outcome : this.transport.read(goal.operation, values, true);
+        return state[KEYS.operation] === goal.operation ? outcome : undefined;
       }
       if (state[KEYS.failed].some((entry) => entry === value)) return { status: invoked.failed as InvocationStatus, sent: true, error: { [errorMembers.detail]: interleave(texts.state_failed, [JSON.stringify(value)]) } };
       if (!state[KEYS.pending].some((entry) => entry === value)) throw new RunStop(stops.state_undetermined, interleave(texts.state_undetermined, [JSON.stringify(value)]));

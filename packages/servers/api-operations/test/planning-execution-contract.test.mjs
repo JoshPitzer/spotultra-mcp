@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import * as contract from "../dist/src/planning/execution-contract.js";
 import { selectSpec } from "../dist/src/planning/identity-inputs.js";
-import { ref, ownListRef } from "../dist/src/planning/step-context.js";
+import { ref, ownListRef } from "../dist/src/planning/references.js";
 import { countRange } from "../dist/src/planning/where.js";
 import { conditionMembers, testsMet } from "../dist/src/planning/condition-evaluation.js";
 import { runReadMembers, runRequestMembers } from "../dist/src/protocol/runs.js";
@@ -28,7 +28,7 @@ test("references preserve nested owners, member punctuation and item keys withou
       assert.equal(reference, owner + "/" + member);
       assert.equal(reference, ref(owner, member));
     }
-    assert.equal(contract.ownListRef(owner), ownListRef(owner));
+    assert.equal(contract.ownListPrefix(owner), ownListRef(owner) + ":");
     assert.equal(contract.itemReference(owner, 0), owner + "/0");
     assert.equal(contract.itemReference(owner, -1), owner + "/-1");
   }

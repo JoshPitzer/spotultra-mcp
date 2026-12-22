@@ -61,6 +61,7 @@ export interface ListRead {
   readonly duplicates?: number;
   readonly parents?: readonly Parent[];
   readonly beside?: JsonObject;
+  readonly unreturned?: true;
   readonly first?: ListRead;
 }
 
@@ -193,7 +194,16 @@ export interface StepResult {
   records?: readonly unknown[];
   held?: readonly unknown[];
   list_complete?: boolean;
+  lists?: Readonly<Record<string, StepList>>;
   returned?: readonly Returned[];
+}
+
+export interface StepList {
+  readonly asked: boolean;
+  readonly records: readonly unknown[];
+  readonly complete: boolean;
+  readonly returned: boolean;
+  readonly records_read?: number;
 }
 
 export interface Returned {

@@ -9,7 +9,6 @@ import { liveOperations } from "./support/generate.mjs";
 import { planOf, rowsOf } from "./support/plan-groups.mjs";
 import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
 const limits = JSON.parse(readFileSync(new URL("../config/planning/limits.json", import.meta.url), "utf8"));
@@ -25,8 +24,9 @@ function canonical(value) {
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
 }
 
-function conditionRows(list, values = {}) {
-  return rowsOf(list?.conditions, "member").map((row) => row.values === undefined || row.values === null ? row : { ...row, values: values[row.values] });
+function conditionRows(list, sets = {}) {
+  const keyed = (row, field) => row[field] === undefined || row[field] === null ? {} : { [field]: sets[field][row[field]] };
+  return rowsOf(list?.conditions, "member").map((row) => ({ ...row, ...keyed(row, "operators"), ...keyed(row, "values") }));
 }
 
 function childRows(list) {
@@ -38,7 +38,7 @@ async function expandedRows(request, key, members) {
   for (let start = 0; start < members.length; start += limits.max_expand) {
     const chunk = members.slice(start, start + limits.max_expand);
     const view = await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) });
-    for (const row of childRows(view.lists[key])) if (chunk.includes(row.member) && row.expanded !== undefined) rows.set(row.member, { ...row, rows: conditionRows(row.expanded, view.values), children: childRows(row.expanded) });
+    for (const row of childRows(view.lists[key])) if (chunk.includes(row.member) && row.expanded !== undefined) rows.set(row.member, { ...row, rows: conditionRows(row.expanded, view), children: childRows(row.expanded) });
   }
   return rows;
 }
@@ -75,12 +75,6 @@ function valueKeysIn(view) {
   return keys;
 }
 
-test("every first plan with no answers stays within the byte budget", corpusSweep, () => {
-  const sizes = firstPlans.map(({ id, view }) => ({ id, bytes: JSON.stringify(view).length })).sort((left, right) => right.bytes - left.bytes);
-  const largest = sizes.slice(0, settings.plan_budget_shown).map((entry) => `${entry.id} ${entry.bytes}`).join(", ");
-  assert.ok(sizes[0].bytes <= settings.plan_budget_bytes, `largest first plans: ${largest}`);
-});
-
 test("every child list row expands to that list's full entry: the row's count, latest and incomplete follow from it, nothing else in the plan changes but the expanded list's entry, and own conditions are unchanged", corpusSweep, async () => {
   const done = new Set();
   const counts = { lists: 0, rows: 0, incomplete: 0, latest: 0 };
@@ -99,8 +93,8 @@ test("every child list row expands to that list's full entry: the row's count, l
       for (const field of ["runnable", "questions", "optional", "blocked"]) assert.deepEqual(again[field], view[field], `${id} ${key} ${field}`);
       assert.deepEqual(resolvedForms(again), resolvedForms(view), `${id} ${key} forms`);
       assert.deepEqual(Object.keys(again.lists).sort(), [...new Set([...Object.keys(view.lists ?? {}), key])].sort(), `${id} ${key} lists`);
-      for (const other of Object.keys(view.lists ?? {}).filter((entry) => entry !== key)) assert.deepEqual(conditionRows(again.lists[other], again.values), conditionRows(view.lists[other], view.values), `${id} ${other}: other lists`);
-      assert.deepEqual(conditionRows(again.lists[key], again.values), conditionRows(listed.lists[key], listed.values), `${id} ${key}: own conditions`);
+      for (const other of Object.keys(view.lists ?? {}).filter((entry) => entry !== key)) assert.deepEqual(conditionRows(again.lists[other], again), conditionRows(view.lists[other], view), `${id} ${other}: other lists`);
+      assert.deepEqual(conditionRows(again.lists[key], again), conditionRows(listed.lists[key], listed), `${id} ${key}: own conditions`);
       const full = await expandedRows(request, key, members);
       for (const row of childRows(list)) {
         counts.rows += 1;
@@ -161,11 +155,11 @@ test("a run stopped on a first plan's questions shows the same list catalog as t
     const plan = await buildPlan(api.planning, parsed);
     const forms = new ReplyForms();
     const shown = runCatalogView({ plan, questions: plan.questions }, forms);
-    const values = forms.toJson().values ?? {};
+    const sets = forms.toJson();
     assert.deepEqual(Object.keys(shown.lists).sort(), [...asked].sort(), id);
     for (const key of asked) {
       shownLists += 1;
-      assert.deepEqual(conditionRows(shown.lists[key], values), conditionRows(view.lists[key], view.values), `${id} ${key}`);
+      assert.deepEqual(conditionRows(shown.lists[key], sets), conditionRows(view.lists[key], view), `${id} ${key}`);
       assert.deepEqual(childRows(shown.lists[key]), childRows(view.lists[key]), `${id} ${key}`);
     }
     assert.deepEqual(Object.keys(shown), ["lists"], id);

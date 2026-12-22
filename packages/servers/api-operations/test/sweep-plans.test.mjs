@@ -13,7 +13,7 @@ const maxExpand = JSON.parse(await (await import("node:fs/promises")).readFile(n
 const isChild = (row) => row.compare === "child_list";
 const branchForms = (reply, form) => rowsOf(form?.branch?.columns?.includes("forms") ? form.branch : undefined).flatMap((row) => Object.values(row.forms ?? {}).map((key) => reply.forms[key]));
 const setsIn = (reply, question) => [question.form, ...branchForms(reply, question.form)].map((form) => form?.set).filter((key) => typeof key === "string");
-const resolved = (reply, row) => typeof row.values === "string" ? { ...row, values: reply.values[row.values] } : row;
+const resolved = (reply, row) => ({ ...row, ...(typeof row.operators === "string" ? { operators: reply.operators[row.operators] } : {}), ...(typeof row.values === "string" ? { values: reply.values[row.values] } : {}) });
 function conditionRows(reply, list) {
   const plain = rowsOf(list.conditions, "member").map((row) => resolved(reply, row));
   const children = rowsOf(list.child_lists, "member").map(({ expanded, ...row }) => expanded === undefined || expanded === null ? { ...row, compare: "child_list" } : { ...row, ...expanded, compare: "child_list", conditions: conditionRows(reply, expanded) });

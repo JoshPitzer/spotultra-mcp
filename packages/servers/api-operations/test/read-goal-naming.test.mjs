@@ -20,7 +20,7 @@ test("a read goal on tenant settings names its records by title and identifies t
     assert.match(new URL(address).pathname, /\/admin\/tenantsettings$/u);
     return json({ value: settings });
   });
-  const own = (await buildPlan(api.planning, parsePlanRequest({ goal, answers }))).steps.find((step) => step.key === "g1").own.source;
+  const own = (await buildPlan(api.planning, parsePlanRequest({ goal, answers }))).steps.find((step) => step.key === "g1").own[0].source;
   assert.deepEqual([own.key, own.name, own.match_on], [["response:value[].settingName"], "response:value[].title", ["response:value[].title", "response:value[].settingName", "response:value[].tenantSettingGroup"]]);
 
   const plan = await operationHandlers.operation_plan(api, { goal, answers });

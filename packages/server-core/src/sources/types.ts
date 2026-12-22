@@ -389,6 +389,7 @@ export interface ListEntry {
   readonly conditions: readonly ListCondition[];
   readonly reach?: readonly ListReach[];
   readonly key?: readonly string[] | null;
+  readonly own_id?: readonly string[];
   readonly name?: string | null;
   readonly match_on?: readonly string[];
   readonly restates?: readonly RestatedInput[];

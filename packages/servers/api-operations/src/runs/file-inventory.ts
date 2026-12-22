@@ -31,12 +31,13 @@ async function collectFiles(inventory: NonNullable<FileRun["inventory"]>, named:
   if ("folder" in named) paths.sort();
   if (paths.length === 0 && goals.some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, texts.no_files);
   const separator = shared.paths.separator;
-  const records = paths.map((path) => {
+  const records = paths.map((found) => {
+    const { destination: path, bytes } = inventory.found.get(found)!;
     const at = path.lastIndexOf(separator);
-    return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: inventory.found.get(path)!.bytes };
+    return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes };
   });
   const read = { records, complete: true, first_page_only: false, pages: 0 };
-  const items = records.map((record, index) => ({ index, name: record.path, record, identity: record.path, localFile: inventory.found.get(record.path)!, steps: new Map() }));
+  const items = records.map((record, index) => ({ index, name: paths[index]!, record, identity: paths[index]!, localFile: inventory.found.get(paths[index]!)!, steps: new Map() }));
   return { selection: { records, identities: paths, names: paths, read }, items, totalBytes: records.reduce((total, record) => total + record.bytes, 0) };
 }
 

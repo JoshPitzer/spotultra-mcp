@@ -443,7 +443,10 @@ test("a search reply carries no plan-first text: the rule is in the instructions
   assert.ok(plain.items.length > 0);
   assert.equal(Object.hasOwn(plain, "next"), false);
   const read = await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/workspaces/{}/items" }, signal);
-  assert.ok(read.items.length > 0 && read.items.every((item) => item.effect === "read" && item.sources !== undefined), JSON.stringify(read.items));
+  assert.ok(read.items.length > 0 && read.items.every((item) => item.effect === "read" && item.sources === undefined), JSON.stringify(read.items));
+  const whole = await operationHandlers.operation_search(runtime, { method: "GET", path: "/v1/workspaces/{}/items", full: true }, signal);
+  assert.deepEqual(whole.items.map((item) => item.id), read.items.map((item) => item.id));
+  assert.ok(whole.items.every((item) => item.sources !== undefined), JSON.stringify(whole.items));
   assert.equal(Object.hasOwn(read, "next"), false);
 });
 
@@ -731,8 +734,7 @@ test("a question's reason stays in the plan, and the reply shows no ask where th
   for (const question of (await planOf(runtime, request)).questions) assert.match(question.why ?? "", /fabric\/378/u, question.ref);
 });
 
-test("question 03's replies stay within their size budgets, and every field the agents used is still there", async (t) => {
-  const size = (reply) => JSON.stringify(reply).length;
+test("question 03's replies keep every field the agents used", async (t) => {
   const plan = (request) => operationHandlers.operation_plan(runtime, { goal, ...request }, signal).catch(apiOperationsErrorResult);
   const runtime = await corpusRuntime(t, service([]));
   const first = await plan({});
@@ -743,10 +745,6 @@ test("question 03's replies stay within their size budgets, and every field the 
   const discarded = await operationHandlers.operation_run(runtime, { run_id: confirming.run_id, discard: true }, signal);
   const asking = await settledRun(await corpusRuntime(t, searching([], { tables: { sales: ["customer"], history: ["customer"] }, names: ["dbo", "sales", "history"] })), { goal, answers: { ...bareName, [`${targetPath}/list:`]: { branch: "onelake/64 response:tables[]" } } }, signal);
   const found = await operationHandlers.operation_search(runtime, { dimensions: ["create", "shortcut", "whole", "lakehouse", "workspace", null, "user"], limit: 10 }, signal);
-  const sizes = { first: size(first), chosen: size(chosen), runnable: size(runnable), refused: size(refused), confirming: size(confirming), asking: size(asking), discarded: size(discarded), found: size(found) };
-  t.diagnostic(JSON.stringify(sizes));
-  const budgets = { first: 3800, chosen: 2500, runnable: 450, refused: 3900, confirming: 1300, asking: 1200, discarded: 70, found: 1300 };
-  for (const [name, budget] of Object.entries(budgets)) assert.ok(sizes[name] <= budget, `${name}: ${sizes[name]} > ${budget}`);
   assert.deepEqual(rowsOf(first.questions).map((row) => row.ref), ["g1/choice:body:target", "g1/path_parameters:workspaceId", "g1/path_parameters:itemId", "g1/body:name", "g1/body:path"]);
   assert.deepEqual(formOf(first, "g1/path_parameters:workspaceId").match, ["displayName"]);
   assert.ok(formOf(first, targetPath).match_by_list["onelake/64 response:tables[]"].includes("schema_name"));

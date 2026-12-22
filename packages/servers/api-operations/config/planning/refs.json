@@ -18,6 +18,7 @@
     "questions": "questions",
     "forms": "forms",
     "values": "values",
+    "operators": "operators",
     "columns": "columns",
     "rows": "rows",
     "under": "under",
@@ -38,6 +39,7 @@
     "ask": "ask",
     "form": "form",
     "runnable": "runnable",
+    "next": "next",
     "without_content": "without_content",
     "read_conditions": "read_conditions",
     "written_lists": "written_lists",
@@ -67,6 +69,7 @@
   "member_separator": ".",
   "file_key": "file",
   "own_list": "list",
+  "own_list_separator": ":",
   "own_identity": "id",
   "own_member_separator": ".",
   "condition_forms": {
@@ -83,6 +86,7 @@
     "token": "token"
   },
   "value_set_prefix": "v",
+  "operator_set_prefix": "o",
   "incomplete_facts": [
     "complete_below",
     "retained_from"

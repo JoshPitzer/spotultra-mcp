@@ -37,7 +37,10 @@ export class PlanGraph {
     this._steps.set(context.key, { key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: roles.goal, after: new Set(previous === undefined ? [] : [previous]) });
     this._goalSteps.push(context.key);
   }
-  setOwn(key: string, own: OwnList): void { this._steps.get(key)!.own = own; }
+  addOwn(key: string, own: OwnList): void {
+    const step = this._steps.get(key)!;
+    step.own = [...step.own ?? [], own];
+  }
   repeat(key: string, ref: string): void { this._steps.get(key)!.repeat = ref; }
 
   earlierProducer(context: StepContext, operations: readonly string[]): string[] {
@@ -155,7 +158,8 @@ export class PlanGraph {
       entries.push({ group: read.group, resource: read[KEYS.resource], operation: read[KEYS.with][KEYS.operation], name: found.operation.name, list: read[KEYS.with][KEYS.records], ...(also.length ? { also_reads: also } : {}), writes: (read[KEYS.writes] ?? []).map((write) => write[KEYS.operation]) });
     }
     if (!entries.length) return;
-    this._steps.get(stepKey)!.in_kind = entries;
+    const step = this._steps.get(stepKey)!;
+    step.in_kind = [...step.in_kind ?? [], ...entries];
   }
 
   followUps(): FollowUp[] {

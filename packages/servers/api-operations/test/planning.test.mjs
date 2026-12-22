@@ -41,7 +41,7 @@ test("a goal with nothing stated asks for each required input and is not runnabl
   assert.equal(result.runnable, false);
   assert.deepEqual(result.questions.map((question) => question.ref).sort(), ["g1/body:items", "g1/path_parameters:workspaceId"]);
   assert.equal(input(result, "g1/body:targetFolderId").state, "left_out");
-  assert.deepEqual(result.optional, [{ ref: "g1/body:targetFolderId", kind: "identity", match: ["displayName"] }]);
+  assert.deepEqual(result.optional, [{ ref: "g1/body:targetFolderId", kind: "identity", match: ["displayName"], id: "id" }]);
   assert.deepEqual(result.proposed, []);
   const items = result.questions.find((question) => question.ref === "g1/body:items");
   assert.deepEqual(items.answer_forms.match, ["displayName"]);

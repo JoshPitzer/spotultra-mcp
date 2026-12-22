@@ -26,7 +26,7 @@ interface IdentityBindingsContext {
   readonly forms: Pick<PlanForms, "answeredConditions" | "listConditions">;
   readonly answers: Pick<PlanAnswers, "answer" | "given">;
   readonly feedback: Pick<PlanFeedback, "ask" | "block">;
-  readonly relations: Pick<PlanInputRelations, "deferSameAs">;
+  readonly relations: Pick<PlanInputRelations, "deferRecordMember" | "deferSameAs">;
   readonly supply: Pick<SourceSupply, "selectSet" | "suppliable" | "supplied">;
 }
 
@@ -56,6 +56,11 @@ export class IdentityBindings {
       if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
       this.ports.registry.record(baseInput(context, member, required, states.unresolved));
       this.ports.feedback.ask(await this.question(context, member, source));
+      return;
+    }
+    if (answer.from_record !== undefined) {
+      this.ports.relations.deferRecordMember({ ref: key, anchor: answer.from_record.set, member: answer.from_record.member, listOf: (anchor) => this.ports.catalog.listOf(anchor) });
+      this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: answer.from_record.set, record_member: answer.from_record.member }, ...answered }));
       return;
     }
     const binding = identityAnswer(context, member, source, answer, (source) => this.ports.catalog.listOf(source));

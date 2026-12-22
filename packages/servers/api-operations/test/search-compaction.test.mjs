@@ -127,7 +127,7 @@ const retiredItems = [
   chained("fabric/60", "list", "things", "GET", "/v1/things", "Things_List", { retired: { removed_on: null, evidence: "Microsoft withdrew the feature.", no_replacement: { reason: "The feature is gone." }, message: "fabric/60 was removed. Nothing replaces it." } }),
 ];
 
-test("the search compaction keeps a retired item's row and carries its marker keyed by row id, naming its replacements once in linked_operations", () => {
+test("the search compaction keeps a retired item's row and carries only its message, keyed by row id", () => {
   const expected = fullReply({
     columns: itemColumns,
     rows: [
@@ -140,10 +140,10 @@ test("the search compaction keeps a retired item's row and carries its marker ke
   }, {
     ...slimDeprecated, ...sharedGroupList, produced_for: { "power-bi/198": exportPairs, "fabric/41": exportPairs }, selectors: { "fabric/41": betaSelector },
     retired: {
-      "power-bi/90": { removed_on: "2026-01-31", evidence: "Microsoft removed it.", replaced_by: ["power-bi/132", { id: "fabric/50", when: "as an administrator" }], message: "power-bi/90 was removed. Use power-bi/132 instead." },
-      "fabric/60": { removed_on: null, evidence: "Microsoft withdrew the feature.", no_replacement: { reason: "The feature is gone." }, message: "fabric/60 was removed. Nothing replaces it." },
+      "power-bi/90": "power-bi/90 was removed. Use power-bi/132 instead.",
+      "fabric/60": "fabric/60 was removed. Nothing replaces it.",
     },
-    linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames, "fabric/50": ["Workspaces_ListAll", "GET", "/v1/admin/workspaces"] },
+    linked_operations: { ...groupNames(true), ...exportNames, ...replacementNames },
   });
   const found = compacted(fullReply([...fullItems(), ...retiredItems]));
   assert.deepEqual(found, slim(expected));

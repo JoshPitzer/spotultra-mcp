@@ -120,7 +120,7 @@ function freshRun(effect, invoke, { onFailure, approved = true, sent = false, be
     status: (status) => events.push(["status", status]),
     stop: (stop) => events.push(["stop", stop.reason]),
   }, {}, new AbortController().signal, () => 0, async (wait) => { events.push(["sleep", wait]); }, {
-    slots: async () => { await beforeSlots?.(); return []; }, ownList: () => undefined,
+    slots: async () => { await beforeSlots?.(); return []; }, lists: () => [],
   }, {
     memberValues: () => [], verifyReusedScopes: () => {}, takenRecords: () => {},
     unlistedTarget: () => events.push(["target"]), targetOrigin: () => { events.push(["origin"]); },

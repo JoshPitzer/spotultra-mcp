@@ -83,6 +83,8 @@ export class ReplyForms {
   private readonly formBodies: JsonObject[] = [];
   private readonly valueKeys = new Map<string, string>();
   private readonly valueLists: JsonValue[] = [];
+  private readonly operatorKeys = new Map<string, string>();
+  private readonly operatorLists: JsonValue[] = [];
   private allocated = 0;
 
   form(forms: JsonObject): string {
@@ -111,6 +113,16 @@ export class ReplyForms {
     return key;
   }
 
+  operators(list: JsonValue): string {
+    const canonical = canonicalJson(list);
+    const known = this.operatorKeys.get(canonical);
+    if (known !== undefined) return known;
+    const key = refs.operator_set_prefix + String(this.operatorLists.length + 1);
+    this.operatorKeys.set(canonical, key);
+    this.operatorLists.push(list);
+    return key;
+  }
+
   rows(entries: readonly FormRow[]): JsonObject[] {
     return entries.map((entry) => ({ [keys.ref]: entry.ref, ...(entry.ask === undefined ? {} : { [names.ask]: entry.ask }), [names.form]: entry.form === null ? null : this.form(entry.form) }));
   }
@@ -127,6 +139,7 @@ export class ReplyForms {
     return {
       ...(this.formBodies.length ? { [names.forms]: Object.fromEntries(this.formBodies.map((body, index) => [refs.form_prefix + String(index + 1), body])) } : {}),
       ...(this.valueLists.length ? { [names.values]: Object.fromEntries(this.valueLists.map((list, index) => [refs.value_set_prefix + String(index + 1), list])) } : {}),
+      ...(this.operatorLists.length ? { [names.operators]: Object.fromEntries(this.operatorLists.map((list, index) => [refs.operator_set_prefix + String(index + 1), list])) } : {}),
     };
   }
 
@@ -142,7 +155,8 @@ export class ReplyForms {
   private condition(row: JsonObject): JsonObject {
     const listed = row[view.values];
     const kept = Object.entries(row).filter(([key]) => !conditionDropped.includes(key) && key !== view.values).map(([key, value]) => [key, key === view.lookup && isObject(value) ? withoutSays(value) : value]);
-    return { ...Object.fromEntries(kept), ...(Array.isArray(listed) ? { [names.values]: this.values(listed) } : {}) };
+    const offered = row[view.operators];
+    return { ...Object.fromEntries(kept), ...(Array.isArray(offered) ? { [view.operators]: this.operators(offered) } : {}), ...(Array.isArray(listed) ? { [names.values]: this.values(listed) } : {}) };
   }
 
   private childList(row: JsonObject): JsonObject {

@@ -4,7 +4,7 @@ The client sees three tools: `spotultra_call` calls a tool of any server, `spotu
 
 Register the server with your MCP client as described in the [setup guide](setup.md#what-setup-configures). Every `spotultra_call` request, and `spotultra_search` for the server directory or REST operations, requires a ready `spotultra-data` directory, configured by `spotultra-mcp setup --data-home <path>`. The gateway reaches `spotultra/api-operations` when the installed corpus in `spotultra-data/_operations` or an explicitly configured corpus root is available; call its eight `operation_*` tools through `spotultra_call`. Saved responses live under `spotultra-data/downloads`, and the tool returns their paths. See [API operations](api-operations.md).
 
-`spotultra_status` reports the current data state and file paths as `data_state`, `downloads`, and `files_to_send`. When the directory is unavailable, `spotultra_call` returns `data_folder_required` and `spotultra_status` gives the setup step under `to_do`.
+`spotultra_status` reports the current data state and file paths as `data_state`, `downloads`, and `files_to_send`. `files_to_send` is the default folder for files sent in a request body: a relative path is looked up there, and a file anywhere else is given by its full path and read where it is, with the access of the account that runs the MCP. When the directory is unavailable, `spotultra_call` returns `data_folder_required` and `spotultra_status` gives the setup step under `to_do`.
 
 ## Find a server
 

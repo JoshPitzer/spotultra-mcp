@@ -12,9 +12,10 @@ export function executionFirstLine(message: string): string {
 }
 
 function composeCode(error: Readonly<Record<string, unknown>>): string {
-  const { [errorMembers.code]: code, [errorMembers.message]: _message, ...rest } = error;
+  const { [errorMembers.code]: code, [errorMembers.message]: message, ...rest } = error;
   const details = Object.entries(rest).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => interleave(texts.compose_detail, [key, String(value)]));
-  return interleave(texts.compose_code, [String(code ?? texts.no_code), details.length ? interleave(texts.compose_details, [details.join(texts.list_separator)]) : ""]);
+  const answered = interleave(texts.compose_code, [String(code ?? texts.no_code), details.length ? interleave(texts.compose_details, [details.join(texts.list_separator)]) : ""]);
+  return typeof message === "string" ? [answered, message].join(texts.sentence_separator) : answered;
 }
 
 export function executionViolationsSay(error: Readonly<Record<string, unknown>>): string {

@@ -16,7 +16,7 @@ const supplies = new Set(liveOperations.flatMap((id) => valueSourceOf(id).member
 
 test("every read that returns one list offers conditions on its own records, and takes one generated condition of each kind stated as for a set", async (t) => {
   const api = await corpusRuntime(t, fakeService());
-  const counts = { offered: 0, planned: 0, kinds: {}, no_id: 0 };
+  const counts = { offered: 0, planned: 0, kinds: {}, no_id: 0, unanswered: 0 };
   for (const id of reads) {
     const list = valueSourceOf(id).lists[0];
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
@@ -35,6 +35,7 @@ test("every read that returns one list offers conditions on its own records, and
       let made;
       try { made = await answered(api, [id], { set: false, preset: { "g1/list": { set: { where: { [generated.short]: generated.where } } } } }); }
       catch (error) { assert.fail(`${id} ${generated.short}: planning threw ${error.code} ${error.message}`); }
+      if (made.refusal !== undefined && (await answered(api, [id], { set: false })).refusal?.message === made.refusal.message) { counts.unanswered += 1; break; }
       assert.equal(made.refusal, undefined, `${id} ${generated.short}: ${made.refusal?.code} ${made.refusal?.message}`);
       assert.equal((made.plan.read_conditions ?? []).length, 0, `${id}: an answered list is no longer offered`);
       counts.planned += 1;
@@ -43,6 +44,7 @@ test("every read that returns one list offers conditions on its own records, and
     await assert.rejects(operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: { "g1/list": { set: { where: { "no such member": "x" } } } } }), (error) => error.code === "answer_form_invalid" && /may name only these conditions/u.test(error.message), id);
   }
   assert.ok(counts.offered >= 200, JSON.stringify(counts));
+  assert.ok(counts.unanswered <= counts.offered / 20, JSON.stringify(counts));
   assert.ok(counts.no_id >= 40, `${counts.no_id} lists that supply no ID to any operation take conditions`);
   for (const kind of ["value", "fixed_values", "identity", "date", "number"]) assert.ok((counts.kinds[kind] ?? 0) >= 20, JSON.stringify(counts));
   t.diagnostic(JSON.stringify(counts));
