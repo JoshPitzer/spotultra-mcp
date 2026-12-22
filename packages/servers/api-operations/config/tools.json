@@ -248,7 +248,7 @@
                         "folder": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder path relative to files_to_send (from spotultra_status). One request per file in it and its subfolders."
+                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder's full path, or its path inside the default folder files_to_send. One request per file in it and its subfolders."
                         }
                       }
                     },
@@ -266,7 +266,7 @@
                             "type": "string",
                             "minLength": 1
                           },
-                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, file paths relative to files_to_send (from spotultra_status). One request per file."
+                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, full file paths, or paths inside the default folder files_to_send. One request per file."
                         }
                       }
                     }
@@ -292,7 +292,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "{\"file\":\"report.json\"}: where the form has file, a path relative to files_to_send (from spotultra_status) whose content becomes the value."
+                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder files_to_send, whose content becomes the value."
                 },
                 "branch": {
                   "description": "{\"branch\":\"<name>\"}: for a ref g<N>/choice:<input>, where the request has alternative shapes, the branch of one row of the form's branch table that fits the request. That row's members, under the table's under prefix with {branch} replaced, are the inputs to answer next; they can go in the same call."
@@ -476,7 +476,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
+                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder files_to_send, whose content is the value."
                 },
                 "branch": {},
                 "from_record": {
@@ -745,7 +745,7 @@
           },
           "from_file": {
             "type": "object",
-            "description": "{\"from_file\":{\"body:content\":{\"file\":\"report.json\"}}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each string to read, at any depth. A file always becomes a string. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you; otherwise its UTF-8 text is sent as is. The path is relative to, or absolute inside, the files_to_send folder spotultra_status shows.",
+            "description": "{\"from_file\":{\"body:content\":{\"file\":\"report.json\"}}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each string to read, at any depth. A file always becomes a string. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you; otherwise its UTF-8 text is sent as is. The path is the file's full path, or its path inside the default folder files_to_send.",
             "additionalProperties": {}
           },
           "retry_confirmation": {

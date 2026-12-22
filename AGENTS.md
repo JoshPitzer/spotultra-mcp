@@ -8,6 +8,19 @@
 - [Build and check scripts](scripts/) use settings in [tooling](tooling/).
 - The [documentation index](docs/README.md) links to setup, tool references, architecture, and testing. See the [setup guide](docs/setup.md).
 
+## Before you propose or change anything
+
+Understand how the system is built first. Read, then propose, then build, in that order.
+
+- **Understand the established architecture.** Read the [architecture docs](docs/architecture/README.md), then the code that does the thing you want to change, and trace it end to end. Start from what exists. If you have not read the code behind a claim, say it is unchecked.
+- **Respect the modules and their hierarchy.** Each module has one job: put new work in the module that owns that job, not where it is easiest to add. Dependencies go one way. In `packages/servers/api-operations/src` the order is `protocol`, `planning`, `runs`, `composition` and `runtime`, `server`, `index`, and a folder imports only from folders before it. Packages import each other only through their public entry point. Give a class only the narrow dependencies it needs.
+- **No hardcoded values.** Code holds logic, not facts. Names, limits, codes and messages belong in the package's `config/`; facts about Microsoft operations belong in the corpus. Never name a specific operation, field or list in the code. Solve the general problem, and check a design against every case in the corpus, not only the example that raised it.
+- **No comments in code,** tests included. Make the code clear through names and structure, and put reasons in the docs.
+- **Keep it hygienic.** No duplicates, dead code, workarounds or arbitrary limits. Fix a defect at its source and check everything that shares it. Clean up what your work leaves behind.
+- **Do what was asked,** all the way through, and nothing extra.
+
+`npm run check:boundaries`, `check:source` and `check:literals` enforce the module, comment and literal rules. Passing them is the minimum, not proof of a good design.
+
 ## When to run tests
 
 - Research, investigation, review and questions only read the repository. They never run tests, checks or builds: not for a baseline, not to show that nothing regresses, and not because a brief asks for it. Report findings with file references instead.

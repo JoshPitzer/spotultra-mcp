@@ -348,7 +348,7 @@ const notebook = JSON.stringify({ nbformat: 4, cells: [{ cell_type: "code", sour
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const partsFrom = (file) => ({ "body:definition.parts": [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file } }] });
 
-test("a body input is filled from a file in the folder for files to send, encoded as the corpus says for the input, sent, and never echoed", async (t) => {
+test("a body input is filled from a file in the default folder for files to send, encoded as the corpus says for the input, sent, and never echoed", async (t) => {
   const { runtime, state, data } = await setup(t, 30000, withSources);
   await write(data, "notebooks/big.ipynb", notebook);
   const sent = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
@@ -402,51 +402,30 @@ test("without the corpus's value sources for the operation, a file for a text in
   assert.equal(state.sent.length, 0);
 });
 
-test("a file is read only from the folder for files to send: the installed corpus, the user folder, the downloads and the data folder itself are refused, by a relative path, an absolute one and a link", async (t) => {
-  const { runtime, state, data, dataRoot } = await setup(t, 30000, withSources);
-  const outsideOf = /outside the folder for files to send/u;
-  for (const folder of ["_operations", "user", "downloads", "anything-else"]) {
-    await write(dataRoot, `${folder}/kept.txt`, "kept");
-    await symlink(join(dataRoot, folder), join(data, `link-${folder}`));
-    for (const file of [join(dataRoot, folder, "kept.txt"), `../${folder}/kept.txt`, `link-${folder}/kept.txt`]) {
-      const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
-      assert.equal(reply.error?.code, "file_reference_invalid", file);
-      assert.match(reply.message ?? reply.error?.message, outsideOf, file);
-    }
-  }
-  await write(dataRoot, "top.txt", "top");
-  const top = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
-  assert.match(top.message ?? top.error?.message, outsideOf);
-  assert.equal(state.sent.length, 0);
-});
-
-test("a file outside the folder for files to send is refused with a readable reason, also through a parent folder or a link, and so is a reference that is not one", async (t) => {
+test("a file outside the default folder is sent by its full path, a parent folder or a link, and a reference that is not to a file is refused with a readable reason", async (t) => {
   const { runtime, state, data } = await setup(t, 30000, withSources);
   const outside = await mkdtemp(join(tmpdir(), "content-outside-"));
   t.after(() => rm(outside, { recursive: true, force: true }));
-  await write(outside, "secret.txt", "not for sending");
+  await write(outside, "notes.txt", "notes to send");
   await write(data, "inside.txt", "fine");
   await mkdir(join(data, "folder"));
-  await symlink(join(outside, "secret.txt"), join(data, "link.txt"));
+  await symlink(join(outside, "notes.txt"), join(data, "link.txt"));
   await symlink(outside, join(data, "linked-folder"));
   await writeFile(join(data, "bytes.bin"), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
   const refusal = async (from_file, input = {}) => {
     const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];
   };
-  const outsideOf = /outside the folder for files to send, or reaches outside it through a link or a parent folder/u;
-  for (const file of [join(outside, "secret.txt"), "../../" + outside.split("/").pop() + "/secret.txt", "link.txt", "linked-folder/secret.txt"]) {
-    const [code, message] = await refusal(partsFrom(file));
-    assert.equal(code, "file_reference_invalid", file);
-    assert.match(message, outsideOf, file);
-  }
-  assert.match((await refusal(partsFrom("absent.ipynb")))[1], /does not exist in the folder for files to send/u);
+  const outsideReferences = [join(outside, "notes.txt"), "../../" + outside.split("/").pop() + "/notes.txt", "link.txt", "linked-folder/notes.txt"];
+  for (const file of outsideReferences) assert.deepEqual(await refusal(partsFrom(file)), [undefined, undefined], file);
+  assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), outsideReferences.map(() => Buffer.from("notes to send").toString("base64")));
+  assert.match((await refusal(partsFrom("absent.ipynb")))[1], /absent\.ipynb does not exist/u);
   assert.match((await refusal(partsFrom("folder")))[1], /names a folder/u);
   assert.match((await refusal({ "body:displayName": { file: "inside.txt" } }))[1], /given more than once/u);
   assert.match((await refusal({ "path:workspaceId": { file: "inside.txt" } }))[1], /Only a request-body input/u);
   assert.match((await refusal({ "body:definition.format": "ipynb" }))[1], /must hold at least one such reference/u);
   assert.match((await refusal({ "body:definition.format": { file: "bytes.bin" } }))[1], /not valid UTF-8 text/u);
-  assert.equal(state.sent.length, 0);
+  assert.equal(state.sent.length, outsideReferences.length);
 });
 
 test("a plan answer takes a file for a body input the person writes, and the confirmation shows it by path, size and SHA-256", async (t) => {
@@ -473,6 +452,16 @@ test("a plan answer takes a file for a body input the person writes, and the con
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
   assert.equal(JSON.stringify(done).includes(encoded), false);
+  const elsewhere = await mkdtemp(join(tmpdir(), "content-elsewhere-"));
+  t.after(() => rm(elsewhere, { recursive: true, force: true }));
+  await write(elsewhere, "big.ipynb", notebook);
+  const payloadFrom = (file) => ({ ...request, answers: { ...request.answers, "g1/body:definition.parts[].payload": { file } } });
+  const full = join(elsewhere, "big.ipynb");
+  assert.equal(writeRows(await settledRun(runtime, payloadFrom(full), signal))[0].body.definition.parts[0].payload.file, full);
+  const absent = join(elsewhere, "absent.ipynb");
+  const stopped = await settledRun(runtime, payloadFrom(absent), signal);
+  assert.equal(stopped.error.code, "compose_refused");
+  assert.ok(stopped.error.message.includes(`The file ${absent} does not exist.`), stopped.error.message);
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
   assert.equal(formOf(asked, "g1/body:displayName").file, undefined);
   assert.deepEqual(rowsOf(asked.written_lists).find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);

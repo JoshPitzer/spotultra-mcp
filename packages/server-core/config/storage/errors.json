@@ -12,13 +12,12 @@
     "message": "The downloaded file could not be written to the spotultra-data downloads folder."
   },
   "file_changed": "The staged file changed while it was being opened.",
-  "file_outside": {
-    "code": "file_reference_invalid",
-    "message": "The file is outside the folder for files to send, or reaches outside it through a link or a parent folder. Only files inside that one folder are read, and nothing else under spotultra-data (not the installed corpus, the user folder or the downloads); spotultra_status shows the folder under files_to_send. Copy the file into it first."
-  },
   "file_not_a_file": {
     "code": "file_reference_invalid",
-    "message": "The path names a folder or another kind of entry, not a file."
+    "message": [
+      "The path ",
+      " names a folder or another kind of entry, not a file."
+    ]
   },
   "resolution": {
     "causes": {
@@ -37,47 +36,77 @@
     "root": {
       "not_configured": {
         "code": "file_reference_invalid",
-        "message": "No folder for files to send is configured for this process, so a request body cannot be filled from a file. Setup creates and configures that folder inside spotultra-data: run <program> setup --data-home <path>, where <program> is the program field spotultra_status reports; spotultra_status then shows the folder under files_to_send."
+        "message": [
+          "No default folder for files to send is configured for this process, so ",
+          " needs a full path."
+        ]
       },
       "not_found": {
         "code": "file_reference_invalid",
-        "message": "The folder for files to send does not exist. A request body is filled from a file only out of that one folder inside spotultra-data, which setup creates: run <program> setup --data-home <path> again with the same data location, where <program> is the program field spotultra_status reports; spotultra_status then shows the folder under files_to_send."
+        "message": [
+          "The default folder for files to send, ",
+          ", does not exist. Give a full path, or run <program> setup --data-home <path> again with the same data location, where <program> is the program field spotultra_status reports."
+        ]
       },
       "access_denied": {
         "code": "file_reference_invalid",
-        "message": "The operating system denied access while resolving the folder for files to send; filesystem_code gives its error code. The folder may exist. Give this process read and search access to the folder and to each folder above it, for example in the sandbox or security profile it runs under; spotultra_status shows the folder under files_to_send."
+        "message": [
+          "The operating system denied access to the default folder for files to send, ",
+          "; filesystem_code gives its error code. Give this process read access to it and search access to each folder above it, for example in the sandbox or security profile it runs under."
+        ]
       },
       "unresolved": {
         "code": "file_reference_invalid",
-        "message": "The folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the folder is missing: check the folder and the folders above it for that error; spotultra_status shows the folder under files_to_send."
+        "message": [
+          "The default folder for files to send, ",
+          ", could not be read; filesystem_code gives the operating system's error code."
+        ]
       }
     },
     "file": {
       "not_found": {
         "code": "file_reference_invalid",
-        "message": "The file does not exist in the folder for files to send. Give its path inside that folder, relative to it or absolute; spotultra_status shows the folder under files_to_send."
+        "message": [
+          "The file ",
+          " does not exist. Give a file's full path, or its path inside the default folder for files to send."
+        ]
       },
       "access_denied": {
         "code": "file_reference_invalid",
-        "message": "The operating system denied access while resolving the file in the folder for files to send; filesystem_code gives its error code. The file may exist: give this process read access to the file and search access to each folder above it, for example in the sandbox or security profile it runs under."
+        "message": [
+          "The operating system denied access to the file ",
+          "; filesystem_code gives its error code. Give this process read access to it and search access to each folder above it, for example in the sandbox or security profile it runs under."
+        ]
       },
       "unresolved": {
         "code": "file_reference_invalid",
-        "message": "The file in the folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the file is missing: check the file and the folders above it for that error."
+        "message": [
+          "The file ",
+          " could not be read; filesystem_code gives the operating system's error code."
+        ]
       }
     },
     "folder": {
       "not_found": {
         "code": "file_reference_invalid",
-        "message": "The folder does not exist in the folder for files to send, or is not a folder. Give its path inside that folder; spotultra_status shows the folder under files_to_send."
+        "message": [
+          "The folder ",
+          " does not exist, or is not a folder. Give a folder's full path, or its path inside the default folder for files to send."
+        ]
       },
       "access_denied": {
         "code": "file_reference_invalid",
-        "message": "The operating system denied access while resolving the folder named inside the folder for files to send; filesystem_code gives its error code. The folder may exist: give this process read and search access to it and to each folder above it, for example in the sandbox or security profile it runs under."
+        "message": [
+          "The operating system denied access to the folder ",
+          "; filesystem_code gives its error code. Give this process read access to it and search access to each folder above it, for example in the sandbox or security profile it runs under."
+        ]
       },
       "unresolved": {
         "code": "file_reference_invalid",
-        "message": "The folder named inside the folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the folder is missing: check it and the folders above it for that error."
+        "message": [
+          "The folder ",
+          " could not be read; filesystem_code gives the operating system's error code."
+        ]
       }
     }
   }

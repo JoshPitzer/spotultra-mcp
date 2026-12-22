@@ -133,6 +133,7 @@ export async function held(reader: OperationFileReader, slot: string, reference:
   } catch (error) {
     if (error instanceof OperationExecutorError || error instanceof RequestCompositionError || signal?.aborted) throw error;
     if (error instanceof ApiOperationsError && error.code === shared.codes.file_changed) changed();
+    if (error instanceof ApiOperationsError) throw new OperationExecutorError(codes.file_reference_invalid, { ...error.details, slot, message: error.message });
     throw new OperationExecutorError(codes.file_reference_invalid, { slot, message: error instanceof TypeError ? files.messages.not_text : files.messages.unreadable });
   }
   const blocks = progress.blocks;

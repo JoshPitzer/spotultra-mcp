@@ -82,6 +82,7 @@ export interface OperationDownloadWriter {
 
 export interface LocalFile {
   readonly path: string;
+  readonly destination: string;
   readonly location: string;
   readonly bytes: number;
   readonly revision: string;

@@ -267,7 +267,7 @@ test("every text that says where the status tool shows something names a field t
   const texts = [...await shippedTexts(fileURLToPath(new URL("../config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../server-core/config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../servers/api-operations/config", import.meta.url)))];
   const pointing = /spotultra_status`?[^.;:]{0,60}?\b(?:as|under) `?([a-z][a-z_]*(?:\.[a-z_]+)*)`?/gu;
   const named = texts.flatMap(({ path, text }) => [...text.matchAll(pointing)].map((match) => ({ path, field: match[1] })));
-  assert.ok(named.length >= 10, `${named.length} texts name a status field`);
+  assert.ok(named.length >= 3, `${named.length} texts name a status field`);
   const held = (field) => field.split(".").reduce((value, key) => value !== null && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined, report) !== undefined;
   assert.deepEqual(named.filter((entry) => !held(entry.field)).map((entry) => `${entry.path}: ${entry.field}`), []);
   assert.equal(report.files_to_send, join(await realpath(join(home, "chosen")), settings.data.directory, settings.data.files_directory));

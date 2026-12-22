@@ -59,10 +59,20 @@ function variantFor(contract, prefer = [200, 201, 204, 206, 202]) {
   return contract.response.variants.find((variant) => variant.status === status);
 }
 
+const operators = {
+  equals: (given, value) => given === String(value),
+  present: (given) => given !== null,
+  absent: (given) => given === null,
+};
+
+function unmetConditions(contract, query) {
+  return (contract.selector?.conditions ?? []).filter(({ location, name, operator, value }) => location === "query" && !operators[operator](query.get(name), value)).length;
+}
+
 export function routeFor(method, url) {
   const target = new URL(url);
   const found = routes.filter((route) => route.contract.method === method && route.contract.host === target.host && route.pattern.test(decodeURIComponent(target.pathname)));
-  return found.sort((left, right) => right.literals - left.literals)[0];
+  return found.sort((left, right) => right.literals - left.literals || unmetConditions(left.contract, target.searchParams) - unmetConditions(right.contract, target.searchParams))[0];
 }
 
 export function fakeService(calls = [], options = {}) {

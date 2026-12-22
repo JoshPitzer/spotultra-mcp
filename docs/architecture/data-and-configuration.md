@@ -105,7 +105,7 @@ spotultra-data/
   user/servers/<capability>/          user files, such as api-operations' optional credential-bindings.json; setup creates one per authored server
   downloads/<plane>/<number>/<file>   files returned by API operations, as ordinary files
   downloads/cli/                      the CLI server's answers, filed by subject and item GUID; replaced each time a tool runs
-  files/                              files the user puts there to be sent in a request body; nothing else is ever read as one
+  files/                              the default folder for files sent in a request body: a relative path is looked up here, and a full path is read where the file is
   catalog/                            the Spotultra CLI's catalog: setup creates the empty folder, and only the CLI writes inside it
   endpoints/<server>/<pid>.json       a direct endpoint's address and key, one file per MCP process, readable only by the user on every platform, removed when the process closes normally (end of stdin, SIGINT or SIGTERM); after a crash it stays until the next process that opens that server's direct endpoint removes it
   spool/<pid>/                        long string values of the calls one MCP process is serving, and in held/ those a composed request holds; on Unix readable only by the user (on Windows, see below), removed when the call or the request ends and with the process

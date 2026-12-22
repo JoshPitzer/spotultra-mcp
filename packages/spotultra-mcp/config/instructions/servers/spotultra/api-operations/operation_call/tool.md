@@ -23,7 +23,7 @@ Required: `id` (except with `resume_token`); `input` when the operation has requ
 | `id` | Always. | `"fabric/567"` |
 | `input` | The operation takes values. | `{"path:workspaceId":"<id>","body:displayName":"Sales"}` |
 | `from_result` | A body value is in an earlier saved response. | `{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}` |
-| `from_file` | A body value is in a file in `files_to_send`. | `{"body:content":{"file":"report.json"}}` |
+| `from_file` | A body value is in a file. | `{"body:content":{"file":"report.json"}}` |
 | `select` | Only some fields. | `["id","displayName"]` |
 | `max_items` | List items in this reply (default: every item). | `50` |
 | `max_bytes` | Reply size (default: no limit). | `16384` |
