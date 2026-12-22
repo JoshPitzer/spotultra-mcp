@@ -10,14 +10,14 @@ function serverList(value: unknown): value is JsonObject[] {
 }
 
 export function serverDirectory(configuration: ApplicationConfiguration): () => Promise<readonly JsonObject[] | undefined> {
-  const { corpus, package: shipped } = configuration.settings.server_directory;
+  const { corpus, package: shipped, listed } = configuration.settings.server_directory;
   return async () => {
     const root = configuration.corpus_root;
     if (root === undefined && corpus.length > 0) return undefined;
     const files = [...corpus.map((path) => resolve(root!, path)), ...shipped.map((path) => resolve(configuration.package_root, path))];
     try {
       const lists = await Promise.all(files.map((file) => readJson(file)));
-      return lists.every(serverList) ? lists.flat() : undefined;
+      return lists.every(serverList) ? lists.flat().map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => listed.includes(field)))) : undefined;
     } catch {
       return undefined;
     }

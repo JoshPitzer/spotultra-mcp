@@ -18,7 +18,7 @@ const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
-const additional = catalog.upstreams.filter((upstream) => !settings.instructions_servers.includes(upstream.id)).length;
+const servers = catalog.upstreams.filter((upstream) => upstream.used_for !== undefined).map((upstream) => settings.instructions_server.replace("{id}", upstream.id).replace("{used_for}", upstream.used_for)).join(settings.instructions_server_separator);
 const help = settings.help.replaceAll("{corpus_repository}", settings.corpus.repository)
   .replaceAll("{program}", launcherFor(settings, await realpath(cli)))
   .replaceAll("{state_home_default}", defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable);
@@ -156,9 +156,8 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal(client.getInstructions(), settings.instructions.replace("{server_count}", String(additional)));
-  assert.ok(client.getInstructions().includes(` and ${additional} additional mcp servers `));
-  assert.ok(additional < catalog.upstreams.length);
+  assert.equal(client.getInstructions(), settings.instructions.replace("{servers}", servers));
+  assert.ok(servers.length > 0);
   const reported = await client.callTool({ name: settings.tools.status.name, arguments: {} });
   const report = JSON.parse(reported.content[0].text);
   assert.equal(report.operational, false);

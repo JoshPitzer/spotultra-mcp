@@ -22,6 +22,20 @@ const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, 
 const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
 const incompleteCollection = codes.stop_reasons.collection_incomplete as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
 
+function tooLarge(limit: number, overBytes?: number): ProjectionResult {
+  return refused(refusals.projection_too_large, {
+    constraint: overBytes === undefined ? diagnostics.too_large.budget_constraint : diagnostics.too_large.bytes_constraint,
+    limit,
+    ...(overBytes === undefined ? {} : { observed: overBytes }),
+  });
+}
+
+function wholeBody(data: unknown, maxBytes: number, runtime: ProjectionRuntimeOptions): ProjectionResult {
+  const candidate = { outcome: outcomes.projected, data, truncated: [] };
+  const bytes = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
+  return bytes > maxBytes ? tooLarge(maxBytes, bytes) : deepFreeze(candidate);
+}
+
 export function projectOperationResponse(
   contract: LoadedOperationContract,
   rawResponse: unknown,
@@ -87,7 +101,7 @@ export function projectOperationResponse(
     if (callerSelected.size !== 0) {
       return refused(refusals.invalid_projection_request);
     }
-    return refused(refusals.binary_response_not_inline);
+    return rawResponse === undefined || rawResponse instanceof Uint8Array ? refused(refusals.binary_response_not_inline) : wholeBody(rawResponse, maxBytes, runtime);
   }
 
   const trustedDefault = runtime.contractDefaultSelection === true && callerSelected.size === 0;
@@ -165,18 +179,12 @@ export function projectOperationResponse(
     return { candidate, byteLength };
   };
 
-  const tooLarge = (overBytes: number | undefined): ProjectionResult => refused(refusals.projection_too_large, {
-    constraint: overBytes === undefined ? diagnostics.too_large.budget_constraint : diagnostics.too_large.bytes_constraint,
-    limit: maxBytes,
-    ...(overBytes === undefined ? {} : { observed: overBytes }),
-  });
-
   return searchProjectionBudget(
     maxItems,
     maxBytes,
     attempt,
     (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
-    tooLarge,
+    (overBytes) => tooLarge(maxBytes, overBytes),
     () => largestArrayLength(rawResponse),
   );
 }

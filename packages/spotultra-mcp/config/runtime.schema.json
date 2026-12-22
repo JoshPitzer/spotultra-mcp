@@ -3,7 +3,8 @@
   "additionalProperties": false,
   "required": [
     "instructions",
-    "instructions_servers",
+    "instructions_server",
+    "instructions_server_separator",
     "instructions_separator",
     "tool",
     "gateway_limits",
@@ -40,13 +41,13 @@
       "type": "string",
       "minLength": 1
     },
-    "instructions_servers": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1
-      }
+    "instructions_server": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instructions_server_separator": {
+      "type": "string",
+      "minLength": 1
     },
     "instructions_separator": {
       "type": "string",
@@ -615,6 +616,7 @@
           "required": [
             "server_id",
             "tool",
+            "tool_instructions",
             "instructions",
             "parameters",
             "tools",
@@ -631,6 +633,10 @@
             "tool_schema"
           ],
           "properties": {
+            "tool_instructions": {
+              "type": "string",
+              "minLength": 1
+            },
             "server_id": {
               "type": "string",
               "minLength": 1
@@ -845,7 +851,8 @@
       "additionalProperties": false,
       "required": [
         "corpus",
-        "package"
+        "package",
+        "listed"
       ],
       "properties": {
         "corpus": {
@@ -857,6 +864,14 @@
         },
         "package": {
           "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "listed": {
+          "type": "array",
+          "uniqueItems": true,
           "items": {
             "type": "string",
             "minLength": 1

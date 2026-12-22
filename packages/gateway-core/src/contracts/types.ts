@@ -13,6 +13,7 @@ export interface UpstreamDefinition {
   readonly context: readonly string[];
   readonly discovery?: string;
   readonly keywords: readonly string[];
+  readonly used_for?: string;
   readonly requirements: readonly string[];
   readonly search_tool?: SearchToolDeclaration;
 }

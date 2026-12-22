@@ -8,7 +8,7 @@ import { serverDirectory } from "../dist/composition/directory.js";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const runtime = JSON.parse(await readFile(join(packageRoot, "config", "runtime.json"), "utf8"));
-const microsoft = [{ server_id: "microsoft/fabric-core", name: "Microsoft Fabric Core", version: "1.0.0", tools: ["list_workspaces"] }];
+const microsoft = [{ server_id: "microsoft/fabric-core", name: "Microsoft Fabric Core", version: "1.0.0", when: "Managing workspaces.", tools: ["list_workspaces"] }];
 
 async function corpusWith(entries) {
   const root = await mkdtemp(join(tmpdir(), "server-directory-"));
@@ -29,7 +29,7 @@ test("the server directory lists the corpus entries, then the package's own", as
   const root = await corpusWith(microsoft);
   t.after(() => rm(root, { recursive: true, force: true }));
   const servers = await serverDirectory(configuration(root))();
-  assert.deepEqual(servers.slice(0, 1), microsoft);
+  assert.deepEqual(servers.slice(0, 1), [{ server_id: "microsoft/fabric-core", when: "Managing workspaces.", tools: ["list_workspaces"] }]);
   const own = servers.find((entry) => entry.server_id === "spotultra/api-operations");
   assert.ok(own.tools.includes("operation_plan"));
   assert.equal(typeof own.when, "string");

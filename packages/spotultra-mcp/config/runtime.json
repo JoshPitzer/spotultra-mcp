@@ -1,11 +1,7 @@
 {
-  "instructions": "Use the spotultra/api-operations planner (operation_search → operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. operation_call is for a job that is one REST request with values you have. KQL and SQL queries and data agent questions run only through microsoft/* tools: a planner run shows the IDs they need, and for a job that is only such a query microsoft/fabric-core search_catalog finds them. The rest of a job that includes a query stays with the planner. Use other microsoft/* tools for what no REST operation does. Connect to microsoft/fabric-core, microsoft/powerbi, microsoft/onelake, spotultra/api-operations and {server_count} additional mcp servers through spotultra_call.",
-  "instructions_servers": [
-    "microsoft/fabric-core",
-    "microsoft/powerbi",
-    "microsoft/onelake",
-    "spotultra/api-operations"
-  ],
+  "instructions": "Use the spotultra/api-operations planner (operation_search → operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. operation_call is for a job that is one REST request with values you have. KQL and SQL queries and data agent questions run only through microsoft/* tools: a planner run shows the IDs they need, and for a job that is only such a query microsoft/fabric-core search_catalog finds them. The rest of a job that includes a query stays with the planner. Use other microsoft/* tools for what no REST operation does. Microsoft servers through spotultra_call: {servers}.",
+  "instructions_server": "{id} ({used_for})",
+  "instructions_server_separator": ", ",
   "instructions_separator": " ",
   "tool": {
     "name": "spotultra_call",
@@ -166,6 +162,7 @@
     "reply": {
       "server_id": "server_id",
       "tool": "tool",
+      "tool_instructions": "tool_instructions",
       "instructions": "instructions",
       "parameters": "parameters",
       "tools": "tools",
@@ -246,7 +243,8 @@
   "profile_max_bytes": 1048576,
   "server_directory": {
     "corpus": ["servers/microsoft/servers.json"],
-    "package": ["config/instructions/servers/spotultra/servers.json"]
+    "package": ["config/instructions/servers/spotultra/servers.json"],
+    "listed": ["server_id", "when", "tools"]
   },
   "stdio": {
     "max_subscriptions": 0,

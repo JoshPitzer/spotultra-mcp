@@ -41,7 +41,11 @@
     "steps": "steps",
     "lists": "lists",
     "other_lists": "other_lists",
-    "fields": "fields"
+    "fields": "fields",
+    "response": "response",
+    "data": "data",
+    "download": "download",
+    "truncated": "truncated"
   },
   "held": {
     "record_digest": "record_digest"

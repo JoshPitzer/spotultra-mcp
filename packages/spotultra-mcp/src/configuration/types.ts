@@ -134,19 +134,20 @@ interface InstructionsFiles {
   readonly sources: Readonly<Record<"offline" | "live", string>>;
   readonly arguments: Readonly<Record<"mode" | "source" | "server_id" | "tool" | "parameter" | "context", string>>;
   readonly live: LiveInstructions;
-  readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "sources" | "field" | "accepted_fields" | "source" | "description" | "parameter_schemas" | "tool_schema", string>>;
+  readonly reply: Readonly<Record<"server_id" | "tool" | "tool_instructions" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "sources" | "field" | "accepted_fields" | "source" | "description" | "parameter_schemas" | "tool_schema", string>>;
   readonly errors: Readonly<Record<"mode_invalid" | "source_invalid" | "not_accepted" | "server_unknown" | "tool_unknown" | "parameter_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
 }
 
 export interface RuntimeSettings {
   readonly instructions: string;
-  readonly instructions_servers: readonly string[];
+  readonly instructions_server: string;
+  readonly instructions_server_separator: string;
   readonly instructions_separator: string;
   readonly tool: { readonly name: string; readonly description: string; readonly annotations: Record<string, boolean> };
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;
-  readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[] };
+  readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[]; readonly listed: readonly string[] };
   readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;

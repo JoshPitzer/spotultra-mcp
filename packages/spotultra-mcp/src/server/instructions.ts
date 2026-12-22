@@ -35,15 +35,22 @@ export function serverInstructions(configuration: ApplicationConfiguration): (re
     };
     const server = { [reply.server_id]: id as string };
     const tool = request[names.tool];
-    if (tool === undefined) return { ...server, [reply.instructions]: await read(settings.server_file + settings.extension) };
     let index: unknown;
     try { index = JSON.parse(await read(settings.index_file)); } catch (error) { if (error instanceof GatewayError) throw error; refuse(errors.instructions_unavailable); }
     if (!isObject(index)) return refuse(errors.instructions_unavailable);
     const listed = index as JsonObject;
+    const readTool = (name: string): Promise<string> => read(name, settings.tool_file + settings.extension);
+    if (tool === undefined) {
+      const [only, ...others] = Object.keys(listed);
+      return {
+        ...server, [reply.instructions]: await read(settings.server_file + settings.extension),
+        ...(only === undefined || others.length ? {} : { [reply.tool]: only, [reply.tool_instructions]: await readTool(only) }),
+      };
+    }
     const known = typeof tool === "string" && Object.hasOwn(listed, tool) && Array.isArray(listed[tool]) ? (listed[tool] as unknown[]).map(String) : undefined;
     if (typeof tool !== "string" || known === undefined) return refuse(errors.tool_unknown, { [reply.tools]: Object.keys(listed) });
     const asked = request[names.parameter];
-    if (!Array.isArray(asked)) return { ...server, [reply.tool]: tool, [reply.instructions]: await read(tool, settings.tool_file + settings.extension) };
+    if (!Array.isArray(asked)) return { ...server, [reply.tool]: tool, [reply.instructions]: await readTool(tool) };
     const wanted = asked.map(String);
     const found = wanted.filter((name) => known.includes(name));
     const missing = wanted.filter((name) => !known.includes(name));

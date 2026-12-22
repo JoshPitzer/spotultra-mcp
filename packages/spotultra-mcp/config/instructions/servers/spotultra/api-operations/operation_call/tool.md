@@ -39,7 +39,7 @@ A slot goes in only one of `input`, `from_result` or `from_file`.
 
 | Reply shows | Do |
 |---|---|
-| `outcome: completed` | Done. The body is in `response.data`. |
+| `outcome: completed` | Done. The body is in `response.data`; a file is at `download.path`, and a small JSON file is in both. |
 | `items.total` > `items.returned`, or `truncated: true` | The rest is saved: read it with `operation_result` and the reply's `result`. Do not call the operation again. |
 | `outcome: in_progress` | Follow with `lro_operation_id` (reply has `operation_id`) or `resume_token` (reply has one). |
 | `outcome_uncertain: true` | The write may have taken effect. Read the current state before sending anything again. |

@@ -158,6 +158,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const repositoryValue = explicitRepository ?? (settings.corpus.repository || undefined);
   const corpusRepository = repositoryValue === undefined || remoteRepositories.some((pattern) => pattern.test(repositoryValue))
     ? repositoryValue : resolve(expandHome(repositoryValue, settings.cli.home_shorthand));
+  const definitions = composeCatalog(shipped.upstreams, profile, settings);
   return {
     package_root: root,
     entry_path: fileURLToPath(entry),
@@ -178,8 +179,8 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     corpus_repository_explicit: explicitRepository !== undefined,
     ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
     tool_schema: toolSchema as JsonObject,
-    instructions: fill(settings.instructions, { server_count: String(shipped.upstreams.filter((upstream) => !settings.instructions_servers.includes(upstream.id)).length) }),
-    definitions: composeCatalog(shipped.upstreams, profile, settings),
+    instructions: fill(settings.instructions, { servers: definitions.flatMap(({ id, used_for }) => used_for === undefined ? [] : [fill(settings.instructions_server, { id, used_for })]).join(settings.instructions_server_separator) }),
+    definitions,
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,
     lookup_kinds: lookupKindsOffered,

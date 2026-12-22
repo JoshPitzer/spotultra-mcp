@@ -49,7 +49,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 
 - `result`: the goal's response; with `records`, the goal's records. A run over a set has counts in `result` and each record's outcome in `items`; `read {"step":"g1"}` returns every record with its parent.
 - `result.lists[ref]`: the lists you asked for, of an operation that returns several. `other_lists` rows `[ref, total]`: the rest, null where the service returned no such list; `read {"step":"<ref>"}` gives one without a new request.
-- `goal_results[step]` (a read-only run over a set): `records` and `total`; page with `read {"step":"<step>","offset":<next_offset>}`.
+- `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. Page with `read {"step":"<step>","offset":<next_offset>}`.
 - `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
 - `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
 - `notes`: records the run left out or could not check, and values it converted: tell the person.
