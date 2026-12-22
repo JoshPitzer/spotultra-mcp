@@ -57,6 +57,10 @@
     "deprecated": "These operations also match but are deprecated, so they are left out of items: use a replacement each names, or name one by its id to describe or call it anyway.",
     "not_used": "This value has no words to match, so this dimension was left out of the search. The results are ranked on the other dimensions."
   },
+  "request_line": {
+    "source": "^([a-z]+)\\s+(/\\S*)$",
+    "flags": "iu"
+  },
   "path_parameter": {
     "source": "\\{[^{}]*\\}",
     "flags": "gu"

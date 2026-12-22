@@ -11,7 +11,7 @@ let state;
 const corpus = planningCorpus();
 mock.module("@spotultra/server-core", { namedExports: {
   ...core,
-  loadOperationCorpus: async () => ({ catalog: { list: () => [] }, sources: {} }),
+  loadOperationCorpus: async () => ({ catalog: { list: () => [], resolve: (reference) => reference }, sources: {} }),
   createCorpusExecutor: () => ({ invoker: state.invoker, async close() {
     state.events.push("executor");
     await state.executorGate.promise;

@@ -3,14 +3,14 @@ Returns everything about one operation: its catalog record, request and response
 Use it when you need more than the inputs: the response shape, deprecations, or a retired operation's replacement. For the inputs alone use `operation_form`: describe replies can exceed 80 KB.
 
 ```json
-{"id":"fabric/567"}
+{"id":"GET /v1/workspaces/{}/reports"}
 ```
 
 ## Parameters
 
 | Parameter | Use it when | Example |
 |---|---|---|
-| `id` | Required: the operation from `operation_search`, or a `replaced_by[].id`. | `"fabric/567"` |
+| `id` | Required: the method and path, an `id` from `operation_search`, or a `replaced_by[].id`. | `"GET /v1/workspaces/{}/reports"` |
 
 ## Reply → next call
 
@@ -23,4 +23,4 @@ Use it when you need more than the inputs: the response shape, deprecations, or 
 | `deprecated_values` | Allowed values to avoid, keyed by `enum_ref`. |
 | `retired` and no `form` | The operation no longer exists: describe the `retired.replaced_by[].id` that fits the task. |
 
-Error `operation_not_found`: no such id.
+Errors: `operation_not_found`: no such operation. `operation_ambiguous`: send the `id` of the one in `operations` that fits. `operation_not_current`: use the replacement `operations` names.

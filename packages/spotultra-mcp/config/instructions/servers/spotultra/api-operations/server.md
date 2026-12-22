@@ -2,11 +2,11 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 
 **Plan first**, for named records or more than one REST call:
 
-1. Find each operation's `id` with `operation_search`.
+1. Name each operation by its method and path, with `{}` for each ID or name: `POST /v1/workspaces/{}/folders`. Use `operation_search` only for one whose path you don't know, and send the `id` it returns.
 2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing.
-   `{"tool":"operation_plan","arguments":{"goal":{"operations":["fabric/567"]}}}`
+   `{"tool":"operation_plan","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]}}}`
 3. Send the same `goal` with your `answers` to `operation_run`, not to the plan again: it starts when nothing is open, and otherwise sends nothing and returns the open questions.
-   `{"tool":"operation_run","arguments":{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
+   `{"tool":"operation_run","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
 
 A read also takes `select` with the fields the person asked about, named as the plan lists them under the list's conditions, and returns every field without it. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
 
@@ -36,10 +36,10 @@ For a reply key or a form not described here, read the planner's instructions wi
 
 | Call | Use it to |
 |---|---|
-| `{"tool":"operation_search","arguments":{"path":"/v1/workspaces/{}/reports"}}` | Find an operation's `id` by URL path, or by `dimensions`. |
+| `{"tool":"operation_search","arguments":{"path":"/v1/workspaces/{}/reports"}}` | Find an operation's `id` by `dimensions`, or by URL path. |
 | `{"tool":"operation_hierarchy","arguments":{"provider":"fabric"}}` | List providers, domains and areas, with counts. |
-| `{"tool":"operation_describe","arguments":{"id":"fabric/567"}}` | Get one operation in full: response, deprecations. |
+| `{"tool":"operation_describe","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get one operation in full: response, deprecations. |
 | `{"tool":"operation_run","arguments":{"goal":{…},"answers":{…}}}` | Run a plan; it stops for approval before any write. |
-| `{"tool":"operation_form","arguments":{"id":"fabric/567"}}` | Get an operation's input keys for `operation_call`. |
-| `{"tool":"operation_call","arguments":{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
+| `{"tool":"operation_form","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get an operation's input keys for `operation_call`. |
+| `{"tool":"operation_call","arguments":{"id":"GET /v1/workspaces/{}/reports","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
 | `{"tool":"operation_result","arguments":{"result":"<result handle>","offset":20}}` | Read more of a saved `operation_call` response, in the session that made it. |

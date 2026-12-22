@@ -3,7 +3,7 @@ Runs a plan: its operations, repeated per record where the plan says, stopping f
 ## Start
 
 ```json
-{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}},"start_token":"r7k2"}
+{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}},"start_token":"r7k2"}
 ```
 
 - The plan's `goal` and `answers`, and a new random `start_token`: the same token returns the same run, even after it ended, so a start that errored or timed out can be repeated unchanged. Without one, a repeated start starts a second run. A new run, after a discard or stop too, takes a new token.

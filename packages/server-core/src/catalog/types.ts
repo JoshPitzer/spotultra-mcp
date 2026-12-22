@@ -51,6 +51,7 @@ export interface OperationCatalog {
   hierarchy(filters?: CatalogFilters): JsonObject;
   describe(id: string): Promise<JsonObject>;
   entry(id: string): CatalogEntry;
+  resolve(reference: string): string;
   readText(relativePath: string, maxBytes: number): Promise<string>;
   list(): readonly CatalogEntry[];
 }

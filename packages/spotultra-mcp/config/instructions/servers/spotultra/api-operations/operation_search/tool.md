@@ -1,4 +1,4 @@
-Finds a REST operation's `id` (e.g. `fabric/567`) for `operation_form` and `operation_call`, or for `operation_plan`.
+Finds a REST operation's `id` (e.g. `fabric/567`) for `operation_form` and `operation_call`, or for `operation_plan`. When you know the method and path, skip the search and send those instead.
 
 ```json
 {"dimensions":[<action>,<resource>,<part>,<parent>,<scope>,<selection>,<access>],"limit":10}

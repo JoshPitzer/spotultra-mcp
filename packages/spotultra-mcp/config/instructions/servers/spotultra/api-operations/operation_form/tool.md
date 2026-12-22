@@ -1,16 +1,16 @@
 Returns what one `operation_call` needs: the operation's slot keys, which are required, allowed values, response paths, and where each input's value comes from.
 
-Use it after `operation_search` gives an `id` and before that operation's first `operation_call`. Skip it when `operation_describe` already returned the same `form`.
+Use it before that operation's first `operation_call`. Skip it when `operation_describe` already returned the same `form`.
 
 ```json
-{"id":"fabric/567"}
+{"id":"GET /v1/workspaces/{}/reports"}
 ```
 
 ## Parameters
 
 | Parameter | Use it when | Example |
 |---|---|---|
-| `id` | Required: the operation from `operation_search`. | `"fabric/567"` |
+| `id` | Required: the method and path, or an `id` from `operation_search`. | `"GET /v1/workspaces/{}/reports"` |
 
 ## Reply → next call
 
@@ -28,4 +28,4 @@ Use it after `operation_search` gives an `id` and before that operation's first 
 | `secret_inputs` | Inputs that can hold a secret: send none; follow its `instruction`. |
 | `value_sources.members` | Where each input's value comes from, keyed by member, by `kind`: `identity` (look it up in `source.operation` by a `match_on` path, take `source.identity`), `fixed_values` (one of `source.values`), `person` (the person states it), `option` (your choice), `runtime` (paging), `same_record`, `gap` (no list has it: the person states it). Member `path_parameters:x` is slot `path:x`; a member without `required` has its slot's. Any entry with an `operation` also has the fields under `source_operations[operation]`, and a number in `paging`, `context` or `meanings` is a key of `pagings`, `contexts` or `meaning_lists`. |
 
-Errors: `operation_not_found`: no such id. `operation_retired`: use the id in `error.retired.replaced_by`.
+Errors: `operation_not_found`: no such operation. `operation_ambiguous`: send the `id` of the one in `operations` that fits. `operation_not_current`: use the replacement `operations` names. `operation_retired`: use the id in `error.retired.replaced_by`.

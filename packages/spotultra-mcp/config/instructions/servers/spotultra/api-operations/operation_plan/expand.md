@@ -1,7 +1,7 @@
 Shows a child list's own conditions. In `lists`, a `child_list` condition shows only a count until expanded.
 
 ```json
-{"goal":{"operations":["fabric/567"]},"expand":[{"list":"<key under lists>","child":"<child_list member>"}]}
+{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"expand":[{"list":"<key under lists>","child":"<child_list member>"}]}
 ```
 
 - `list`: the key under `lists` that holds the `child_list` condition. `child`: that condition's `member`, an operation ID.

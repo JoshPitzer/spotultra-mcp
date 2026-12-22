@@ -6,12 +6,12 @@ Writes are sent immediately, without confirmation: get the person's agreement fi
 
 ## Steps
 
-1. `operation_search` → the operation `id`.
-2. `operation_form {"id":"fabric/567"}` → its slot keys, which are required, allowed values.
+1. The operation: its method and path, or an `id` from `operation_search` when you do not know the path.
+2. `operation_form {"id":"GET /v1/workspaces/{}/reports"}` → its slot keys, which are required, allowed values.
 3. `operation_call` with `input` keyed by those slot keys exactly.
 
 ```json
-{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"},"select":["id","displayName"]}
+{"id":"GET /v1/workspaces/{}/reports","input":{"path:workspaceId":"<workspace id>"},"select":["id","displayName"]}
 ```
 
 ## Parameters
@@ -20,7 +20,7 @@ Required: `id` (except with `resume_token`); `input` when the operation has requ
 
 | Parameter | Use it when | Example |
 |---|---|---|
-| `id` | Always. | `"fabric/567"` |
+| `id` | Always. | `"GET /v1/workspaces/{}/reports"` |
 | `input` | The operation takes values. | `{"path:workspaceId":"<id>","body:displayName":"Sales"}` |
 | `from_result` | A body value is in an earlier saved response. | `{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}` |
 | `from_file` | A body value is in a file. | `{"body:content":{"file":"report.json"}}` |

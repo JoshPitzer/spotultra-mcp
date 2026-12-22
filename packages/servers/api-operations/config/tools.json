@@ -121,7 +121,7 @@
     {
       "key": "operation_describe",
       "name": "operation_describe",
-      "description": "{\"id\":\"fabric/567\"} returns one operation in full: the response shape, allowed and deprecated input values, and everything operation_form returns. Optional before operation_call; for inputs only, operation_form is smaller. operation_call follows pages itself, so paging fields are for reference. A retired id has no form: describe the retired.replaced_by[].id whose when fits.",
+      "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"} returns one operation in full: the response shape, allowed and deprecated input values, and everything operation_form returns. Optional before operation_call; for inputs only, operation_form is smaller. operation_call follows pages itself, so paging fields are for reference. A retired id has no form: describe the retired.replaced_by[].id whose when fits.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -131,8 +131,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "{\"id\":\"fabric/567\"}: an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
+            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
           }
         }
       },
@@ -146,15 +146,15 @@
     {
       "key": "operation_form",
       "name": "operation_form",
-      "description": "{\"id\":\"fabric/567\"} returns the inputs for operation_call: slot keys, which are required, allowed values, select and match paths, and which operation lists each ID. Use it after operation_search, before operation_call. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_form\"}.",
+      "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"} returns the inputs for operation_call: slot keys, which are required, allowed values, select and match paths, and which operation lists each ID. Use it before operation_call. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_form\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "{\"id\":\"fabric/567\"}: an operation id from operation_search, or a value_sources source.operation. Pass the same id to operation_call."
+            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an id from operation_search, or a value_sources source.operation. Pass the same id to operation_call."
           }
         },
         "required": [
@@ -171,7 +171,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "{\"goal\":{\"operations\":[\"fabric/567\"]}} plans REST operations for operation_run, for named records or more than one REST call; nothing is sent. The reply's questions rows [ref, ask, form] are the inputs still open, and its optional rows [ref, form] the inputs it may also take; each form names forms[<form key>], whose keys are the answers that ref accepts. Answer by ref and call again with the same goal until the reply has runnable: true, no questions and every detail the person gave is answered, then call operation_run with the same goal and answers. For one operation whose values you have, use operation_call.",
+      "description": "{\"goal\":{\"operations\":[\"GET /v1/workspaces/{}/reports\"]}} plans REST operations for operation_run, for named records or more than one REST call; nothing is sent. The reply's questions rows [ref, ask, form] are the inputs still open, and its optional rows [ref, form] the inputs it may also take; each form names forms[<form key>], whose keys are the answers that ref accepts. Answer by ref and call again with the same goal until the reply has runnable: true, no questions and every detail the person gave is answered, then call operation_run with the same goal and answers. For one operation whose values you have, use operation_call.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -191,12 +191,12 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
+                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
                 },
-                "description": "[\"fabric/567\"]: operation IDs from operation_search for what the person wants done, in run order per record. Lookups of IDs from names are added for you; list a prior operation only when its output is part of the job (e.g. get a definition, then create from it). Step refs g1, g2… follow this order."
+                "description": "[\"GET /v1/workspaces/{}/reports\"]: the operations for what the person wants done, each as its method and path with {} for each ID or name, or as an id from operation_search when you do not know the path, in run order per record. Lookups of IDs from names are added for you; list a prior operation only when its output is part of the job (e.g. get a definition, then create from it). Step refs g1, g2… follow this order."
               }
             },
-            "description": "{\"goal\":{\"operations\":[\"fabric/567\"]}}, required on every call: send the identical goal on each follow-up call and on operation_run; the refs in the reply depend on it."
+            "description": "{\"goal\":{\"operations\":[\"GET /v1/workspaces/{}/reports\"]}}, required on every call: send the identical goal on each follow-up call and on operation_run; the refs in the reply depend on it."
           },
           "answers": {
             "type": "object",
@@ -405,7 +405,7 @@
     {
       "key": "operation_run",
       "name": "operation_run",
-      "description": "{\"goal\":{\"operations\":[\"fabric/567\"]},\"answers\":{…},\"start_token\":\"a7f3c2\"} starts a run of a plan operation_plan reported runnable: it reads the lists it needs, matches names, passes values between steps and repeats over a set where the plan says so, then stops for the person's approval before any write. Continue with {\"run_id\":\"<run id>\"} and the one action the reply's status calls for. For one call to one operation, use operation_call.",
+      "description": "{\"goal\":{\"operations\":[\"GET /v1/workspaces/{}/reports\"]},\"answers\":{…},\"start_token\":\"a7f3c2\"} starts a run of a plan operation_plan reported runnable: it reads the lists it needs, matches names, passes values between steps and repeats over a set where the plan says so, then stops for the person's approval before any write. Continue with {\"run_id\":\"<run id>\"} and the one action the reply's status calls for. For one call to one operation, use operation_call.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -422,12 +422,12 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
+                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
                 },
-                "description": "[\"fabric/567\"]: the goal's operations, unchanged and in the same order."
+                "description": "[\"GET /v1/workspaces/{}/reports\"]: the goal's operations, unchanged and in the same order."
               }
             },
-            "description": "{\"goal\":{\"operations\":[\"fabric/567\"]}} starts a run: the goal operation_plan reported runnable, with the same answers. A goal with an unanswered question is refused (plan_not_runnable)."
+            "description": "{\"goal\":{\"operations\":[\"GET /v1/workspaces/{}/reports\"]}} starts a run: the goal operation_plan reported runnable, with the same answers. A goal with an unanswered question is refused (plan_not_runnable)."
           },
           "answers": {
             "type": "object",
@@ -786,15 +786,15 @@
       "key": "operation_call",
       "name": "operation_call",
       "spooled_member": "input",
-      "description": "{\"id\":\"fabric/567\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}} sends one REST operation whose values you have and returns its response; a write is sent at once. id comes from operation_search, input keys from operation_form. Every response is saved in full: pass the reply's result to operation_result to read more of it.",
+      "description": "{\"id\":\"GET /v1/workspaces/{}/reports\",\"input\":{\"path:workspaceId\":\"<workspace id>\"}} sends one REST operation whose values you have and returns its response; a write is sent at once. id is the method and path, or an id from operation_search; input keys come from operation_form. Every response is saved in full: pass the reply's result to operation_result to read more of it.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
-            "description": "{\"id\":\"fabric/567\"}: the operation, from operation_search. Required on every call except a resume_token call."
+            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, or an id from operation_search. Required on every call except a resume_token call."
           },
           "input": {
             "type": "object",
@@ -963,7 +963,7 @@
             }
           },
           {
-            "description": "{\"id\":\"fabric/567\",\"input\":{…}}: run an operation by corpus ID from operation_search, with its input.",
+            "description": "{\"id\":\"GET /v1/workspaces/{}/reports\",\"input\":{…}}: run an operation, with its input.",
             "required": [
               "id"
             ],

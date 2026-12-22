@@ -2,6 +2,26 @@
   "not_found": {
     "message": "The requested operation does not exist in the operation corpus."
   },
+  "request_not_found": {
+    "message_parts": [
+      "No operation has the method and path ",
+      ". Give the path from the version on, without host or query string, with {} for each ID or name, or find the operation with operation_search."
+    ]
+  },
+  "request_not_current": {
+    "code": "operation_not_current",
+    "message_parts": [
+      "Every operation with the method and path ",
+      " is retired or deprecated. operations says what replaces each."
+    ]
+  },
+  "request_ambiguous": {
+    "code": "operation_ambiguous",
+    "message_parts": [
+      "Several operations have the method and path ",
+      ". Send the id of the one in operations that fits."
+    ]
+  },
   "dimensions_not_list": {
     "message_parts": [
       "dimensions must be a list of exactly ",

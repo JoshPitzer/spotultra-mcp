@@ -1,7 +1,7 @@
 Fills the reply's `lists`: for each list a form's `set` names, `lists[key].conditions` rows `[member, compare, operators, values]` (`operators` names an `operators` key, `values` a `values` key), and `lists[key].child_lists` rows `[member, list, conditions, latest, incomplete]`.
 
 ```json
-{"goal":{"operations":["fabric/567"]},"lists":true}
+{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"lists":true}
 ```
 
 - Send it with the same `goal` and `answers` when the person means records by conditions ("every report whose name starts with Test"). The plan does not change.

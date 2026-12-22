@@ -18,7 +18,7 @@
     },
     "arguments": {
       "type": "object",
-      "description": "{\"arguments\":{\"goal\":{\"operations\":[\"fabric/567\"]}}} for operation_plan, {\"arguments\":{\"WorkspaceId\":\"<workspace id>\"}} for list_items: the tool's own arguments, named exactly as its schema names them (case matters). Leave it out for a tool that takes none."
+      "description": "{\"arguments\":{\"goal\":{\"operations\":[\"GET /v1/workspaces/{}/reports\"]}}} for operation_plan, {\"arguments\":{\"WorkspaceId\":\"<workspace id>\"}} for list_items: the tool's own arguments, named exactly as its schema names them (case matters). Leave it out for a tool that takes none."
     },
     "context": {
       "type": "object",
