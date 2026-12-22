@@ -44,21 +44,17 @@ export class RunLifecycle {
     this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
     if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = statuses.needs_answer; }
     else this.run.status = pausing.includes(error.reason) ? statuses.paused : statuses.stopped;
-    if (this.run.status === statuses.stopped && this.run.fileRun !== undefined) {
+    if (this.run.status !== statuses.stopped) return;
+    if (this.run.fileRun !== undefined) {
       clearFileStage(this.run.fileRun);
       delete this.run.fileRun.inventory;
-      release(texts.not_sent);
     }
-    if (this.run.status === statuses.stopped && this.run.recordRun !== undefined) {
-      clearStage(this.run.recordRun);
-      release(texts.not_sent);
-    }
-    if (this.run.status === statuses.stopped) {
-      delete this.run.nestedSelection;
-      delete this.run.childMatches;
-      delete this.run.recordConditions;
-      delete this.run.offsetReads;
-    }
+    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+    release(texts.not_sent);
+    delete this.run.nestedSelection;
+    delete this.run.childMatches;
+    delete this.run.recordConditions;
+    delete this.run.offsetReads;
   }
 
   cancel(release: Release): void {

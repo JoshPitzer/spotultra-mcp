@@ -10,6 +10,7 @@ import { deleteHandlers, namedHandlers } from "./support/run-scenario-builders.m
 import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure, byType } from "./fixtures/run-scenarios.mjs";
 
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
+const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
 const largeSet = 256;
 
@@ -42,6 +43,34 @@ test("an uncertain write stops the run and is never resent", async () => {
   await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
   assert.equal(writes(invoker, "fabric/3").length, 1);
 });
+
+const lost = () => { throw new Error("connection lost"); };
+const unsigned = { status: "refused", sent: false, error: { code: "delegated_identity_unavailable" } };
+const longRunning = (_values, _count, entry) => ({ status: "in_progress", sent: true, http_status: 202, continuation: { composed: entry, status: 202, operation_id: "op-1" } });
+const lab = { "g1/body:displayName": { value: "Lab" } };
+
+for (const { name, handlers, operations, answers, continues, write, attempts } of [
+  { name: "a write sent on confirmation", handlers: { "fabric/20": lost }, operations: ["fabric/20"], answers: lab, continues: 0, write: "fabric/20", attempts: 1 },
+  { name: "a write sent after a sign-in pause", handlers: { "fabric/20": (_values, count) => count === 1 ? unsigned : count === 2 ? lost() : completed(null) }, operations: ["fabric/20"], answers: lab, continues: 1, write: "fabric/20", attempts: 2 },
+  { name: "a write sent after an earlier long-running write", handlers: { "fabric/20": longRunning, resume: () => completed({ id: "ws-new" }), "fabric/8": (_values, count) => count === 1 ? lost() : completed(null) }, operations: ["fabric/20", "fabric/8"], answers: { ...lab, "g2/body:displayName": { value: "Pipeline" } }, continues: 1, write: "fabric/8", attempts: 1 },
+  { name: "a write of a set", handlers: listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": (_values, count) => count === 1 ? lost() : completed(null) }), operations: deleteGoal.operations, answers: deleteAll, continues: 0, write: "power-bi/12", attempts: 1 },
+]) {
+  test(`${name} whose send throws is uncertain, stops the run and is never resent`, async () => {
+    const { invoker, start, call } = setup(handlers);
+    const pending = await start(goal(operations), answers);
+    let done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+    for (let count = 0; count < continues; count += 1) {
+      assert.equal(done.status, "paused");
+      done = await call({ run_id: pending.run_id, continue: true });
+    }
+    assert.equal(writes(invoker, write).length, attempts);
+    assert.deepEqual([done.status, done.error.code], ["stopped", "uncertain"]);
+    await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+    await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
+    assert.equal(writes(invoker, write).length, attempts);
+    assert.ok(invoker.released.includes(write));
+  });
+}
 
 test("an uncertain write is remembered beyond its run, so a new run of the same request stops instead of sending it", async () => {
   const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => ({ status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } }) }));
@@ -155,6 +184,28 @@ test("a throttled record still stops the run under the choice to carry on", asyn
   assert.equal(done.status, "stopped");
   assert.equal(done.error.code, "throttled");
   assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+});
+
+test("a run stopped before a confirmed write is sent releases that write and shows it as not sent", async () => {
+  let clock = 0;
+  const { invoker, start, call } = setup({
+    "onelake/92": () => ({ ...acceptedOnly, headers: { "x-ms-copy-id": "copy-1" } }),
+    "fabric/20": longRunning,
+    resume: () => completed({ id: "ws-new" }),
+  }, () => clock);
+  const copy = await start(goal(["onelake/92", "onelake/93"]), { "g1/body:source": { value: "source" } });
+  const copied = await call({ run_id: copy.run_id, confirm: copy.confirmation.digest });
+  const token = copied.outcome.handle_tokens["g2/query_parameters:copyid"];
+  const pending = await start(goal(["fabric/20", "onelake/93"]), { ...lab, "g2/query_parameters:copyid": { token } });
+  assert.equal((await call({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "paused");
+  assert.equal(invoker.released.includes("onelake/93"), false);
+  clock += runLimits.token_ttl_ms + 1;
+  const stopped = await call({ run_id: pending.run_id, continue: true });
+  assert.deepEqual([stopped.status, stopped.error.code], ["stopped", "token_unknown"]);
+  assert.equal(writes(invoker, "onelake/93").length, 0);
+  assert.equal(invoker.released.filter((entry) => entry === "onelake/93").length, 1);
+  const held = await call({ run_id: pending.run_id, read: { step: "g2" } });
+  assert.equal(held.results[0].outcome, "not_sent");
 });
 
 test("when a record takes several operations, a refused step skips the rest for that record only and releases its confirmed write", async () => {

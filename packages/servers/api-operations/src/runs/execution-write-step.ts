@@ -68,8 +68,7 @@ export class RunWriteStep {
       await this.disk?.progress(this.run.id, { event: disk.events.sending, ...progressPlace(this.run, item, goal.key), sha256: composed.sha256 });
       this.progress.flight(item, goal.key);
       try { outcome = await this.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
-      catch (error) {
-        if (approved === undefined) throw error;
+      catch {
         outcome = { status: invoked.uncertain as InvocationStatus, sent: true, error: { [errorMembers.detail]: texts.uncertain } };
       } finally { this.progress.clearFlight(); }
       if (executionUnsigned(outcome)) {
