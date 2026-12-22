@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/runtime.js";
@@ -416,7 +416,7 @@ test("a file outside the default folder is sent by its full path, a parent folde
     const reply = await operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];
   };
-  const outsideReferences = [join(outside, "notes.txt"), "../../" + outside.split("/").pop() + "/notes.txt", "link.txt", "linked-folder/notes.txt"];
+  const outsideReferences = [join(outside, "notes.txt"), "../../" + basename(outside) + "/notes.txt", "link.txt", "linked-folder/notes.txt"];
   for (const file of outsideReferences) assert.deepEqual(await refusal(partsFrom(file)), [undefined, undefined], file);
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), outsideReferences.map(() => Buffer.from("notes to send").toString("base64")));
   assert.match((await refusal(partsFrom("absent.ipynb")))[1], /absent\.ipynb does not exist/u);
