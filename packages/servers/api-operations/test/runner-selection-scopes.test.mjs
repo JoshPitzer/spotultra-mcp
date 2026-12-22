@@ -107,6 +107,7 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
     "g1/path_parameters:workspaceId": all(),
     "g1/body:displayName": { value: "Archive" },
     "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } },
     "g2/body:items": all(),
   });
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error));
@@ -358,6 +359,7 @@ test("an independent producer result survives extra relationship owners on later
     "g1/path_parameters:workspaceId": all(),
     "g1/body:displayName": { value: "Archive" },
     "g2/path_parameters:workspaceId": all(),
+    "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } },
     "g2/body:items": all(),
   };
   const initial = await buildPlan(planningCorpus(), parsePlanRequest({ goal, answers }));

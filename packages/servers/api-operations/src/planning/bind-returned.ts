@@ -1,0 +1,75 @@
+import { KEYS, interleave, isIdentitySource, resolveSelect, type ValueMember } from "@spotultra/server-core";
+import { bindings, states } from "./codes.js";
+import { planningConfig } from "./config.js";
+import { baseInput } from "./input-facts.js";
+import { formInvalid } from "./request.js";
+import { ref, type StepContext } from "./step-context.js";
+import type { FileFill, FileUse, PlanningCorpus, ReturnedField } from "./types.js";
+import type { PlanAnswers } from "./build-answers.js";
+import type { PlanGraph } from "./build-graph.js";
+import type { PlanSets } from "./build-sets.js";
+import type { SourceSupply } from "./source-supply.js";
+import type { PlanInputRegistry } from "./build-state.js";
+
+const { errors, limits, texts } = planningConfig;
+const reasons = errors.reasons;
+const answered = { answered: true } as const;
+
+interface ReturnedBindingsContext {
+  readonly corpus: Pick<PlanningCorpus, "form">;
+  readonly registry: Pick<PlanInputRegistry, "record">;
+  readonly graph: Pick<PlanGraph, "earlierGoals" | "steps">;
+  readonly sets: Pick<PlanSets, "registerIdentity">;
+  readonly answers: Pick<PlanAnswers, "given">;
+  readonly supply: Pick<SourceSupply, "handOver" | "returnedBy">;
+}
+
+export class ReturnedBindings {
+  private readonly prepared = new Map<string, readonly FileUse[]>();
+
+  constructor(private readonly ports: ReturnedBindingsContext) {}
+
+  async prepare(context: StepContext): Promise<void> {
+    for (const [key, answer] of Object.entries(this.ports.answers.given)) {
+      const uses = answer.files ?? (answer.file === undefined ? [] : [answer.file]);
+      if (!key.startsWith(ref(context.key, "")) || !uses.some((use) => use.fill !== undefined)) continue;
+      const files: FileUse[] = [];
+      for (const { path, fill } of uses) files.push({ path, ...(fill === undefined ? {} : { fill: await this.fills(context, key, fill) }) });
+      this.prepared.set(key, files);
+    }
+  }
+
+  files(key: string): readonly FileUse[] | undefined {
+    return this.prepared.get(key);
+  }
+
+  async bind(context: StepContext, member: ValueMember, required: boolean, field: ReturnedField): Promise<void> {
+    const key = ref(context.key, member[KEYS.member]);
+    const source = member[KEYS.source];
+    if (isIdentitySource(source)) this.ports.sets.registerIdentity(key, source);
+    this.earlier(context, key, field);
+    const declared = isIdentitySource(source) ? this.ports.supply.returnedBy(source, field) : undefined;
+    if (declared !== undefined) { this.ports.supply.handOver(context, member, required, field.step, declared, answered); return; }
+    const { step, returns } = await this.resolved(context, key, field);
+    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns }, ...answered }));
+  }
+
+  private async fills(context: StepContext, key: string, fill: Readonly<Record<string, ReturnedField>>): Promise<Record<string, FileFill>> {
+    const filled: Record<string, FileFill> = {};
+    for (const [text, field] of Object.entries(fill)) filled[text] = await this.resolved(context, key, field);
+    return filled;
+  }
+
+  private earlier(context: StepContext, key: string, field: ReturnedField): void {
+    const earlier = this.ports.graph.earlierGoals(context);
+    if (!earlier.includes(field.step)) formInvalid(key, interleave(reasons.returned_step, [field.step, earlier.join(texts.list_separator)]));
+  }
+
+  private async resolved(context: StepContext, key: string, field: ReturnedField): Promise<FileFill> {
+    this.earlier(context, key, field);
+    const selectable = (await this.ports.corpus.form(this.ports.graph.steps.get(field.step)!.operation)).selectable ?? [];
+    const [returns, ...others] = resolveSelect(selectable, [field.member]).paths;
+    if (returns === undefined || others.length) formInvalid(key, interleave(reasons.returned_member, [field.member, field.step, selectable.slice(0, limits.max_returned_listed).join(texts.list_separator)]));
+    return { step: field.step, returns };
+  }
+}

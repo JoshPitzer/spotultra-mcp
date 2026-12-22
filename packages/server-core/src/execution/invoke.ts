@@ -74,7 +74,7 @@ function projected(project: Record<string, unknown>, local: ExecutorParts, ticke
 function reviewDigest(ticket: ComposedTicket, displayDigest: string): string {
   const { body, headers, method, url } = ticket.request;
   const content = isStreamed(body)
-    ? body.parts.map((part) => part instanceof Uint8Array ? digestHex(part) : [part.location, part.bytes, part.sha256, part.written, part.wire_bytes])
+    ? body.parts.map((part) => part instanceof Uint8Array ? digestHex(part) : [part.location, part.bytes, part.sha256, part.written, part.wire_bytes, ...(part.fill === undefined ? [] : [Object.entries(part.fill)])])
     : body === undefined ? null : digestHex(body);
   return digestHex(JSON.stringify([ticket.operation.entry.contract_sha256, Object.entries(ticket.linked).sort(), method, url, headers, content, displayDigest]));
 }

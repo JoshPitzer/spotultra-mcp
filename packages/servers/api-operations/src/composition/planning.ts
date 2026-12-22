@@ -41,7 +41,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     if (invoker === undefined) return undefined;
     const entry = catalog.entry(id);
     const slots = (await form(id)).slot_keys;
-    const attempt = await invoker.compose({ plane: entry.provider, id: entry.reference_id, ...splitFiles(assemble(entries, slots), executionConfig.files.key) });
+    const attempt = await invoker.compose({ plane: entry.provider, id: entry.reference_id, ...splitFiles(assemble(entries, slots), executionConfig.files) });
     if (!("error" in attempt)) { invoker.release(attempt.composed); return undefined; }
     const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
     const own = ownViolations(violations, substituted, slots, placed);

@@ -60,7 +60,7 @@ export function origin(run: RunView, record: unknown): string | undefined {
 }
 
 export function returnedEntry(entry: Returned): JsonObject {
-  return { [sections.for]: entry.ref, [sections.value]: entry.value };
+  return { [sections.for]: entry.ref, ...(entry.text === undefined ? {} : { [sections.text]: entry.text }), [sections.value]: entry.value };
 }
 
 function returnedView(item: RunItemView): JsonObject {

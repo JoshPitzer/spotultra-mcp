@@ -26,7 +26,7 @@ export function chosenIn(token: RecordToken, pool: readonly PlanStep[]): Selecti
 
 type HandedValue = string | number | (string | number)[];
 
-function handedScalar(value: unknown): value is string | number {
+export function handedScalar(value: unknown): value is string | number {
   return typeof value === "string" || typeof value === "number";
 }
 

@@ -29,11 +29,18 @@ function refuse(slot: string, message: string, details: Readonly<Record<string, 
   throw new OperationExecutorError(codes.file_reference_invalid, { ...details, slot, message });
 }
 
-function reference(value: unknown): string | undefined {
+interface Reference {
+  readonly path: string;
+  readonly fill?: Readonly<Record<string, string>>;
+}
+
+function reference(value: unknown): Reference | undefined {
   if (!isObject(value)) return undefined;
-  const keys = Object.keys(value);
-  const path = value[files.key];
-  return keys.length === 1 && typeof path === "string" ? path : undefined;
+  const { [files.key]: path, [files.fill]: fill, ...others } = value;
+  if (typeof path !== "string" || Object.keys(others).length) return undefined;
+  if (fill === undefined) return { path };
+  const entries = isObject(fill) ? Object.entries(fill) : [];
+  return entries.length && entries.every(([text, filled]) => text.length > 0 && typeof filled === "string") ? { path, fill: fill as Readonly<Record<string, string>> } : undefined;
 }
 
 interface Place {
@@ -102,8 +109,9 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     if (literals.has(spool.sha256(value)!)) return spool.expand(value);
     return spooledText(parts, operation, value, place, found);
   }
-  const path = literals === undefined ? reference(value) : undefined;
-  if (path !== undefined) {
+  const named = literals === undefined ? reference(value) : undefined;
+  if (named !== undefined) {
+    const { path, fill } = named;
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
       if (path === expected?.path) throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
@@ -115,7 +123,7 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
     const limit = largest(operation, place);
     if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
-    const content = await held(parts.input.files, place.slot, path, file, written, review);
+    const content = await held(parts.input.files, place.slot, path, file, written, review, false, fill);
     const token = randomHex(files.token_bytes);
     found.shown.set(token, content.shown);
     found.held.set(token, content.file);

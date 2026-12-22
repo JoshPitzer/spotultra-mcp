@@ -3,6 +3,7 @@ export interface BodyFile {
   readonly bytes: number;
   readonly sha256: string;
   readonly written: string;
+  readonly fill?: Readonly<Record<string, string>>;
   readonly wire_bytes: number;
   readonly block_sha256?: readonly string[];
   readonly spooled?: true;

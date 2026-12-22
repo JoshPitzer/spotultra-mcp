@@ -31,7 +31,7 @@ const archive = {
   "g1/body:displayName": { value: "Archive" },
 };
 
-const archiveAll = { ...archive, "g2/body:items": { set: { where: { type: "report" } } } };
+const archiveAll = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/body:items": { set: { where: { type: "report" } } } };
 
 test("a goal can expand past 64 steps and its final write still needs confirmation", async () => {
   const { invoker, start } = setup(listHandlers());

@@ -4,7 +4,7 @@ import { requestsConfig } from "../../requests/config.js";
 import { shared } from "../../shared/config.js";
 import { runningDigest } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
-import { contentWriter, type ContentWriter, type WrittenPiece } from "../content.js";
+import { contentWriter, fillingWriter, type ContentWriter, type FillingWriter, type WrittenPiece } from "../content.js";
 import { OperationExecutorError } from "../errors.js";
 import { executorConfig } from "./config.js";
 
@@ -29,6 +29,7 @@ interface FileProgress {
   readonly content: ReturnType<typeof runningDigest>;
   readonly writing: ContentWriter;
   readonly blocks?: BlockProgress;
+  readonly filling?: FillingWriter;
   read: number;
   text: number;
   wire: number;
@@ -97,12 +98,13 @@ function addBytes(progress: FileProgress, bytes: Uint8Array): void {
   }
 }
 
-export async function held(reader: OperationFileReader, slot: string, reference: string, file: LocalFile, written: string, review?: FileReview, counted = false): Promise<HeldFile> {
-  const key = JSON.stringify([slot, reference, written]);
+export async function held(reader: OperationFileReader, slot: string, reference: string, file: LocalFile, written: string, review?: FileReview, counted = false, fill?: Readonly<Record<string, string>>): Promise<HeldFile> {
+  const key = JSON.stringify([slot, reference, written, ...(fill === undefined ? [] : [Object.entries(fill)])]);
   let progress = review?.preparation.get(key);
   if (progress === undefined) {
+    const filling = fill === undefined ? undefined : fillingWriter(written, fill);
     progress = {
-      source: file, whole: runningDigest(), content: runningDigest(), writing: contentWriter(written), read: 0, text: 0, wire: 0,
+      source: file, whole: runningDigest(), content: runningDigest(), writing: filling ?? contentWriter(written), ...(filling === undefined ? {} : { filling }), read: 0, text: 0, wire: 0,
       ...(counted ? { units: 0, marks: { carry: Buffer.alloc(0), count: 0 } } : {}),
       ...(review?.request.authenticateBlocks === true ? { blocks: { hash: runningDigest(), digests: [] } } : {}),
     };
@@ -136,12 +138,14 @@ export async function held(reader: OperationFileReader, slot: string, reference:
     if (error instanceof ApiOperationsError) throw new OperationExecutorError(codes.file_reference_invalid, { ...error.details, slot, message: error.message });
     throw new OperationExecutorError(codes.file_reference_invalid, { slot, message: error instanceof TypeError ? files.messages.not_text : files.messages.unreadable });
   }
+  const absent = progress.filling?.absent() ?? [];
+  if (absent.length) throw new OperationExecutorError(codes.file_reference_invalid, { slot, file: file.path, absent, message: files.messages.fill_absent });
   const blocks = progress.blocks;
   if (blocks !== undefined && progress.read % files.authentication_block_bytes !== 0) blocks.digests.push(blocks.hash.hex());
   const sha256 = progress.whole.hex();
   progress.ready = {
-    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }), ...(progress.marks === undefined ? {} : { placeholders: progress.marks.count }) },
-    shown: { file: file.path, bytes: progress.text, sha256: progress.content.hex(), file_bytes: progress.read, file_sha256: sha256 },
+    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(fill === undefined ? {} : { fill }), ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }), ...(progress.marks === undefined ? {} : { placeholders: progress.marks.count }) },
+    shown: { file: file.path, bytes: progress.text, sha256: progress.content.hex(), file_bytes: progress.read, file_sha256: sha256, ...(fill === undefined ? {} : { fill }) },
   };
   return progress.ready;
 }

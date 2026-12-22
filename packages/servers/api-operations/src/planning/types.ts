@@ -16,10 +16,31 @@ export interface Answer {
   readonly value?: JsonValue;
   readonly branch?: JsonValue;
   readonly from_record?: { readonly set: string; readonly member: string };
-  readonly file?: string;
-  readonly files?: readonly string[];
+  readonly file?: FileAnswer;
+  readonly files?: readonly FileAnswer[];
+  readonly returned?: ReturnedField;
   readonly per_element?: true;
   readonly matches?: readonly ElementMatch[];
+}
+
+export interface ReturnedField {
+  readonly step: string;
+  readonly member: string;
+}
+
+export interface FileAnswer {
+  readonly path: string;
+  readonly fill?: Readonly<Record<string, ReturnedField>>;
+}
+
+export interface FileFill {
+  readonly step: string;
+  readonly returns: string;
+}
+
+export interface FileUse {
+  readonly path: string;
+  readonly fill?: Readonly<Record<string, FileFill>>;
 }
 
 export interface ElementMatch {
@@ -139,8 +160,8 @@ export type Binding =
   | { readonly kind: "same_record"; readonly anchor: string; readonly record_member: string; readonly allowed?: number }
   | ContextBinding
   | { readonly kind: "token"; readonly token: string }
-  | { readonly kind: "file"; readonly path: string }
-  | { readonly kind: "files"; readonly paths: readonly string[] }
+  | ({ readonly kind: "file" } & FileUse)
+  | { readonly kind: "files"; readonly files: readonly FileUse[] }
   | { readonly kind: "record_member"; readonly member: string }
   | { readonly kind: "runtime"; readonly handled_by: string };
 

@@ -10,6 +10,7 @@ import { LookupSources } from "./lookup-sources.js";
 import { FromInputsBindings } from "./bind-from-inputs.js";
 import { DefaultBindings } from "./bind-default.js";
 import { SourceSupply } from "./source-supply.js";
+import { ReturnedBindings } from "./bind-returned.js";
 import { ownSource } from "./identity-inputs.js";
 import { inputLabel } from "./input-forms.js";
 import { placeLabel } from "./own-lists.js";
@@ -18,7 +19,7 @@ import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, ty
 import { appliedModes, bindings, choiceStatuses, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { refuse, formInvalid, selectedSet } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type MemberForms, type OwnPlace, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type MemberForms, type OwnPlace, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question, type ReturnedField } from "./types.js";
 import type { ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -50,12 +51,14 @@ export class PlanInputPlanner {
   private readonly fromInputsBindings: FromInputsBindings;
   private readonly defaultBindings: DefaultBindings;
   private readonly supply: SourceSupply;
+  private readonly returnedBindings: ReturnedBindings;
 
   private readonly _personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[] = [];
   private readonly _readConditions: ReadConditions[] = [];
   private readonly _answeredReads: Pick<ReadConditions, "ref" | "conditions_in">[] = [];
   private readonly _proposals: ProposedBinding[] = [];
   private readonly _unanswerable = new Set<string>();
+  private readonly _offers = new Map<string, readonly ReturnedField[]>();
   private readonly _fixedOptions = new Map<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }>();
 
   get personQuestions(): readonly { readonly ref: string; readonly step: string; readonly question: Question }[] { return this._personQuestions; }
@@ -63,14 +66,16 @@ export class PlanInputPlanner {
   get answeredReads(): readonly Pick<ReadConditions, "ref" | "conditions_in">[] { return this._answeredReads; }
   get proposals(): readonly ProposedBinding[] { return this._proposals; }
   get unanswerable(): ReadonlySet<string> { return this._unanswerable; }
+  get offers(): ReadonlyMap<string, readonly ReturnedField[]> { return this._offers; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormant" | "elementLists" | "given" | "lookupKind" | "markUsed" | "peek" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt" | "replaceAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "form" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierGoals" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormant" | "elementLists" | "given" | "lookupKind" | "markUsed" | "peek" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt" | "replaceAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
-    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals });
+    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
     this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
     this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, feedback, fixedOptions: this._fixedOptions });
-    this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, personQuestions: this._personQuestions });
+    this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, supply: this.supply });
+    this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, filled: (key) => this.returnedBindings.files(key), personQuestions: this._personQuestions });
     this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
     this.optionBindings = new OptionBindings({ registry, answers, person: this.personBindings.person.bind(this.personBindings) });
     this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
@@ -83,7 +88,7 @@ export class PlanInputPlanner {
   async members(context: StepContext): Promise<void> {
     if (context.depth > limits.max_depth) throw new PlanRefusal(errors.plan_too_large.code, errors.plan_too_large.message);
     this.answers.credentials.secretInputs(context);
-    if (context.goalIndex !== undefined) { this.graph.recordGoalContext(context); this.answers.elementLists(context); }
+    if (context.goalIndex !== undefined) { this.graph.recordGoalContext(context); this.answers.elementLists(context); await this.returnedBindings.prepare(context); }
     const presets = new Map<string, { value: JsonValue; answer?: Answer }>();
     const choices = this.answers.choiceStatus(context, presets);
     const supplier = context.consumer !== undefined;
@@ -248,6 +253,12 @@ export class PlanInputPlanner {
   }
 
   private async member(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
+    const key = ref(context.key, member[KEYS.member]);
+    const returned = this.answers.peek(key)?.returned;
+    if (returned !== undefined) {
+      this.answers.markUsed(key);
+      return this.returnedBindings.bind(context, member, required, returned);
+    }
     switch (member[KEYS.kind]) {
       case valueKinds.identity: return this.identityBindings.identity(context, member, required);
       case valueKinds.fixed_values: return this.fixedBindings.fixed(context, member, required);

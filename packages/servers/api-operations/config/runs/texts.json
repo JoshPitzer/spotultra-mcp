@@ -106,6 +106,12 @@
     "The job reported a failed state: ",
     ""
   ],
+  "handed_value_not_text": [
+    "The value for the text ",
+    " in the file of ",
+    ", returned by ",
+    ", is a list or an object, and a file takes one text or number there."
+  ],
   "handed_value_missing": [
     "The value ",
     " was not returned by ",

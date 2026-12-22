@@ -10,7 +10,7 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { resourceSteps } from "./condition-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
 import { resolveSupplierBindings } from "./supplier-bindings.js";
-import { defaultWaits, inputParts, poolSteps, stepSpec } from "./references.js";
+import { defaultWaits, fillSteps, inputParts, poolSteps, stepSpec } from "./references.js";
 
 const { texts } = planningConfig;
 
@@ -42,6 +42,10 @@ export class PlanGraph {
     step.own = [...step.own ?? [], own];
   }
   repeat(key: string, ref: string): void { this._steps.get(key)!.repeat = ref; }
+
+  earlierGoals(context: StepContext): readonly string[] {
+    return context.goalIndex === undefined ? [] : this._goalSteps.slice(0, context.goalIndex);
+  }
 
   earlierProducer(context: StepContext, operations: readonly string[]): string[] {
     if (context.goalIndex === undefined) return [];
@@ -184,6 +188,7 @@ export class PlanGraph {
       case bindings.select: return poolSteps(binding);
       case bindings.set: case bindings.hand_over: case bindings.searched: return [binding.step];
       case bindings.each: return [key];
+      case bindings.file: case bindings.files: return fillSteps(binding);
       case bindings.elements: return binding.lookups.flatMap(poolSteps);
       case bindings.joined: return binding.parts.flatMap((part) => this.producers(part, seen));
       case bindings.defaulted: return [...binding.lookups.map((lookup) => lookup.step), ...inputParts(binding.parts).flatMap((part) => this.producers(part, seen))];

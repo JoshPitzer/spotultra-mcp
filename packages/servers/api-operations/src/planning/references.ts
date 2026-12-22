@@ -1,7 +1,7 @@
 import { KEYS, type DefaultPart, type IdentitySource } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { bindings } from "./codes.js";
-import type { Binding, DefaultedBinding, ElementLookup, PlanStep, SelectSpec } from "./types.js";
+import type { Binding, DefaultedBinding, ElementLookup, FileFill, FileUse, PlanStep, SelectSpec } from "./types.js";
 
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
@@ -21,6 +21,21 @@ export function defaultInputs(identityFrom: string, parts: readonly DefaultPart[
 
 export function defaultWaits(binding: DefaultedBinding): string[] {
   return [...defaultInputs(binding.identity_from, binding.parts), ...(binding.when === undefined ? [] : [binding.when.ref])];
+}
+
+type FileBinding = Extract<Binding, { readonly kind: "file" | "files" }>;
+
+export function fileUses(binding: FileBinding): readonly FileUse[] {
+  return binding.kind === bindings.file ? [binding] : binding.files;
+}
+
+export function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {
+  if (binding?.kind !== bindings.file && binding?.kind !== bindings.files) return [];
+  return fileUses(binding).flatMap((use) => Object.entries(use.fill ?? {}).map(([text, fill]) => ({ text, ...fill })));
+}
+
+export function fillSteps(binding: Binding): string[] {
+  return [...new Set(fileFills(binding).map((fill) => fill.step))];
 }
 
 export function inputReference(owner: string, member: string): string {

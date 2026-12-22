@@ -24,9 +24,9 @@ const archive = {
   "g1/body:displayName": { value: "Archive" },
 };
 
-const archiveAll = { ...archive, "g2/body:items": { set: { where: { type: "report" } } } };
+const archiveAll = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/body:items": { set: { where: { type: "report" } } } };
 
-const archiveEach = { ...archive, "g2/path_parameters:itemId": { set: { where: { type: "report" } } } };
+const archiveEach = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/path_parameters:itemId": { set: { where: { type: "report" } } } };
 
 const release = {
   "g1/body:displayName": { value: "Release" },

@@ -3,7 +3,12 @@ import { isUnder, readPath, requestAddress, shared, slotKeyOf, slotKeysWithin, s
 const { addresses } = sourcesConfig;
 
 export class FileReference {
-  constructor(readonly path: string) {}
+  constructor(readonly path: string, readonly fill?: Readonly<Record<string, string>>) {}
+}
+
+interface FileNames {
+  readonly key: string;
+  readonly fill: string;
 }
 
 function holdsFile(value: unknown): boolean {
@@ -12,18 +17,18 @@ function holdsFile(value: unknown): boolean {
   return value !== null && typeof value === "object" && Object.values(value).some(holdsFile);
 }
 
-function asReferences(value: unknown, key: string): unknown {
-  if (value instanceof FileReference) return { [key]: value.path };
-  if (Array.isArray(value)) return value.map((entry) => asReferences(entry, key));
+function asReferences(value: unknown, names: FileNames): unknown {
+  if (value instanceof FileReference) return { [names.key]: value.path, ...(value.fill === undefined ? {} : { [names.fill]: value.fill }) };
+  if (Array.isArray(value)) return value.map((entry) => asReferences(entry, names));
   if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, asReferences(entry, key)]));
+  return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, asReferences(entry, names)]));
 }
 
-export function splitFiles(values: Readonly<Record<string, unknown>>, key: string): { readonly values: Record<string, unknown>; readonly from_file?: Record<string, unknown> } {
+export function splitFiles(values: Readonly<Record<string, unknown>>, names: FileNames): { readonly values: Record<string, unknown>; readonly from_file?: Record<string, unknown> } {
   const plain: Record<string, unknown> = {};
   const files: Record<string, unknown> = {};
   for (const [slot, value] of Object.entries(values)) {
-    if (holdsFile(value)) files[slot] = asReferences(value, key);
+    if (holdsFile(value)) files[slot] = asReferences(value, names);
     else plain[slot] = value;
   }
   return Object.keys(files).length ? { values: plain, from_file: files } : { values: plain };

@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, roles, tableOf, uncheckedView, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, fileFills, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -37,21 +37,25 @@ function acceptedOutside(run: RunView): JsonObject {
 }
 
 function filledBy(run: RunView, steps: ReadonlySet<string>): JsonObject {
-  const items = run.items ?? [];
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
-    if (binding?.kind !== bindings.hand_over || !steps.has(input.step)) return [];
-    const holder = runsOnce(run, binding.step) ? run.once : items.length === 1 ? items[0] : undefined;
-    const entry = holder?.steps.get(binding.step)?.returned?.find((candidate) => candidate.ref === input.ref);
-    const producer = run.plan.steps.find((candidate) => candidate.key === binding.step);
-    const given = run.plan.inputs.flatMap((other) => {
-      const value = other.step === binding.step && other.binding?.kind === bindings.value ? other.binding.value : undefined;
-      const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-      return scalar && String(value).length <= limits.max_given_length ? [{ ref: other.ref, value }] : [];
-    });
-    return entry === undefined ? [] : [{ ref: input.ref, value: entry.value, returned_by: binding.step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
+    if (!steps.has(input.step)) return [];
+    return (binding?.kind === bindings.hand_over ? [{ step: binding.step }] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
   });
-  return tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref);
+  return tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref, [keys.ref, sections.text]);
+}
+
+function filledRow(run: RunView, input: PlanInput, { step, text }: { readonly step: string; readonly text?: string }): JsonObject[] {
+  const items = run.items ?? [];
+  const holder = runsOnce(run, step) ? run.once : items.length === 1 ? items[0] : undefined;
+  const entry = holder?.steps.get(step)?.returned?.find((candidate) => candidate.ref === input.ref && candidate.text === text);
+  const producer = run.plan.steps.find((candidate) => candidate.key === step);
+  const given = run.plan.inputs.flatMap((other) => {
+    const value = other.step === step && other.binding?.kind === bindings.value ? other.binding.value : undefined;
+    const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+    return scalar && String(value).length <= limits.max_given_length ? [{ ref: other.ref, value }] : [];
+  });
+  return entry === undefined ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry.value, returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
 }
 
 function setGroups(run: RunView, selection: Selection, items: readonly RunItemView[], targets: Targets): JsonObject {

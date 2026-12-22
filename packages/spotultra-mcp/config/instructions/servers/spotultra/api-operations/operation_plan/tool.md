@@ -7,7 +7,7 @@ This page adds only what they leave out.
 ## Calls
 
 - List an earlier operation in `goal` only when its output is part of the job (read a definition, then create from it); the later input is filled from it.
-- Several writes that do not need each other's results may share one goal: they are confirmed together, and each is sent only if those before it completed, so writes that must not block each other go in separate runs.
+- Writes of one goal that do not need each other's results are confirmed together. Each is sent only if those before it completed.
 - `operation_run` on a plan that is not ready sends nothing and returns `plan_not_runnable` with the open questions as this reply shows them. Call here again only to see refs an answer opens before you can answer them.
 
 ## Refs

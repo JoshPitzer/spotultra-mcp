@@ -1,12 +1,12 @@
 import { interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { PlanRefusal, type Answer, type Goal, type ListChild, type PlanRequest } from "./types.js";
+import { PlanRefusal, type Answer, type FileAnswer, type Goal, type ListChild, type PlanRequest, type ReturnedField } from "./types.js";
 
 const { answers: names, errors, limits, refs } = planningConfig;
-type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record" | "file";
+type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record" | "file" | "returned";
 const forms = { ...names.modes, ...refs.element_forms, file: refs.file_key } as { readonly [K in AnswerMode]: K };
-const modes: readonly AnswerMode[] = [forms.match, forms.id, forms.token, forms.set, forms.each, forms.same_as, forms.value, forms.branch, forms.from_record, forms.file];
+const modes: readonly AnswerMode[] = [forms.match, forms.id, forms.token, forms.set, forms.each, forms.same_as, forms.value, forms.branch, forms.from_record, forms.file, forms.returned];
 const fields = errors.fields;
 const requestNames = names.request;
 const expandFields: readonly string[] = Object.values(names.expand);
@@ -46,6 +46,22 @@ function scalarRecord(value: unknown, ref: string): Readonly<Record<string, Json
   return value;
 }
 
+function returnedField(raw: unknown, ref: string): ReturnedField {
+  const { [names.returned.step]: step, [names.returned.member]: member, ...others } = isObject(raw) ? raw : {};
+  if (typeof step !== "string" || typeof member !== "string" || !filled(step) || !filled(member) || Object.keys(others).length) formInvalid(ref, errors.reasons.returned_form);
+  return { step, member };
+}
+
+export function fileAnswer(raw: unknown, ref: string): FileAnswer {
+  if (typeof raw === "string") {
+    if (!filled(raw)) formInvalid(ref, errors.reasons.answer_blank);
+    return { path: raw };
+  }
+  const { [refs.path_key]: path, [refs.fill_key]: fill, ...others } = isObject(raw) ? raw : {};
+  if (typeof path !== "string" || !filled(path) || !isObject(fill) || Object.keys(fill).length === 0 || Object.keys(others).length || !Object.keys(fill).every(filled)) formInvalid(ref, errors.reasons.file_form);
+  return { path, fill: Object.fromEntries(Object.entries(fill).map(([text, field]) => [text, returnedField(field, ref)])) };
+}
+
 function parseAnswer(value: unknown, ref: string): Answer {
   if (!isObject(value)) formInvalid(ref, errors.reasons.identity_forms);
   const present = modes.filter((mode) => Object.hasOwn(value, mode));
@@ -55,11 +71,13 @@ function parseAnswer(value: unknown, ref: string): Answer {
   const raw = value[mode];
   switch (mode) {
     case forms.match: answer.match = scalarRecord(raw, ref); break;
-    case forms.id: case forms.token: case forms.same_as: case forms.file:
+    case forms.id: case forms.token: case forms.same_as:
       if (typeof raw !== "string" || raw.length === 0) formInvalid(ref, errors.reasons.identity_forms);
       if (!filled(raw)) formInvalid(ref, errors.reasons.answer_blank);
       answer[mode] = raw;
       break;
+    case forms.file: answer.file = fileAnswer(raw, ref); break;
+    case forms.returned: answer.returned = returnedField(raw, ref); break;
     case forms.set: {
       const where = isObject(raw) ? raw[names.set_forms.where] : undefined;
       const folder = isObject(raw) ? raw[names.set_forms.folder] : undefined;
@@ -123,8 +141,8 @@ export function parsePlanRequest(value: unknown): PlanRequest {
 }
 
 function answerRequest(answer: Answer): JsonObject {
-  const { elements, ...stated } = answer;
-  return { ...stated as unknown as JsonObject, ...(elements === undefined ? {} : { [forms.each]: elements as unknown as JsonValue }) };
+  const { elements, file, ...stated } = answer;
+  return { ...stated as unknown as JsonObject, ...(file === undefined ? {} : { [forms.file]: file.fill === undefined ? file.path : file as unknown as JsonValue }), ...(elements === undefined ? {} : { [forms.each]: elements as unknown as JsonValue }) };
 }
 
 export function requestAnswers(answers: Readonly<Record<string, Answer>>): JsonObject {

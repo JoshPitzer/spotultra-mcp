@@ -290,9 +290,50 @@
                   "description": "{\"value\":\"Q3 report\"}: the value itself, in the input's JSON type: text or a setting the person gave, one of values[<key>] where the form has values (or the person's word for one), or what the form's value describes (e.g. pairs or \"all_combinations\" for which records go together)."
                 },
                 "file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder files_to_send, whose content becomes the value."
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["path", "fill"],
+                      "properties": {
+                        "path": { "type": "string", "minLength": 1 },
+                        "fill": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "additionalProperties": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["step", "member"],
+                            "properties": {
+                              "step": { "type": "string", "minLength": 1 },
+                              "member": { "type": "string", "minLength": 1 }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder files_to_send, whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                },
+                "returned": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "step",
+                    "member"
+                  ],
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "member": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "description": "{\"returned\":{\"step\":\"g1\",\"member\":\"id\"}}: the value an earlier operation of this goal returns, for any input: its step and the field it returns."
                 },
                 "branch": {
                   "description": "{\"branch\":\"<name>\"}: for a ref g<N>/choice:<input>, where the request has alternative shapes, the branch of one row of the form's branch table that fits the request. That row's members, under the table's under prefix with {branch} replaced, are the inputs to answer next; they can go in the same call."
@@ -318,7 +359,7 @@
                 }
               }
             },
-            "description": "{\"answers\":{\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}}: each ref mapped to one form its forms[<form key>] lists. Refs are the ref column of questions, optional, read_conditions and written_lists rows, and g<N>/ + under + member for a branch member. Leave it out until a reply shows the refs, or send answers for refs you already know. Also answer optional inputs that carry what the person asked for (new names, settings, filters); inputs filled from an earlier step need none. Answers are not stored: resend all on every call."
+            "description": "{\"answers\":{\"g1/path_parameters:workspaceId\":{\"match\":{\"displayName\":\"Sales\"}}}}: each ref mapped to one form its forms[<form key>] lists. Refs are the ref column of questions, optional, read_conditions and written_lists rows, and g<N>/ + under + member for a branch member. Leave it out until a reply shows the refs, or send answers for refs you already know. Also answer optional inputs that carry what the person asked for (new names, settings, filters); required inputs filled from an earlier step need none. Answers are not stored: resend all on every call."
           },
           "expand": {
             "type": "array",
@@ -474,9 +515,49 @@
                 },
                 "value": {},
                 "file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder files_to_send, whose content is the value."
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["path", "fill"],
+                      "properties": {
+                        "path": { "type": "string", "minLength": 1 },
+                        "fill": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "additionalProperties": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["step", "member"],
+                            "properties": {
+                              "step": { "type": "string", "minLength": 1 },
+                              "member": { "type": "string", "minLength": 1 }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder files_to_send, whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                },
+                "returned": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "step",
+                    "member"
+                  ],
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "member": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
                 },
                 "branch": {},
                 "from_record": {

@@ -22,6 +22,10 @@ export interface ContentWriter {
   end(): WrittenPiece;
 }
 
+export interface FillingWriter extends ContentWriter {
+  absent(): readonly string[];
+}
+
 function same(bytes: Uint8Array): WrittenPiece {
   return { text: bytes, wire: bytes };
 }
@@ -77,6 +81,53 @@ export function contentWriter(as: string): ContentWriter {
   if (as === written.xml_text) return textWriter(escapedXml);
   if (as === written.plain_text) return textWriter((text) => text);
   return textWriter(jsonText);
+}
+
+interface FillMark {
+  readonly text: string;
+  readonly mark: Buffer;
+  readonly value: Buffer;
+}
+
+function earliest(bytes: Buffer, from: number, marks: readonly FillMark[]): { readonly at: number; readonly found: FillMark } | undefined {
+  let first: { readonly at: number; readonly found: FillMark } | undefined;
+  for (const found of marks) {
+    const at = bytes.indexOf(found.mark, from);
+    if (at >= 0 && (first === undefined || at < first.at)) first = { at, found };
+  }
+  return first;
+}
+
+export function fillingWriter(as: string, fill: Readonly<Record<string, string>>): FillingWriter {
+  const inner = contentWriter(as);
+  const marks = Object.entries(fill).map(([text, value]) => ({ text, mark: Buffer.from(text, textEncoding), value: Buffer.from(value, textEncoding) })).sort((left, right) => right.mark.byteLength - left.mark.byteLength);
+  const longest = marks[0]?.mark.byteLength ?? 0;
+  const seen = new Set<string>();
+  let carry: Buffer = Buffer.alloc(0);
+  const replaced = (chunk: Uint8Array, final: boolean): Buffer => {
+    const all = Buffer.concat([carry, chunk]);
+    const settled = final ? all.byteLength : Math.max(all.byteLength - longest + 1, 0);
+    const pieces: Buffer[] = [];
+    let from = 0;
+    for (let next = earliest(all, from, marks); next !== undefined && next.at < settled; next = earliest(all, from, marks)) {
+      pieces.push(all.subarray(from, next.at), next.found.value);
+      seen.add(next.found.text);
+      from = next.at + next.found.mark.byteLength;
+    }
+    const until = Math.max(from, settled);
+    pieces.push(all.subarray(from, until));
+    carry = Buffer.from(all.subarray(until));
+    return Buffer.concat(pieces);
+  };
+  return {
+    push: (chunk) => inner.push(replaced(chunk, false)),
+    end() {
+      const last = inner.push(replaced(empty, true));
+      const end = inner.end();
+      return { text: Buffer.concat([last.text, end.text]), wire: Buffer.concat([last.wire, end.wire]) };
+    },
+    absent: () => marks.filter((entry) => !seen.has(entry.text)).map((entry) => entry.text),
+  };
 }
 
 export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {

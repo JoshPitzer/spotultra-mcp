@@ -905,21 +905,21 @@ const pipeline = {
 };
 
 test("a goal that runs once before a set is accepted when it hands a value to the set's goals", async () => {
-  const filling = await plan(goal(["fabric/6", "fabric/3"]), { ...archive, "g2/body:items": everyReportInto });
+  const filling = await plan(goal(["fabric/6", "fabric/3"]), { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/body:items": everyReportInto });
   assert.equal(filling.runnable, true);
   assert.deepEqual(filling.set.once, ["g1"]);
   assert.equal(filling.set.fills, true);
-  assert.deepEqual(filling.proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:targetFolderId", "g1", "response:id"]]);
+  assert.deepEqual(input(filling, "g2/body:targetFolderId").binding, { kind: "hand_over", step: "g1", returns: "response:id" });
   assert.deepEqual(input(filling, "g2/path_parameters:workspaceId").binding, { kind: "context", ref: "g1/path_parameters:workspaceId" });
   assert.deepEqual(filling.steps.filter((step) => step.role === "goal").map((step) => step.repeat), [undefined, "g2/body:items"]);
-  const repeating = await plan(goal(["fabric/6", "fabric/7"]), { ...archive, "g2/path_parameters:itemId": everyReportInto });
+  const repeating = await plan(goal(["fabric/6", "fabric/7"]), { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/path_parameters:itemId": everyReportInto });
   assert.equal(repeating.runnable, true);
   assert.deepEqual(repeating.set.once, ["g1"]);
   assert.equal(repeating.steps.find((step) => step.key === "g1").repeat, undefined);
   assert.equal(repeating.steps.find((step) => step.key === "g2").repeat, "g2/path_parameters:itemId");
-  const asked = await plan(goal(["fabric/6", "fabric/7"]), { "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/path_parameters:itemId": everyReportInto });
+  const asked = await plan(goal(["fabric/6", "fabric/7"]), { "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/path_parameters:itemId": everyReportInto });
   assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.from_record, undefined);
-  const perReport = await plan(goal(["fabric/6", "fabric/7"]), { ...archive, "g2/path_parameters:itemId": everyReportInto, "g1/body:displayName": { from_record: { set: "g2/path_parameters:itemId", member: "displayName" } } });
+  const perReport = await plan(goal(["fabric/6", "fabric/7"]), { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/path_parameters:itemId": everyReportInto, "g1/body:displayName": { from_record: { set: "g2/path_parameters:itemId", member: "displayName" } } });
   assert.deepEqual(perReport.steps.filter((step) => step.role === "goal").map((step) => step.repeat), ["g2/path_parameters:itemId", "g2/path_parameters:itemId"]);
 });
 

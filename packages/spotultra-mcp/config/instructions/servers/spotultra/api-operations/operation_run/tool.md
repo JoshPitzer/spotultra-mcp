@@ -36,7 +36,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `defaulted` rows `[ref, value, from]`: tell the person these were filled by default from that record.
 - `set`, or `sets` with one entry per set: the records the write goes to (`count`, `sent_to`, `targets`, or `groups` by parent) and those left out with why (`excluded`, `gone`, `unreadable`, `undecided`, `unverified`): show them.
 - `unchecked` rows `[ref, value, lists]`: values used unchecked, as in `operation_plan`: confirm them with the person.
-- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write: show them.
+- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write, with `text` where one replaces a text in a file: show them.
 - `converted` rows `[ref, read, sent]`: a value sent in another form than it was read: show both.
 - `accepted_outside_list`: records the list did not hold, accepted by their ID: tell the person.
 - `writes` rows `[operation, method, url, body]`: show every request. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.

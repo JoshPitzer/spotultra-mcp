@@ -4,7 +4,7 @@ import { KEYS, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet } from "./request.js";
-import type { PlanInput, Question, UncheckedValue } from "./types.js";
+import type { FileUse, PlanInput, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
@@ -30,6 +30,7 @@ interface PersonBindingsContext {
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly sets: Pick<PlanSets, "select">;
   readonly relations: Pick<PlanInputRelations, "deferFromRecord" | "deferQualifier">;
+  readonly filled: (key: string) => readonly FileUse[] | undefined;
   readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[];
 }
 
@@ -55,12 +56,12 @@ export class PersonBindings {
       }
       if (answer.files !== undefined) {
         if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, paths: [...answer.files] }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, files: this.ports.filled(key) ?? answer.files.map(({ path }) => ({ path })) }, ...answered }));
         return;
       }
       if (answer.file !== undefined) {
         if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, path: answer.file }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, ...this.ports.filled(key)?.[0] ?? { path: answer.file.path } }, ...answered }));
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);

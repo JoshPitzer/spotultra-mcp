@@ -1,5 +1,5 @@
 import { matchNames, recordMembersFor } from "./identity-inputs.js";
-import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMember, isIdentitySource, isLoaded, shortMember, type IdentitySource } from "@spotultra/server-core";
+import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMember, isIdentitySource, isLoaded, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanningCorpus, PlanSet, PlanRequest } from "./types.js";
@@ -23,7 +23,7 @@ const { texts } = planningConfig;
 
 export class PlanResultBuilder {
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "layer" | "valueSource">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "holdsList" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "listOf" | "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "given" | "unopened" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "fixedOptions" | "proposals" | "readConditions" | "unanswerable">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "layer" | "valueSource">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "holdsList" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "listOf" | "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "given" | "unopened" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "fixedOptions" | "offers" | "proposals" | "readConditions" | "unanswerable">) {}
 
   private fromRecord(key: string, source: IdentitySource): { readonly from_record?: readonly { readonly set: string; readonly members: readonly string[] }[] } {
     const open: readonly string[] = [states.unresolved, states.left_out, states.not_chosen, states.awaiting_choice];
@@ -87,7 +87,8 @@ export class PlanResultBuilder {
     const optional = leftOut.map((input) => {
       const source = this.sets.identitySources.get(input.ref);
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);
-      return this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), ...(input.kind === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) } : {}) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      const offers = this.inputPlanner.offers.get(input.ref);
+      return this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), ...(input.kind === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) } : {}) }), ...(offers === undefined ? {} : { returned: offers as unknown as JsonValue }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.inputPlanner.proposals.filter((entry) => {
       const binding = this.registry.byRef.get(entry.ref)?.binding;

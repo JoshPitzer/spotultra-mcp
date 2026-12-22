@@ -7,5 +7,6 @@
   "max_depth": 8,
   "max_condition_branches": 256,
   "max_expand": 64,
+  "max_returned_listed": 40,
   "column_share": 2
 }

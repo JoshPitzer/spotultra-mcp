@@ -15,6 +15,6 @@ export { pathParameter, parentPathParameter } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
 export { atIndex, memberAt, withAt, within } from "./element-answers.js";
 export { ownListPrefix, ownPlaces } from "./own-lists.js";
-export { inputReference, itemReference, lookupListRef, poolFor, pooledSpec, questionRef, servedSpecs, sourceKey, stepSpec } from "./references.js";
+export { fileFills, inputReference, itemReference, lookupListRef, poolFor, pooledSpec, questionRef, servedSpecs, sourceKey, stepSpec } from "./references.js";
 export { answerModes, planRequestMembers, recordForms, replyMembers } from "./protocol.js";
-export type { Answer, Binding, ContextBinding, DefaultedBinding, ElementLookup, OwnList, OwnPlace, OwnSource, Plan, PlanInput, PlanningCorpus, PlanningForm, PlanningOperation, PlanRequest, PlanSet, PlanStep, Question, ReaderKind, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";
+export type { Answer, Binding, ContextBinding, DefaultedBinding, ElementLookup, FileUse, OwnList, OwnPlace, OwnSource, Plan, PlanInput, PlanningCorpus, PlanningForm, PlanningOperation, PlanRequest, PlanSet, PlanStep, Question, ReaderKind, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";

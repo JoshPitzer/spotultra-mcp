@@ -1,5 +1,6 @@
 {
   "key": "file",
+  "fill": "fill",
   "authentication_block_bytes": 65536,
   "base64": {
     "encoding": "base64",
@@ -19,6 +20,7 @@
     "encoding_unknown": "This input takes text, and whether a file's bytes must be written in another encoding for it is stated by the corpus's value sources, which are unavailable for this operation. Give the content in input, already in the form the operation asks for.",
     "too_large": "The file is larger than Microsoft documents for one request of this operation.",
     "unreadable": "The file could not be read.",
+    "fill_absent": "The texts in absent are to be replaced by values from an earlier step, but the file does not contain them. Write each one in the file exactly as fill names it.",
     "not_sent": "A file given for this input has no place in the request the operation sends.",
     "changed": "A file changed after it was shown for review, so the request was not completed. Compose the request again."
   },

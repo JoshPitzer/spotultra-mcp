@@ -99,6 +99,20 @@
     "elements_file": "a file is given as {\"file\": \"<path>\"} for a member that takes one, in every element or in none. Members of this list that take a file: ",
     "named_only": "this input's source cannot be read in full, so its elements can only be named one by one",
     "value_required": "this input is answered with value",
+    "returned_form": "a value an earlier step returns is given as {\"step\": \"<goal step>\", \"member\": \"<field it returns>\"}: under returned for an input, or in a file's fill for each text of the file it replaces",
+    "file_form": "a file is given as its path, or as {\"path\": \"<path>\", \"fill\": {\"<text in the file>\": {\"step\": \"<goal step>\", \"member\": \"<field it returns>\"}}} to replace texts in it by values earlier steps return",
+    "returned_step": [
+      "",
+      " is not an operation of this goal placed before this one, so its result is not there yet. Steps before it: ",
+      ""
+    ],
+    "returned_member": [
+      "",
+      " is not one field that ",
+      " returns. Fields it returns: ",
+      ""
+    ],
+    "returned_in_list": "returned answers an input, not a member inside a list the person writes. In a file of the list, give the text to replace in the file's fill",
     "form_not_accepted": [
       "",
       " is none of the forms this input takes: ",

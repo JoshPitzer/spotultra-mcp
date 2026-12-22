@@ -47,6 +47,7 @@ export const executorConfig = {
     address: files.address,
     authentication_block_bytes: files.authentication_block_bytes,
     base64: files.base64,
+    fill: files.fill,
     key: files.key,
     messages: files.messages,
     token_bytes: files.token_bytes,

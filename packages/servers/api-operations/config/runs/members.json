@@ -45,7 +45,8 @@
     "response": "response",
     "data": "data",
     "download": "download",
-    "truncated": "truncated"
+    "truncated": "truncated",
+    "text": "text"
   },
   "held": {
     "record_digest": "record_digest"
@@ -118,6 +119,7 @@
     ],
     "filled": [
       "ref",
+      "text",
       "value",
       "returned_by",
       "operation",
