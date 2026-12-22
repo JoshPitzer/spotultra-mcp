@@ -21,8 +21,8 @@ async function corpusWith(entries) {
   return root;
 }
 
-function configuration(corpusRoot) {
-  return { settings: { server_directory: runtime.server_directory }, package_root: packageRoot, ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }) };
+function configuration(corpusRoot, profile = {}) {
+  return { profile, settings: { server_directory: runtime.server_directory }, package_root: packageRoot, ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }) };
 }
 
 test("the server directory lists the corpus entries, then the package's own", async (t) => {
@@ -33,6 +33,16 @@ test("the server directory lists the corpus entries, then the package's own", as
   const own = servers.find((entry) => entry.server_id === "spotultra/api-operations");
   assert.ok(own.tools.includes("operation_plan"));
   assert.equal(typeof own.when, "string");
+});
+
+test("a server the profile disables is not listed, whichever list names it", async (t) => {
+  const root = await corpusWith(microsoft);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const listed = async (...disabled_servers) => (await serverDirectory(configuration(root, { disabled_servers }))()).map((entry) => entry.server_id);
+  const every = await listed();
+  assert.ok(every.includes("spotultra/query") && every.includes("microsoft/fabric-core"));
+  for (const id of every) assert.deepEqual(await listed(id), every.filter((other) => other !== id));
+  assert.deepEqual(await listed(...every), []);
 });
 
 test("a missing or malformed corpus file, or no corpus, leaves the directory undefined", async (t) => {

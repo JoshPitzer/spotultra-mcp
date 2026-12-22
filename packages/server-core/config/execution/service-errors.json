@@ -1,5 +1,5 @@
 {
-  "profile_sha256": "55bfc1799b3aede3a2e5a9bfbe616e69a02edbfd4e43ab6474144c46e4896cbb",
+  "profile_sha256": "52e549dc25510fa2d6aea1e79693cbb5e9bb15817f12db4076ff326cee47b4f1",
   "invalid": {
     "code": "service_errors_invalid",
     "message": "The required Microsoft error mappings are missing or invalid. Update the corpus and restart the client."

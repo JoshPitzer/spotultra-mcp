@@ -13,5 +13,13 @@
       "operation_call",
       "operation_result"
     ]
+  },
+  {
+    "server_id": "spotultra/query",
+    "name": "Spotultra query",
+    "when": "SQL, KQL or DAX on one Fabric item whose workspace and item IDs you have, with columns and rows back and later pages read without running it again. Call it as the tool spotultra_query.",
+    "tools": [
+      "query"
+    ]
   }
 ]

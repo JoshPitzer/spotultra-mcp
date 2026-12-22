@@ -1,0 +1,12 @@
+{
+  "given": ["workspace", "resource", "query"],
+  "effects": { "read": "read", "undetermined": "undetermined" },
+  "problems": {
+    "unreadable": "the file is missing or is not JSON",
+    "languages": "its languages are not the ones this build offers",
+    "shape": "a member is missing or has the wrong form",
+    "route": "a language's last route must match every query, and each route needs one tool or one operation",
+    "operation": "an operation is unknown, retired or takes other inputs",
+    "reference": "an input refers to an unknown value"
+  }
+}

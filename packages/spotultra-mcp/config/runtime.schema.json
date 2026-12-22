@@ -1777,7 +1777,9 @@
             "account_changed_during_application_token",
             "application_tenant_mismatch",
             "start_failed",
+            "token_unavailable",
             "takes_invalid",
+            "no_exposed_tool",
             "start_failed_host",
             "close_incomplete",
             "direct_unavailable"
@@ -1999,6 +2001,24 @@
                 }
               }
             },
+            "no_exposed_tool": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
             "direct_unavailable": {
               "type": "object",
               "additionalProperties": false,
@@ -2037,6 +2057,19 @@
                 "cause": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]*$"
+                }
+              }
+            },
+            "token_unavailable": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             },
@@ -2125,6 +2158,14 @@
                 "id": {
                   "type": "string",
                   "pattern": "^spotultra/[a-z][a-z0-9-]*$"
+                },
+                "instructions": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "exposed_as": {
+                  "type": "string",
+                  "pattern": "^spotultra_[a-z][a-z0-9_]*$"
                 },
                 "name": {
                   "type": "string",

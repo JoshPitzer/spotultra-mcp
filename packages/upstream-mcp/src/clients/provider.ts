@@ -1,5 +1,5 @@
 import { isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
-import { contractsConfig, GatewayError, type JsonObject, type UpstreamLimits, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, notStarted, type JsonObject, type UpstreamLimits, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
 import { ConnectionPool } from "../lifecycle/pool.js";
 import { httpConnections, type HttpTransportInput } from "../transports/streamable-http/connections.js";
 import { withCallSignal } from "../transports/streamable-http/fetch.js";
@@ -94,22 +94,28 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
       return pool.use(target, signal, async (client) => client.getInstructions());
     },
     async callTool(target, tool, arguments_, signal, toolDefinition) {
-      if (toolDefinition === undefined || toolDefinition.name !== tool) {
-        throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);
-      }
-      return pool.use(target, signal, async (client, operationSignal) => {
-        const result = await withCallSignal(operationSignal, () => client.callTool({ name: tool, arguments: arguments_ }, {
-          signal: operationSignal,
-          timeout: input.limits.client_library_longest_timer_ms,
-          maxTotalTimeout: input.limits.client_library_longest_timer_ms,
-          toolDefinition: toolDefinition as Tool,
-          allowInputRequired: true,
-        }));
-        if (isInputRequiredResult(result)) {
-          throw new GatewayError(codes.interaction_required, messages.interaction_required);
+      let started = false;
+      try {
+        if (toolDefinition === undefined || toolDefinition.name !== tool) {
+          throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);
         }
-        return objectCopy(result);
-      });
+        return await pool.use(target, signal, async (client, operationSignal) => {
+          started = true;
+          const result = await withCallSignal(operationSignal, () => client.callTool({ name: tool, arguments: arguments_ }, {
+            signal: operationSignal,
+            timeout: input.limits.client_library_longest_timer_ms,
+            maxTotalTimeout: input.limits.client_library_longest_timer_ms,
+            toolDefinition: toolDefinition as Tool,
+            allowInputRequired: true,
+          }));
+          if (isInputRequiredResult(result)) {
+            throw new GatewayError(codes.interaction_required, messages.interaction_required);
+          }
+          return objectCopy(result);
+        });
+      } catch (error) {
+        throw !started && error instanceof GatewayError ? notStarted(error) : error;
+      }
     },
     close: () => pool.close(),
   };

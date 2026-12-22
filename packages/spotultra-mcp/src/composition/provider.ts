@@ -1,4 +1,4 @@
-import { GatewayError, type JsonObject, type ResolvedUpstream, type UpstreamProvider } from "@spotultra/gateway-core";
+import { GatewayError, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { fill } from "../configuration/text.js";
 import { expandSpooled, type Spool } from "../data/spool.js";
@@ -7,7 +7,7 @@ import type { HostedServer, StartedServer } from "./hosted.js";
 
 interface ApplicationProviderInput {
   readonly settings: RuntimeSettings;
-  readonly client: UpstreamProvider;
+  readonly clients: Readonly<Record<UpstreamDefinition["kind"], UpstreamProvider>>;
   readonly discovery: EndpointDiscovery;
   readonly hosted: ReadonlyMap<string, HostedServer>;
   readonly start: (entry: HostedServer) => Promise<StartedServer>;
@@ -17,7 +17,7 @@ interface ApplicationProviderInput {
   readonly spool: Spool | undefined;
 }
 
-export function createApplicationProvider({ settings, client, discovery, hosted, start, waiting, stopped, stop, spool }: ApplicationProviderInput): UpstreamProvider {
+export function createApplicationProvider({ settings, clients, discovery, hosted, start, waiting, stopped, stop, spool }: ApplicationProviderInput): UpstreamProvider {
   const composition = settings.authored_composition;
   const failures = composition.errors;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
@@ -51,14 +51,14 @@ export function createApplicationProvider({ settings, client, discovery, hosted,
   }
 
   return {
-    async listTools(target, signal) { return rediscovered(target, async () => client.listTools(await selectedTarget(target, signal), signal)); },
-    async serverInfo(target, signal) { return rediscovered(target, async () => client.serverInfo?.(await selectedTarget(target, signal), signal)); },
-    async serverInstructions(target, signal) { return rediscovered(target, async () => client.serverInstructions?.(await selectedTarget(target, signal), signal)); },
-    async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
+    async listTools(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].listTools(await selectedTarget(target, signal), signal)); },
+    async serverInfo(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].serverInfo?.(await selectedTarget(target, signal), signal)); },
+    async serverInstructions(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].serverInstructions?.(await selectedTarget(target, signal), signal)); },
+    async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => clients[target.definition.kind].callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
     async close() {
       stop();
       const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);
-      const outcomes = await Promise.allSettled([client.close(), ...pending]);
+      const outcomes = await Promise.allSettled([...Object.values(clients).map((client) => client.close()), ...pending]);
       for (const entry of hosted.values()) {
         if (entry.started !== undefined) outcomes.push(...await Promise.allSettled([entry.started.server.close(), entry.started.host.close()]));
         delete entry.started;

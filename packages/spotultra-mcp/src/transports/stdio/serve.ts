@@ -40,6 +40,7 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
       instructions: application.instructions,
       dimensions_schema: application.dimensions_schema,
       compactSearch: application.compactSearch,
+      exposed_tools: application.exposed_tools,
       status: application.status,
       ...callServices(spool),
     });

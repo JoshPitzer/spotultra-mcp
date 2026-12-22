@@ -59,6 +59,7 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
       });
     }
   }
+  add(LOCATIONS.host, contract.hostParameters?.members);
   add(LOCATIONS.path, contract.pathParameters?.members);
   add(LOCATIONS.query, contract.queryParameters?.members);
   add(LOCATIONS.header, contract.headerParameters?.members);

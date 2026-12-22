@@ -78,10 +78,13 @@ export function searchablePaths(variant: ResponseVariant, collection: ResponseCo
   return variant.selectablePaths.filter((path) => path.startsWith(collection.prefix) && !withheld.has(path));
 }
 
+export function valueMeets(value: unknown, condition: Pick<ItemCondition, "equals" | "contains">): boolean {
+  return condition.contains === undefined ? value === condition.equals : text(value)?.includes(condition.contains.toLowerCase()) === true;
+}
+
 export function matchingItems(items: readonly unknown[], collection: ResponseCollection, conditions: readonly ItemCondition[], search: string | undefined, searchable: readonly string[]): readonly unknown[] {
-  const needle = search?.toLowerCase();
   const fields = searchable.map((path) => relative(path, collection));
-  const tests = conditions.map((condition) => ({ parts: relative(condition.path, collection), equals: condition.equals, contains: condition.contains?.toLowerCase() }));
-  return items.filter((item) => tests.every((test) => valuesAt(item, test.parts).some((value) => test.contains === undefined ? value === test.equals : text(value)?.includes(test.contains) === true))
-    && (needle === undefined || fields.some((parts) => valuesAt(item, parts).some((value) => text(value)?.includes(needle) === true))));
+  const tests = conditions.map((condition) => ({ parts: relative(condition.path, collection), condition }));
+  return items.filter((item) => tests.every((test) => valuesAt(item, test.parts).some((value) => valueMeets(value, test.condition)))
+    && (search === undefined || fields.some((parts) => valuesAt(item, parts).some((value) => valueMeets(value, { contains: search })))));
 }

@@ -14,7 +14,7 @@ import { lookupKinds, permissionApis, type PermissionApi } from "./permissions.j
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, ValueOption } from "./types.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
@@ -86,6 +86,10 @@ export async function loadInstructionSet(root: string, index_file: unknown, sche
     content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${load.page_extension}`)),
     topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
   };
+}
+
+function authoredInstructions({ authored_servers: servers, instructions_separator: separator }: RuntimeSettings, profile: UserProfile): string {
+  return Object.values(servers).flatMap((server) => "instructions" in server && !profile.disabled_servers?.includes(server.id) ? [separator + server.instructions] : []).join("");
 }
 
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
@@ -179,7 +183,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     corpus_repository_explicit: explicitRepository !== undefined,
     ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
     tool_schema: toolSchema as JsonObject,
-    instructions: fill(settings.instructions, { servers: definitions.flatMap(({ id, used_for }) => used_for === undefined ? [] : [fill(settings.instructions_server, { id, used_for })]).join(settings.instructions_server_separator) }),
+    instructions: fill(settings.instructions, { authored: authoredInstructions(settings, profile), servers: definitions.flatMap(({ id, used_for }) => used_for === undefined ? [] : [fill(settings.instructions_server, { id, used_for })]).join(settings.instructions_server_separator) }),
     definitions,
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,

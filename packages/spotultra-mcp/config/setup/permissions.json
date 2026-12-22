@@ -108,6 +108,17 @@
       }
     },
     {
+      "key": "kusto",
+      "name": "Azure Data Explorer",
+      "app_id": "2746ea77-4702-4b45-80ca-3c97e680e8b7",
+      "scopes": {
+        "user": [
+          "user_impersonation"
+        ],
+        "admin": []
+      }
+    },
+    {
       "key": "graph",
       "name": "Microsoft Graph",
       "app_id": "00000003-0000-0000-c000-000000000000",

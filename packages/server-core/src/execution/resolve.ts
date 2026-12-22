@@ -47,8 +47,8 @@ export function createOperationResolver(input: Pick<OperationExecutorInput, "pro
     try { contract = loadOperationContractJson(text, input.contract); }
     catch (error) { throw new OperationExecutorError(codes.contract_invalid, refusal(entry.contract_path, error)); }
     if (contract.plane !== entry.plane || contract.spotultraId !== id) throw new OperationExecutorError(codes.contract_invalid);
-    const url = new URL(shared.http.origin_prefix + contract.host + contract.path);
-    if (!policy.origins.includes(url.origin)) throw new OperationExecutorError(codes.endpoint_refused);
+    const admitted = contract.hostParameters ? policy.origin_patterns !== undefined : policy.origins.includes(new URL(shared.http.origin_prefix + contract.host + contract.path).origin);
+    if (!admitted) throw new OperationExecutorError(codes.endpoint_refused);
     const tracked = contract.responseVariants.some(v => v.lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.fabric_core_lro);
     const longRunning = tracked ? input.longRunning : undefined;
     if (tracked && (!longRunning || contract.plane !== longRunning.status.plane || contract.host !== longRunning.status.host)) throw new OperationExecutorError(codes.lifecycle_configuration_required);

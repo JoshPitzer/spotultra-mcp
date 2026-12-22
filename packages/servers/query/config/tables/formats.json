@@ -1,0 +1,19 @@
+{
+  "text_member": "text",
+  "text_separator": "\n",
+  "integer": { "source": "^-?\\d+$", "flags": "u" },
+  "first_line": { "source": "^[^\\r\\n]*", "flags": "u" },
+  "csv": {
+    "end": { "source": ",|\\r\\n|\\n|\\r", "flags": "gu" },
+    "separator": ",",
+    "quote": "\"",
+    "escaped_quote": "\"\""
+  },
+  "unread": {
+    "content": "the reply is not in the expected form.",
+    "csv": "the CSV is malformed.",
+    "document": "the reply holds no tables.",
+    "contents": "the reply does not say which tables are results.",
+    "table": "a table is not in the expected form."
+  }
+}

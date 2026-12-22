@@ -31,7 +31,7 @@
           "provider": {
             "type": "string",
             "minLength": 1,
-            "description": "{\"provider\":\"fabric\"} keeps one API: fabric, power-bi, onelake or microsoft-graph. Leave it out when the resource exists in more than one, such as semantic models in fabric and power-bi, and either would do. Not needed with path."
+            "description": "{\"provider\":\"fabric\"} keeps one API: fabric, power-bi, onelake, kusto or microsoft-graph. Leave it out when the resource exists in more than one, such as semantic models in fabric and power-bi, and either would do. Not needed with path."
           },
           "domain": {
             "type": "string",
@@ -82,7 +82,7 @@
           "provider": {
             "type": "string",
             "minLength": 1,
-            "description": "{\"provider\":\"fabric\"} shows one product's tree: fabric, power-bi, onelake or microsoft-graph. Leave it out to list every provider. Case, spaces and separators are ignored."
+            "description": "{\"provider\":\"fabric\"} shows one product's tree: fabric, power-bi, onelake, kusto or microsoft-graph. Leave it out to list every provider. Case, spaces and separators are ignored."
           },
           "domain": {
             "type": "string",

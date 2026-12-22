@@ -1,6 +1,8 @@
 import type { ApplicationAuthentication, Authentication } from "@spotultra/authentication";
 import { GatewayError } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+import { fill } from "../configuration/text.js";
+import { programFor } from "../shared/launcher.js";
 import { lookupScopes } from "./policy.js";
 
 export interface InvocationIdentity {
@@ -38,6 +40,11 @@ export function createAuthoredCredentialAdapter({ authentication, applicationAut
     throw selected.failure(failures.identity_unavailable.code, failures.identity_unavailable.message);
   }
 
+  function tokenError(selected: CredentialServer, resource: string, error: unknown): never {
+    const { code, message: reason } = error instanceof GatewayError ? error : failures.identity_unavailable;
+    throw selected.failure(code, fill(failures.token_unavailable.message, { resource, reason, program: programFor(configuration) }));
+  }
+
   function invocationFor(selected: CredentialServer): (signal?: AbortSignal) => Promise<InvocationIdentity> {
     return async (signal) => {
       try { return await authentication.context(signal); }
@@ -54,7 +61,7 @@ export function createAuthoredCredentialAdapter({ authentication, applicationAut
         if (!same(await invocation(signal), context)) throw changed(failures.account_changed);
         let token: string;
         try { token = await authentication.acquire(resource, signal); }
-        catch (error) { return serverError(selected, error); }
+        catch (error) { return tokenError(selected, resource, error); }
         if (!same(await invocation(signal), context)) throw changed(failures.account_changed_during_token);
         return token;
       },

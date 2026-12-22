@@ -11,6 +11,7 @@ import { executionConfig } from "./config.js";
 import { isStreamed } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
 import { fileBody, readerOf, type Sending } from "./file-body.js";
+import { admitsOrigin } from "./origins.js";
 import { errorStatus } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
 import { filledRequest, requestToken } from "./request-credentials.js";
@@ -89,7 +90,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
 export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean, dispatcher: Agent | (() => Agent)) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
-    const matches = Object.values(input.providers).filter((provider) => provider.origins.includes(url.origin));
+    const matches = Object.values(input.providers).filter((provider) => admitsOrigin(provider, url.origin));
     if (!matches.length || matches.some((provider) => provider.resource !== matches[0]!.resource)) throw new OperationExecutorError(codes.endpoint_refused);
     return matches[0]!;
   }

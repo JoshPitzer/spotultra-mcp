@@ -1,6 +1,7 @@
 {
   "separator": ":",
   "request_sections": {
+    "host_parameters": "host",
     "path_parameters": "path",
     "query_parameters": "query",
     "header_parameters": "header",

@@ -21,6 +21,7 @@ function setup() {
   const calls = [];
   const configuration = {
     settings,
+    entry_path: "/program/cli.mjs",
     authentication: { directory_lookup: ["users"] },
     lookup_kinds: { users: ["User.ReadBasic.All"], groups: ["GroupMember.Read.All"] },
     sign_in: { consent_scopes: ["consent"], settings: { resources: { [directory]: {} } } },
@@ -92,7 +93,12 @@ for (const method of ["acquire", "acquireApplication"]) {
       const controller = new AbortController();
       controller.abort();
       const expected = error instanceof GatewayError ? error : failures.identity_unavailable;
-      await assert.rejects(credentials[method](resource, identity, controller.signal), refused(expected));
+      await assert.rejects(credentials[method](resource, identity, controller.signal), application ? refused(expected) : (failure) => {
+        assert.deepEqual([failure.server, failure.code], [true, expected.code]);
+        assert.ok(failure.message.endsWith(expected.message));
+        assert.match(failure.message, /sign-in resource resource,.* node \/program\/cli\.mjs auth login --resource resource --consent;/u);
+        return true;
+      });
       assert.deepEqual(calls, [["context", controller.signal], ...(application ? [["application-context"]] : []), [tokenCall, resource, controller.signal]]);
     }
   });
@@ -184,9 +190,13 @@ test("error translation stays at the existing boundaries for grants, optional sc
 test("composition passes compatible adapter interfaces to both authored server packages", async () => {
   const { adapter } = setup();
   const paths = serverDataPaths(process.cwd(), "server", settings.data);
+  const upstreamTools = { call: async () => ({}) };
   for (const server of [apiOperationsServer, cliServer]) {
     const credentials = adapter.credentialsFor(server);
-    const input = authoredInput(server, paths, "corpus", adapter.invocationFor(server), credentials, failures.takes_invalid, () => undefined);
+    const input = authoredInput(server, paths, "corpus", adapter.invocationFor(server), credentials, failures.takes_invalid, () => undefined, upstreamTools);
+    assert.equal(Object.hasOwn(input, "upstream_tools"), false);
+    const taking = { ...server, takes: { ...server.takes, upstream_tools: true } };
+    assert.equal(authoredInput(taking, paths, "corpus", adapter.invocationFor(server), credentials, failures.takes_invalid, () => undefined, upstreamTools).upstream_tools, upstreamTools);
     assert.equal(await input.invocation(), identity);
     assert.equal(await input.credentials.acquire(resource, identity), "delegated-token");
     assert.deepEqual(Object.keys(input.credentials).sort(), [...new Set(["acquire", ...server.takes.credentials])].sort());

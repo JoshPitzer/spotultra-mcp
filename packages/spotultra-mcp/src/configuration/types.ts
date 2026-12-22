@@ -16,6 +16,8 @@ export type { OnboardingStep } from "./onboarding.js";
 
 interface OfferedServer {
   readonly id: string;
+  readonly exposed_as?: string;
+  readonly instructions?: string;
   readonly name: string;
   readonly description: string;
   readonly keywords: readonly string[];
@@ -201,9 +203,10 @@ export interface RuntimeSettings {
     readonly catalog_state: DataState;
   };
   readonly authored_composition: {
-    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
+    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "no_exposed_tool" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
       readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
       readonly close_incomplete: { readonly message: string };
+      readonly token_unavailable: { readonly message: string };
     };
     readonly source: NonNullable<UpstreamDefinition["source"]>;
     readonly failed_outcome: PromiseRejectedResult["status"];

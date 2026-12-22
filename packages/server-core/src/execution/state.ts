@@ -27,7 +27,7 @@ export interface ResumeTicket {
   readonly linked: Readonly<Record<string, string>>;
 }
 
-export type SavedResultStore = Pick<TicketStore<StoredTicket>, "issue" | "read" | "close">;
+export type SavedResultStore<T> = Pick<TicketStore<T>, "issue" | "read" | "close">;
 
 export interface StoredTicket {
   readonly provider: string;

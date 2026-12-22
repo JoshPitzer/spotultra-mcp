@@ -5,6 +5,7 @@ import { pattern } from "../shared/pattern.js";
 import { composeBody } from "./body.js";
 import { requestsConfig } from "./config.js";
 import { scalarText } from "./json.js";
+import { requestOrigin } from "./origin.js";
 import { resolveRequestSlots } from "./slots.js";
 import { RequestCompositionError, type ComposeRequestInput, type ComposedOperationRequest } from "./types.js";
 import { placeholderCount, placeholderRefused, withSqlTokenSets } from "./sql-token.js";
@@ -64,9 +65,9 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     }
   }
   if (unresolvedPlaceholder.test(path) || path.includes(pathText.forbidden_text) || !path.startsWith(shared.paths.separator)) throw new RequestCompositionError(errors.path_invalid);
-  const base = new URL(input.base_url ?? shared.http.origin_prefix + input.contract.host);
+  const base = requestOrigin(input.contract, slots, values);
   const url = new URL(path, base);
-  if (base.protocol !== shared.http.scheme || base.origin !== url.origin || base.username || base.password || base.search || base.hash || url.username || url.password || url.hash) throw new RequestCompositionError(errors.origin_invalid);
+  if (base.origin !== url.origin || url.username || url.password || url.hash) throw new RequestCompositionError(errors.origin_invalid);
   const grouped = new Map<string, string[]>();
   for (const [key, value] of query) grouped.set(key, [...(grouped.get(key) ?? []), value]);
   for (const [key, entries] of grouped) {

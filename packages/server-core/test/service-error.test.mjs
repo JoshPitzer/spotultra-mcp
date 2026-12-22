@@ -16,6 +16,20 @@ test("a failed call reports Microsoft's error code and message from the body and
   assert.deepEqual(fields, { error_code: "WorkspaceNotFound", error_message: "The provided workspace was not found" });
 });
 
+test("a Kusto error reports its cause, which @message holds, before its general message", () => {
+  const fields = errorFields({ status: 400, headers: {}, body: { error: { code: "General_BadRequest", message: "Request is invalid and cannot be executed.", "@message": "Syntax error: Missing expression", "@permanent": true } } }, 8, diagnostics);
+  assert.deepEqual(fields, { error_code: "General_BadRequest", error_message: "Syntax error: Missing expression" });
+});
+
+test("an error whose only sentence stands in its Analysis Services details reports it without the markup, and a message of its own comes first", () => {
+  const details = [{ code: "AnalysisServicesErrorCode", detail: { type: 1, value: "3241803789" } }, { code: "DetailsMessage", detail: { type: 1, value: "The value for '<oii>NoSuch</oii>' cannot be <oii>determined</oii>." } }];
+  const error = { code: "DatasetExecuteQueriesError", "pbi.error": { code: "DatasetExecuteQueriesError", details } };
+  const read = (body) => errorFields({ status: 400, headers: {}, body }, 8, diagnostics);
+  assert.deepEqual(read({ error }), { error_code: "DatasetExecuteQueriesError", error_message: "The value for 'NoSuch' cannot be determined." });
+  assert.equal(read({ error: { ...error, message: "Stated." } }).error_message, "Stated.");
+  for (const other of [undefined, {}, [], [null, { code: "DetailsMessage" }, { code: "DetailsMessage", detail: { value: 5 } }]]) assert.equal("error_message" in read({ error: { code: "x", "pbi.error": { details: other } } }), false);
+});
+
 test("an overlong error message is cut to the configured size and marked", () => {
   const fields = errorFields({ status: 400, headers: {}, body: { error: { code: "Bad", message: "m".repeat(settings.message_max_bytes + 50) } } }, 8, diagnostics);
   assert.equal(Buffer.byteLength(fields.error_message), settings.message_max_bytes);
@@ -60,6 +74,7 @@ test("provider mappings are immutable and cannot authorize new error selectors o
     doc => { doc.message_paths.push("credential.value"); },
     doc => { doc.detail_codes[0].list = "other"; },
     doc => { doc.analysis_services.code_member = "__proto__"; },
+    doc => { doc.analysis_services.error_path = ["credential"]; },
   ]) {
     const value = structuredClone(diagnostics);
     change(value);

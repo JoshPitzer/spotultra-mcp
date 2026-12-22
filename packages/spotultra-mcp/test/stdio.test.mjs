@@ -41,9 +41,9 @@ async function clientFor(t) {
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
   const result = await client.listTools();
-  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.instructions.name, settings.tools.status.name]);
+  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.authored_servers.query.exposed_as, settings.tools.instructions.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
-  return { client, tool: result.tools[0], search: result.tools[1], home };
+  return { client, tool: result.tools[0], search: result.tools[2], home };
 }
 
 test("CLI help works outside checkout without creating state", async (t) => {
@@ -156,7 +156,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal(client.getInstructions(), settings.instructions.replace("{servers}", servers));
+  assert.equal(client.getInstructions(), settings.instructions.replace("{authored}", settings.instructions_separator + settings.authored_servers.query.instructions).replace("{servers}", servers));
   assert.ok(servers.length > 0);
   const reported = await client.callTool({ name: settings.tools.status.name, arguments: {} });
   const report = JSON.parse(reported.content[0].text);
@@ -221,7 +221,7 @@ test("an unreadable data-location record leaves the product working with one war
   const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.deepEqual((await client.listTools()).tools.map((entry) => entry.name).sort(), ["spotultra_call", "spotultra_query", "spotultra_search", "spotultra_status"]);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 
@@ -233,6 +233,14 @@ test("stdio rejects a call without context before touching an upstream", async (
   assert.equal(missing.isError, true);
   assert.equal(JSON.parse(missing.content[0].text).error.code, "context_required");
   assert.deepEqual(await readdir(home), []);
+});
+
+test("no top-level tool composes schemas at the root of its input schema, which the Claude API refuses", async (t) => {
+  const { client } = await clientFor(t);
+  for (const { name, inputSchema } of (await client.listTools()).tools) {
+    assert.equal(inputSchema.type, "object", name);
+    for (const keyword of ["oneOf", "anyOf", "allOf", "not"]) assert.equal(Object.hasOwn(inputSchema, keyword), false, `${name} ${keyword}`);
+  }
 });
 
 test("the served spotultra_search states dimensions with the schema api-operations publishes for its operations search", async (t) => {

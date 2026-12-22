@@ -5,7 +5,8 @@
       "@spotultra/upstream-mcp",
       "@spotultra/authentication",
       "@spotultra/server-api-operations",
-      "@spotultra/server-cli"
+      "@spotultra/server-cli",
+      "@spotultra/server-query"
     ],
     "@spotultra/gateway-core": [],
     "@spotultra/upstream-mcp": [
@@ -20,6 +21,9 @@
     "@spotultra/server-core": [],
     "@spotultra/server-cli": [
       "@spotultra/server-core"
+    ],
+    "@spotultra/server-query": [
+      "@spotultra/server-core"
     ]
   },
   "folders": {
@@ -29,7 +33,8 @@
     "@spotultra/authentication": "authentication",
     "@spotultra/server-api-operations": "servers/api-operations",
     "@spotultra/server-core": "server-core",
-    "@spotultra/server-cli": "servers/cli"
+    "@spotultra/server-cli": "servers/cli",
+    "@spotultra/server-query": "servers/query"
   },
   "folderOrder": {
     "@spotultra/server-api-operations": [
@@ -37,6 +42,9 @@
     ],
     "@spotultra/server-cli": [
       ["shared"], ["layout"], ["operations"], ["outcomes"], ["work"], ["tools"], ["dispatch"], ["runtime", "server"], ["index"]
+    ],
+    "@spotultra/server-query": [
+      ["shared"], ["tables"], ["languages"], ["results"], ["running"], ["capability"], ["server"], ["index"]
     ],
     "@spotultra/server-core": [
       ["shared"],

@@ -14,7 +14,7 @@ Filters combine with AND. Always set `limit` with dimensions or filters: without
 | `dimensions` | You know the task: exactly seven values, text or `null`, in that order. |
 | `path` | You have the URL: no host or query string, each ID or name as `{}`. |
 | `offset` | Paging: the reply's `next_offset`. |
-| `provider` | One API: `fabric`, `power-bi`, `onelake`, `microsoft-graph`. |
+| `provider` | One API: `fabric`, `power-bi`, `onelake`, `kusto`, `microsoft-graph`. |
 | `domain`, `area` | One resource family or part of one: copy the value from `operation_hierarchy` or a path search item; a guess returns `total: 0` with no hint. |
 | `method`, `effect` | One HTTP verb, or only `read`/`write` operations. |
 | `full` | With `path`: `true` returns each whole item, `sources` included. Without it, a path search returns a short summary of each. |

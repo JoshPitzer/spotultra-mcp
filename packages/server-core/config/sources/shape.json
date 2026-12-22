@@ -32,7 +32,7 @@
   },
   "patterns": {
     "request_address": {
-      "source": "^(?:path_parameters|query_parameters|header_parameters|body):.+$",
+      "source": "^(?:host_parameters|path_parameters|query_parameters|header_parameters|body):.+$",
       "flags": "u"
     },
     "response_address": {

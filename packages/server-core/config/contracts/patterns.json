@@ -13,6 +13,10 @@
     "source": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
     "flags": "u"
   },
+  "host_template": {
+    "source": "^\\{([^{}]+)\\}$",
+    "flags": "u"
+  },
   "forbidden_path_characters": {
     "source": "[\\\\#\\u0000-\\u001F\\u007F]",
     "flags": ""

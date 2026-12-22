@@ -17,7 +17,7 @@
     },
     {
       "id": "microsoft/powerbi",
-      "used_for": "DAX from a question",
+      "used_for": "semantic model schema, DAX from a question",
       "kind": "microsoft",
       "name": "Microsoft Power BI Consumption",
       "description": "Query semantic models and inspect Power BI model schemas and report metadata, including Copilot-assisted query generation.",
@@ -75,7 +75,7 @@
     },
     {
       "id": "microsoft/warehouse",
-      "used_for": "SQL on warehouses and lakehouses",
+      "used_for": "SQL endpoints of warehouses and lakehouses",
       "kind": "microsoft",
       "name": "Microsoft Fabric Data Warehouse",
       "description": "Execute SQL against accessible Fabric Warehouses and SQL analytics endpoints using workspace and item arguments.",
@@ -104,7 +104,7 @@
     },
     {
       "id": "microsoft/eventhouse",
-      "used_for": "KQL",
+      "used_for": "KQL schema and examples",
       "kind": "microsoft",
       "name": "Microsoft Fabric Eventhouse",
       "description": "Query KQL databases and discover Eventhouse query examples and schema through the global endpoint.",

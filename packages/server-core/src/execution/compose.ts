@@ -5,6 +5,7 @@ import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { withFiles } from "./content.js";
 import { linkedDigests } from "./links.js";
+import { admitsOrigin } from "./origins.js";
 import { object, OperationExecutorError } from "./errors.js";
 import { responsePolicy, selectedPaths } from "./projection.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
@@ -36,7 +37,7 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
     return last.text;
   };
   const standIns = new Map([...held ?? []].flatMap(([token, file]) => file.characters === undefined ? [] : [[token, { characters: file.characters, placeholders: file.placeholders ?? 0, sha256: file.sha256, text: () => text(file) }] as const]));
-  return composeRequest({
+  const composed = composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
     ...(shown === undefined ? {} : { shown_as: shown }),
     ...(standIns.size === 0 ? {} : { stand_ins: standIns }),
@@ -44,6 +45,8 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
     ...(input.bindings ? { bindings: input.bindings } : {}),
     ...(operation.entry.fixed_query ? { fixed_query: operation.entry.fixed_query } : {}),
   });
+  if (!admitsOrigin(operation.provider, new URL(composed.url).origin)) throw new OperationExecutorError(codes.endpoint_refused);
+  return composed;
 }
 
 export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, held?: ReadonlyMap<string, BodyFile>, reviewKey?: string): Promise<ComposedTicket> {

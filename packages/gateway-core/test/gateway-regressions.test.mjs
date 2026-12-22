@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createGateway, GatewayError } from "@spotultra/gateway-core";
+import { callSent, createGateway, GatewayError, notStarted } from "@spotultra/gateway-core";
 import { assertJson } from "../dist/contracts/json.js";
 import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
@@ -533,6 +533,12 @@ test("typed upstream failures retain their cause while recording an uncertain ex
   assert.equal(requests.calls.length, 1);
 });
 
+test("a call its upstream never started keeps that fact, so it is not taken for one that was sent", async () => {
+  const { gateway } = fixture({ callTool: () => { throw notStarted(new GatewayError("upstream_cancelled", "Cancelled while waiting.", { place: 5 })); } });
+  await rejectsCode(gateway.execute(callRequest(target())), "upstream_cancelled", { place: 5, execution_outcome: "not_started" });
+  for (const [error, sent] of [[new GatewayError("a", "a"), false], [notStarted(new GatewayError("a", "a")), false], [new GatewayError("a", "a", { execution_outcome: "not_established" }), true], [new GatewayError("a", "a", { upstream_call_completed: true }), true]]) assert.equal(callSent(error), sent);
+});
+
 test("cancellation while an upstream call fails records an uncertain execution outcome", async () => {
   const controller = new AbortController();
   const { gateway, requests } = fixture({ callTool: () => { controller.abort(); throw new Error("Interrupted after submission."); } });
@@ -674,7 +680,7 @@ test("typed reply-processing failures retain their details and record completion
   assert.equal(requests.calls.length, 1);
 });
 
-test("untyped reply-processing failures use the outer gateway boundary without call outcome details", async () => {
+test("untyped reply-processing failures record completion too", async () => {
   for (const cancelled of [false, true]) {
     const controller = new AbortController();
     const result = {};
@@ -687,7 +693,7 @@ test("untyped reply-processing failures use the outer gateway boundary without c
     await assert.rejects(gateway.execute(callRequest(description), controller.signal), (error) => {
       assert.ok(error instanceof GatewayError);
       assert.equal(error.code, cancelled ? "request_cancelled" : "upstream_unavailable");
-      assert.equal(error.details, undefined);
+      assert.deepEqual(error.details, { upstream_call_completed: true });
       return true;
     });
     assert.equal(requests.calls.length, 1);

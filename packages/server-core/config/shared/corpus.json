@@ -5,6 +5,7 @@
   "cli_responses": "cli/exchange/responses.json",
   "cli_queries": "cli/model/queries.json",
   "service_errors": "servers/microsoft/service-errors.json",
+  "query_languages": "servers/microsoft/query-languages.json",
   "inventory_index": "index.json",
   "enum_directory": "enum",
   "enum_document": "enum.json",

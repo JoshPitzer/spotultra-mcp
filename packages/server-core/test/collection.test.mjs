@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchingItems } from "../dist/src/execution/collection.js";
+import { matchingItems, valueMeets } from "../dist/src/execution/collection.js";
 import { allMet, valuesAt } from "../dist/src/shared/addresses.js";
 
 const collection = { members: ["value"], prefix: "response:value[]." };
@@ -23,6 +23,13 @@ test("the operation_result filter keeps its behaviour on the shared walker: any 
   assert.deepEqual(ids([{ path: "response:value[].labels", equals: "b" }]), ["1"]);
   assert.deepEqual(ids([{ path: "response:value[].tags[].displayName", equals: "Finance" }, { path: "response:value[].owner.name", equals: "ann" }]), []);
   assert.deepEqual(ids([], "other", ["response:value[].tags[].displayName"]), ["1"]);
+});
+
+test("one value meets an exact value, or holds a text in any case, and a value that is not a scalar holds none", () => {
+  for (const [value, condition, met] of [
+    ["East", { equals: "East" }, true], ["East", { equals: "east" }, false], [5, { equals: 5 }, true], ["5", { equals: 5 }, false], [null, { equals: null }, true],
+    ["North East", { contains: "EAST" }, true], [1250, { contains: "25" }, true], [true, { contains: "RU" }, true], [null, { contains: "null" }, false], [["East"], { contains: "East" }, false], ["West", { contains: "East" }, false],
+  ]) assert.equal(valueMeets(value, condition), met, JSON.stringify([value, condition]));
 });
 
 test("the shared walker reads through any number of array levels and spreads a final array", () => {

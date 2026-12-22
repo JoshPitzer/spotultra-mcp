@@ -17,9 +17,11 @@ mock.module("@spotultra/authentication", { namedExports: { ...authenticationModu
   return state?.authenticationFailure === undefined ? authentication : { ...authentication, status: async () => { throw state.authenticationFailure; } };
 } } });
 mock.module("@spotultra/gateway-core", { namedExports: { ...gatewayCore, createGateway(input) { upstream = input.upstream; return { execute: async () => ({}) }; } } });
-mock.module("@spotultra/upstream-mcp", { namedExports: { ...upstreamMcp, createUpstreamProvider: () => ({
-  listTools: (...args) => state.list(...args), callTool: (...args) => state.call(...args), close: () => state.close(),
-}) } });
+mock.module("@spotultra/upstream-mcp", { namedExports: { ...upstreamMcp, createUpstreamProvider: (input) => {
+  const kind = input.authorize_private_request === undefined ? "microsoft" : "spotultra";
+  const used = (operation) => (...args) => { state.used.push(kind); return state[operation](...args); };
+  return { listTools: used("list"), callTool: used("call"), close: () => state.close(kind) };
+} } });
 mock.module("../dist/composition/discovery.js", { namedExports: { createEndpointDiscovery: () => ({
   resolve: (...args) => state.resolve(...args), forget: (target) => state.forgotten.push(target),
 }) } });
@@ -35,7 +37,7 @@ async function fixture(t, closeError, authenticationFailure) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const config = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json") });
   await mkdir(config.data_home);
-  state = { authenticationFailure, starts: 0, forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
+  state = { authenticationFailure, starts: 0, used: [], forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
   hosted = undefined;
   const application = await createApplication({ ...config, settings: { ...config.settings, direct_host: { ...config.settings.direct_host, servers: [] } } });
   t.after(() => closeError === undefined ? application.close() : assert.rejects(application.close(), (error) => error instanceof AggregateError && error.errors.includes(closeError)));
@@ -56,7 +58,7 @@ function started(events = []) {
 test("provider startup is lazy and forwards resolved targets, caller cancellation and tool definitions", async (t) => {
   const { target } = await fixture(t);
   assert.equal(state.starts, 0);
-  const original = target("remote", "remote");
+  const original = target("remote", "microsoft");
   const resolved = { ...original, endpoint: "https://example.invalid/mcp" };
   const signal = new AbortController().signal;
   state.resolve = async (value, cancellation) => { assert.equal(value, original); assert.equal(cancellation, signal); return resolved; };
@@ -69,11 +71,12 @@ test("provider startup is lazy and forwards resolved targets, caller cancellatio
   state.call = async (...args) => { assert.deepEqual(args, [resolved, "tool", input, signal, definition]); return result; };
   assert.equal(await upstream.callTool(original, "tool", input, signal, definition), result);
   assert.deepEqual(state.forgotten, []);
+  assert.deepEqual(state.used, ["microsoft", "microsoft"]);
 });
 
 test("provider forgets the original target on resolution, startup and client failures, including cancellation", async (t) => {
   const { target, config } = await fixture(t);
-  const remote = target("remote", "remote");
+  const remote = target("remote", "microsoft");
   const failure = new Error("fixture failure");
   state.resolve = async () => { throw failure; };
   await assert.rejects(upstream.listTools(remote), (error) => error === failure);
@@ -127,6 +130,7 @@ test("private selection rewrites the endpoint and expands arguments while carryi
   await rm(writer.path);
   await assert.rejects(application.spool.within(scope, () => upstream.callTool(original, "ordinary", { value: writer.path })), { code: "spooled_missing" });
   assert.deepEqual(state.forgotten, [original]);
+  assert.deepEqual(state.used, ["spotultra", "spotultra"]);
   await application.spool.settle(scope);
 });
 
@@ -139,20 +143,20 @@ test("close stops selection immediately, waits for initialization, then closes s
   const ready = started(events);
   ready.server.close = async () => { events.push("server"); throw failure; };
   state.start = (entry) => { entry.initializing = pending.promise.then(() => { entry.started = ready; return ready; }); return entry.initializing; };
-  state.close = async () => { events.push("client"); await clientClosed.promise; };
+  state.close = async (kind) => { events.push(kind); await clientClosed.promise; };
   const original = target(config.settings.authored_servers["api-operations"].id);
   const listing = upstream.listTools(original);
   const closing = application.close();
   assert.equal(application.close(), closing);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(events, ["client"]);
+  assert.deepEqual(events, ["microsoft", "spotultra"]);
   await assert.rejects(upstream.listTools(original), { code: config.settings.authored_composition.errors.closing.code });
   pending.resolve();
   await listing;
-  assert.deepEqual(events, ["client"]);
+  assert.deepEqual(events, ["microsoft", "spotultra"]);
   clientClosed.resolve();
   await assert.rejects(closing, (error) => error instanceof AggregateError && error.errors[0] === failure && error.message === config.settings.authored_composition.errors.close_incomplete.message);
-  assert.deepEqual(events, ["client", "server", "host"]);
+  assert.deepEqual(events, ["microsoft", "spotultra", "server", "host"]);
   assert.equal(hosted.started, undefined);
   assert.equal(hosted.initializing, undefined);
 });

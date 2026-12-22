@@ -17,7 +17,7 @@ export function serverDirectory(configuration: ApplicationConfiguration): () => 
     const files = [...corpus.map((path) => resolve(root!, path)), ...shipped.map((path) => resolve(configuration.package_root, path))];
     try {
       const lists = await Promise.all(files.map((file) => readJson(file)));
-      return lists.every(serverList) ? lists.flat().map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => listed.includes(field)))) : undefined;
+      return lists.every(serverList) ? lists.flat().filter(({ server_id: id }) => !configuration.profile.disabled_servers?.includes(id as string)).map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => listed.includes(field)))) : undefined;
     } catch {
       return undefined;
     }

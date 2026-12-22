@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadLanguages } from "../dist/src/languages/load.js";
+import { fill } from "../dist/src/languages/fill.js";
+import { routeFor } from "../dist/src/languages/route.js";
+import { errors, tool } from "./support/config.mjs";
+import { bindings, corpus } from "./support/corpus.mjs";
+
+const file = "servers/microsoft/query-languages.json";
+const offered = tool.input_schema.properties.language.enum;
+const changed = (change) => {
+  const document = structuredClone(bindings);
+  change(document.languages);
+  return { ...corpus.catalog, readText: async (path, limit) => path === file ? JSON.stringify(document) : corpus.catalog.readText(path, limit) };
+};
+const invalid = { code: errors.languages_invalid.code };
+
+test("the corpus and the tool offer the same languages, and a difference on either side is refused", async () => {
+  const languages = await loadLanguages(corpus.catalog, offered);
+  assert.deepEqual([...languages.keys()].sort(), [...offered].sort());
+  await assert.rejects(loadLanguages(corpus.catalog, offered.slice(1)), invalid);
+  await assert.rejects(loadLanguages(corpus.catalog, [...offered, "other"]), invalid);
+  await assert.rejects(loadLanguages(changed((entries) => { delete entries.sql; }), offered), invalid);
+});
+
+test("bindings that this build could not follow are refused at start", async () => {
+  for (const [label, change] of Object.entries({
+    "unknown operation": ({ kql }) => { kql.routes[1].operation = "kusto/999999"; },
+    "missing input": ({ kql }) => { delete kql.routes[1].input["body:csl"]; },
+    "unknown input": ({ kql }) => { kql.routes[1].input["body:other"] = "x"; },
+    "input the server owns": ({ kql }) => { kql.routes[1].input["header:x-ms-readonly"] = "false"; },
+    "unknown reference": ({ sql }) => { sql.routes[0].input.query = { from: "statement" }; },
+    "lookup value before the lookup": ({ kql }) => { kql.lookup.input["path:workspaceId"] = { from: "address" }; },
+    "last route with a condition": ({ kql }) => { kql.routes.pop(); },
+    "tool and operation": ({ kql, sql }) => { sql.routes[0].operation = kql.routes[0].operation; },
+    "undetermined effect without rejection codes": ({ sql }) => { delete sql.routes[0].tool.rejection; },
+    "unknown effect": ({ sql }) => { sql.routes[0].tool.effect = "none"; },
+    "unknown format": ({ sql }) => { sql.routes[0].result.format = "xml"; },
+    "broken pattern": ({ kql }) => { kql.routes[0].when.source = "("; },
+  })) await assert.rejects(loadLanguages(changed(change), offered), invalid, label);
+  await assert.rejects(loadLanguages({ ...corpus.catalog, readText: async () => { throw new Error("absent"); } }, offered), invalid);
+});
+
+test("a text whose first character is a dot is a management command; every other text, a comment before a dot included, is a query", async () => {
+  const kql = (await loadLanguages(corpus.catalog, offered)).get("kql");
+  const route = (query) => routeFor(kql, query).operation.id;
+  for (const query of [".show tables", "\n  .show tables"]) assert.equal(route(query), "kusto/2", query);
+  for (const query of ["print now()", "T | where x == '.show'", "// .show tables\nT", "// only a comment", "// note\n.show tables"]) assert.equal(route(query), "kusto/1", query);
+});
+
+test("a DAX query with several EVALUATEs, or an INFO function that is not a view, goes to the hosted tool; every other one goes to the REST operation", async () => {
+  const dax = (await loadLanguages(corpus.catalog, offered)).get("dax");
+  const route = (query) => routeFor(dax, query).operation?.id ?? routeFor(dax, query).tool.name;
+  for (const query of ["EVALUATE A EVALUATE B", "evaluate {1}\nEvaluate{2}", "EVALUATE INFO.TABLES()", "EVALUATE info.calcdependency()", "EVALUATE UNION(INFO.VIEW.TABLES(), INFO.COLUMNS())"]) assert.equal(route(query), "ExecuteQuery", query);
+  for (const query of ["EVALUATE Sales", "DEFINE MEASURE T[m] = 1\nEVALUATE {[m]}", "EVALUATE INFO.VIEW.TABLES()", "EVALUATE Info.View.Columns()", "EVALUATE Evaluated", "EVALUATE MYINFO.TABLES"]) assert.equal(route(query), "power-bi/177", query);
+});
+
+test("references are replaced at any depth and the rest stays as written", () => {
+  assert.deepEqual(fill({ a: { from: "query" }, b: [{ from: "query" }, 5], c: { from: "query", more: true } }, { query: "text" }), { a: "text", b: ["text", 5], c: { from: "query", more: true } });
+});

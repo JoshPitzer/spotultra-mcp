@@ -43,3 +43,16 @@ For a reply key or a form not described here, read the planner's instructions wi
 | `{"tool":"operation_form","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get an operation's input keys for `operation_call`. |
 | `{"tool":"operation_call","arguments":{"id":"GET /v1/workspaces/{}/reports","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
 | `{"tool":"operation_result","arguments":{"result":"<result handle>","offset":20}}` | Read more of a saved `operation_call` response, in the session that made it. |
+
+## Tool parameters
+
+For a tool's full details, call `spotultra_search` with `{"mode":"servers","server_id":"spotultra/api-operations","tool":"<tool name>"}`.
+
+- `operation_search`: `dimensions`, `offset`, `limit`, `provider`, `domain`, `area`, `method`, `effect`, `path`, `full`
+- `operation_hierarchy`: `provider`, `domain`, `area`, `method`, `effect`, `path`
+- `operation_describe`: `id`
+- `operation_form`: `id`
+- `operation_plan`: `goal`, `answers`, `expand`, `lists`
+- `operation_run`: `goal`, `answers`, `select`, `max_items`, `max_bytes`, `start_token`, `run_id`, `confirm`, `continue`, `discard`, `read`, `status`, `wait`, `cancel`
+- `operation_call`: `id`, `input`, `from_result`, `from_file`, `retry_confirmation`, `resume_token`, `lro_operation_id`, `wait_for_completion`, `select`, `max_items`, `max_bytes`, `match`
+- `operation_result`: `result`, `select`, `where`, `search`, `offset`, `max_items`, `max_bytes`
