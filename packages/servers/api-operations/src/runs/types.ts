@@ -208,6 +208,7 @@ export interface StepList {
 
 export interface Returned {
   readonly ref: string;
+  readonly text?: string;
   readonly value: JsonValue;
 }
 

@@ -6,6 +6,7 @@
   "index_close": "]",
   "root": "$root",
   "locations": {
+    "host": "host",
     "path": "path",
     "query": "query",
     "header": "header",

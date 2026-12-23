@@ -7,7 +7,9 @@ import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repea
 import { progress } from "./view-progress.js";
 import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
 import { itemOutcomes, outcomeOf } from "./progress.js";
-import { catalogConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ended } from "./codes.js";
+import { heldList, listKeys } from "./run-facts.js";
+import { catalogConfig, executionConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { conditionsView } from "./condition-sentences.js";
 import type { RunState } from "./types.js";
@@ -114,15 +116,36 @@ export function goalResults(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
   const { single } = runProjection(run);
-  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key) && step.key !== single).map((step) => {
-    const page = readView(run, { [readNames.step]: step.key });
-    return [step.key, {
-      [sections.total]: page[sections.total] ?? null, [sections.records]: page[sections.records] ?? page[sections.results] ?? [],
-      ...(page[sections.next_offset] === undefined ? {} : { [sections.next_offset]: page[sections.next_offset]! }),
-      ...(page[sections.list_complete] === false ? { [sections.list_complete]: false } : {}),
-    }] as const;
-  });
+  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key) && step.key !== single).map((step) => [step.key, recordsPage(run, step.key)] as const);
   return pages.length ? { [sections.goal_results]: Object.fromEntries(pages) } : {};
+}
+
+function recordsPage(run: RunView, key: string): JsonObject {
+  const page = readView(run, { [readNames.step]: key });
+  return {
+    [sections.total]: page[sections.total] ?? null, [sections.records]: page[sections.records] ?? page[sections.results] ?? [],
+    ...(page[sections.next_offset] === undefined ? {} : { [sections.next_offset]: page[sections.next_offset]! }),
+    ...(page[sections.list_complete] === false ? { [sections.list_complete]: false } : {}),
+  };
+}
+
+function returnedRecord(document: Readonly<Record<string, unknown>> | undefined): JsonObject | undefined {
+  const response = isObject(document?.[sections.response]) ? document[sections.response] as JsonObject : {};
+  const data = response[sections.data] ?? null;
+  const truncated = response[sections.truncated] === true;
+  const file = document?.[sections.download] === undefined || data !== null && !truncated ? {} : { [sections.download]: json(document[sections.download]) };
+  const shown = { ...(data === null ? {} : { [sections.total]: limits.singular, [sections.records]: [data] }), ...(truncated ? { [sections.truncated]: true } : {}), ...file };
+  return Object.keys(shown).length ? shown : undefined;
+}
+
+function stepResults(run: RunView): JsonObject {
+  if (!multiStepGoal(run) || !ended.includes(run.status)) return {};
+  const item = run.items![0]!;
+  const results = run.plan.steps.filter((step) => step.role === roles.goal && item.steps.get(step.key)?.outcome === executionConfig.invoke.statuses.completed).flatMap((step) => listKeys(step).flatMap((key) => {
+    const shown = heldList(run, item, key) === undefined ? returnedRecord(item.steps.get(step.key)?.result) : recordsPage(run, key);
+    return shown === undefined ? [] : [[key, shown] as const];
+  }));
+  return results.length ? { [sections.goal_results]: Object.fromEntries(results) } : {};
 }
 
 function readTargets(run: RunView): JsonObject {
@@ -152,6 +175,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...itemsView(run, targets, repeated),
     ...stepsView(run),
+    ...stepResults(run),
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...(confirmation === undefined || run.status !== statuses.needs_confirmation || typeof confirmation.digest !== "string" ? {} : { next: { if_the_person_approves: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.confirm]: confirmation.digest }, if_not: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.discard]: true } } }),

@@ -4,7 +4,7 @@ import { executorConfig } from "./config.js";
 import { object, OperationExecutorError } from "../errors.js";
 import type { ResponsePolicy } from "../projection.js";
 import type { ResolvedOperation } from "../resolve.js";
-import type { PreparedTicket, ResumeTicket, SavedResultStore } from "../state.js";
+import type { PreparedTicket, ResumeTicket, SavedResultStore, StoredTicket } from "../state.js";
 import type { TicketStore } from "../tickets.js";
 import type { UncertainWrites } from "../uncertain.js";
 import type { WriteGuardDependencies } from "../write-guard.js";
@@ -13,7 +13,7 @@ export interface ExecutorParts extends WriteGuardDependencies {
   readonly release: (ticket: PreparedTicket) => Promise<void>;
   readonly requestMember: (key: string) => string;
   readonly resumes: TicketStore<ResumeTicket>;
-  readonly results: SavedResultStore;
+  readonly results: SavedResultStore<StoredTicket>;
   readonly uncertain: UncertainWrites;
 }
 

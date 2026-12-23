@@ -1,0 +1,43 @@
+{
+  "not_run": {
+    "codes": [
+      "upstream_authentication_required",
+      "upstream_permission_required"
+    ],
+    "protocol_codes": [
+      -32700,
+      -32600,
+      -32601,
+      -32602
+    ]
+  },
+  "rejected": {
+    "statuses": [
+      400
+    ]
+  },
+  "shown_details": [
+    "resource",
+    "retry_after_ms",
+    "http_status",
+    "error_code",
+    "protocol_code",
+    "response_text",
+    "required_scopes",
+    "not_granted",
+    "scope_hint",
+    "violations"
+  ],
+  "reply": {
+    "cause": "cause",
+    "retry_question": "retry_question",
+    "write_journal_error": "write_journal_error"
+  },
+  "document": {
+    "download": "download",
+    "path": "path",
+    "response": "response",
+    "data": "data",
+    "missing": "the reply has no body."
+  }
+}

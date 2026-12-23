@@ -24,6 +24,9 @@
     },
     {
       "path": "../servers/cli"
+    },
+    {
+      "path": "../servers/query"
     }
   ]
 }

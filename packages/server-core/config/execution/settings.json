@@ -35,6 +35,17 @@
       "origins": [
         "https://graph.microsoft.com"
       ]
+    },
+    "kusto": {
+      "plane": "Kusto",
+      "resource": "kusto",
+      "origins": [],
+      "origin_patterns": [
+        {
+          "source": "^https://(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.){1,2}kusto\\.fabric\\.microsoft\\.com$",
+          "flags": "u"
+        }
+      ]
     }
   },
   "limits": {

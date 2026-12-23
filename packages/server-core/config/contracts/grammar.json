@@ -23,6 +23,7 @@
       "method",
       "path",
       "host",
+      "host_parameters",
       "path_parameters",
       "query_parameters",
       "header_parameters",

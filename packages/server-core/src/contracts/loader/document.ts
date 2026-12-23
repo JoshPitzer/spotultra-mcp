@@ -3,6 +3,7 @@ import { shared } from "../../shared/config.js";
 import { loaderConfig } from "./config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
 import { compileRequestCredentialPaths, compileSqlTokenFields, sqlTokenPaths, validateCredentialControls } from "../controls/credentials.js";
+import { validateHost } from "../controls/host.js";
 import { loadDiscriminators, loadMemberGroups, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
 import { validateSchema3RequestIdentity } from "../controls/identity.js";
 import { loadRequestBodySection } from "../descriptors/body.js";
@@ -78,9 +79,6 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
   }
 
   const host = requireString(input, KEYS.host);
-  if (!PATTERNS.host.test(host)) {
-    fail();
-  }
   const executionIdentityRaw = readOwnDataValue(input, KEYS.execution_identity);
   let executionIdentity: ExecutionIdentity | undefined;
   if (executionIdentityRaw.present) {
@@ -101,6 +99,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     }
     return loadRequestSection(context, raw.value, requestBudget);
   };
+  const hostParameters = readSection(KEYS.host_parameters);
   const pathParameters = readSection(KEYS.path_parameters);
   const queryParameters = readSection(KEYS.query_parameters);
   const headerParameters = readSection(KEYS.header_parameters);
@@ -192,6 +191,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     }
   }
   if (explicitRead && concurrency !== null) {fail();}
+  validateHost(host, hostParameters, responseVariants, concurrency);
   validateCredentialControls(
     [
       ...requestCredentialPaths.unsupported.map((entry) => entry.path),
@@ -230,6 +230,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     path,
     host,
     ...(executionIdentity === undefined ? {} : { executionIdentity }),
+    hostParameters,
     pathParameters,
     queryParameters,
     headerParameters,

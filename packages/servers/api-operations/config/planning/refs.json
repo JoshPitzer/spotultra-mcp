@@ -68,6 +68,8 @@
   "array_marker": "[]",
   "member_separator": ".",
   "file_key": "file",
+  "path_key": "path",
+  "fill_key": "fill",
   "own_list": "list",
   "own_list_separator": ":",
   "own_identity": "id",

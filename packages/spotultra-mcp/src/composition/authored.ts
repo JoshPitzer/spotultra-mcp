@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { GatewayError, isObject, redacted, type JsonObject, type SearchToolDeclaration } from "@spotultra/gateway-core";
+import { GatewayError, isObject, redacted, type JsonObject, type JsonValue, type SearchToolDeclaration } from "@spotultra/gateway-core";
 import type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 import type { ServerDataPaths } from "../data/setup.js";
+import type { ExposedTool, ExposedToolDefinition } from "../shared/exposed-tool.js";
 
 
 interface AuthoredServerRoots {
@@ -22,9 +23,24 @@ interface SpoolRegistry {
   readonly check_max_bytes: number;
 }
 
+interface UpstreamToolRequest {
+  readonly server: string;
+  readonly tool: string;
+  readonly arguments: JsonObject;
+}
+
+export type UpstreamToolReply =
+  | { readonly state: "answered"; readonly is_error: boolean; readonly content: readonly JsonValue[] }
+  | { readonly state: "failed"; readonly sent: boolean; readonly code: string; readonly message: string; readonly details: JsonObject };
+
+export interface UpstreamToolPort {
+  call(request: UpstreamToolRequest, signal?: AbortSignal): Promise<UpstreamToolReply>;
+}
+
 export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly corpus_root: string;
   readonly spool_registry?: SpoolRegistry;
+  readonly upstream_tools?: UpstreamToolPort;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
   readonly redact: (value: JsonObject) => JsonObject;
@@ -38,12 +54,20 @@ export interface StartedAuthoredServer {
   close(): Promise<void>;
 }
 
+export function exposedTool(selected: AuthoredServerPackage, server_id: string, name: string, missing: CompositionError): ExposedTool {
+  const definition = selected.exposed_tool;
+  if (definition === undefined) throw new GatewayError(missing.code, missing.message);
+  const { description, input_schema, annotations } = definition;
+  return { name, description, input_schema, annotations, target: { server_id, tool: definition.name } };
+}
+
 export interface AuthoredServerPackage {
   readonly key: string;
-  readonly takes: { readonly roots: Readonly<Record<string, string>>; readonly credentials: readonly string[] };
+  readonly takes: { readonly roots: Readonly<Record<string, string>>; readonly credentials: readonly string[]; readonly upstream_tools?: boolean };
   start(input: AuthoredServerInput): Promise<StartedAuthoredServer>;
   failure(code: string, message: string): Error;
   reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
+  readonly exposed_tool?: ExposedToolDefinition;
   readonly search_tool?: SearchToolDeclaration;
   searchSchema?(): JsonObject;
   compactSearch?(reply: JsonObject): JsonObject;
@@ -74,7 +98,7 @@ export function clientWaitLimit(waits: Readonly<Record<string, number>>, client:
   };
 }
 
-export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, waitLimit: AuthoredServerInput["wait_limit"], spoolRegistry?: SpoolRegistry): AuthoredServerInput {
+export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, waitLimit: AuthoredServerInput["wait_limit"], upstreamTools: UpstreamToolPort, spoolRegistry?: SpoolRegistry): AuthoredServerInput {
   const roots: { -readonly [field in keyof AuthoredServerRoots]?: string } = {};
   for (const [field, kind] of Object.entries(selected.takes.roots)) {
     if (!rootField(field) || !rootKind(kind, paths)) throw new GatewayError(invalid.code, invalid.message);
@@ -85,7 +109,7 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
     Object.assign(given, { [name]: credentials[name] });
   }
-  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject, wait_limit: waitLimit };
+  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), ...(selected.takes.upstream_tools === true ? { upstream_tools: upstreamTools } : {}), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject, wait_limit: waitLimit };
 }
 
 export interface SearchParts {

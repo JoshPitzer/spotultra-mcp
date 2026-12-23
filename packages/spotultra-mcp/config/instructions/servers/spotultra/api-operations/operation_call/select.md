@@ -9,4 +9,4 @@ Fields to return, up to 64. Omit to return every field.
 - A full path from `operation_form` `response_variants` `selectable_paths` is exact.
 - Applies to the record `match` returns, and carries over to `resume_token` and `lro_operation_id` calls.
 - The saved response keeps every field; `operation_result` can select differently later.
-- Error `path_not_selectable`: nothing was sent; choose from the reply's `selectable`.
+- Error `path_not_selectable`: nothing was sent; choose from the reply's `returns`, where a name inside another is joined to it with a dot.

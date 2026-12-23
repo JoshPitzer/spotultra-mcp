@@ -4,7 +4,7 @@ import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { lifecycleConfig } from "../../lifecycle/config.js";
 import { executorConfig } from "./config.js";
 import { projectResponse } from "../projection.js";
-import { attachedServiceError, errorFields } from "../service-error.js";
+import { serviceError, errorFields } from "../service-error.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
 import { store, type ResponseTarget, type StoredResponse } from "./response-storage/index.js";
 
@@ -38,7 +38,7 @@ async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: Li
 }
 
 function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<Record<string, unknown>> {
-  if (failure.response) return attachedServiceError(failure.response, parts.input.limits, parts.input.diagnostics);
+  if (failure.response) return serviceError(failure.response, parts.input.limits, parts.input.diagnostics);
   return failure.code === undefined ? {} : { code: failure.code };
 }
 

@@ -5,7 +5,8 @@
     "same_as": "same_as",
     "value": "value",
     "branch": "branch",
-    "from_record": "from_record"
+    "from_record": "from_record",
+    "returned": "returned"
   },
   "whole_set": "all",
   "set_forms": {
@@ -15,6 +16,10 @@
   },
   "from_record": {
     "set": "set",
+    "member": "member"
+  },
+  "returned": {
+    "step": "step",
     "member": "member"
   },
   "request": {

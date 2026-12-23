@@ -49,6 +49,7 @@
   "header_parameters": "header_parameters",
   "headers": "headers",
   "host": "host",
+  "host_parameters": "host_parameters",
   "initial": "initial",
   "inline_binary": "inline_binary",
   "inline_multipart_file": "inline_multipart_file",

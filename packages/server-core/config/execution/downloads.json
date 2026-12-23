@@ -1,5 +1,6 @@
 {
   "stream_json_after_bytes": 67108864,
+  "file_in_reply_max_bytes": 65536,
   "start_array": "startArray",
   "invalid_encoding_code": "ERR_ENCODING_INVALID_ENCODED_DATA",
   "disposition_header": "content-disposition",

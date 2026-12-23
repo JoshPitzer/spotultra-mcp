@@ -33,7 +33,6 @@
   "parent_gone": {
     "http_statuses": [404]
   },
-  "max_message_length": 300,
   "skip_failures": {
     "digest_marker": "continue_after_known_failures"
   },
@@ -45,10 +44,6 @@
     "flags": "u"
   },
   "location_base": "https://localhost",
-  "line_break": {
-    "source": "\\r?\\n",
-    "flags": "u"
-  },
   "message_end": {
     "source": "[.\\s]+$",
     "flags": "u"

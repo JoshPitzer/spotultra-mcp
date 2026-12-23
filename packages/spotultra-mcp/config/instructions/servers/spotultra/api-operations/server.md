@@ -2,11 +2,11 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 
 **Plan first**, for named records or more than one REST call:
 
-1. Find each operation's `id` with `operation_search`.
-2. Plan once with `spotultra_call`, to see the questions. List only the job's operations, in the order they run: the lookups that turn names into IDs are added. Planning sends nothing.
-   `{"tool":"operation_plan","arguments":{"goal":{"operations":["fabric/567"]}}}`
+1. Name each operation by its method and path, with `{}` for each ID or name: `POST /v1/workspaces/{}/folders`. Use `operation_search` only for one whose path you don't know, and send the `id` it returns.
+2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing.
+   `{"tool":"operation_plan","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]}}}`
 3. Send the same `goal` with your `answers` to `operation_run`, not to the plan again: it starts when nothing is open, and otherwise sends nothing and returns the open questions.
-   `{"tool":"operation_run","arguments":{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
+   `{"tool":"operation_run","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
 
 A read also takes `select` with the fields the person asked about, named as the plan lists them under the list's conditions, and returns every field without it. Don't search or list to check a name, its case, a table's schema or path, or whether a record exists: the run looks up each named record, asks when it finds none or several, and shows the chosen records for the person's approval before any write.
 
@@ -15,9 +15,10 @@ A read also takes `select` with the fields the person asked about, named as the 
 Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being the operation's position in `goal`: copy refs from the reply.
 
 - `questions` rows `[ref, form]`: required inputs still open. Answer every ref.
-- `optional` rows `[ref, form]`: answer those the person's words cover (a name, a setting).
+- `optional` rows `[ref, form]`: answer those the person's words cover (a name, a setting, a place). Nothing is put in one you leave out, also when an earlier step made the record: its form's `returned` then lists the step and field to answer with.
 - `forms[key]`: the answers a ref accepts, with their details; give exactly one.
 - `values[key]`: allowed values.
+- `written_lists` rows `[ref, members, files]`: lists you write yourself, such as a definition's `parts`. Answer the ref with `each`.
 - `runnable: true`: nothing is open.
 
 ## Answers
@@ -28,15 +29,32 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `from_record` rows `{set, members}`: the ID is read from a member of the record another ref names; answer that ref too. `{"from_record":{"set":"<set>","member":"<member>"}}`
 - `set` (a list key): many records; later operations repeat for each. `{"set":"all"}`, or `{"set":{"where":{"displayName":{"starts_with":"Test"}}}}`
 
+- `returned`: a value an earlier operation of the goal returns, for any input, listed in its form or not: its step and the field. `{"returned":{"step":"g1","member":"id"}}`. A required ID an earlier step returns is filled in without an answer.
+- `each` (a `written_lists` ref, or an input holding several IDs): one object per element. In a written list each member is its plain value, never `{"value":...}`, and a member under `files` takes a `file` answer; where the service takes base64 a file's bytes are encoded for you, and typed text must already be base64. `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}`, or `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`
+- `file`, where the content comes from a file: its full path, `{"file":"<path>"}`. A text in the file is replaced, everywhere and as it is, by a value an earlier step returns with `{"file":{"path":"<path>","fill":{"<text>":{"step":"g1","member":"id"}}}}`.
+
 For a reply key or a form not described here, read the planner's instructions with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations","tool":"operation_plan"}`
 
 | Call | Use it to |
 |---|---|
-| `{"tool":"operation_search","arguments":{"path":"/v1/workspaces/{}/reports"}}` | Find an operation's `id` by URL path, or by `dimensions`. |
+| `{"tool":"operation_search","arguments":{"path":"/v1/workspaces/{}/reports"}}` | Find an operation's `id` by `dimensions`, or by URL path. |
 | `{"tool":"operation_hierarchy","arguments":{"provider":"fabric"}}` | List providers, domains and areas, with counts. |
-| `{"tool":"operation_describe","arguments":{"id":"fabric/567"}}` | Get one operation in full: response, deprecations. |
+| `{"tool":"operation_describe","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get one operation in full: response, deprecations. |
 | `{"tool":"operation_run","arguments":{"goal":{…},"answers":{…}}}` | Run a plan; it stops for approval before any write. |
-| `{"tool":"operation_form","arguments":{"id":"fabric/567"}}` | Get an operation's input keys for `operation_call`. |
-| `{"tool":"operation_call","arguments":{"id":"fabric/567","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
+| `{"tool":"operation_form","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get an operation's input keys for `operation_call`. |
+| `{"tool":"operation_call","arguments":{"id":"GET /v1/workspaces/{}/reports","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
 | `{"tool":"operation_result","arguments":{"result":"<result handle>","offset":20}}` | Read more of a saved `operation_call` response, in the session that made it. |
+
+## Tool parameters
+
+For a tool's full details, call `spotultra_search` with `{"mode":"servers","server_id":"spotultra/api-operations","tool":"<tool name>"}`.
+
+- `operation_search`: `dimensions`, `offset`, `limit`, `provider`, `domain`, `area`, `method`, `effect`, `path`, `full`
+- `operation_hierarchy`: `provider`, `domain`, `area`, `method`, `effect`, `path`
+- `operation_describe`: `id`
+- `operation_form`: `id`
+- `operation_plan`: `goal`, `answers`, `expand`, `lists`
+- `operation_run`: `goal`, `answers`, `select`, `max_items`, `max_bytes`, `start_token`, `run_id`, `confirm`, `continue`, `discard`, `read`, `status`, `wait`, `cancel`
+- `operation_call`: `id`, `input`, `from_result`, `from_file`, `retry_confirmation`, `resume_token`, `lro_operation_id`, `wait_for_completion`, `select`, `max_items`, `max_bytes`, `match`
+- `operation_result`: `result`, `select`, `where`, `search`, `offset`, `max_items`, `max_bytes`

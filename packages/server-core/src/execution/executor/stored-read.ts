@@ -12,7 +12,7 @@ import { executorConfig } from "./config.js";
 import { inline, type SavedBodyDependencies } from "./response-storage/saved.js";
 
 export interface StoredReadDependencies extends SavedBodyDependencies {
-  readonly results: Pick<SavedResultStore, "read">;
+  readonly results: Pick<SavedResultStore<StoredTicket>, "read">;
   readonly resolver: Pick<OperationResolver, "load">;
 }
 

@@ -19,7 +19,7 @@ export function corpusIndexFile(): string {
 export async function corpusContent(root: string): Promise<readonly string[]> {
   const planes = [...new Set((await readInventory(root)).map((reference) => reference.provider))].sort();
   return [shared.corpus.inventory_index, shared.corpus.cli_bindings,
-    shared.corpus.cli_deployment, shared.corpus.cli_schedules, shared.corpus.cli_responses, shared.corpus.cli_queries, shared.corpus.service_errors,
+    shared.corpus.cli_deployment, shared.corpus.cli_schedules, shared.corpus.cli_responses, shared.corpus.cli_queries, shared.corpus.service_errors, shared.corpus.query_languages,
     sourcesConfig.layout.rules_file, shared.corpus.enum_directory, ...planes];
 }
 

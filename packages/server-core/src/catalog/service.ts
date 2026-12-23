@@ -11,6 +11,7 @@ import { deprecatedViews } from "./deprecated.js";
 import { retiredViews } from "./retired.js";
 import { loadPermissions } from "./permissions.js";
 import { readLabels } from "./labels.js";
+import { resolveReference } from "./request-line.js";
 import { createCatalogSearch } from "./search.js";
 import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js";
 
@@ -46,6 +47,7 @@ export async function createOperationCatalog(input: { readonly root: string }): 
     hierarchy: (filters?: CatalogFilters) => catalogHierarchy(entries, filters),
     describe: (id: string) => describeEntry(entry(id), readText),
     entry,
+    resolve: (reference: string) => resolveReference(entries, reference),
     readText,
     list: () => entries,
   };

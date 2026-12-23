@@ -1,0 +1,38 @@
+{
+  "tools": [
+    {
+      "key": "query",
+      "name": "query",
+      "exposed": true,
+      "description": "{\"language\":\"sql\",\"workspace\":\"<workspace id>\",\"resource\":\"<item id>\",\"query\":\"SELECT TOP 10 * FROM dbo.Sales\"} runs a query on one Fabric item and returns columns and rows. {\"result\":\"<result>\",\"offset\":100} reads more of that result without running it again. A statement runs at once: before one that changes data, show the person the statement and get a clear yes.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "language": { "type": "string", "enum": ["sql", "kql", "dax"], "description": "sql: warehouse, lakehouse or SQL endpoint. kql: KQL database. dax: semantic model." },
+          "workspace": { "type": "string", "format": "uuid", "description": "The item's workspace ID." },
+          "resource": { "type": "string", "format": "uuid", "description": "The item's ID; for kql the KQL database, not its Eventhouse." },
+          "query": { "type": "string", "minLength": 1, "description": "The statement, in that language." },
+          "retry_confirmation": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "From a reply with retry_question, after the person agrees to send the same statement again." },
+          "result": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "The result of an earlier reply, instead of a query." },
+          "table": { "type": "integer", "minimum": 1, "description": "Which table, when the reply lists tables. Default 1." },
+          "select": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" }, "description": "Column names to return." },
+          "where": {
+            "type": "array",
+            "description": "[{\"column\":\"Region\",\"equals\":\"East\"}]: rows meeting every condition; contains matches part of a text, any case.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["column"],
+              "properties": { "column": { "type": "string" }, "equals": { "type": ["string", "number", "boolean", "null"] }, "contains": { "type": "string", "minLength": 1 } },
+              "oneOf": [{ "required": ["equals"] }, { "required": ["contains"] }]
+            }
+          },
+          "offset": { "type": "integer", "minimum": 0, "description": "First row to return; send next_offset." },
+          "limit": { "type": "integer", "minimum": 1, "description": "Rows in this reply. Default {default_rows}." }
+        }
+      },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import { dataConfig } from "../data/config.js";
 import type { Spool } from "../data/spool.js";
 import { hostPrivateServer, type HostWire, type PrivateServerHandle } from "../hosting/private-http.js";
 import { programFor } from "../shared/launcher.js";
-import { authoredInput, type AuthoredServerInput, type AuthoredServerPackage, type StartedAuthoredServer } from "./authored.js";
+import { authoredInput, type AuthoredServerInput, type AuthoredServerPackage, type StartedAuthoredServer, type UpstreamToolPort } from "./authored.js";
 import { compositionConfig } from "./config.js";
 
 const { codes } = compositionConfig.errors;
@@ -32,12 +32,13 @@ interface HostedServerStarterInput {
   readonly stopped: () => boolean;
   readonly dataRequired: () => Promise<GatewayError | undefined>;
   readonly waitLimit: AuthoredServerInput["wait_limit"];
+  readonly upstreamTools: UpstreamToolPort;
   readonly spool: Spool | undefined;
   readonly hostWire: HostWire;
   readonly credential: () => string;
 }
 
-export function createHostedServerStarter({ configuration, credentials: { invocationFor, credentialsFor }, stopped, dataRequired, waitLimit, spool, hostWire, credential }: HostedServerStarterInput): (entry: HostedServer) => Promise<StartedServer> {
+export function createHostedServerStarter({ configuration, credentials: { invocationFor, credentialsFor }, stopped, dataRequired, waitLimit, upstreamTools, spool, hostWire, credential }: HostedServerStarterInput): (entry: HostedServer) => Promise<StartedServer> {
   const failures = configuration.settings.authored_composition.errors;
   const hostSettings = configuration.settings.authored_host;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
@@ -60,7 +61,7 @@ export function createHostedServerStarter({ configuration, credentials: { invoca
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, upstreamTools, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped()) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;

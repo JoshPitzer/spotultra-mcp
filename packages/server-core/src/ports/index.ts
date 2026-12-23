@@ -1,6 +1,7 @@
 import type { DelegatedScopes } from "../shared/permissions.js";
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { InvocationContext } from "../shared/identity.js";
+import type { JsonObject, JsonValue } from "../shared/json.js";
 import type { Sleep } from "../shared/wait.js";
 import type { LifecycleLimits, LongRunningPolicy } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
@@ -38,6 +39,7 @@ export interface ProviderPolicy {
   readonly plane: string;
   readonly resource: string;
   readonly origins: readonly string[];
+  readonly origin_patterns?: readonly { readonly source: string; readonly flags: string }[];
   readonly optional?: boolean;
   readonly location_hosts?: readonly { readonly source: string; readonly flags: string }[];
 }
@@ -139,6 +141,9 @@ export interface ServiceDiagnostics {
     readonly detail_member: string;
     readonly value_member: string;
     readonly analysis_services_code: string;
+    readonly error_path: readonly string[];
+    readonly message_code: string;
+    readonly markup: { readonly source: string; readonly flags: string };
   };
 }
 
@@ -161,6 +166,20 @@ export interface OperationExecutorInput {
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: Sleep;
+}
+
+export interface UpstreamToolRequest {
+  readonly server: string;
+  readonly tool: string;
+  readonly arguments: JsonObject;
+}
+
+export type UpstreamToolReply =
+  | { readonly state: "answered"; readonly is_error: boolean; readonly content: readonly JsonValue[] }
+  | { readonly state: "failed"; readonly sent: boolean; readonly code: string; readonly message: string; readonly details: JsonObject };
+
+export interface UpstreamToolPort {
+  call(request: UpstreamToolRequest, signal?: AbortSignal): Promise<UpstreamToolReply>;
 }
 
 interface CapabilityMetrics {

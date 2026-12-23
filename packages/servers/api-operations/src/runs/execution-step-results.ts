@@ -1,4 +1,4 @@
-import { bindings, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, fileFills, type PlanStep } from "../planning/execution-contract.js";
 import { executionConfig, interleave, shared, type InvocationOutcome } from "@spotultra/server-core";
 import type { ProgressItem, StepResultsCapability } from "./state.js";
 import { runsConfig } from "./config.js";
@@ -54,11 +54,14 @@ export class RunStepResults {
     if (result === undefined) return;
     const values: Returned[] = [];
     for (const input of this.run.plan.inputs) {
-      if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
-      try {
-        const value = this.tokens.extract(input, goal.key, input.binding.returns, result);
-        if (handable(value)) values.push({ ref: input.ref, value });
-      } catch { continue; }
+      const handed = input.binding?.kind === bindings.hand_over ? [input.binding] : fileFills(input.binding);
+      for (const entry of handed) {
+        if (entry.step !== goal.key) continue;
+        try {
+          const value = this.tokens.extract(input, goal.key, entry.returns, result);
+          if (handable(value)) values.push({ ref: input.ref, ...("text" in entry ? { text: entry.text } : {}), value });
+        } catch { continue; }
+      }
     }
     if (values.length) result.returned = values;
   }

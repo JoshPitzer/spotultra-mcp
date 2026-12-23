@@ -3,7 +3,7 @@ import type { BodyFile, StreamedBody } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { digestHex, runningDigest } from "../shared/digest.js";
 import { executionConfig } from "./config.js";
-import { contentWriter } from "./content.js";
+import { contentWriter, fillingWriter } from "./content.js";
 import { OperationExecutorError } from "./errors.js";
 
 export interface Sending {
@@ -54,7 +54,7 @@ export async function* fileBody(input: OperationExecutorInput, body: StreamedBod
   for (const part of body.parts) {
     if (part instanceof Uint8Array) { sending.bytes += part.byteLength; yield part; continue; }
     const digest = runningDigest();
-    const writing = contentWriter(part.written);
+    const writing = part.fill === undefined ? contentWriter(part.written) : fillingWriter(part.written, part.fill);
     let read = 0;
     let last: Uint8Array | undefined;
     try {

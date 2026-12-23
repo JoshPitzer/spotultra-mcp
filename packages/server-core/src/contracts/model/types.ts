@@ -388,6 +388,7 @@ export interface LoadedOperationContract {
   readonly path: string;
   readonly host: string;
   readonly executionIdentity?: ExecutionIdentity;
+  readonly hostParameters?: RequestSection | null;
   readonly pathParameters?: RequestSection | null;
   readonly queryParameters?: RequestSection | null;
   readonly headerParameters?: RequestSection | null;

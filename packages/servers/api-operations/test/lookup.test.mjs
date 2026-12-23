@@ -10,6 +10,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { candidateRows, runQuestions, settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { offeredNames } from "./support/field-tree.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -396,5 +397,6 @@ test("a name given as the principal's ID is refused when the plan is made, with 
   assert.match(refused.message, /directory lookup is not enabled for that kind of principal\. There are two ways forward/u);
   const on = await setup(t, both);
   const enabled = await refusal(on.plan(grant(asKind("Group", named))));
-  assert.match(enabled.message, /it is not in the format the input takes \(uuid\)\. To name the principal instead of giving its ID, answer with match on one of: displayName, mail/u);
+  assert.match(enabled.message, /it is not in the format the input takes \(uuid\)\. To name the principal instead of giving its ID, answer with match on one of the names under members/u);
+  assert.deepEqual(offeredNames(enabled), ["displayName", "mail"]);
 });

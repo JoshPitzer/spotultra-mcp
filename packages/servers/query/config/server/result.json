@@ -1,0 +1,8 @@
+{
+  "content_type": "text",
+  "reply": {
+    "error": "error",
+    "code": "code",
+    "message": "message"
+  }
+}

@@ -31,7 +31,7 @@ const archive = {
   "g1/body:displayName": { value: "Archive" },
 };
 
-const archiveAll = { ...archive, "g2/body:items": { set: { where: { type: "report" } } } };
+const archiveAll = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/body:items": { set: { where: { type: "report" } } } };
 
 test("a goal can expand past 64 steps and its final write still needs confirmation", async () => {
   const { invoker, start } = setup(listHandlers());
@@ -236,6 +236,22 @@ test("a pending confirmation can be discarded: nothing is sent, its writes are r
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
   await assert.rejects(call({ run_id: pending.run_id, discard: true }), { code: "run_not_waiting" });
   assert.equal(deletedReports(invoker).length, 0);
+});
+
+test("a large set keeps the whole of what Microsoft said about a failure, for a refused request and for work that failed later", async () => {
+  const records = Array.from({ length: largeSet + 9 }, (_, index) => ({ id: `a-${index}`, name: `Report ${index}` }));
+  const said = `The first line.\n${"x".repeat(20000)}\nThe last line.`;
+  const error = { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: said };
+  for (const [state, outcome] of Object.entries({
+    refused: { status: "failed", sent: true, http_status: 403, error },
+    failed_later: { status: "failed", sent: true, http_status: 200, result: { operation_error: error } },
+  })) {
+    const { start, call } = setup(deleteHandlers([records[0].id], records, outcome));
+    const pending = await continuePaused(call, await start(deleteGoal, deleteAll));
+    const done = await continuePaused(call, await call({ run_id: pending.run_id, confirm: pending.confirmation.digest }));
+    const { not_completed: [entry] } = await call({ run_id: done.run_id, read: { not_completed: true } });
+    assert.deepEqual([entry.item, entry.failures[0].error_message], [records[0].name, said], state);
+  }
 });
 
 test("discarding the second confirmation of a staged run leaves the first stage's write as it is and says so", async () => {

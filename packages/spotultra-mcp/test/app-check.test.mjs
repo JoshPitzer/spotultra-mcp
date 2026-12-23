@@ -93,7 +93,7 @@ test("app check names each wrong setting, each missing required permission, the 
   ]);
   assert.deepEqual(reply.json.required_missing, [
     { api: "fabric", permission: fabric[0], id: idOf("fabric", fabric[0]) },
-    ...api("sql").scopes.user.map((scope) => ({ api: "sql", permission: scope, id: idOf("sql", scope) })),
+    ...["sql", "kusto"].flatMap((key) => api(key).scopes.user.map((scope) => ({ api: key, permission: scope, id: idOf(key, scope) }))),
   ]);
   assert.deepEqual(reply.json.optional_present, [
     ...api("fabric").scopes.admin.map((scope) => ({ api: "fabric", permission: scope, id: idOf("fabric", scope) })),

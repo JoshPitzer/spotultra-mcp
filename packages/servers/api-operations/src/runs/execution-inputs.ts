@@ -1,4 +1,4 @@
-import { atIndex, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { atIndex, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
@@ -11,7 +11,7 @@ import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./t
 import { assemble, FileReference, ownViolations, splitFiles, type MemberValue } from "./values.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import type { RunTokens } from "./tokens.js";
+import { handedScalar, type RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import { executionInput, executionHeld, executionGoals, executionAccepted } from "./execution-facts.js";
 import { executionViolationsSay } from "./execution-failures.js";
@@ -101,8 +101,8 @@ export class RunInputs {
     switch (binding.kind) {
       case bindings.value: return binding.value;
       case bindings.token: return this.tokens.token(binding.token, input.ref).value;
-      case bindings.file: return new FileReference(binding.path);
-      case bindings.files: return binding.paths.map((path) => new FileReference(path));
+      case bindings.file: return this.fileReference(input, binding, item, evaluation);
+      case bindings.files: return binding.files.map((use) => this.fileReference(input, use, item, evaluation));
       case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input, binding.step)).value;
       case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : this.selections.selectedAt(input.ref, item)?.identities;
       case bindings.elements: case bindings.defaulted: return this.elements(input, binding.value, binding.lookups, item);
@@ -243,9 +243,19 @@ export class RunInputs {
     return found.many ? values : values[0];
   }
 
-  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
+  private fileReference(input: PlanInput, { path, fill }: FileUse, item: RunItemView | undefined, evaluation: InputEvaluation): FileReference {
+    if (fill === undefined) return new FileReference(path);
+    return new FileReference(path, Object.fromEntries(Object.entries(fill).map(([text, { step, returns }]) => {
+      const value = this.handedOver(input, step, returns, undefined, item, evaluation, text);
+      if (value instanceof StandIn) return [text, text];
+      if (!handedScalar(value)) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_not_text, [JSON.stringify(text), input.ref, step]));
+      return [text, String(value)];
+    })));
+  }
+
+  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation, text?: string): Resolved {
     const result = executionHeld(this.run, item, producer);
-    const saved = result?.returned?.find((entry) => entry.ref === input.ref);
+    const saved = result?.returned?.find((entry) => entry.ref === input.ref && entry.text === text);
     if (saved !== undefined) return saved.value;
     if (evaluation instanceof RehearsalEvaluation && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
     if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
@@ -294,7 +304,7 @@ export class RunInputs {
         catch { entries = undefined; }
         if (entries === undefined || evaluation.incomplete) continue;
         const entry = this.deps.corpus.operation(goal.operation)!;
-        const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.catalog.slots(goal.operation)), executionConfig.files.key) });
+        const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.catalog.slots(goal.operation)), executionConfig.files) });
         if (!("error" in attempt)) { this.deps.invoker.release(attempt.composed); continue; }
         const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
         const own = ownViolations(violations, evaluation.substituted, await this.catalog.slots(goal.operation));

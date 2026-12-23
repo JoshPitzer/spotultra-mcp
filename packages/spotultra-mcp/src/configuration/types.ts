@@ -16,6 +16,8 @@ export type { OnboardingStep } from "./onboarding.js";
 
 interface OfferedServer {
   readonly id: string;
+  readonly exposed_as?: string;
+  readonly instructions?: string;
   readonly name: string;
   readonly description: string;
   readonly keywords: readonly string[];
@@ -134,19 +136,20 @@ interface InstructionsFiles {
   readonly sources: Readonly<Record<"offline" | "live", string>>;
   readonly arguments: Readonly<Record<"mode" | "source" | "server_id" | "tool" | "parameter" | "context", string>>;
   readonly live: LiveInstructions;
-  readonly reply: Readonly<Record<"server_id" | "tool" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "sources" | "field" | "accepted_fields" | "source" | "description" | "parameter_schemas" | "tool_schema", string>>;
+  readonly reply: Readonly<Record<"server_id" | "tool" | "tool_instructions" | "instructions" | "parameters" | "tools" | "servers" | "not_available" | "available" | "modes" | "sources" | "field" | "accepted_fields" | "source" | "description" | "parameter_schemas" | "tool_schema", string>>;
   readonly errors: Readonly<Record<"mode_invalid" | "source_invalid" | "not_accepted" | "server_unknown" | "tool_unknown" | "parameter_unknown" | "instructions_unavailable", { readonly code: string; readonly message: string }>>;
 }
 
 export interface RuntimeSettings {
   readonly instructions: string;
-  readonly instructions_servers: readonly string[];
+  readonly instructions_server: string;
+  readonly instructions_server_separator: string;
   readonly instructions_separator: string;
   readonly tool: { readonly name: string; readonly description: string; readonly annotations: Record<string, boolean> };
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;
-  readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[] };
+  readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[]; readonly listed: readonly string[] };
   readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
@@ -200,9 +203,10 @@ export interface RuntimeSettings {
     readonly catalog_state: DataState;
   };
   readonly authored_composition: {
-    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
+    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "no_exposed_tool" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
       readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
       readonly close_incomplete: { readonly message: string };
+      readonly token_unavailable: { readonly message: string };
     };
     readonly source: NonNullable<UpstreamDefinition["source"]>;
     readonly failed_outcome: PromiseRejectedResult["status"];

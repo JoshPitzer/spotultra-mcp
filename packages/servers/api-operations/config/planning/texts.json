@@ -221,7 +221,6 @@
     " is in a list that is read under each record of the set ",
     " so one lookup cannot find it for all of them. Name one record where the set is, or give this record by a set as well where its input takes one, or plan each record of the set as its own run."
   ],
-  "unchecked_remedy": "Nothing in this plan checks this value: confirm it with the person.",
   "child_member_label": [
     "",
     " (",
@@ -237,10 +236,5 @@
   "lookup_list_ask": [
     "Which list holds the record named for ",
     "? The answer fits several lists; answer with branch, the value of one of the offered branches."
-  ],
-  "lookup_list_names": [
-    "",
-    " holds: ",
-    ""
   ]
 }

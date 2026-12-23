@@ -4,6 +4,32 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-22
+
+### Breaking
+
+- This build reads the operations corpus that adds the `kusto` operations, contracts that take their host as an input, and the query language file. Update the MCP and corpus together and restart the client. An earlier build refuses that corpus.
+- Sign-in covers a fifth resource, `kusto`, which only KQL needs. An Entra app of your own needs the Azure Data Explorer `user_impersonation` permission for it; the sign-in problems page of `onboarding` says how to add it and sign in to `kusto`.
+
+### Added
+
+- `spotultra_query` runs SQL, KQL or DAX on one item, given its workspace and item IDs, and returns columns and rows. Paging, column choice and row filters read the saved result and never run the statement again. A statement whose outcome is unknown is recorded and is not sent again without a confirmation.
+- An operation can be named by its method and path, such as `GET /v1/workspaces/{}/reports`, wherever an operation ID is taken. A path that several current operations share, or that only retired or deprecated ones hold, is refused with the operations it could mean.
+- An answer can take `returned`: the step and field of a value an earlier operation of the run returns. A file takes `fill`, texts in it that such values replace. A text the file does not hold stops the run before the first write.
+
+### Changed
+
+- All the writes of a job can be planned in one goal, and a run of several operations returns what each completed step returned under `goal_results`.
+- An optional input is no longer filled from an earlier step on its own. The plan lists the steps and fields that can fill it, and an answer asks for one.
+- A JSON file an operation returns is also in the reply when it is small enough. It is still saved.
+- An error that offers field names gives all of them as a tree, under `returns` for what a step or operation returns and `members` for the names an answer may use.
+- An error from Microsoft's REST APIs keeps its whole code, message and text, in runs and in single calls. Every violation of a request is reported at once.
+- The server instructions say what each Microsoft server is for, and the page of a server with one tool includes that tool's page.
+
+### Fixed
+
+- A server disabled in the profile is no longer listed or described.
+
 ## 0.6.0 — 2026-12-21
 
 ### Breaking

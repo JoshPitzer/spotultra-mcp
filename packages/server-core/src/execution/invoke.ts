@@ -24,7 +24,7 @@ import { verifyLinkedDigests } from "./links.js";
 import { dispatchWrite, headerTracking, withVerifiedPoll } from "./write-guard.js";
 import { appliedWrite, followedWrite, requestDigest, uncertainOutcome, writeKey, decision } from "./uncertain.js";
 import { withScopeAdvice } from "./scopes.js";
-import { attachedServiceError } from "./service-error.js";
+import { serviceError } from "./service-error.js";
 
 const codes = executionConfig.codes;
 const settings = executionConfig.invoke;
@@ -58,7 +58,7 @@ function retryAfter(input: OperationExecutorInput, value: unknown): number | und
 
 function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadStop {
   const failed = result.failed_page;
-  const pageError = failed?.response !== undefined ? attachedServiceError(failed.response, input.limits, input.diagnostics) : failed?.code !== undefined ? { code: failed.code } : undefined;
+  const pageError = failed?.response !== undefined ? serviceError(failed.response, input.limits, input.diagnostics) : failed?.code !== undefined ? { code: failed.code } : undefined;
   const wait = retryAfter(input, pageError?.retry_after);
   return {
     reason: result.stop_reason, pages: result.pages_fetched ?? 0, throttled: failed?.response?.status === settings.throttled_status,
@@ -74,7 +74,7 @@ function projected(project: Record<string, unknown>, local: ExecutorParts, ticke
 function reviewDigest(ticket: ComposedTicket, displayDigest: string): string {
   const { body, headers, method, url } = ticket.request;
   const content = isStreamed(body)
-    ? body.parts.map((part) => part instanceof Uint8Array ? digestHex(part) : [part.location, part.bytes, part.sha256, part.written, part.wire_bytes])
+    ? body.parts.map((part) => part instanceof Uint8Array ? digestHex(part) : [part.location, part.bytes, part.sha256, part.written, part.wire_bytes, ...(part.fill === undefined ? [] : [Object.entries(part.fill)])])
     : body === undefined ? null : digestHex(body);
   return digestHex(JSON.stringify([ticket.operation.entry.contract_sha256, Object.entries(ticket.linked).sort(), method, url, headers, content, displayDigest]));
 }

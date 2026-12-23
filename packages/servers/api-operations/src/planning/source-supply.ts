@@ -1,9 +1,9 @@
 import { matchNames } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isArrayMember, isUnder, shortMember, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, addressParts, interleave, isArrayMember, isUnder, shortMember, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { ProposedBinding } from "./types.js";
+import type { PlanInput, ProposedBinding, ReturnedField } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanConditions } from "./build-conditions.js";
@@ -16,8 +16,14 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 const { texts } = planningConfig;
 const answered = { answered: true } as const;
 
+type HandOver = NonNullable<IdentitySource["handed_over_by"]>[number];
+
+function shortReturned(handOver: HandOver): string {
+  return addressParts(handOver[KEYS.returns]).path;
+}
+
 interface Producing {
-  readonly usable: readonly NonNullable<IdentitySource["handed_over_by"]>[number][];
+  readonly usable: readonly HandOver[];
   readonly producers: readonly string[];
 }
 
@@ -31,6 +37,7 @@ interface SourceSupplyContext {
   readonly compiler: Pick<PlanConditions, "conditions">;
   readonly relations: Pick<PlanInputRelations, "deferHandOverContext">;
   readonly proposals: ProposedBinding[];
+  readonly offers: Map<string, readonly ReturnedField[]>;
 }
 
 export class SourceSupply {
@@ -44,23 +51,32 @@ export class SourceSupply {
   }
 
   suppliable(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean): boolean {
-    return this.producing(context, member, required, source, acceptsList).producers.length > 0 || this.ports.graph.holds(context, source);
+    return required && this.producing(context, member, required, source, acceptsList).producers.length > 0 || this.ports.graph.holds(context, source);
+  }
+
+  handOver(context: StepContext, member: ValueMember, required: boolean, step: string, handOver: HandOver, stated: Partial<PlanInput> = {}): void {
+    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) }, ...stated }));
+    const handOverContext = handOver[KEYS.context];
+    if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
+  }
+
+  returnedBy(source: IdentitySource, { step, member }: ReturnedField): HandOver | undefined {
+    return (source[KEYS.handed_over_by] ?? []).find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)?.operation && [entry[KEYS.returns], shortReturned(entry)].includes(member) && (entry[KEYS.unbound] ?? []).length === 0);
   }
 
   async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
     const key = ref(context.key, member[KEYS.member]);
     const { usable, producers } = this.producing(context, member, required, source, acceptsList);
     const override = { match: matchNames(source), ...(member[KEYS.kind] === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]) } : {}) };
-    if (producers.length === 1) {
+    if (!required && producers.length) {
+      if (!member[KEYS.member].includes(planningConfig.refs.element_list_marker)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!) })));
+    } else if (producers.length === 1) {
       const step = producers[0]!;
       const handOver = usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!;
-      this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
-      const handOverContext = handOver[KEYS.context];
-      if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
+      this.handOver(context, member, required, step, handOver);
       this.ports.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override });
       return true;
-    }
-    if (producers.length > 1) {
+    } else if (producers.length > 1) {
       this.ports.registry.record(baseInput(context, member, required, states.blocked));
       this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
       return true;

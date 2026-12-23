@@ -1,0 +1,10 @@
+{
+  "operations": "operations",
+  "choice": {
+    "id": "id",
+    "operation": "operation",
+    "description": "description",
+    "selector": "selector",
+    "says": "says"
+  }
+}

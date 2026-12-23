@@ -1244,6 +1244,19 @@
       ]
     },
     {
+      "app_id": "2746ea77-4702-4b45-80ca-3c97e680e8b7",
+      "name": "Azure Data Explorer",
+      "read_on": "2026-12-22",
+      "scopes": [
+        {
+          "id": "00d678f0-da44-4b12-a6d6-c98bcfd1c5fe",
+          "value": "user_impersonation",
+          "type": "User",
+          "enabled": true
+        }
+      ]
+    },
+    {
       "app_id": "00000003-0000-0000-c000-000000000000",
       "name": "Microsoft Graph",
       "scopes": [

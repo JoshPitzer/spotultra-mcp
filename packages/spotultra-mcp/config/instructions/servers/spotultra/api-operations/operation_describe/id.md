@@ -1,10 +1,10 @@
-The operation to describe: `<provider>/<number>`.
+The operation to describe: its method and path with `{}` for each ID or name, or `<provider>/<number>`.
 
 ```json
-{"id":"fabric/567"}
+{"id":"GET /v1/workspaces/{}/reports"}
 {"id":"fabric/58"}
 ```
 
-- From an `operation_search` item's `id`, or a `replaced_by[].id` from a `retired` or `deprecated` record.
+- An ID comes from an `operation_search` item's `id`, or a `replaced_by[].id` from a `retired` or `deprecated` record.
 - A retired id returns its record and `retired`, with no `form`: describe the `replaced_by[].id` that fits the task.
-- Error `operation_not_found`: no such id; search again.
+- Errors: `operation_not_found`: no such operation; search for it. `operation_ambiguous`: send the `id` of the one in `operations` that fits. `operation_not_current`: use the replacement `operations` names.

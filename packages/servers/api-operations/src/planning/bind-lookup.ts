@@ -6,7 +6,7 @@ import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type Identi
 import { bindings, choiceStatuses, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet, setWhere } from "./request.js";
-import type { Answer, ElementLookup, MemberForms, SelectSpec } from "./types.js";
+import type { Answer, ElementLookup, MemberForms, Remedy, SelectSpec } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
@@ -196,7 +196,7 @@ export class LookupBindings {
     return true;
   }
 
-  private check(context: StepContext, member: ValueMember, key: string, answer: ElementAnswer, exact: boolean, remedy: string): void {
+  private check(context: StepContext, member: ValueMember, key: string, answer: ElementAnswer, exact: boolean, remedy: Remedy): void {
     const stated = statedLeaves(answer.value, answer.matches);
     if (answer.matches.length && context.form.takesArray?.(member[KEYS.member]) === true) checkStatedItems(context, member, key, stated, exact, remedy);
     else checkStated(context, member, key, answer.value, stated, exact, remedy);

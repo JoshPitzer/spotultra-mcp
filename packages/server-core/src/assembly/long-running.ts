@@ -5,6 +5,7 @@ import { executorSettings } from "../execution/index.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { LongRunningPolicy, TrackingRead } from "../lifecycle/index.js";
 import { acceptedValues, readCorpusEnum } from "../requests/index.js";
+import { admitsOrigin } from "../execution/origins.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -26,7 +27,7 @@ async function trackingRead(catalog: OperationCatalog, entry: CatalogEntry) {
   const contract = loadOperationContractJson(text, executorSettings.contract);
   const { plane, spotultraId, host, path, operation: name, responseVariants, lifecycleTracking } = contract;
   const provider = Object.values(executorSettings.providers).find(candidate => candidate.plane === plane);
-  if (!provider || !provider.origins.includes(shared.http.origin_prefix + host)) invalid();
+  if (!provider || !admitsOrigin(provider, shared.http.origin_prefix + host)) invalid();
   const parameters = contract.pathParameters?.members;
   const parameter = parameters?.[0];
   const variables = path.split(shared.paths.separator).filter(part => placeholder.test(part));

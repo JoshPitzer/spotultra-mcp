@@ -1,0 +1,20 @@
+{
+  "default_rows": 100,
+  "default_rows_marker": "{default_rows}",
+  "first_table": 1,
+  "file_name": "result.json",
+  "rows_member": "rows",
+  "file_unread": "its saved file is missing or was changed.",
+  "reply": {
+    "result": "result",
+    "columns": "columns",
+    "types": "types",
+    "rows": "rows",
+    "total": "total",
+    "matched": "matched",
+    "next_offset": "next_offset",
+    "may_be_cut": "may_be_cut",
+    "tables": "tables",
+    "table": "table"
+  }
+}

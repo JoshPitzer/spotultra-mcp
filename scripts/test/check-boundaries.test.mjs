@@ -171,6 +171,6 @@ test("an empty source workspace preserves the success output", async (t) => {
   const result = spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: root, encoding: "utf8" });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, "Package boundaries verified for 7 packages.\n");
+  assert.equal(result.stdout, "Package boundaries verified for 8 packages.\n");
   assert.equal(result.stderr, "");
 });

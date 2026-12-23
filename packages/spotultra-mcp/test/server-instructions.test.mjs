@@ -34,10 +34,10 @@ async function folders(t) {
   return serverInstructions({ settings: { instructions_files: files }, package_root: join(root, "package"), corpus_root: join(root, "corpus") });
 }
 
-test("a server_id alone returns that server's server.md", async (t) => {
+test("a server_id alone returns that server's server.md, with the tool.md of its only tool", async (t) => {
   const call = await folders(t);
   assert.deepEqual(await call({ server_id: own }), { server_id: own, instructions: "# api-operations" });
-  assert.deepEqual(await call({ server_id: "microsoft/powerbi" }), { server_id: "microsoft/powerbi", instructions: "# powerbi" });
+  assert.deepEqual(await call({ server_id: "microsoft/powerbi" }), { server_id: "microsoft/powerbi", instructions: "# powerbi", tool: "ExecuteQuery", tool_instructions: "# execute" });
 });
 
 test("a tool returns its tool.md, for a package server and a corpus server alike", async (t) => {

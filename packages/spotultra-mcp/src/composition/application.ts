@@ -13,8 +13,10 @@ import { dataLocationState } from "../data/status.js";
 import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
+import { queryServer } from "@spotultra/server-query";
+import type { ExposedTool } from "../shared/exposed-tool.js";
 import { createOperationalStatus } from "../onboarding/operational.js";
-import { clientWaitLimit, searchParts, type AuthoredServerPackage, type SearchParts } from "./authored.js";
+import { clientWaitLimit, exposedTool, searchParts, type AuthoredServerPackage, type SearchParts } from "./authored.js";
 import { createAuthoredCredentialAdapter } from "../credentials/authored.js";
 import { compositionConfig } from "./config.js";
 import { search as searchRequired } from "../server/config.js";
@@ -29,6 +31,7 @@ import { createApplicationProvider } from "./provider.js";
 import { corpusInspector } from "./corpus.js";
 import { createHostedServerStarter, type HostedServer } from "./hosted.js";
 import { serverDirectory } from "./directory.js";
+import { createUpstreamTools } from "./upstream-tools.js";
 
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
@@ -39,6 +42,7 @@ export interface Application {
   readonly authentication: Authentication;
   readonly instructions: string;
   readonly dimensions_schema: JsonObject;
+  readonly exposed_tools: readonly ExposedTool[];
   compactSearch(reply: JsonObject): JsonObject;
   readonly spool?: Spool;
   status(): Promise<JsonObject>;
@@ -46,7 +50,7 @@ export interface Application {
   close(): Promise<void>;
 }
 
-const serverPackages: readonly AuthoredServerPackage[] = [apiOperationsServer, cliServer];
+const serverPackages: readonly AuthoredServerPackage[] = [apiOperationsServer, cliServer, queryServer];
 
 export function createLocalAuthentication(configuration: ApplicationConfiguration): Authentication {
   const { mode, tenant_id, client_id } = configuration.authentication;
@@ -100,12 +104,15 @@ export async function createApplication(configuration: ApplicationConfiguration,
   });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   let search: SearchParts | undefined;
+  const exposedTools: ExposedTool[] = [];
   for (const { package: selected, metadata } of hosted.values()) {
     if ("gateway" in metadata) continue;
     const parts = searchParts(selected, { schema: searchRequired.search_schema_missing, compaction: searchRequired.search_compaction_missing });
     search ??= parts;
     const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
-    definitions.push({ ...metadata, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
+    const { exposed_as: exposedAs, instructions: _instructions, ...described } = metadata;
+    if (exposedAs !== undefined) exposedTools.push(exposedTool(selected, metadata.id, exposedAs, failures.no_exposed_tool));
+    definitions.push({ ...described, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
   }
   if (search === undefined) throw new GatewayError(searchRequired.search_schema_missing.code, searchRequired.search_schema_missing.message);
   const { dimensions_schema: dimensionsSchema, compactSearch } = search;
@@ -123,15 +130,16 @@ export async function createApplication(configuration: ApplicationConfiguration,
     if (refused !== undefined) throw refused;
   }
 
-  const start = createHostedServerStarter({ configuration, credentials, stopped: () => stopped, dataRequired, waitLimit, spool, hostWire, credential });
-
-  const client = createUpstreamProvider({
-    identity: configuration.identity,
-    credentials: authentication,
-    limits: configuration.settings.upstream_limits,
-    transport: configuration.settings.upstream_transport,
+  const connection = { identity: configuration.identity, credentials: authentication, limits: configuration.settings.upstream_limits, transport: configuration.settings.upstream_transport };
+  const microsoft = createUpstreamProvider({
+    ...connection,
     allowed_origins: [...new Set([...Object.values(configuration.settings.endpoint_policy.resources).flat(), ...configuration.settings.endpoint_policy.public_origins])],
     allowed_origin_patterns: Object.values(configuration.settings.endpoint_discovery).flatMap((entry) => entry.origins),
+    allowed_loopback_hosts: [],
+  });
+  const spotultra = createUpstreamProvider({
+    ...connection,
+    allowed_origins: [],
     allowed_loopback_hosts: configuration.settings.endpoint_policy.private_hosts,
     ...(spool === undefined ? {} : { private_headers: (): Readonly<Record<string, string>> => {
       const scope = spool.current();
@@ -146,8 +154,12 @@ export async function createApplication(configuration: ApplicationConfiguration,
 
   const discovery = createEndpointDiscovery({ settings: configuration.settings, credentials: authentication, connection_key: composition.connection_key });
 
-  const upstream = createApplicationProvider({ settings: configuration.settings, client, discovery, hosted, start, waiting,
+  const upstream = createApplicationProvider({ settings: configuration.settings, clients: { microsoft, spotultra }, discovery, hosted, start: (entry) => start(entry), waiting,
     stopped: () => stopped, stop: () => { stopped = true; }, spool });
+  const routing = { limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration) };
+  const upstreamTools = createUpstreamTools(createGateway({ ...routing, definitions: configuration.definitions }));
+  const start = createHostedServerStarter({ configuration, credentials, stopped: () => stopped, dataRequired, waitLimit, upstreamTools, spool, hostWire, credential });
+
   function credential(): string {
     return randomBytes(composition.credential_bytes).toString(composition.credential_encoding as BufferEncoding);
   }
@@ -188,7 +200,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   try {
-    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), directory: serverDirectory(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
+    const inner = createGateway({ ...routing, definitions, directory: serverDirectory(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
         await dataReady();
@@ -213,7 +225,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       return closing;
     };
     const identify = (client: string | undefined): void => { clientName = client; };
-    return { gateway, authentication, instructions, dimensions_schema: dimensionsSchema, compactSearch, ...(spool === undefined ? {} : { spool }), status, identify, close };
+    return { gateway, authentication, instructions, dimensions_schema: dimensionsSchema, exposed_tools: exposedTools, compactSearch, ...(spool === undefined ? {} : { spool }), status, identify, close };
   } catch (error) {
     await upstream.close();
     throw error;

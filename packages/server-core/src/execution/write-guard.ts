@@ -9,7 +9,7 @@ import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ComposedTicket } from "./state.js";
 import type { TransportObservation, TransportResponse } from "./transport.js";
-import { decision, uncertainOutcome, writeKey, type UncertainWrites } from "./uncertain.js";
+import { decision, uncertainOutcome, uncertainStatus, writeKey, type UncertainWrites } from "./uncertain.js";
 
 export interface WriteGuardDependencies extends RecoveryDependencies {
   readonly uncertain: Pick<UncertainWrites, "get" | "begin" | "settle">;
@@ -47,7 +47,7 @@ export async function dispatchWrite(parts: WriteGuardDependencies, ticket: Compo
       } else if (observation.successful_write_response) keep = false;
       throw error;
     }
-    if (response.status >= executionConfig.invoke.server_error_minimum || response.status === executionConfig.invoke.timeout_status) {
+    if (uncertainStatus(response.status)) {
       keep = true;
       correlation = writeCorrelation(ticket, observation.write_correlation);
       const recovered = await verify(correlation, response.status);

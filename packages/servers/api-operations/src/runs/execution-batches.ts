@@ -14,13 +14,11 @@ import type { RunItems } from "./execution-items.js";
 import type { RunDispatch } from "./execution-dispatch.js";
 import { executionHeld, executionGoals, executionFailedRecord, executionSettled, executionScopes, executionOrderedScopes, executionStagedScopes } from "./execution-facts.js";
 import { executionWorkBudget } from "./execution-interruption.js";
-import { executionFirstLine } from "./execution-failures.js";
 
-const { codes, limits, members, texts } = runsConfig;
+const { codes, limits, texts } = runsConfig;
 const statuses = codes.statuses;
 const stops = codes.stop_reasons;
 const phases = codes.phases;
-const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 const ending: readonly string[] = [invoked.accepted];
@@ -206,12 +204,9 @@ export class RunBatches {
       delete result.headers;
       delete result.records;
       delete result.lists;
-      if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) result.result = { result_omitted: true };
-      if (result.error !== undefined && Buffer.byteLength(JSON.stringify(result.error)) > limits.file_batch.result_bytes) {
-        const error = result.error;
-        const message = error[errorMembers.message];
-        const detail = error[errorMembers.detail];
-        result.error = { [errorMembers.code]: error[errorMembers.code], [errorMembers.error_code]: error[errorMembers.error_code], ...(typeof message === "string" ? { [errorMembers.message]: executionFirstLine(message) } : {}), ...(typeof detail === "string" ? { [errorMembers.detail]: executionFirstLine(detail) } : {}) };
+      if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) {
+        const { operation_error: reported } = result.result;
+        result.result = { result_omitted: true, ...(reported === undefined ? {} : { operation_error: reported }) };
       }
     }
   }

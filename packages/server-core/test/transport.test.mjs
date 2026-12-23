@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Agent } from "undici";
 import test, { after } from "node:test";
+import { ApiOperationsError } from "../dist/src/index.js";
 import { createOperationTransport, heldBody } from "../dist/src/execution/transport.js";
 
 const dispatcher = new Agent();
@@ -16,6 +17,15 @@ const request = { method: "POST", url: "https://api.example/items", headers: {},
 test("credential and response decoding failures retain write observation timing", async () => {
   const denied = setup({ credentials: { acquire: async () => { throw Error(); } }, fetch: () => assert.fail("not sent") });
   await assert.rejects(denied.dispatch(request), { code: "delegated_identity_unavailable" });
+  const explained = setup({ credentials: { acquire: async () => { throw new ApiOperationsError("sign_in_needed", "Run the sign-in."); } }, fetch: () => assert.fail("not sent") });
+  await assert.rejects(explained.dispatch(request), (error) => {
+    assert.deepEqual([error.code, error.details], ["delegated_identity_unavailable", { resource: "resource", cause: "sign_in_needed", message: "Run the sign-in." }]);
+    return true;
+  });
+  await assert.rejects(denied.dispatch(request), (error) => {
+    assert.deepEqual(error.details, { resource: "resource" });
+    return true;
+  });
   assert.equal(denied.observation.attempted, 0);
   assert.equal(denied.observation.write_attempted, undefined);
   let state;

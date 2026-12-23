@@ -4,6 +4,7 @@ import { ApiOperationsError, isObject, toolResult, type InvocationContext, type 
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
+import { withOperationIds } from "./references.js";
 import { advertisedSchema } from "./schemas.js";
 import { compactItems } from "./compact.js";
 import { runRequestMembers } from "../protocol/runs.js";
@@ -36,7 +37,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
       try {
         const signal = context.mcpReq.signal;
         signal.throwIfAborted();
-        const reply = await handler(runtime, request, signal);
+        const reply = await handler(runtime, withOperationIds(runtime, request), signal);
         return toolResult(reply, isObject(reply.error) && reply[runRequestMembers.run_id] === undefined, result.content_type as "text");
       } catch (error) {
         return toolResult(apiOperationsErrorResult(error), true, result.content_type as "text");

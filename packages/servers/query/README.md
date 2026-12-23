@@ -1,0 +1,9 @@
+# Query server
+
+`@spotultra/server-query` is the Spotultra-authored MCP server that runs SQL, KQL and DAX on one Fabric item and returns columns and rows. Its one tool, `query`, is offered to clients as `spotultra_query`. The package depends only on the shared package [`@spotultra/server-core`](../../server-core/README.md) and the MCP SDK; it knows nothing of the gateway, the application or another authored server.
+
+The application starts it through `queryServer`. The descriptor in `config/server/identity.json` declares the folders and credential functions it needs, and asks for the port to Microsoft's MCP servers (`takes.upstream_tools`). `createQueryCapability` is the same capability without MCP: it takes a loaded corpus, the folders, the credentials and the port, and returns `run`, `read` and `close`.
+
+- **Languages.** `servers/microsoft/query-languages.json` in the corpus says, for each language, which Microsoft tool or operation runs a statement, how its inputs are filled and how its reply is read. The server refuses to start unless the languages there are the ones the tool's schema offers and each operation takes the inputs named for it.
+- **Results.** Every result table is saved in full under `spotultra-data/downloads/query/<language>/<table number>/`, and a reply holds one page. A result's handle lasts as long as the server process and belongs to the account that ran the statement. Reading by handle never runs the statement again.
+- **Statements that may change data.** Each one is recorded before it is sent, in the record of uncertain writes the authored servers share. A statement the service rejected (`statement_rejected`), one that did not run (`statement_not_run`) and one whose reply was lost (`statement_outcome_unknown`) have different codes. Only the last asks for a confirmation before the same statement is sent again.

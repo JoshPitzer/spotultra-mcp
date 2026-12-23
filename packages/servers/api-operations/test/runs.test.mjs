@@ -81,14 +81,14 @@ test("a run returns only the selected fields of a read goal's records", async ()
   assert.deepEqual(all.result.records, items);
 });
 
-test("the sentence about a failed read carries the first line of the service's message up to the limit, and the reply carries no facts beside the error", async () => {
+test("the sentence about a failed read carries the service's whole message, and the reply carries no facts beside the error", async () => {
   const long = `The item could not be read.\n   at Microsoft.Stack.Frame()\n${"   at Another.Frame()\n".repeat(40)}`;
   const { start } = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: long } }) });
   const stopped = await start(goal(["fabric/2"]), abc);
-  assert.equal(stopped.error.message, "Reading fabric/1 failed: HTTP 500, code InternalError: The item could not be read.");
+  assert.equal(stopped.error.message, `Reading fabric/1 failed: HTTP 500, code InternalError: ${long.trimEnd()}.`);
   assert.deepEqual(Object.keys(stopped.error), ["code", "message"]);
   assert.equal(stopped.stop, undefined);
   const wordy = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: "x".repeat(900) } }) });
-  const cut = await wordy.start(goal(["fabric/2"]), abc);
-  assert.ok(cut.error.message.length < runLimits.max_message_length + 80 && cut.error.message.endsWith(" …."), cut.error.message.slice(-20));
+  const whole = await wordy.start(goal(["fabric/2"]), abc);
+  assert.ok(whole.error.message.endsWith(`: ${"x".repeat(900)}.`), whole.error.message.slice(-20));
 });

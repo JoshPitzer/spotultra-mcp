@@ -1,13 +1,14 @@
 import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { formInvalid } from "./request.js";
+import { formInvalid, offeredMembers } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
-import type { Question, ValueViolation } from "./types.js";
+import type { Question, Remedy, ValueViolation } from "./types.js";
 import { blank, mapAllowedValue } from "./words.js";
 
 const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
+const noRemedy: Remedy = { says: "", members: [] };
 
 export function inputReason(context: StepContext): string {
   if (context.consumer === undefined) return goalReason(context.operation.id, context.operation.name);
@@ -101,7 +102,7 @@ export function checkEncoded(member: ValueMember, key: string, value: JsonValue,
   if (stated.some((entry, index) => typeof entry === "string" && applies(index) && !accepted.test(entry))) formInvalid(key, interleave(reasons.value_not_encoded, [encoded[KEYS.as]]));
 }
 
-export function checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
+export function checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = noRemedy): void {
   refuseViolations(context, member, key, value, context.form.violations?.(member[KEYS.member], value) ?? [], remedy);
 }
 
@@ -110,28 +111,28 @@ function checkLeaves(member: ValueMember, key: string, stated: readonly JsonValu
   checkAccepted(member, key, stated);
 }
 
-export function checkStated(context: StepContext, member: ValueMember, key: string, value: JsonValue, stated: readonly JsonValue[], exact: boolean, remedy?: string): void {
+export function checkStated(context: StepContext, member: ValueMember, key: string, value: JsonValue, stated: readonly JsonValue[], exact: boolean, remedy?: Remedy): void {
   checkValue(context, member, key, value, remedy);
   checkLeaves(member, key, stated, exact);
 }
 
-export function checkStatedElements(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
+export function checkStatedElements(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = noRemedy): void {
   for (const element of Array.isArray(value) ? value.filter((entry) => entry !== null) : [value]) refuseViolations(context, member, key, element, context.form.elementViolations?.(member[KEYS.member], element) ?? [], remedy);
 }
 
-export function checkStatedItems(context: StepContext, member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean, remedy = ""): void {
+export function checkStatedItems(context: StepContext, member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean, remedy = noRemedy): void {
   for (const item of stated) refuseViolations(context, member, key, item, context.form.itemViolations?.(member[KEYS.member], item) ?? [], remedy);
   checkLeaves(member, key, stated, exact);
 }
 
-function refuseViolations(context: StepContext, member: ValueMember, key: string, value: JsonValue, violations: readonly ValueViolation[], remedy: string): void {
+function refuseViolations(context: StepContext, member: ValueMember, key: string, value: JsonValue, violations: readonly ValueViolation[], remedy: Remedy): void {
   if (!violations.length) return;
   const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
   const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
   const stated = sentences.join(texts.list_separator);
   const credential = context.form.credential?.(member[KEYS.member]) !== undefined;
-  if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy);
-  formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy, { violations: violations.map((violation) => ({ ref: key, code: violation.code })) });
+  if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy.says, offeredMembers(remedy.members));
+  formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy.says, { violations: violations.map((violation) => ({ ref: key, code: violation.code })), ...offeredMembers(remedy.members) });
 }
 
 export function goalReason(operation: string, name: string): string {

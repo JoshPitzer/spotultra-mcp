@@ -1,8 +1,8 @@
-import { KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, fieldTree, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
-import { formInvalid, selectedSet } from "./request.js";
+import { formInvalid, offeredMembers, selectedSet } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Answer, InputState, OwnSource, PlanInput, Question, SelectSpec } from "./types.js";
 import { formsFor, typedMatch } from "./where.js";
@@ -40,7 +40,7 @@ export function matchNames(source: IdentitySource): string[] {
 }
 
 export function noListFits(key: string, sources: readonly IdentitySource[]): never {
-  return formInvalid(key, interleave(reasons.lookup_any_of_none, [sources.map((source) => interleave(texts.lookup_list_names, [listLabel(source), matchNames(source).join(texts.list_separator)])).join(texts.list_separator)]));
+  return formInvalid(key, reasons.lookup_any_of_none, { [refs.replies.reply]: { [refs.replies.members]: Object.fromEntries(sources.map((source) => [listLabel(source), fieldTree(matchNames(source))])) } });
 }
 
 function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>): Answer {
@@ -96,7 +96,7 @@ export function selectSpec(key: string, answer: Answer, source: IdentitySource, 
   const named = new Map([...allowed].map(([name, full]) => [sameNameKey(name), full]));
   for (const [name, value] of Object.entries(answer.match ?? {})) {
     const full = named.get(sameNameKey(name));
-    if (full === undefined) formInvalid(key, reasons.match_members + [...allowed.keys()].join(texts.list_separator));
+    if (full === undefined) formInvalid(key, reasons.match_members, offeredMembers([...allowed.keys()]));
     if (isObject(value) || Array.isArray(value) || blank(value)) formInvalid(key, reasons.match_value);
     match[full] = value;
   }
@@ -144,7 +144,7 @@ export function matchesByName(source: IdentitySource, stated: readonly string[])
 
 export function conditionSelection(conditionRef: string, given: JsonValue, resource: IdentitySource, condition: ListCondition, listFor: ListForIdentity): SelectSpec {
   if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
-  if (!Object.hasOwn(given, refs.element_forms.match) && !matchesByName(resource, Object.keys(given))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator), matchNamed(resource).join(texts.list_separator)]));
+  if (!Object.hasOwn(given, refs.element_forms.match) && !matchesByName(resource, Object.keys(given))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator)]), offeredMembers(matchNamed(resource)));
   const nested: Answer = { ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
   return selectSpec(conditionRef, nested, resource, listFor);
 }

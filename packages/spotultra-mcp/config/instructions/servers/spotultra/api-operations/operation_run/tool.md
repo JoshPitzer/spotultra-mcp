@@ -3,7 +3,7 @@ Runs a plan: its operations, repeated per record where the plan says, stopping f
 ## Start
 
 ```json
-{"goal":{"operations":["fabric/567"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}},"start_token":"r7k2"}
+{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}},"start_token":"r7k2"}
 ```
 
 - The plan's `goal` and `answers`, and a new random `start_token`: the same token returns the same run, even after it ended, so a start that errored or timed out can be repeated unchanged. Without one, a repeated start starts a second run. A new run, after a discard or stop too, takes a new token.
@@ -36,7 +36,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `defaulted` rows `[ref, value, from]`: tell the person these were filled by default from that record.
 - `set`, or `sets` with one entry per set: the records the write goes to (`count`, `sent_to`, `targets`, or `groups` by parent) and those left out with why (`excluded`, `gone`, `unreadable`, `undecided`, `unverified`): show them.
 - `unchecked` rows `[ref, value, lists]`: values used unchecked, as in `operation_plan`: confirm them with the person.
-- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write: show them.
+- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write, with `text` where one replaces a text in a file: show them.
 - `converted` rows `[ref, read, sent]`: a value sent in another form than it was read: show both.
 - `accepted_outside_list`: records the list did not hold, accepted by their ID: tell the person.
 - `writes` rows `[operation, method, url, body]`: show every request. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.
@@ -49,7 +49,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 
 - `result`: the goal's response; with `records`, the goal's records. A run over a set has counts in `result` and each record's outcome in `items`; `read {"step":"g1"}` returns every record with its parent.
 - `result.lists[ref]`: the lists you asked for, of an operation that returns several. `other_lists` rows `[ref, total]`: the rest, null where the service returned no such list; `read {"step":"<ref>"}` gives one without a new request.
-- `goal_results[step]` (a read-only run over a set): `records` and `total`; page with `read {"step":"<step>","offset":<next_offset>}`.
+- `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. Page with `read {"step":"<step>","offset":<next_offset>}`.
 - `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
 - `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
 - `notes`: records the run left out or could not check, and values it converted: tell the person.

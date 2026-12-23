@@ -6,7 +6,7 @@ import { KEYS, interleave, isAnyOfLookup, isLoaded, isObject, isSourceLookup, sa
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
-import type { PlanningCorpus, Question, UncheckedValue } from "./types.js";
+import type { LookupAdvice, PlanningCorpus, Question, Remedy } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { Known } from "./build-types.js";
 import type { PlanCatalog } from "./build-catalog.js";
@@ -96,13 +96,13 @@ export class LookupSources {
     return formInvalid(key, reasons.lookup_kind_first + inputLabel(context, found.unknown ?? ""));
   }
 
-  unchecked(lookup: MemberLookup, found: Resolution): UncheckedValue {
+  unchecked(lookup: MemberLookup, found: Resolution): LookupAdvice {
     return { remedy: this.remedy(lookup, found), lists: (found.sources ?? []).map(sourceKey) };
   }
 
-  private remedy(lookup: MemberLookup, found: Resolution): string {
-    if (found.sources !== undefined) return interleave(isSourceLookup(lookup) || isAnyOfLookup(lookup) ? reasons.source_name_with_match : reasons.lookup_name_with_match, [unionNames(found.sources).join(texts.list_separator)]);
-    return found.off === undefined ? "" : texts.sentence_separator + found.off;
+  private remedy(lookup: MemberLookup, found: Resolution): Remedy {
+    if (found.sources !== undefined) return { says: isSourceLookup(lookup) || isAnyOfLookup(lookup) ? reasons.source_name_with_match : reasons.lookup_name_with_match, members: unionNames(found.sources) };
+    return { says: found.off === undefined ? "" : texts.sentence_separator + found.off, members: [] };
   }
 
   listQuestion(context: StepContext, member: ValueMember, key: string, sources: readonly IdentitySource[]): Question {

@@ -1,0 +1,17 @@
+{
+  "key": "query",
+  "takes": {
+    "roots": {
+      "downloads_root": "server_downloads",
+      "uncertain_root": "run_history"
+    },
+    "credentials": [
+      "acquire",
+      "granted"
+    ],
+    "upstream_tools": true
+  },
+  "name": "spotultra-query",
+  "version": "0.0.0",
+  "instructions": "Runs SQL, KQL and DAX on one Fabric item, given its workspace and item IDs, and reads more of a result without running the query again."
+}

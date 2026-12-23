@@ -9,7 +9,11 @@ import type { ResponseTarget } from "./target.js";
 
 export type { ResponseTarget } from "./target.js";
 
-const textFiles = executorConfig.downloads.text_files;
+const { file_in_reply_max_bytes: fileInReplyMaxBytes, text_files: textFiles } = executorConfig.downloads;
+
+function parsedInReply(file: DownloadedFile): boolean {
+  return file.bytes <= fileInReplyMaxBytes && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker));
+}
 
 async function responseTarget(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult): Promise<ResponseTarget | undefined> {
   const operation = plan.operation;
@@ -44,7 +48,7 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   const binary = isBinaryResponse(target.contract, target.status);
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);
-  if (binary) return { target, file, body: undefined };
+  if (binary) return { target, file, body: parsedInReply(file) ? await inline(parts, file, signal) : undefined };
   const body = await inline(parts, file, signal);
   if (body === undefined && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker))) throw unreadableBody(result.response, file);
   return { target, file, body };

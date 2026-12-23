@@ -1,6 +1,6 @@
 # API operations server
 
-`spotultra/api-operations` (package `@spotultra/server-api-operations`) interprets the Fabric, Power BI and OneLake reference corpus directly. It is reached through `spotultra_call` like any other upstream. The corpus is the only operation format; there are no custom definitions, authored chains or import pipeline. Multi-operation chains are computed from the corpus's value sources.
+`spotultra/api-operations` (package `@spotultra/server-api-operations`) interprets the Fabric, Power BI, OneLake and Kusto reference corpus directly. It is reached through `spotultra_call` like any other upstream. The corpus is the only operation format; there are no custom definitions, authored chains or import pipeline. Multi-operation chains are computed from the corpus's value sources.
 
 ## Corpus root
 
@@ -143,7 +143,7 @@ The work-unit setting counts field comparisons, weighted by path depth. It has n
 
 `select` on `operation_call`, `operation_result` and `operation_run` names members of the response. One rule resolves a name (`server-core`'s `src/shared/select.ts`), tried in this order: the full address (`response:value[].displayName`); the name within the response (`value[].displayName`); the name within a record of a list the response holds, the outermost list first (`displayName`). A name that stands for an object or a list selects every member under it.
 
-A name that resolves to nothing is refused before any request is sent: a single call answers `path_not_selectable` with `not_selectable`, the first `select_refused.max_listed` selectable addresses and their total (`server-core`'s `config/execution/projection.json`); a run answers `run_select_invalid` when it is started, naming what its goals return. In a run a name applies to each goal that returns it.
+A name that resolves to nothing is refused before any request is sent: a single call answers `path_not_selectable`, naming what it could not resolve in `not_selectable`, and a run answers `run_select_invalid` when it is started. Both give every name that may be selected as a tree under `returns`, where a name inside another is joined to it with a dot. In a run a name applies to each goal that returns it.
 
 `match` on a single call looks at every record of each page it reads: a page that was read is never cut at `lifecycle.max_items`; the limit stops the read between pages.
 
@@ -372,7 +372,7 @@ A list can declare supplementary reads in `lists[].in_kind` in its operation’s
 
 ## Flow
 
-1. `spotultra_search` with `"mode":"operations"`, or `operation_search` or `operation_hierarchy`, to find an operation ID.
+1. `spotultra_search` with `"mode":"operations"`, or `operation_search` or `operation_hierarchy`, to find an operation ID. Skip this when the method and path are known: every tool that takes an operation accepts `GET /v1/workspaces/{}/reports` as well as `fabric/567`.
 2. `operation_form` for the input slots.
 3. `operation_call` with `id` and `input`. A write is sent at once, so get the person's agreement first.
 

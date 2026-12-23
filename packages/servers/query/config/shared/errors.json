@@ -1,0 +1,23 @@
+{
+  "unavailable": { "code": "query_server_unavailable", "message": "The query server could not complete the request." },
+  "form_invalid": { "code": "request_form_invalid", "message": "Send language, workspace, resource and query to run a statement, or result to read an earlier one." },
+  "roots_missing": { "code": "query_roots_missing", "message": "The query server was started without its downloads folder or its access to Microsoft's servers." },
+  "identity_invalid": { "code": "query_identity_invalid", "message": "The selected Microsoft account context is unavailable." },
+  "tools_unmatched": { "code": "query_tools_invalid", "message": "The configured query tools and the server's tool handlers do not match." },
+  "languages_invalid": { "code": "query_languages_invalid", "message": ["The installed corpus has missing or invalid query language settings (", "). Update the corpus and restart the client."] },
+  "language_unknown": { "code": "language_unknown", "message": ["The query server has no language ", "."] },
+  "lookup_failed": { "code": "item_lookup_failed", "message": ["The item could not be read, so the statement was not run: ", ""] },
+  "lookup_incomplete": { "code": "item_lookup_failed", "message": ["The item's record has no ", ", so the statement was not run."] },
+  "rejected": { "code": "statement_rejected", "message": ["The service answered with an error: ", ""] },
+  "rejected_undetermined": { "code": "statement_rejected", "message": ["The service answered with an error; if the text holds several statements, earlier ones may have run: ", ""] },
+  "not_run": { "code": "statement_not_run", "message": ["The statement was not run: ", ""] },
+  "unanswered": { "code": "statement_unanswered", "message": ["No result arrived. The statement changes no data, so it can be sent again. Cause: ", ""] },
+  "outcome_unknown": { "code": "statement_outcome_unknown", "message": ["It is not known whether the statement ran. Send it again only after the person agrees to retry_question. Cause: ", ""] },
+  "earlier_unknown": { "code": "statement_outcome_unknown", "message": "It is not known whether an earlier run of this statement took effect, so it was not sent again. Send it only after the person agrees to retry_question." },
+  "still_running": { "code": "statement_running", "message": "This statement is still running from an earlier call, so it was not sent again." },
+  "confirmation_invalid": { "code": "retry_confirmation_invalid", "message": "No run of this statement has an unknown outcome under this retry_confirmation, so nothing was sent. Leave retry_confirmation out." },
+  "result_unread": { "code": "result_unreadable", "message": ["The statement ran, but its result could not be read or saved: ", ""] },
+  "result_unknown": { "code": "result_unknown", "message": "No result of this account has this handle in this server process." },
+  "table_unknown": { "code": "table_unknown", "message": ["The result has no table ", "."] },
+  "column_unknown": { "code": "column_unknown", "message": ["The table has no column ", "."] }
+}

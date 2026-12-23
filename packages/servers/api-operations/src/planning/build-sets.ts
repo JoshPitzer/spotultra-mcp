@@ -1,5 +1,5 @@
 import { ref } from "./step-context.js";
-import { defaultWaits, inputParts, poolFor } from "./references.js";
+import { defaultWaits, fillSteps, inputParts, poolFor } from "./references.js";
 import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
@@ -66,6 +66,7 @@ export class PlanSets {
       case bindings.same_record: return this.inputSets(this.registry.byRef.get(binding.anchor), seen);
       case bindings.from_record: return this.inputSets(this.registry.byRef.get(binding.set), seen);
       case bindings.hand_over: return [...this.groupOf(binding.step)];
+      case bindings.file: case bindings.files: return fillSteps(binding).flatMap((step) => [...this.groupOf(step)]);
       case bindings.select: case bindings.each:
         return this.registry.inputs.filter((entry) => entry.step === input.ref).flatMap((entry) => this.inputSets(entry, seen));
       case bindings.joined: return binding.parts.flatMap((part) => this.inputSets(this.registry.byRef.get(part), seen));

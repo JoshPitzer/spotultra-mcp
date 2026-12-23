@@ -37,6 +37,7 @@ export const executorConfig = {
     timeout_or_cancelled: codes.timeout_or_cancelled,
   },
   downloads: {
+    file_in_reply_max_bytes: downloads.file_in_reply_max_bytes,
     text_files: downloads.text_files,
     page_filename: downloads.page_filename,
     page_placeholder: downloads.page_placeholder,
@@ -46,6 +47,7 @@ export const executorConfig = {
     address: files.address,
     authentication_block_bytes: files.authentication_block_bytes,
     base64: files.base64,
+    fill: files.fill,
     key: files.key,
     messages: files.messages,
     token_bytes: files.token_bytes,

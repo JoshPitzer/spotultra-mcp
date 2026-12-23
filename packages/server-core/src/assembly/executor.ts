@@ -10,6 +10,7 @@ import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import { createUncertainWrites } from "../storage/uncertain-writes.js";
 import { createSavedResultStore } from "../storage/results.js";
+import type { StoredTicket } from "../execution/state.js";
 import type { OperationCorpus } from "./corpus.js";
 
 interface CorpusExecutorInput {
@@ -27,7 +28,7 @@ interface CorpusExecutorInput {
 }
 
 export function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
-  return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now), createUncertainWrites(uncertainRoot));
+  return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(input.limits, input.now), createUncertainWrites(uncertainRoot));
 }
 
 function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput, "providers" | "limits" | "catalog" | "contract" | "longRunning" | "lifecycle"> {

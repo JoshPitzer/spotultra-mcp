@@ -1,0 +1,29 @@
+{
+  "given": ["workspace", "resource", "query"],
+  "effects": { "read": "read", "undetermined": "undetermined" },
+  "formats": { "csv": "csv", "tables": "tables", "records": "records" },
+  "document": "query-languages",
+  "members": {
+    "document": ["document", "languages"],
+    "language": ["lookup", "routes"],
+    "lookup": ["operation", "input", "returns"],
+    "route": ["when", "row_limit", "tool", "operation", "input", "result"],
+    "tool": ["server", "name", "effect", "rejection"],
+    "rejection": ["codes", "text"],
+    "pattern": ["source", "flags"],
+    "contents": ["kind", "ordinal", "result"],
+    "formats": {
+      "csv": ["format", "block"],
+      "tables": ["format", "block", "tables", "columns", "column_name", "column_type", "rows", "error", "errors", "contents"],
+      "records": ["format", "results", "tables", "rows", "failure", "failure_code", "cut_codes"]
+    }
+  },
+  "problems": {
+    "unreadable": "the file is missing or is not JSON",
+    "languages": "its languages are not the ones this build offers",
+    "shape": "a member is missing, unknown or has the wrong form",
+    "route": "a language's last route must match every query, and each route needs one tool or one operation",
+    "operation": "an operation is unknown, retired or takes other inputs",
+    "reference": "an input refers to an unknown value"
+  }
+}

@@ -2,6 +2,7 @@
   "upstreams": [
     {
       "id": "microsoft/fabric-core",
+      "used_for": "workspaces, items, folders, search",
       "kind": "microsoft",
       "name": "Microsoft Fabric Core",
       "description": "Discover and administer Fabric workspaces, items, definitions, folders, and related platform resources.",
@@ -16,6 +17,7 @@
     },
     {
       "id": "microsoft/powerbi",
+      "used_for": "semantic model schema, DAX from a question",
       "kind": "microsoft",
       "name": "Microsoft Power BI Consumption",
       "description": "Query semantic models and inspect Power BI model schemas and report metadata, including Copilot-assisted query generation.",
@@ -30,6 +32,7 @@
     },
     {
       "id": "microsoft/powerbi-authoring",
+      "used_for": "semantic model changes",
       "kind": "microsoft",
       "name": "Microsoft Power BI Authoring",
       "description": "Connect to a semantic model and author model objects through a stateful Power BI authoring session.",
@@ -44,6 +47,7 @@
     },
     {
       "id": "microsoft/fabric-iq",
+      "used_for": "semantic model and report data, DAX",
       "kind": "microsoft",
       "name": "Microsoft Fabric IQ",
       "description": "Discover Fabric reports and semantic models, resolve artifacts, inspect metadata, and query model data.",
@@ -71,6 +75,7 @@
     },
     {
       "id": "microsoft/warehouse",
+      "used_for": "SQL endpoints of warehouses and lakehouses",
       "kind": "microsoft",
       "name": "Microsoft Fabric Data Warehouse",
       "description": "Execute SQL against accessible Fabric Warehouses and SQL analytics endpoints using workspace and item arguments.",
@@ -99,6 +104,7 @@
     },
     {
       "id": "microsoft/eventhouse",
+      "used_for": "KQL schema and examples",
       "kind": "microsoft",
       "name": "Microsoft Fabric Eventhouse",
       "description": "Query KQL databases and discover Eventhouse query examples and schema through the global endpoint.",
@@ -128,6 +134,7 @@
     },
     {
       "id": "microsoft/activator",
+      "used_for": "alert rules",
       "kind": "microsoft",
       "name": "Microsoft Fabric Activator",
       "description": "Inspect and manage rules and activations for a particular Fabric Activator item.",
@@ -142,6 +149,7 @@
     },
     {
       "id": "microsoft/operations-agent-configure",
+      "used_for": "operations agent setup",
       "kind": "microsoft",
       "name": "Microsoft Fabric Operations Agent Configuration",
       "description": "Inspect and configure instructions, knowledge sources, actions, and playbooks for an Operations Agent item.",
@@ -156,6 +164,7 @@
     },
     {
       "id": "microsoft/operations-agent-query",
+      "used_for": "operations agent state",
       "kind": "microsoft",
       "name": "Microsoft Fabric Operations Agent Query",
       "description": "Inspect an Operations Agent's state, monitored rules, and operation details.",
@@ -170,6 +179,7 @@
     },
     {
       "id": "microsoft/data-agent",
+      "used_for": "questions to a data agent",
       "kind": "microsoft",
       "name": "Microsoft Fabric Data Agent",
       "description": "Ask questions of a published Fabric Data Agent connected to its configured data sources.",
@@ -184,6 +194,7 @@
     },
     {
       "id": "microsoft/ontology",
+      "used_for": "business entities and rules",
       "kind": "microsoft",
       "name": "Microsoft Fabric IQ Ontology",
       "description": "Inspect and query an Ontology item's entities, rules, and natural-language capabilities.",
@@ -198,6 +209,7 @@
     },
     {
       "id": "microsoft/onelake",
+      "used_for": "files and folders",
       "kind": "microsoft",
       "name": "Microsoft OneLake",
       "description": "Browse folders, read and download files, inspect table metadata, and create or delete folders and files in one OneLake item, such as a Lakehouse.",
@@ -214,6 +226,7 @@
     },
     {
       "id": "microsoft/learn",
+      "used_for": "Microsoft documentation",
       "kind": "microsoft",
       "name": "Microsoft Learn",
       "description": "Search and read Microsoft Learn, Microsoft's public product documentation: how products work and how to do things, with official code examples.",

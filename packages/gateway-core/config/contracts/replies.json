@@ -4,7 +4,12 @@
     "operation_search": "operation_search"
   },
   "execution_outcomes": {
-    "not_established": "not_established"
+    "not_established": "not_established",
+    "not_started": "not_started"
+  },
+  "outcome_members": {
+    "execution_outcome": "execution_outcome",
+    "upstream_call_completed": "upstream_call_completed"
   },
   "result_members": {
     "content": "content",

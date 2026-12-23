@@ -4,6 +4,7 @@ import type { LifecycleRequest } from "../lifecycle/index.js";
 import type { StreamedBody } from "../requests/index.js";
 import { requestsConfig } from "../requests/config.js";
 import { shared } from "../shared/config.js";
+import { ApiOperationsError } from "../shared/errors.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { markCount, withMarksFilled } from "./content.js";
@@ -34,7 +35,10 @@ export async function requestToken(input: OperationExecutorInput, context: Invoc
       token = await input.credentials.acquireApplication(provider.resource, context, signal);
     } else token = await input.credentials.acquire(provider.resource, context, signal);
     if (typeof token !== "string" || !token.trim() || lineBreak.test(token)) throw new Error();
-  } catch { throw new OperationExecutorError(lane === lanes.application ? codes.application_identity_unavailable : codes.delegated_identity_unavailable); }
+  } catch (error) {
+    const reason = error instanceof ApiOperationsError ? { cause: error.code, message: error.message } : {};
+    throw new OperationExecutorError(lane === lanes.application ? codes.application_identity_unavailable : codes.delegated_identity_unavailable, { resource: provider.resource, ...reason });
+  }
   return token;
 }
 

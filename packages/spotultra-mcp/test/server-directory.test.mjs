@@ -8,7 +8,7 @@ import { serverDirectory } from "../dist/composition/directory.js";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const runtime = JSON.parse(await readFile(join(packageRoot, "config", "runtime.json"), "utf8"));
-const microsoft = [{ server_id: "microsoft/fabric-core", name: "Microsoft Fabric Core", version: "1.0.0", tools: ["list_workspaces"] }];
+const microsoft = [{ server_id: "microsoft/fabric-core", name: "Microsoft Fabric Core", version: "1.0.0", when: "Managing workspaces.", tools: ["list_workspaces"] }];
 
 async function corpusWith(entries) {
   const root = await mkdtemp(join(tmpdir(), "server-directory-"));
@@ -21,18 +21,28 @@ async function corpusWith(entries) {
   return root;
 }
 
-function configuration(corpusRoot) {
-  return { settings: { server_directory: runtime.server_directory }, package_root: packageRoot, ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }) };
+function configuration(corpusRoot, profile = {}) {
+  return { profile, settings: { server_directory: runtime.server_directory }, package_root: packageRoot, ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }) };
 }
 
 test("the server directory lists the corpus entries, then the package's own", async (t) => {
   const root = await corpusWith(microsoft);
   t.after(() => rm(root, { recursive: true, force: true }));
   const servers = await serverDirectory(configuration(root))();
-  assert.deepEqual(servers.slice(0, 1), microsoft);
+  assert.deepEqual(servers.slice(0, 1), [{ server_id: "microsoft/fabric-core", when: "Managing workspaces.", tools: ["list_workspaces"] }]);
   const own = servers.find((entry) => entry.server_id === "spotultra/api-operations");
   assert.ok(own.tools.includes("operation_plan"));
   assert.equal(typeof own.when, "string");
+});
+
+test("a server the profile disables is not listed, whichever list names it", async (t) => {
+  const root = await corpusWith(microsoft);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const listed = async (...disabled_servers) => (await serverDirectory(configuration(root, { disabled_servers }))()).map((entry) => entry.server_id);
+  const every = await listed();
+  assert.ok(every.includes("spotultra/query") && every.includes("microsoft/fabric-core"));
+  for (const id of every) assert.deepEqual(await listed(id), every.filter((other) => other !== id));
+  assert.deepEqual(await listed(...every), []);
 });
 
 test("a missing or malformed corpus file, or no corpus, leaves the directory undefined", async (t) => {

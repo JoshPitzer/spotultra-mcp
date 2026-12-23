@@ -6,12 +6,12 @@ import type { ExecutorParts } from "./executor/parts.js";
 import { send } from "./executor/send.js";
 import { read } from "./executor/stored.js";
 import { createOperationResolver } from "./resolve.js";
-import { createTicketDisposal, type ResumeTicket, type SavedResultStore } from "./state.js";
+import { createTicketDisposal, type ResumeTicket, type SavedResultStore, type StoredTicket } from "./state.js";
 import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
 import type { UncertainWrites } from "./uncertain.js";
 
-export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore, uncertain: UncertainWrites): OperationExecutor & OperationFormResolver {
+export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore<StoredTicket>, uncertain: UncertainWrites): OperationExecutor & OperationFormResolver {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const resumes = createTicketStore<ResumeTicket>({

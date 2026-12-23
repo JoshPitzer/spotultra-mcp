@@ -1,7 +1,7 @@
 import { runRequestMembers } from "../protocol/runs.js";
 import { buildPlan, parsePlanRequest, planRequestMembers, planView, replyMembers, roles } from "../planning/execution-contract.js";
 import { plannedConditions } from "./condition-sentences.js";
-import { ApiOperationsError, executionConfig, interleave, resolveSelect, type InvocationContext, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, executionConfig, interleave, resolveSelect, returnedFields, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -47,9 +47,7 @@ export function createStartRequestHandler(deps: RunnerDependencies, { plan, fres
       }
       const unknown = known ? resolveSelect([...returned], stated).unknown : [];
       if (unknown.length) {
-        const listed = [...returned].slice(0, errors.select_unknown.max_listed);
-        const more = returned.size > listed.length ? interleave(errors.select_unknown.more, [String(returned.size - listed.length)]) : "";
-        throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
+        throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator)]), { [replyMembers.reply]: returnedFields([...returned]) });
       }
     }
     const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);

@@ -39,12 +39,20 @@ export function writeKey(operation: string, display: unknown): string {
   return digestHex(canonicalJson([operation, display]));
 }
 
+export function uncertainStatus(status: number): boolean {
+  return status >= settings.server_error_minimum || status === settings.timeout_status;
+}
+
+export function refusedStatus(status: number): boolean {
+  return status > shared.http.success_status.maximum && !uncertainStatus(status);
+}
+
 export function uncertainOutcome(write: boolean, observation: TransportObservation, details: Readonly<Record<string, unknown>>): boolean {
   if (!write || !observation.write_attempted || observation.successful_write_response || observation.earlier_write_verified === true) return false;
   if (details.outcome_uncertain === true) return true;
   const status = observation.write_response_status ?? details.http_status;
   if (status === settings.throttled_status) return false;
-  return typeof status !== "number" || status >= settings.server_error_minimum || status === settings.timeout_status;
+  return typeof status !== "number" || uncertainStatus(status);
 }
 
 export function appliedWrite(observation: TransportObservation, details: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {

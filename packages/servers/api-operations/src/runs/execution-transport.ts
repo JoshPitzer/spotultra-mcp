@@ -26,7 +26,7 @@ export class RunTransport {
       if (current?.key !== reviewKey) this.review.preparing(stage, reviewKey!);
     }
     const attempt = await this.deps.invoker.compose({
-      plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key),
+      plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files),
       ...(reviewKey === undefined ? {} : { review: {
         key: reviewKey, state: stage?.preparing?.state ?? {}, signal: this.signal, withinBudget,
         authenticateBlocks: stage === undefined || stage.phase === phases.send,

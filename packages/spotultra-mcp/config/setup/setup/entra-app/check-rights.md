@@ -72,13 +72,21 @@ On Windows, follow `setup/windows`. In PowerShell, `az` is `az.cmd`, which hands
 
    Expect {sql_user_count} row of type `User`.
 
-9. Look up the {graph_count} permissions of the optional directory lookup on the {graph_name} API **[N]**, so that `setup/entra-app/directory-lookup` can say which of them an administrator must approve:
+9. Look up the delegated permission on the {kusto_name} API **[O]**. A KQL database accepts a token for Azure Data Explorer (`https://kusto.kusto.windows.net`), so the app needs this one permission to run KQL as the signed-in user; without it the KQL part of the sign-in is refused.
 
    ```sh
-   az ad sp show --id {graph_api} -o json --query "oauth2PermissionScopes[?contains([{graph_query}], value)].[value, id, type]"
+   az ad sp show --id {kusto_api} -o json --query "oauth2PermissionScopes[?contains([{kusto_user_query}], value)].[value, id, type]"
    ```
 
-   Expect {graph_count} rows. Microsoft publishes {graph_user_names} as type `User` and {graph_admin_names} as type `Admin`. Read the `type` this tenant returns and use that; `Admin` means a tenant administrator must approve the permission. None of them is added unless the user chooses its kind.
+   Expect {kusto_user_count} row of type `User`.
+
+10. Look up the {graph_count} permissions of the optional directory lookup on the {graph_name} API **[N]**, so that `setup/entra-app/directory-lookup` can say which of them an administrator must approve:
+
+    ```sh
+    az ad sp show --id {graph_api} -o json --query "oauth2PermissionScopes[?contains([{graph_query}], value)].[value, id, type]"
+    ```
+
+    Expect {graph_count} rows. Microsoft publishes {graph_user_names} as type `User` and {graph_admin_names} as type `Admin`. Read the `type` this tenant returns and use that; `Admin` means a tenant administrator must approve the permission. None of them is added unless the user chooses its kind.
 
 Keep the result for `setup/sign-in-option`, which comes next whatever it is and puts it in the sign-in question:
 

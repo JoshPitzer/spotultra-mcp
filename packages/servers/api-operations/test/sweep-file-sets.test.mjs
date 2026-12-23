@@ -84,7 +84,7 @@ function uploadSuccess() {
   return new Response(null, { status: variant.status, headers: Object.fromEntries((variant.headers?.members ?? []).filter((member) => member.always_present === true).map((member) => [member.name, "AAAAAAAAAAA="])) });
 }
 
-function service(calls, refuse = () => false) {
+function service(calls, refuse = () => false, message = "The specified path exists.") {
   return async (url, init) => {
     if (init.method === "GET") return fakeService()(url, init);
     const target = new URL(url);
@@ -92,7 +92,7 @@ function service(calls, refuse = () => false) {
     const body = Buffer.from(await new Response(init.body).arrayBuffer());
     calls.push({ path, body, target: target.href, headers: new Headers(init.headers), streamed: init.body instanceof ReadableStream });
     if (target.host === contractOf("fabric/258").host) return fakeService()(url, init);
-    if (refuse(path)) return new Response(JSON.stringify({ error: { code: "PathConflict", message: "The specified path exists." } }), { status: 409, headers: { "content-type": "application/json" } });
+    if (refuse(path)) return new Response(JSON.stringify({ error: { code: "PathConflict", message } }), { status: 409, headers: { "content-type": "application/json" } });
     return uploadSuccess();
   };
 }
@@ -218,6 +218,15 @@ const planArgs = ({ goal, answers }) => ({ goal, answers });
 const runArgs = (made, plan) => ({ ...planArgs(made)});
 const planTool = "operation_plan";
 const runTool = "operation_run";
+
+test("a file run keeps the whole of what Microsoft said about a file it refused", async (t) => {
+  const said = `The first line.\n${"x".repeat(20000)}\nThe last line.`;
+  const api = await corpusRuntime(t, service([], (path) => path.endsWith("a.csv"), said), { files_root: folder({ "in/a.csv": "a", "in/b.csv": "b" }) });
+  const waiting = await run(api, await planFor(api, { folder: "in" }));
+  const done = await confirm(api, waiting);
+  const { not_completed: [entry] } = await settledRun(api, { run_id: done.run_id, read: { not_completed: true } }, signal);
+  assert.equal(entry.failures[0].error_message, said);
+});
 
 test("a long folder manifest of more than 200 files completes in one public run with paged review", async (t) => {
   const files = Object.fromEntries(Array.from({ length: 265 }, (_, index) => [

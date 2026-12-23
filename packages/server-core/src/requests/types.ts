@@ -35,7 +35,7 @@ export interface ResolvedMember extends ResolvedDescriptor {
 
 export interface RequestSlot {
   readonly key: string;
-  readonly location: "path" | "query" | "header" | "body";
+  readonly location: "host" | "path" | "query" | "header" | "body";
   readonly name: string;
   readonly required: boolean;
   readonly descriptor: ResolvedDescriptor;
@@ -92,7 +92,6 @@ export interface ComposeRequestInput {
   readonly enums: ReadonlyMap<number, RequestEnum>;
   readonly limits: RequestLimits;
   readonly bindings?: SensitiveInputBindings;
-  readonly base_url?: string;
   readonly fixed_query?: Readonly<Record<string, JsonScalar>>;
   readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
