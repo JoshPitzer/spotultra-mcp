@@ -1,7 +1,7 @@
 import { isObject, type CompareMode, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { boundOf, fieldOperand, fragmentOperatorsFor, isAbsent, operators, operatorsFor, valueOperatorsFor, type Primitive } from "./comparison-primitives.js";
-import type { Invalid } from "./request.js";
+import { offeredMembers, type Invalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
 import { normalized } from "./words.js";
 
@@ -31,7 +31,7 @@ export function parseChild(given: JsonValue, invalid: Invalid, compare: CompareM
   const absent: Primitive = "none";
   const none = word !== undefined && operators[word]?.primitive === absent;
   if (none && inner === true) return { none, where: {} };
-  if (!isObject(inner) || Object.keys(inner).length === 0) invalid(reasons.where_child + listed(names));
+  if (!isObject(inner) || Object.keys(inner).length === 0) invalid(reasons.where_child, offeredMembers(names));
   return { none, where: inner as Readonly<Record<string, JsonValue>> };
 }
 

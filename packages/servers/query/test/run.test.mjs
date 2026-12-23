@@ -196,6 +196,19 @@ test("a journal that cannot be used sends nothing and says why and when to try a
   assert.equal(calls.length, 1);
 });
 
+test("a journal that cannot record the outcome leaves the result, with the journal's error beside it", async (t) => {
+  let home;
+  const { run, home: made } = await harness(t, { answer: () => {
+    const database = new DatabaseSync(join(home, "runs/.write-outcomes/attempts.sqlite"));
+    t.after(() => database.close());
+    database.exec("BEGIN EXCLUSIVE");
+    return csv("n\n1\n");
+  } });
+  home = made;
+  const reply = await run("sql", "DELETE FROM T");
+  assert.deepEqual([reply.rows, reply.write_journal_error.code], [[["1"]], "write_journal_busy"]);
+});
+
 test("a SQL statement whose reply was lost asks before it is sent again, in this process and the next, and is never resent on its own", async (t) => {
   let reply = lost();
   const first = await harness(t, { answer: () => reply });

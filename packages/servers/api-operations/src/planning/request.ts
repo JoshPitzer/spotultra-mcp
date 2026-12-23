@@ -1,4 +1,4 @@
-import { interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { fieldTree, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { PlanRefusal, type Answer, type FileAnswer, type Goal, type ListChild, type PlanRequest, type ReturnedField } from "./types.js";
@@ -31,10 +31,14 @@ export function formInvalid(ref: string, reason: string, details?: JsonObject): 
   throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [reason]), { [refs.replies.ref]: ref, ...details });
 }
 
-export type Invalid = (reason: string) => never;
+export function offeredMembers(names: readonly string[], prefix?: string): JsonObject {
+  return names.length === 0 ? {} : { [refs.replies.reply]: { [refs.replies.members]: fieldTree(names, prefix) } };
+}
+
+export type Invalid = (reason: string, details?: JsonObject) => never;
 
 export function conditionInvalid(ref: string, member: string): Invalid {
-  return (reason) => formInvalid(ref, reason, { [refs.replies.member]: member });
+  return (reason, details) => formInvalid(ref, reason, { [refs.replies.member]: member, ...details });
 }
 
 function filled(text: string): boolean {

@@ -9,7 +9,8 @@ import http from "../../config/shared/http.json" with { type: "json" };
 import limits from "../../config/shared/limits.json" with { type: "json" };
 import paths from "../../config/shared/paths.json" with { type: "json" };
 import patterns from "../../config/shared/patterns.json" with { type: "json" };
+import replies from "../../config/shared/replies.json" with { type: "json" };
 import text from "../../config/shared/text.json" with { type: "json" };
 import xml from "../../config/shared/xml.json" with { type: "json" };
 
-export const shared = { addresses, codes, contract, corpus, errors, files, formats, http, limits, paths, patterns, text, xml };
+export const shared = { addresses, codes, contract, corpus, errors, files, formats, http, limits, paths, patterns, replies, text, xml };

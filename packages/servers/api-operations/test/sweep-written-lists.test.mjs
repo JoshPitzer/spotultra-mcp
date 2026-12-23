@@ -56,7 +56,7 @@ test("every list of a request body whose elements a person writes is offered as 
       counts.planned += 1;
       const first = list.members.find((member) => Object.hasOwn(elements[0], member.split(".")[0]));
       const bound = inputEntries(made.plan).find((input) => input.ref === `${list.ref}[].${first}`);
-      assert.ok(bound?.binding?.kind === "value" && Array.isArray(bound.binding.value) && bound.binding.value.length === 2 || bound?.binding?.kind === "files" && bound.binding.paths.length === 2, `${id} ${list.ref}: ${JSON.stringify(bound)}`);
+      assert.ok(bound?.binding?.kind === "value" && Array.isArray(bound.binding.value) && bound.binding.value.length === 2 || bound?.binding?.kind === "files" && bound.binding.files.length === 2, `${id} ${list.ref}: ${JSON.stringify(bound)}`);
       assert.ok(!writtenListEntries(made.plan).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
       if (!made.plan.runnable) continue;
       const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);

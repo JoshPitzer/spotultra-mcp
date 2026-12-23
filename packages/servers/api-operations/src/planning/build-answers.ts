@@ -1,9 +1,9 @@
 import { inputLabel, takesFile } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, requestAddress, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isObject, requestAddress, shared, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceApplies, choiceRules, choiceStatuses, ownerships, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { fileAnswer, refuse, formInvalid } from "./request.js";
+import { fileAnswer, refuse, formInvalid, offeredMembers } from "./request.js";
 import type { Answer, FileAnswer, PlanRequest, WrittenList, Question, UnopenedChoice } from "./types.js";
 import { fittingValues, mapAllowedValue } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
@@ -16,6 +16,7 @@ import { atIndex, matchLeaves, memberAt, soleForm } from "./element-answers.js";
 
 const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
+const bodyPrefix = refs.body_section + shared.addresses.location_separator;
 const writable: readonly string[] = [valueKinds.person, valueKinds.fixed_values, valueKinds.option];
 
 export class PlanAnswers {
@@ -190,10 +191,10 @@ export class PlanAnswers {
         continue;
       }
       this._used.add(key);
-      if (answer.elements === undefined) formInvalid(key, reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
+      if (answer.elements === undefined) formInvalid(key, reasons.elements_not_list, offeredMembers([...written.keys()], bodyPrefix));
       const names = members.map((member) => short(list, member));
       const top = new Set([...names, ...names.map(elementKey)]);
-      for (const element of answer.elements) if (!Object.keys(element).every((name) => top.has(name))) formInvalid(key, reasons.elements_members + names.join(texts.list_separator));
+      for (const element of answer.elements) if (!Object.keys(element).every((name) => top.has(name))) formInvalid(key, reasons.elements_members, offeredMembers(names));
       for (const member of members) {
         const values = answer.elements.map((element) => elementValue(element, short(list, member)));
         if (values.every((value) => value === undefined)) continue;
@@ -201,7 +202,7 @@ export class PlanAnswers {
         const uses = values.map((value) => this.elementFile(key, value));
         const leaf = ref(context.key, member[KEYS.member]);
         if (uses.some((use) => use !== undefined)) {
-          if (!uses.every((use) => use !== undefined) || !files.includes(member)) formInvalid(key, reasons.elements_file + files.map((entry) => short(list, entry)).join(texts.list_separator));
+          if (!uses.every((use) => use !== undefined) || !files.includes(member)) formInvalid(key, reasons.elements_file, offeredMembers(files.map((entry) => short(list, entry))));
           this.setGiven(leaf, { files: uses as FileAnswer[] });
           continue;
         }
@@ -213,7 +214,7 @@ export class PlanAnswers {
     }
     const identities = new Set(context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] === valueKinds.identity || member[KEYS.lookup] !== undefined).map((member) => ref(context.key, member[KEYS.member])));
     const unknown = Object.entries(this.request.answers).find(([key, answer]) => answer.elements !== undefined && !identities.has(key) && key.startsWith(context.key + refs.separator) && !this._used.has(key) && !key.slice(context.key.length + refs.separator.length).includes(refs.separator));
-    if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
+    if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list, offeredMembers([...written.keys()], bodyPrefix));
   }
 
   private elementFile(key: string, value: JsonValue | undefined): FileAnswer | undefined {

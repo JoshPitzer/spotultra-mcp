@@ -7,9 +7,11 @@ import { contractOf, guid, liveOperations, sample, shortMember, valueSourceOf } 
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { treePaths } from "./support/field-tree.mjs";
 
 const lists = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1);
 const wrong = "no such member anywhere";
+const namesOf = (paths) => paths.map((path) => path.slice("response:".length)).sort();
 
 async function inputFor(api, id) {
   const form = expandedForm(await operationHandlers.operation_form(api, { id }));
@@ -36,7 +38,7 @@ test("on a single call, select takes a member by its name within a record, by it
     assert.equal(refused.code, "path_not_selectable", id);
     assert.equal(calls.length, 0, `${id}: nothing is sent for a name that selects nothing`);
     assert.deepEqual(refused.not_selectable, [wrong]);
-    assert.ok(refused.selectable.includes(full) && refused.selectable_total === form.selectable_response_paths.length, id);
+    assert.deepEqual(treePaths(refused.returns).sort(), namesOf(form.selectable_response_paths), id);
     const byAddress = await operationHandlers.operation_call(api, { ...base, select: [full] }, signal);
     assert.equal(byAddress.code, undefined, `${id}: ${JSON.stringify(byAddress.diagnostic)}`);
     const short = shortMember(records, full);
@@ -79,7 +81,7 @@ test("in a run, select takes a member by its short name or its full address and 
       assert.deepEqual(run.result.records, whole.result.records.map((record) => ({ [short]: record[short] })), `${id} ${name}`);
     }
     calls.length = 0;
-    await assert.rejects(settledRun(api, { ...start, select: [wrong] }, signal), (error) => error.code === "run_select_invalid" && error.message.includes(JSON.stringify(wrong)) && error.message.includes(full), id);
+    await assert.rejects(settledRun(api, { ...start, select: [wrong] }, signal), (error) => error.code === "run_select_invalid" && error.message.includes(JSON.stringify(wrong)) && treePaths(error.details.reply.returns).includes(full.slice("response:".length)), id);
     assert.equal(calls.length, 0, `${id}: nothing is read for a name that selects nothing`);
     proven += 1;
   }

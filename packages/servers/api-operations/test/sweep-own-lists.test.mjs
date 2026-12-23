@@ -41,7 +41,7 @@ test("every read that returns one list offers conditions on its own records, and
       counts.planned += 1;
       counts.kinds[condition.compare] = (counts.kinds[condition.compare] ?? 0) + 1;
     }
-    await assert.rejects(operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: { "g1/list": { set: { where: { "no such member": "x" } } } } }), (error) => error.code === "answer_form_invalid" && /may name only these conditions/u.test(error.message), id);
+    await assert.rejects(operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: { "g1/list": { set: { where: { "no such member": "x" } } } } }), (error) => error.code === "answer_form_invalid" && /may name only the conditions under members/u.test(error.message), id);
   }
   assert.ok(counts.offered >= 200, JSON.stringify(counts));
   assert.ok(counts.unanswered <= counts.offered / 20, JSON.stringify(counts));

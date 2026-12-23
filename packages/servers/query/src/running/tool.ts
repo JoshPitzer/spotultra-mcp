@@ -1,4 +1,4 @@
-import type { InvocationContext, JsonObject, JsonValue, UpstreamToolPort, UpstreamToolReply, WriteRecord } from "@spotultra/server-core";
+import { executionConfig, type InvocationContext, type JsonObject, type JsonValue, type UpstreamToolPort, type UpstreamToolReply, type WriteRecord } from "@spotultra/server-core";
 import type { ToolRoute } from "../languages/types.js";
 import { errors, refuse } from "../shared/errors.js";
 import { serviceErrorText } from "../tables/read.js";
@@ -33,7 +33,7 @@ async function sent({ tools, writes }: ToolDependencies, { route, input, approva
 export async function callTool(dependencies: ToolDependencies, call: ToolCall): Promise<Answer> {
   const { reply, beside } = await sent(dependencies, call);
   const { effect, rejection } = call.route.tool;
-  const outcome = beside.retry_confirmation === undefined ? toolOutcome(reply, rejection) : outcomes.unknown;
+  const outcome = beside[executionConfig.arguments.retry_confirmation] === undefined ? toolOutcome(reply, rejection) : outcomes.unknown;
   if ("content" in reply) {
     const content = reply.content as JsonValue[];
     if (!reply.is_error) return { content, beside };

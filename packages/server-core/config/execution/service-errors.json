@@ -4,9 +4,6 @@
     "code": "service_errors_invalid",
     "message": "The required Microsoft error mappings are missing or invalid. Update the corpus and restart the client."
   },
-  "attached_text_max_bytes": 2048,
-  "code_max_bytes": 256,
-  "message_max_bytes": 1024,
   "required_scopes": {
     "statuses": [
       401,

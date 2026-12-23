@@ -4,7 +4,7 @@ import { ref } from "./step-context.js";
 import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
 import { appliedModes, bindings, roles, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { conditionInvalid, formInvalid, type Invalid } from "./request.js";
+import { conditionInvalid, formInvalid, offeredMembers, type Invalid } from "./request.js";
 import type { Binding, PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
 import { countRange, expressionBranches, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { blank, fittingValues, mapAllowedValue, sameWritten } from "./words.js";
@@ -61,7 +61,7 @@ export class PlanConditions {
         result.push(await this.coalesced(setRef, offered, list!, raw, depth, child, consumer));
         continue;
       }
-      if (found.length === 0) conditionInvalid(setRef, name)(reasons.where_members + [...available].filter(([, entry]) => this.catalog.offerable(entry)).map(([key, entry]) => this.forms.memberLabel(key, entry)).join(texts.list_separator));
+      if (found.length === 0) conditionInvalid(setRef, name)(reasons.where_members, offeredMembers([...available].filter(([, entry]) => this.catalog.offerable(entry)).map(([key, entry]) => this.forms.memberLabel(key, entry))));
       const stated: SetCondition[] = [];
       for (const condition of found) stated.push(await this.condition(setRef, ref(setRef, refs.where_marker + conditionKey(list!, condition)), condition, raw, depth, child, false, { list: list!, offered, where, ...(consumer === undefined ? {} : { consumer }) }));
       if (stated.length === 1 || holdsForEach(raw)) result.push(...stated);

@@ -200,9 +200,17 @@ export interface PlanInput {
   readonly fallback?: Question;
 }
 
+export interface Remedy {
+  readonly says: string;
+  readonly members: readonly string[];
+}
+
 export interface UncheckedValue {
-  readonly remedy: string;
   readonly lists: readonly string[];
+}
+
+export interface LookupAdvice extends UncheckedValue {
+  readonly remedy: Remedy;
 }
 
 export interface ProposedBinding {

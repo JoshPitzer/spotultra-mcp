@@ -6,11 +6,6 @@ const { limits, members, texts } = runsConfig;
 const messageEnd = pattern(limits.message_end);
 const errorMembers = members.error;
 
-export function executionFirstLine(message: string): string {
-  const line = message.split(pattern(limits.line_break))[0]!.replace(messageEnd, "");
-  return line.length > limits.max_message_length ? line.slice(0, limits.max_message_length) + texts.message_cut : line;
-}
-
 function composeCode(error: Readonly<Record<string, unknown>>): string {
   const { [errorMembers.code]: code, [errorMembers.message]: message, ...rest } = error;
   const details = Object.entries(rest).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => interleave(texts.compose_detail, [key, String(value)]));
@@ -23,7 +18,7 @@ export function executionViolationsSay(error: Readonly<Record<string, unknown>>)
   const bounds: Readonly<Record<string, string>> = texts.compose_bounds;
   const violations = Array.isArray(error.violations) ? error.violations.filter(isObject) : [];
   if (!violations.length) return composeCode(error);
-  return violations.slice(0, limits.max_values_seen).map((violation) => {
+  return violations.map((violation) => {
     const known = says[String(violation.code)];
     const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : Array.isArray(violation.members) ? violation.members.map(String).join(texts.list_separator) : "";
     const input = String(violation.path ?? violation.key ?? "");
@@ -40,7 +35,7 @@ function executionAnswer(operation: string, outcome: InvocationOutcome, error: R
   const said = [error[errorMembers.error_message], error[errorMembers.reason], error[errorMembers.message]].find((value): value is string => typeof value === "string" && value.length > 0);
   return {
     facts: { operation, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), ...(code === undefined ? {} : { error_code: code }), ...(said === undefined ? {} : { message: said }) },
-    http: httpStatus === undefined ? texts.unknown_status : String(httpStatus), code: code ?? texts.no_code, message: said === undefined ? "" : interleave(texts.message_part, [executionFirstLine(said)]),
+    http: httpStatus === undefined ? texts.unknown_status : String(httpStatus), code: code ?? texts.no_code, message: said === undefined ? "" : interleave(texts.message_part, [said.replace(messageEnd, "")]),
   };
 }
 

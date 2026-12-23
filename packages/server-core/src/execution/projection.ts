@@ -6,6 +6,7 @@ import { UNLIMITED, normalizeResponseMatch, projectOperationResponse, statusDiag
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
+import { returnedFields } from "../shared/field-tree.js";
 import { pattern } from "../shared/pattern.js";
 import { resolveSelect } from "../shared/select.js";
 import { executionConfig } from "./config.js";
@@ -47,8 +48,7 @@ export function selectedPaths(contract: LoadedOperationContract, select: readonl
   const resolved = resolveSelect(selectable, select);
   if (resolved.unknown.length && options.lenient !== true) {
     throw new OperationExecutorError(refusals.path_not_selectable, {
-      reason: projection.select_refused.reason, not_selectable: resolved.unknown,
-      selectable: selectable.slice(0, projection.select_refused.max_listed), selectable_total: selectable.length,
+      reason: projection.select_refused, not_selectable: resolved.unknown, ...returnedFields(selectable),
     });
   }
   return [...resolved.paths];

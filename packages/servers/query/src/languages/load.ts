@@ -2,10 +2,10 @@ import { corpusRequestInputs, isObject, pattern, shared, type CatalogEntry, type
 import { errors, refuse } from "../shared/errors.js";
 import { languagesConfig } from "./config.js";
 import { references } from "./fill.js";
-import { count, integer, list, object, resultFormat, text, texts } from "./shape.js";
+import { closed, count, integer, list, object, resultFormat, text, texts } from "./shape.js";
 import type { Language, Lookup, Rejection, Route } from "./types.js";
 
-const { effects, given, problems } = languagesConfig;
+const { document: documentName, effects, given, members, problems } = languagesConfig;
 
 function invalid(problem: string): never {
   refuse(errors.languages_invalid, problem);
@@ -36,7 +36,7 @@ function inputOf(value: JsonValue | undefined, known: readonly string[]): JsonOb
 }
 
 async function lookupOf(catalog: OperationCatalog, value: JsonValue | undefined): Promise<Lookup> {
-  const source = object(value);
+  const source = closed(value, members.lookup);
   const input = inputOf(source.input, given);
   return {
     operation: await operationOf(catalog, text(source.operation), input), input,
@@ -45,24 +45,24 @@ async function lookupOf(catalog: OperationCatalog, value: JsonValue | undefined)
 }
 
 function matcher(value: JsonValue): RegExp {
-  const source = object(value);
+  const source = closed(value, members.pattern);
   try { return pattern({ source: text(source.source), flags: text(source.flags) }); } catch { return invalid(problems.shape); }
 }
 
 function rejectionOf(value: JsonValue): Rejection {
-  const source = object(value);
+  const source = closed(value, members.rejection);
   return { codes: list(source.codes).map(integer), text: matcher(object(source.text)) };
 }
 
 function toolOf(value: JsonValue | undefined) {
-  const source = object(value);
+  const source = closed(value, members.tool);
   const effect = text(source.effect);
   if (!Object.values(effects).includes(effect) || effect !== effects.read && source.rejection === undefined) invalid(problems.shape);
   return { server: text(source.server), name: text(source.name), effect, ...(source.rejection === undefined ? {} : { rejection: rejectionOf(source.rejection) }) };
 }
 
 async function routeOf(catalog: OperationCatalog, value: JsonValue, known: readonly string[]): Promise<Route> {
-  const source = object(value);
+  const source = closed(value, members.route);
   if ((source.tool === undefined) === (source.operation === undefined)) invalid(problems.route);
   const target = {
     ...(source.when === undefined ? {} : { when: matcher(source.when) }),
@@ -73,7 +73,7 @@ async function routeOf(catalog: OperationCatalog, value: JsonValue, known: reado
 }
 
 async function languageOf(catalog: OperationCatalog, value: JsonValue): Promise<Language> {
-  const source = object(value);
+  const source = closed(value, members.language);
   const lookup = source.lookup === undefined ? undefined : await lookupOf(catalog, source.lookup);
   const known = [...given, ...Object.keys(lookup?.returns ?? {})];
   const routes = await Promise.all(list(source.routes).map((route) => routeOf(catalog, route, known)));
@@ -82,7 +82,8 @@ async function languageOf(catalog: OperationCatalog, value: JsonValue): Promise<
 }
 
 export async function loadLanguages(catalog: OperationCatalog, offered: readonly string[]): Promise<ReadonlyMap<string, Language>> {
-  const { languages } = await documentIn(catalog);
+  const { document, languages } = closed(await documentIn(catalog), members.document);
+  if (document !== documentName) invalid(problems.shape);
   const names = isObject(languages) ? Object.entries(languages) : [];
   if (names.length !== offered.length || names.some(([name]) => !offered.includes(name))) invalid(problems.languages);
   return new Map(await Promise.all(names.map(async ([name, language]) => [name, await languageOf(catalog, language)] as const)));

@@ -1,5 +1,5 @@
 import { matchNames, recordMembersFor } from "./identity-inputs.js";
-import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMember, isIdentitySource, isLoaded, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMember, isIdentitySource, isLoaded, shortMember, type IdentitySource } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanningCorpus, PlanSet, PlanRequest } from "./types.js";
@@ -19,7 +19,7 @@ import { ref } from "./references.js";
 import { choiceOptional } from "./question-shape.js";
 import { shownUnopened } from "./view.js";
 
-const { texts } = planningConfig;
+const { answers: names, texts } = planningConfig;
 
 export class PlanResultBuilder {
 
@@ -88,7 +88,7 @@ export class PlanResultBuilder {
       const source = this.sets.identitySources.get(input.ref);
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);
       const offers = this.inputPlanner.offers.get(input.ref);
-      return this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), ...(input.kind === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) } : {}) }), ...(offers === undefined ? {} : { returned: offers as unknown as JsonValue }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      return this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), ...(input.kind === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) } : {}) }), ...(offers === undefined ? {} : { [names.modes.returned]: offers.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.inputPlanner.proposals.filter((entry) => {
       const binding = this.registry.byRef.get(entry.ref)?.binding;

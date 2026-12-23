@@ -7,7 +7,9 @@ import type { Rejection, Route } from "../languages/types.js";
 import { runningConfig } from "./config.js";
 
 const { outcomes: settings } = runningConfig;
-const { codes, invoke } = executionConfig;
+const { reply: names } = settings;
+const { arguments: argumentNames, codes, invoke } = executionConfig;
+const retryMembers: readonly string[] = [names.retry_question, argumentNames.retry_confirmation, names.write_journal_error];
 const { effects } = languagesConfig;
 
 export const outcomes = invoke.write_outcomes as { readonly [outcome in WriteOutcome]: outcome };
@@ -46,17 +48,16 @@ export function toolOutcome(reply: UpstreamToolReply, rejection?: Rejection): Wr
   return typeof status === "number" && refusedStatus(status) || settings.not_run.codes.includes(reply.code) || listed(settings.not_run.protocol_codes, protocol) ? outcomes.refused : outcomes.unknown;
 }
 
+function stated(details: JsonObject, members: readonly string[]): JsonObject {
+  return Object.fromEntries(members.flatMap((name) => details[name] === undefined ? [] : [[name, details[name]]]));
+}
+
 export function shownDetails(details: JsonObject, cause?: string): JsonObject {
-  return { ...(cause === undefined ? {} : { cause }), ...Object.fromEntries(settings.shown_details.flatMap((name) => details[name] === undefined ? [] : [[name, details[name]]])) };
+  return { ...(cause === undefined ? {} : { [names.cause]: cause }), ...stated(details, settings.shown_details) };
 }
 
 export function retryChoice(details: JsonObject): JsonObject {
-  const { retry_question: question, retry_confirmation: confirmation, write_journal_error: journal } = details;
-  return {
-    ...(question === undefined ? {} : { retry_question: question }),
-    ...(confirmation === undefined ? {} : { retry_confirmation: confirmation }),
-    ...(journal === undefined ? {} : { write_journal_error: journal }),
-  };
+  return stated(details, retryMembers);
 }
 
 export function failureError({ outcome, text, details }: Failure, effect: string, beside?: JsonObject): QueryError {

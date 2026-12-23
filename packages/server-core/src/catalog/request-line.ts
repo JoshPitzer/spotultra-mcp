@@ -7,20 +7,21 @@ import { catalogConfig } from "./config.js";
 import { filterCatalog } from "./search.js";
 import type { CatalogEntry } from "./types.js";
 
-const { errors, search } = catalogConfig;
+const { errors, replies, search } = catalogConfig;
+const names = replies.choice;
 const requestLine = pattern(search.request_line);
 
 function choice(entry: CatalogEntry): JsonObject {
   const marker = entry.retired ?? entry.deprecated;
   return {
-    id: entry.id, operation: entry.operation, description: entry.summary,
-    ...(entry.selector === undefined ? {} : { selector: entry.selector }),
-    ...(marker === undefined ? {} : { says: marker.message }),
+    [names.id]: entry.id, [names.operation]: entry.operation, [names.description]: entry.summary,
+    ...(entry.selector === undefined ? {} : { [names.selector]: entry.selector }),
+    ...(marker === undefined ? {} : { [names.says]: marker.message }),
   };
 }
 
 function choices(entries: readonly CatalogEntry[]): JsonObject {
-  return { operations: entries.map(choice) };
+  return { [replies.operations]: entries.map(choice) };
 }
 
 export function resolveReference(entries: readonly CatalogEntry[], reference: string): string {

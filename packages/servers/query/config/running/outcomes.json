@@ -28,6 +28,11 @@
     "scope_hint",
     "violations"
   ],
+  "reply": {
+    "cause": "cause",
+    "retry_question": "retry_question",
+    "write_journal_error": "write_journal_error"
+  },
   "document": {
     "download": "download",
     "path": "path",

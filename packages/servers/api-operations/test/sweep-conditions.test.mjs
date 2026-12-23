@@ -159,7 +159,7 @@ test("absent is refused beside another key and inside a list of values, with the
       [text, { absent: true, contains: "x" }, /absent is stated as \{"absent": true\} alone/u],
       [text, { any_of: [{ absent: true }] }, /absent is stated as|any_of|one value/u],
       [identity, { absent: false }, /absent is stated as \{"absent": true\} alone/u],
-      [identity, { before: "2026-01-01" }, /exactly one of these keys: .*absent.*A match may name only these members/u],
+      [identity, { before: "2026-01-01" }, /exactly one of these keys: .*absent.*A match may name only the names under members/u],
     ]) {
       if (condition === undefined) continue;
       const short = shortMember(list.records, condition.member);

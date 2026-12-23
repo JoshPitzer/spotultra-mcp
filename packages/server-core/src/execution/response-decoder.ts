@@ -4,7 +4,7 @@ import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { active, OperationExecutorError } from "./errors.js";
-import { errorStatus, refusedServiceError } from "./service-error.js";
+import { errorStatus, serviceError } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
 
 const codes = executionConfig.codes;
@@ -37,7 +37,7 @@ async function filledResponse(response: Response, headers: Readonly<Record<strin
   if (errorStatus(response.status)) {
     if (bytes.byteLength && text === undefined) refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { http_status: response.status, request_attempted: true });
     const refused = { status: response.status, headers: clean, body: text === undefined ? null : jsonOrText(text), ...(text === undefined ? {} : { raw_text: text }) };
-    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { ...refusedServiceError(refused, limits, diagnostics), request_attempted: true });
+    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { ...serviceError(refused, limits, diagnostics), request_attempted: true });
   }
   if (!bytes.byteLength) return { status: response.status, headers: clean, body: null, media_type: mediaType };
   if (text === undefined) refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true });

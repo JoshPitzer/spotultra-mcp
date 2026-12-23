@@ -107,9 +107,18 @@ test("every current operation of the corpus is reached by its method and path, o
   const { catalog } = await loadOperationCorpus({ corpus_root: realCorpus });
   const current = catalog.list().filter((entry) => entry.retired === undefined && entry.deprecated === undefined);
   assert.ok(current.length > 0);
-  for (const { id, method, path } of current) {
+  const choice = ({ id, operation, summary: description, selector }) => ({ id, operation, description, ...(selector && { selector }) });
+  let selectors = 0;
+  for (const entry of current) {
+    const { id, method, path } = entry;
     let reached;
-    try { reached = [catalog.resolve(`${method} ${path}`)]; } catch (error) { reached = error.details?.operations?.map((entry) => entry.id) ?? []; }
+    try { reached = [catalog.resolve(`${method} ${path}`)]; } catch (error) {
+      const listed = error.details?.operations ?? [];
+      assert.deepEqual(listed.find((offered) => offered.id === id), choice(entry));
+      reached = listed.map((offered) => offered.id);
+      selectors += entry.selector === undefined ? 0 : 1;
+    }
     assert.ok(reached.includes(id), `${id} ${method} ${path}`);
   }
+  assert.ok(selectors > 0);
 });

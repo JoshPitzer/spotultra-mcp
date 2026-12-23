@@ -30,6 +30,7 @@ export type { MemberDeprecation } from "./contracts/index.js";
 export { responsesConfig } from "./responses/config.js";
 export { addressValue, addressValues, allMet, listAddress, valueAt, valuesAt, type PathTest } from "./shared/addresses.js";
 export { shared } from "./shared/config.js";
+export { fieldTree, returnedFields } from "./shared/field-tree.js";
 export { digestHex, randomHex, runningDigest } from "./shared/digest.js";
 export { distance } from "./shared/distance.js";
 export { ApiOperationsError } from "./shared/errors.js";

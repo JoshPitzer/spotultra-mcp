@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun, tableRows, writeRows } from "./support/runs.mjs";
+import { treePaths } from "./support/field-tree.mjs";
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/returned/${name}`, import.meta.url));
 const made = (number) => `00000000-0000-4000-8000-00000000000${number}`;
@@ -93,6 +94,16 @@ test("an optional input is filled by an earlier step only when it is answered, a
   sent.length = 0;
   assert.equal((await confirmed(run, { ...request, answers: { ...request.answers, "g4/body:folderId": { returned: returned("g3") } } })).done.status, "completed");
   assert.equal(sent.at(-1).body.folderId, made(3));
+});
+
+test("a field the step does not return is refused with every field it does return, however many", async (t) => {
+  const { runtime } = await setup(t);
+  const { selectable } = await runtime.planning.form("power-bi/63");
+  const request = { goal: { operations: ["power-bi/63", "fabric/107"] }, answers: { "g2/body:displayName": value("Home"), "g2/body:description": { returned: returned("g1", "no such field") } } };
+  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => {
+    assert.deepEqual(treePaths(error.details.reply.returns).sort(), selectable.map((path) => path.slice("response:".length)).sort());
+    return error.message === "no such field is not one field that g1 returns.";
+  });
 });
 
 const twoCreates = { goal: { operations: ["fabric/107", "fabric/646"] } };

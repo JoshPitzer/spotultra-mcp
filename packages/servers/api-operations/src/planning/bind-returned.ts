@@ -1,4 +1,4 @@
-import { KEYS, interleave, isIdentitySource, resolveSelect, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isIdentitySource, resolveSelect, returnedFields, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { baseInput } from "./input-facts.js";
@@ -11,7 +11,7 @@ import type { PlanSets } from "./build-sets.js";
 import type { SourceSupply } from "./source-supply.js";
 import type { PlanInputRegistry } from "./build-state.js";
 
-const { errors, limits, texts } = planningConfig;
+const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 const answered = { answered: true } as const;
 
@@ -69,7 +69,7 @@ export class ReturnedBindings {
     this.earlier(context, key, field);
     const selectable = (await this.ports.corpus.form(this.ports.graph.steps.get(field.step)!.operation)).selectable ?? [];
     const [returns, ...others] = resolveSelect(selectable, [field.member]).paths;
-    if (returns === undefined || others.length) formInvalid(key, interleave(reasons.returned_member, [field.member, field.step, selectable.slice(0, limits.max_returned_listed).join(texts.list_separator)]));
+    if (returns === undefined || others.length) formInvalid(key, interleave(reasons.returned_member, [field.member, field.step]), { [refs.replies.reply]: returnedFields(selectable) });
     return { step: field.step, returns };
   }
 }

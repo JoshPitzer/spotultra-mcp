@@ -859,7 +859,6 @@
   ],
   "repeated_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record the list was read for.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
-  "message_cut": " \u2026",
   "compared_as": {
     "date": "dates",
     "number": "numbers"

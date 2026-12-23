@@ -1,5 +1,9 @@
 {
   "run": ["language", "workspace", "resource", "query"],
   "run_only": ["retry_confirmation"],
-  "read": "result"
+  "read": "result",
+  "reply": {
+    "missing": "missing",
+    "conflicting": "conflicting"
+  }
 }

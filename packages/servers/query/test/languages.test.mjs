@@ -10,7 +10,7 @@ const file = "servers/microsoft/query-languages.json";
 const offered = tool.input_schema.properties.language.enum;
 const changed = (change) => {
   const document = structuredClone(bindings);
-  change(document.languages);
+  change(document.languages, document);
   return { ...corpus.catalog, readText: async (path, limit) => path === file ? JSON.stringify(document) : corpus.catalog.readText(path, limit) };
 };
 const invalid = { code: errors.languages_invalid.code };
@@ -36,6 +36,19 @@ test("bindings that this build could not follow are refused at start", async () 
     "undetermined effect without rejection codes": ({ sql }) => { delete sql.routes[0].tool.rejection; },
     "unknown effect": ({ sql }) => { sql.routes[0].tool.effect = "none"; },
     "unknown format": ({ sql }) => { sql.routes[0].result.format = "xml"; },
+    "unknown document": (_languages, document) => { document.document = "other"; },
+    "unknown member of the document": (_languages, document) => { document.other = {}; },
+    "unknown member of a language": ({ kql }) => { kql.other = {}; },
+    "unknown member of a lookup": ({ kql }) => { kql.lookup.other = {}; },
+    "renamed condition of a route": ({ kql }) => { kql.routes[0].if = kql.routes[0].when; delete kql.routes[0].when; },
+    "renamed row limit of a route": ({ dax }) => { dax.routes[0].max_rows = dax.routes[0].row_limit; delete dax.routes[0].row_limit; },
+    "unknown member of a tool": ({ sql }) => { sql.routes[0].tool.other = "x"; },
+    "unknown member of a rejection": ({ sql }) => { sql.routes[0].tool.rejection.other = "x"; },
+    "unknown member of a pattern": ({ kql }) => { kql.routes[0].when.other = "x"; },
+    "renamed optional member of a tables format": ({ kql }) => { kql.routes[1].result.exceptions = kql.routes[1].result.errors; delete kql.routes[1].result.errors; },
+    "unknown member of a csv format": ({ sql }) => { sql.routes[0].result.other = "x"; },
+    "unknown member of a records format": ({ dax }) => { dax.routes[1].result.other = "x"; },
+    "unknown member of the contents": ({ kql }) => { kql.routes[1].result.contents.other = "x"; },
     "broken pattern": ({ kql }) => { kql.routes[0].when.source = "("; },
   })) await assert.rejects(loadLanguages(changed(change), offered), invalid, label);
   await assert.rejects(loadLanguages({ ...corpus.catalog, readText: async () => { throw new Error("absent"); } }, offered), invalid);

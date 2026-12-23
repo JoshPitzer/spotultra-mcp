@@ -1,5 +1,6 @@
 import { createWriteRecord, retainOperationDispatcher, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { loadLanguages } from "./languages/load.js";
+import { resultsConfig } from "./results/config.js";
 import { createResultStore, type SavedResult } from "./results/store.js";
 import { viewResult, type ViewRequest } from "./results/view.js";
 import type { OperationDependencies } from "./running/operation.js";
@@ -46,7 +47,7 @@ export async function createQueryCapability(input: QueryCapabilityInput): Promis
     try { return { ...await viewResult(results, saved, request, signal), ...beside }; }
     catch (error) {
       if (!(error instanceof QueryError)) throw error;
-      throw new QueryError(error.code, error.message, error.details, { result: saved.handle, ...beside });
+      throw new QueryError(error.code, error.message, error.details, { [resultsConfig.reply.result]: saved.handle, ...beside });
     }
   }
 

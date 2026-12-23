@@ -10,6 +10,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 import { candidateRows, runQuestions, settledRun } from "./support/runs.mjs";
 import { formOf, inputEntries, optionalEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { offeredNames } from "./support/field-tree.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -212,7 +213,8 @@ test("a stated value of an input with a lookup is still checked, and a value the
   assert.ok(blank.message.includes(errors.reasons.value_blank));
   const wrong = await refusal(plan(create({ value: 42 })));
   assert.equal(wrong?.code, errors.form_invalid.code);
-  assert.ok(wrong.message.includes([errors.reasons.source_name_with_match[0], "name", errors.reasons.source_name_with_match[1]].join("")));
+  assert.ok(wrong.message.includes(errors.reasons.source_name_with_match));
+  assert.deepEqual(offeredNames(wrong), ["name"]);
 });
 
 test("a first page without a next page token is the whole list, so one match is taken without a pick", async (t) => {

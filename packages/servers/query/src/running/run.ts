@@ -1,4 +1,5 @@
 import { errorFields, executionConfig, shared, valueAt, type InvocationContext, type JsonObject } from "@spotultra/server-core";
+import { languagesConfig } from "../languages/config.js";
 import { fill } from "../languages/fill.js";
 import { routeFor } from "../languages/route.js";
 import type { Language, Lookup, OperationRoute } from "../languages/types.js";
@@ -66,8 +67,8 @@ async function answered(dependencies: OperationDependencies, { operation }: Oper
 
 export async function runStatement(dependencies: RunDependencies, request: RunRequest, context: InvocationContext, signal?: AbortSignal): Promise<RunResult> {
   const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language);
-  const { workspace, resource, query, retry_confirmation: approval } = request;
-  const given = { workspace, resource, query };
+  const { query, retry_confirmation: approval } = request;
+  const given = Object.fromEntries(Object.entries(request).filter(([name]) => languagesConfig.given.includes(name)));
   const found = language.lookup === undefined ? {} : await lookedUp(dependencies, language.lookup, given, context, signal);
   const route = routeFor(language, query);
   const input = fill(route.input, { ...found, ...given });

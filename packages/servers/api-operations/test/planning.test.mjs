@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { formOf, inputEntries, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { offeredNames } from "./support/field-tree.mjs";
 
 const corpus = planningCorpus();
 
@@ -140,7 +141,7 @@ test("one record may be named by any member its source lists, a nested one by it
   assert.deepEqual(input(both, "g1/path_parameters:connectionId").binding.match, { "response:value[].connectionDetails.type": "MySql", "response:value[].displayName": "CTU TPCDS" });
   await assert.rejects(plan(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { match: { connectivityType: "PersonalCloud" } } }), (error) => {
     assert.equal(error.code, "answer_form_invalid");
-    assert.match(error.message, /displayName, connectionDetails\.path, connectionDetails\.type/u);
+    assert.deepEqual(offeredNames(error), ["displayName", "usageCount", "connectionDetails.path", "connectionDetails.type", "connectionRecency.lastCredentialUsedDateTime"]);
     return true;
   });
 });
@@ -629,15 +630,15 @@ test("a child-list condition combines with the record's own conditions and takes
 });
 
 test("a child-list condition refuses anything but where with stated conditions of the child list", async () => {
-  const refused = async (where, pattern, code = "answer_form_invalid") => assert.rejects(datasetSet(where), (error) => error.code === code && pattern.test(error.message), JSON.stringify(where));
-  await refused({ "power-bi/183": "Failed" }, /holding only where.*refreshType, startTime, status/u);
+  const refused = async (where, pattern, names) => assert.rejects(datasetSet(where), (error) => error.code === "answer_form_invalid" && pattern.test(error.message) && (names === undefined || names.test(offeredNames(error).join(", "))), JSON.stringify(where));
+  await refused({ "power-bi/183": "Failed" }, /holding only where/u, /^refreshType, startTime, status$/u);
   await refused({ "power-bi/183": { where: {} } }, /at least one condition/u);
   await refused({ "power-bi/183": { latest: { status: "Failed" } } }, /holding only where/u);
   await refused({ "power-bi/183": { where: { status: "Failed" }, or_absent: true } }, /holding only where/u);
-  await refused({ "power-bi/183": { where: { state: "Failed" } } }, /may name only these conditions: refreshType, startTime, status$/u);
-  await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only these conditions: refreshType, startTime, status$/u);
-  await refused({ "power-bi/183": { where: { "power-bi/183": { where: { status: "Failed" } } } } }, /may name only these conditions/u);
-  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only these conditions: name, isRefreshable, power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
+  await refused({ "power-bi/183": { where: { state: "Failed" } } }, /may name only the conditions under members$/u, /^refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only the conditions under members$/u, /^refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { "power-bi/183": { where: { status: "Failed" } } } } }, /may name only the conditions under members/u);
+  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only the conditions under members$/u, /^name, isRefreshable, power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
   await assert.rejects(plan(goal(["power-bi/184"]), { ...inGroup, [datasetRef]: { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } }, [`${datasetRef}/where:power-bi/183`]: { value: "Failed" } }), (error) => error.code === "answer_ref_unknown");
 });
 

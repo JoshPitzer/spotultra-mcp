@@ -7,9 +7,8 @@ import { copyServiceDiagnostics } from "../../../test/support/diagnostics-fixtur
 import test from "node:test";
 import { diagnostics } from "./support/diagnostics.mjs";
 import { loadServiceDiagnostics } from "../dist/src/assembly/diagnostics.js";
-import { errorFields, refusedServiceError, serviceErrorCodes } from "../dist/src/execution/service-error.js";
+import { errorFields, serviceError, serviceErrorCodes } from "../dist/src/execution/service-error.js";
 
-const settings = JSON.parse(await readFile(new URL("../config/execution/service-errors.json", import.meta.url), "utf8"));
 
 test("a failed call reports Microsoft's error code and message from the body and nothing from the headers", () => {
   const fields = errorFields({ status: 404, headers: { authorization: "Bearer secret", "www-authenticate": "Bearer realm=secret" }, body: { error: { code: "WorkspaceNotFound", message: "The provided workspace was not found" }, requestId: "r-1" } }, 8, diagnostics);
@@ -30,11 +29,10 @@ test("an error whose only sentence stands in its Analysis Services details repor
   for (const other of [undefined, {}, [], [null, { code: "DetailsMessage" }, { code: "DetailsMessage", detail: { value: 5 } }]]) assert.equal("error_message" in read({ error: { code: "x", "pbi.error": { details: other } } }), false);
 });
 
-test("an overlong error message is cut to the configured size and marked", () => {
-  const fields = errorFields({ status: 400, headers: {}, body: { error: { code: "Bad", message: "m".repeat(settings.message_max_bytes + 50) } } }, 8, diagnostics);
-  assert.equal(Buffer.byteLength(fields.error_message), settings.message_max_bytes);
-  assert.equal(fields.error_message_truncated, true);
-  assert.equal(fields.error_code, "Bad");
+test("an error message and code are kept whole, however long and over however many lines", () => {
+  const code = "C".repeat(5000);
+  const message = "The first line.\n" + "m".repeat(300000) + "\nThe last line.";
+  assert.deepEqual(errorFields({ status: 400, headers: {}, body: { error: { code, message } } }, 8, diagnostics), { error_code: code, error_message: message });
 });
 
 test("an error response without a body reports no reason", () => {
@@ -49,20 +47,19 @@ test("a Fabric job instance that ended Failed reports the code and message of it
 test("a refused call keeps the actual HTTP status, the service's body, its code and the request ids the service sent, apart from each other", () => {
   const body = { requestId: "00000000-0000-0000-0000-000000000000", errorCode: "InvalidInput", moreDetails: [{ errorCode: "InvalidParameter", message: "The UseCallerIdentity field is required." }], message: "The request has an invalid input" };
   const text = JSON.stringify(body);
-  const refused = refusedServiceError({ status: 400, headers: { "x-ms-request-id": "00000000-0000-0000-0000-000000000001", "x-ms-error-code": "InvalidInput", "content-type": "application/json" }, body, raw_text: text }, { json_max_depth: 8 }, diagnostics);
+  const refused = serviceError({ status: 400, headers: { "x-ms-request-id": "00000000-0000-0000-0000-000000000001", "x-ms-error-code": "InvalidInput", "content-type": "application/json" }, body, raw_text: text }, { json_max_depth: 8 }, diagnostics);
   assert.deepEqual(refused, { http_status: 400, error_code: "InvalidInput", error_message: "The request has an invalid input", error_text: text, request_ids: { "x-ms-request-id": "00000000-0000-0000-0000-000000000001" } });
 });
 
 test("a refused call gives the request and activity ids under the configured header names, whatever their case", () => {
-  const refused = refusedServiceError({ status: 500, headers: { RequestId: "00000000-0000-0000-0000-000000000002", ActivityId: "00000000-0000-0000-0000-000000000003" }, body: null }, { json_max_depth: 8 }, diagnostics);
+  const refused = serviceError({ status: 500, headers: { RequestId: "00000000-0000-0000-0000-000000000002", ActivityId: "00000000-0000-0000-0000-000000000003" }, body: null }, { json_max_depth: 8 }, diagnostics);
   assert.deepEqual(refused, { http_status: 500, request_ids: { requestid: "00000000-0000-0000-0000-000000000002", activityid: "00000000-0000-0000-0000-000000000003" } });
 });
 
 test("a refused call keeps the service's whole error text, however long", () => {
   const text = JSON.stringify({ errorCode: "InvalidInput", message: "x".repeat(300000) });
-  const refused = refusedServiceError({ status: 400, headers: {}, body: JSON.parse(text), raw_text: text }, { json_max_depth: 8 }, diagnostics);
+  const refused = serviceError({ status: 400, headers: {}, body: JSON.parse(text), raw_text: text }, { json_max_depth: 8 }, diagnostics);
   assert.equal(refused.error_text, text);
-  assert.equal(refused.error_text_truncated, undefined);
 });
 
 test("provider mappings are immutable and cannot authorize new error selectors or disclose arbitrary headers", async () => {
@@ -83,7 +80,7 @@ test("provider mappings are immutable and cannot authorize new error selectors o
   const response = { status: 404, headers: { authorization: "secret", "x-ms-error-code": "ViaHeader" },
     body: { error: { code: "First", details: [{code: "OData"}] }, errorCode: "Second", moreDetails: [{errorCode:"Fabric"}] } };
   assert.deepEqual(serviceErrorCodes(response, 8, diagnostics), ["First", "Second", "Fabric", "OData", "ViaHeader"]);
-  const refused = refusedServiceError(response, { json_max_depth: 8 }, diagnostics);
+  const refused = serviceError(response, { json_max_depth: 8 }, diagnostics);
   assert.equal(refused.error_code, "First");
   assert.ok(!JSON.stringify(refused).includes("secret"));
 });

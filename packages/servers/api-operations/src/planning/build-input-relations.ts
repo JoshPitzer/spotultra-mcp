@@ -4,7 +4,7 @@ import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, memberName, shortMember, sourcesConfig, type IdentitySource, type ListEntry, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { formInvalid } from "./request.js";
+import { formInvalid, offeredMembers } from "./request.js";
 import type { Binding, InputState, PlanInput, Question } from "./types.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
@@ -109,7 +109,7 @@ export class PlanInputRelations {
       const names = anchor !== undefined && anchor.ref !== entry.ref && anchorSource !== undefined && !this.sets.holdsList(anchor.ref) && (anchor.binding?.kind === bindings.select || anchor.state === states.unresolved);
       const members = names ? recordMembersFor(anchorSource, entry.listOf(anchorSource), source) : [];
       const full = names ? members.find((candidate) => shortMember(anchorSource[KEYS.records], candidate) === entry.member) : undefined;
-      if (!names || full === undefined) formInvalid(entry.ref, reasons.record_member_target + (names ? members.map((candidate) => shortMember(anchorSource[KEYS.records], candidate)).join(texts.list_separator) : ""));
+      if (!names || full === undefined) formInvalid(entry.ref, reasons.record_member_target, offeredMembers(names ? members.map((candidate) => shortMember(anchorSource[KEYS.records], candidate)) : []));
       const input = this.registry.byRef.get(entry.ref)!;
       this.registry.replace({ ...input, binding: { kind: bindings.same_record, anchor: entry.anchor, record_member: full } });
     }
@@ -123,7 +123,7 @@ export class PlanInputRelations {
       const members = set === undefined ? [] : selectionRecordMembers(set);
       const full = set === undefined ? undefined : members.find((candidate) => selectionShortMember(set, candidate) === entry.member);
       if (set === undefined || step?.repeat !== group.at(-1)?.ref || full === undefined) {
-        formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => selectionShortMember(set, candidate)))].join(texts.list_separator)));
+        formInvalid(entry.ref, reasons.from_record_target, offeredMembers(set === undefined ? [] : members.map((candidate) => selectionShortMember(set, candidate))));
       }
       const input = this.registry.byRef.get(entry.ref)!;
       this.registry.replace({ ...input, binding: { kind: bindings.from_record, set: entry.set, member: full } });
