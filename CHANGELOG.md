@@ -32,6 +32,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.6.0 — 2026-12-21
 
+Withdrawn on npm 2026-12-22: superseded; install 0.7.0 or later.
+
 ### Breaking
 
 - This build reads the operations corpus that declares every list an operation returns and each record's own ID (`own_id`). Update the MCP and corpus together and restart the client. An earlier build installs that corpus but cannot plan the 18 operations whose lists state `own_id`.
