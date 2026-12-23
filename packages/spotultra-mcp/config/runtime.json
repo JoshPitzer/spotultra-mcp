@@ -1,5 +1,5 @@
 {
-  "instructions": "Use the spotultra/api-operations planner (operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. Every turn resends the whole context, which costs the person time and money. Send calls together in one turn unless one needs another's reply. operation_call is for a job that is one REST request with values you have.{authored} Questions to a data agent run through microsoft/data-agent. Use other microsoft/* tools for what no REST operation does. Microsoft servers through spotultra_call: {servers}.",
+  "instructions": "Use the spotultra/api-operations planner (operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. Every turn resends the whole context, which costs the person time and money. Send calls together in one turn unless one needs another's reply. operation_call is for a job that is one REST request with values you have.{authored} Use other microsoft/* tools for what no REST operation does. Microsoft servers through spotultra_call: {servers}.",
   "instructions_server": "{id}",
   "instructions_server_separator": ", ",
   "instructions_separator": " ",
