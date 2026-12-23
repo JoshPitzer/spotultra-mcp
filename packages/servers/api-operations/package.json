@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@discoveryjs/json-ext": "1.1.0",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@spotultra/server-core": "0.0.0",
     "stream-json": "3.9.0"
   },
