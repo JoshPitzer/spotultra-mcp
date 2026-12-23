@@ -23,7 +23,9 @@ const { createGatewayServer } = await import("../dist/server/create-server.js");
 
 async function connected(t, { profile = {}, call = () => assert.fail("nothing should be sent") } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-exposed-tools-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  cleanup.defer(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "profile.json"), JSON.stringify(profile));
   const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpus });
   await mkdir(join(configuration.data_home, configuration.settings.data.downloads_directory), { recursive: true });
@@ -34,7 +36,7 @@ async function connected(t, { profile = {}, call = () => assert.fail("nothing sh
     server.setRequestHandler("tools/call", (request) => { sent.push(request.params); return call(request.params); });
     return server;
   }, { keepAliveMs: 0 });
-  t.after(() => handler.close());
+  cleanup.defer(() => handler.close());
   const network = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (request, init) => {
     if (new URL(String(request)).protocol === "http:") return network(request, init);
@@ -49,7 +51,7 @@ async function connected(t, { profile = {}, call = () => assert.fail("nothing sh
   const [near, far] = InMemoryTransport.createLinkedPair();
   await server.connect(far);
   await client.connect(near);
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); await application.close(); });
+  cleanup.defer(async () => { await Promise.allSettled([client.close(), server.close()]); await application.close(); });
   const { tools } = await client.listTools();
   const ask = async (args) => {
     const { isError, content } = await client.callTool({ name: configuration.settings.authored_servers.query.exposed_as, arguments: args });

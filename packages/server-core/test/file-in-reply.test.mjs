@@ -7,7 +7,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createCorpusExecutor, loadOperationCorpus } from "../dist/src/index.js";
 
-const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const read = (path) => readJson(new URL(path, import.meta.url));
 const settings = read("./support/settings.json");
 const limit = read("../config/execution/downloads.json").file_in_reply_max_bytes;
 const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
@@ -15,15 +16,17 @@ const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id:
 const uuid = "00000000-0000-4000-8000-000000000010";
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 
-const fileReads = corpus.catalog.list().filter((entry) => entry.effect === "read" && entry.retired === undefined).map((entry) => ({ entry, contract: read(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json")) }))
+const fileReads = corpus.catalog.list().filter((entry) => entry.effect === "read" && entry.retired === undefined).map((entry) => ({ entry, contract: readJson(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json")) }))
   .filter(({ contract }) => contract.method === "GET" && contract.response?.variants.some((variant) => variant.status === 200 && variant.root?.type === "binary" && variant.private_artifact_output === undefined)
     && Object.keys(contract).every((key) => key !== "query_parameters" && key !== "header_parameters") && contract.path_parameters?.members.every((member) => member.type === "string"));
 
 async function send(t, { entry, contract }, body, mediaType, extra = {}) {
   const downloads = await mkdtemp(join(tmpdir(), "file-in-reply-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  cleanup.defer(() => rm(downloads, { recursive: true, force: true }));
   const executor = createCorpusExecutor({ corpus, downloads_root: downloads, credentials: { acquire: async () => "token" }, fetch: async () => new Response(body, { status: 200, headers: { "content-type": mediaType } }) });
-  t.after(() => executor.close());
+  cleanup.defer(() => executor.close());
   const values = Object.fromEntries(contract.path_parameters.members.map((member) => [`path:${member.name}`, uuid]));
   const reply = await executor.send({ plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, values, ...extra }, context);
   assert.equal(reply.outcome, "succeeded", `${entry.id}: ${reply.text}`);

@@ -11,9 +11,16 @@ export const csv = (text) => ({ state: "answered", is_error: false, content: [{ 
 export const texts = (value, is_error = false) => ({ state: "answered", is_error, content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 export const lost = (details = {}) => ({ state: "failed", sent: true, code: "upstream_unavailable", message: "The connection closed.", details: { execution_outcome: "not_established", ...details } });
 
-export async function harness(t, { answer = () => csv("n\n1\n"), respond = () => Response.json({}), item = () => Response.json(database), acquire = async () => "token", root } = {}) {
-  const home = root ?? await mkdtemp(join(tmpdir(), "query-"));
-  if (root === undefined) t.after(() => rm(home, { recursive: true, force: true }));
+async function place(t) {
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  const home = await mkdtemp(join(tmpdir(), "query-"));
+  cleanup.defer(() => rm(home, { recursive: true, force: true }));
+  return { home, cleanup };
+}
+
+export async function harness(t, { answer = () => csv("n\n1\n"), respond = () => Response.json({}), item = () => Response.json(database), acquire = async () => "token", previous } = {}) {
+  const { home, cleanup } = previous ?? await place(t);
   const calls = [];
   const requests = [];
   const acquired = [];
@@ -28,11 +35,11 @@ export async function harness(t, { answer = () => csv("n\n1\n"), respond = () =>
         return request.method === "GET" ? item(request) : respond(request);
       },
     });
-    t.after(() => capability.close());
+    cleanup.defer(() => capability.close());
     return capability;
   };
   const capability = await open();
   const run = (language, query, more = {}, signal) => capability.run({ language, ...ids, query, ...more }, context, signal);
   const read = (result, more = {}, as = context) => capability.read({ result, ...more }, as);
-  return { home, open, capability, run, read, calls, requests, acquired };
+  return { home, cleanup, open, capability, run, read, calls, requests, acquired };
 }

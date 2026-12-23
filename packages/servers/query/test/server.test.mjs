@@ -11,13 +11,15 @@ import { csv, lost } from "./support/harness.mjs";
 
 async function connected(t, { answer = () => csv("n\n1\n"), invocation = async () => context } = {}) {
   const home = await mkdtemp(join(tmpdir(), "query-server-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  cleanup.defer(() => rm(home, { recursive: true, force: true }));
   const started = await queryServer.start({ corpus_root: corpusRoot, downloads_root: join(home, "query"), uncertain_root: join(home, "runs"), invocation, credentials: { acquire: async () => "token" }, upstream_tools: { call: async () => answer() } });
   const client = new Client({ name: "query-test", version: "0.0.0" });
   const [near, far] = InMemoryTransport.createLinkedPair();
   await started.createServer().connect(far);
   await client.connect(near);
-  t.after(async () => { await client.close(); await started.close(); });
+  cleanup.defer(async () => { await client.close(); await started.close(); });
   const call = async (args) => {
     const { isError, content } = await client.callTool({ name: tool.name, arguments: args });
     return { isError, text: content[0].text };

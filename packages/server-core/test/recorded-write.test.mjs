@@ -12,12 +12,14 @@ const outcomeOf = (reply) => reply;
 
 async function record(t) {
   const root = await mkdtemp(join(tmpdir(), "recorded-write-"));
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  cleanup.defer(() => rm(root, { recursive: true, force: true }));
   const open = () => {
     const opened = createWriteRecord(root);
-    t.after(() => opened.close());
+    cleanup.defer(() => opened.close());
     return opened;
   };
-  t.after(() => rm(root, { recursive: true, force: true }));
   return { open, writes: open() };
 }
 

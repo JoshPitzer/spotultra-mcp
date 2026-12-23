@@ -183,11 +183,11 @@ test("a missing sign-in names its resource and what to do", async (t) => {
 });
 
 test("a journal that cannot be used sends nothing and says why and when to try again", async (t) => {
-  const { run, calls, home } = await harness(t);
+  const { run, calls, home, cleanup } = await harness(t);
   await mkdir(join(home, "runs/.write-outcomes"), { recursive: true });
   await run("sql", "SELECT 1");
   const database = new DatabaseSync(join(home, "runs/.write-outcomes/attempts.sqlite"));
-  t.after(() => database.close());
+  cleanup.defer(() => database.close());
   database.exec("BEGIN EXCLUSIVE");
   const error = await failure(run("sql", "SELECT 2"));
   assert.equal(error.code, errors.not_run.code);
@@ -197,15 +197,13 @@ test("a journal that cannot be used sends nothing and says why and when to try a
 });
 
 test("a journal that cannot record the outcome leaves the result, with the journal's error beside it", async (t) => {
-  let home;
-  const { run, home: made } = await harness(t, { answer: () => {
-    const database = new DatabaseSync(join(home, "runs/.write-outcomes/attempts.sqlite"));
-    t.after(() => database.close());
+  const made = await harness(t, { answer: () => {
+    const database = new DatabaseSync(join(made.home, "runs/.write-outcomes/attempts.sqlite"));
+    made.cleanup.defer(() => database.close());
     database.exec("BEGIN EXCLUSIVE");
     return csv("n\n1\n");
   } });
-  home = made;
-  const reply = await run("sql", "DELETE FROM T");
+  const reply = await made.run("sql", "DELETE FROM T");
   assert.deepEqual([reply.rows, reply.write_journal_error.code], [[["1"]], "write_journal_busy"]);
 });
 
@@ -219,7 +217,7 @@ test("a SQL statement whose reply was lost asks before it is sent again, in this
   reply = csv("n\n1\n");
   assert.deepEqual(facts(await failure(first.run("sql", "DELETE FROM T"))), [errors.earlier_unknown.code, ...asked]);
   await first.capability.close();
-  const next = await harness(t, { answer: () => reply, root: first.home });
+  const next = await harness(t, { answer: () => reply, previous: first });
   const again = await failure(next.run("sql", "DELETE FROM T"));
   assert.equal(again.beside.retry_confirmation, error.beside.retry_confirmation);
   assert.equal(next.calls.length, 0);
@@ -304,15 +302,15 @@ test("no contract the bindings use overrides the accepted media type, which Kust
 
 test("cancelling reaches the port, and closing ends what is under way and leaves its outcome recorded", async (t) => {
   const started = Promise.withResolvers();
-  const { run, capability, home } = await harness(t, { answer: (_request, signal) => new Promise((resolve) => {
+  const first = await harness(t, { answer: (_request, signal) => new Promise((resolve) => {
     signal.addEventListener("abort", () => resolve({ ...lost(), code: "upstream_cancelled" }), { once: true });
     started.resolve();
   }) });
-  const pending = failure(run("sql", "DELETE FROM T"));
+  const pending = failure(first.run("sql", "DELETE FROM T"));
   await started.promise;
-  assert.equal((await failure(run("sql", "DELETE FROM T"))).code, errors.still_running.code);
-  await capability.close();
+  assert.equal((await failure(first.run("sql", "DELETE FROM T"))).code, errors.still_running.code);
+  await first.capability.close();
   assert.equal((await pending).code, errors.outcome_unknown.code);
-  const next = await harness(t, { root: home });
+  const next = await harness(t, { previous: first });
   assert.equal((await failure(next.run("sql", "DELETE FROM T"))).code, errors.earlier_unknown.code);
 });
