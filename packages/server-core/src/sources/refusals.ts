@@ -1,4 +1,4 @@
-import { isObject, type JsonObject } from "../shared/json.js";
+import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { requestAddress } from "./addresses.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS } from "./shape.js";
@@ -26,6 +26,10 @@ function supplied(values: unknown): ReadonlyMap<string, readonly unknown[]> {
 export function serviceRefusalValues(layer: ValueSourceLayer, id: string): readonly unknown[] {
   const loaded = layer.operation(id);
   return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
+}
+
+export function memberRefusals(document: ValueSourceDocument, member: string): readonly JsonValue[] {
+  return (document[KEYS.service_refusals] ?? []).filter((rule) => rule[KEYS.member] === member).flatMap((rule) => rule[KEYS.values]);
 }
 
 export function refusedValues(document: ValueSourceDocument, values: unknown): JsonObject | undefined {

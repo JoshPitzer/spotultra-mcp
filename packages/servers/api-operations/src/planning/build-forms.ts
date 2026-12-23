@@ -47,11 +47,13 @@ export class PlanForms {
     };
   }
 
-  async offeredValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<OfferedValues> {
+  async offeredValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }, refused: readonly JsonValue[] = []): Promise<OfferedValues> {
     const enumRef = source[KEYS.enum_ref];
-    if (source[KEYS.values] !== undefined || enumRef === undefined) return listedValues(await this.catalog.allowedValues(source));
+    const accepted = (value: JsonValue): boolean => !refused.includes(value);
+    if (source[KEYS.values] !== undefined || enumRef === undefined) return listedValues((await this.catalog.allowedValues(source)).filter(accepted));
     const choices = await this.corpus.enumChoices(enumRef);
-    return { current: choices.values, view: enumChoicesView(choices) };
+    const values = choices.values.filter(accepted);
+    return { current: values, view: enumChoicesView({ ...choices, values }) };
   }
 
   async listConditions(source: IdentitySource, list: ListEntry): Promise<string> {

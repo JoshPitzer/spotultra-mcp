@@ -125,6 +125,7 @@
     "record_member_target": "from_record on an input that takes an ID must name, as set, another input of this plan that names one record by match or id, and as member a member of that record that holds this ID",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
+    "no_value_accepted": "the service accepts no value for this input: leave it out",
     "token_form": "a token is passed exactly as a run returned it",
     "token_per_record": "a token cannot answer a condition that is looked up separately for each record; name the record with match or id",
     "token_no_list": "a token answers only a condition whose value is a record of another list",

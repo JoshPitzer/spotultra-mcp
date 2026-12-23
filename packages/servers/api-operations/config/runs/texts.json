@@ -718,6 +718,12 @@
     "."
   ],
   "sentence_separator": " ",
+  "compose_refusal": [
+    "",
+    " does not take the value ",
+    ". ",
+    ""
+  ],
   "compose_violations": {
     "missing_required": [
       "",

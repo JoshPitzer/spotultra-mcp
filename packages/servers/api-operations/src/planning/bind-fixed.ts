@@ -1,6 +1,6 @@
 import { inputReason, inputLabel, takesEachElement } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -23,6 +23,7 @@ interface FixedBindingsContext {
   readonly forms: Pick<PlanForms, "fixedQuestion" | "offeredValues" | "clarify">;
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly feedback: Pick<PlanFeedback, "ask">;
+  readonly unanswerable: Set<string>;
   readonly fixedOptions: Map<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }>;
 }
 
@@ -41,7 +42,9 @@ export class FixedBindings {
       return;
     }
     const allowed = await this.ports.catalog.allowedValues(source);
-    const shown = await this.ports.forms.offeredValues(source);
+    const refused = memberRefusals(context.loaded.document, member[KEYS.member]);
+    const shown = await this.ports.forms.offeredValues(source, refused);
+    const withheld = refused.length > 0 && shown.current.length === 0;
     const instruction = context.form.instruction?.(member[KEYS.member]);
     const question = (): Question => this.ports.forms.fixedQuestion(context, member, source, shown, instruction);
     if (answer !== undefined) {
@@ -53,9 +56,10 @@ export class FixedBindings {
       const mapped = items.map((item) => mapAllowedValue(item, allowed, meanings));
       const open = items.filter((_, index) => mapped[index] === undefined);
       if (open.length > 0) {
+        if (withheld) formInvalid(key, reasons.no_value_accepted);
         const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.ports.registry.record(baseInput(context, member, required, states.unresolved));
-        const clarified = this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown);
+        const clarified = this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed.filter((value) => !refused.includes(value)), meanings, reason, shown);
         this.ports.feedback.ask({ ...question(), why: inputReason(context), note: clarifyNote(clarified.clarify)!, answer_forms: { ...clarified, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
@@ -66,6 +70,11 @@ export class FixedBindings {
     }
     if (required && shown.current.length === 1 && source[KEYS.applies_to] === undefined) {
       this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: shown.current[0]! } }));
+      return;
+    }
+    if (!required && withheld) {
+      this.ports.registry.record(baseInput(context, member, required, states.left_out));
+      this.ports.unanswerable.add(key);
       return;
     }
     if (!required) {

@@ -27,7 +27,8 @@ test("every input with allowed values: the code given is taken; a near word is n
   for (const id of liveOperations) {
     for (const member of valueSourceOf(id).members) {
       if (member.kind !== "fixed_values" || member.source?.fixed_value !== undefined || member.member.includes("[]")) continue;
-      const allowed = member.source.values ?? enumOf(member.source.enum_ref);
+      const refused = (valueSourceOf(id).service_refusals ?? []).filter((refusal) => refusal.member === member.member).flatMap((refusal) => refusal.values);
+      const allowed = (member.source.values ?? enumOf(member.source.enum_ref)).filter((candidate) => !refused.includes(candidate));
       const value = allowed.find((candidate) => typeof candidate === "string" && candidate.length >= 6) ?? allowed.find((candidate) => typeof candidate === "string");
       if (value === undefined || allowed.length < 2) continue;
       counts.inputs += 1;

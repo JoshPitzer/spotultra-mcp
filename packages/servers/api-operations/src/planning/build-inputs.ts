@@ -73,7 +73,7 @@ export class PlanInputPlanner {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
     this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
     this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
-    this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, feedback, fixedOptions: this._fixedOptions });
+    this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, feedback, unanswerable: this._unanswerable, fixedOptions: this._fixedOptions });
     this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, supply: this.supply });
     this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, filled: (key) => this.returnedBindings.files(key), personQuestions: this._personQuestions });
     this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
@@ -202,7 +202,7 @@ export class PlanInputPlanner {
     };
     const members = context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] !== valueKinds.from_inputs).map((member) => member[KEYS.member]);
     for (const group of context.form.required_groups ?? []) {
-      const under = members.filter((member) => isWithin(member, group.address));
+      const under = members.filter((member) => isWithin(member, group.address) && !this._unanswerable.has(ref(context.key, member)));
       if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isWithin(input.member, group.address)))) continue;
       const at = group.address.lastIndexOf(marker);
       const parent = !group.always ? containerOf(group.address) : at < 0 ? undefined : group.address.slice(0, at + marker.length);
