@@ -10,7 +10,7 @@ This document defines maintained input ownership. The package includes JSON load
 | `packages/spotultra-mcp/config/<module>/` | The application's own values that are not deployment settings (codes it returns, file names, the tenant's and corpus's field names, messages), compiled into the build as JSON imports, one `config.ts` per source folder, as the authored servers do. |
 | `packages/spotultra-mcp/data/` | The shipped registry of supported upstream identities, classifications, capabilities, and reference definitions. |
 | `packages/servers/<server>/config/` | Configuration privately owned by an authored server package, compiled into the build as JSON imports. |
-| Configured corpus root outside the installed artifact | The Fabric, Power BI and OneLake reference corpus read by `api-operations`. |
+| Configured corpus root outside the installed artifact | The Fabric, Power BI, OneLake and Kusto reference corpus read by the authored servers. |
 | User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions in the state home; the user-chosen `spotultra-data` directory with user files and downloaded files. |
 | Package manifests | Package metadata and declared package dependencies. |
 
@@ -53,6 +53,17 @@ Inside the CLI server (`packages/servers/cli`), folders depend on `@spotultra/se
 5. `work/`: starting a run, a step's entry, the work carried on in the server, the status tools and their hold, and the answer files
 6. `tools/`: each tool's work and its check after an interruption
 7. `runtime` and `server/`: the runtime and the MCP tool surface, with the descriptor composition imports
+8. `index.ts`: public exports
+
+Inside the query server (`packages/servers/query`), folders depend on `@spotultra/server-core` and only on folders earlier in this list:
+
+1. `shared/`: its error texts
+2. `tables/`: reading a reply into columns and rows
+3. `languages/`: the corpus file that says how each language runs, checked at start
+4. `results/`: the saved results and the views of them
+5. `running/`: sending a statement and recording its outcome
+6. `capability.ts`: the capability without MCP
+7. `server/`: the MCP tool surface, with the descriptor composition imports
 8. `index.ts`: public exports
 
 ## Reference corpus

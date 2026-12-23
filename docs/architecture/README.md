@@ -62,11 +62,15 @@ spotultra-mcp/
         config/
         src/
         test/
+      query/
+        config/
+        src/
+        test/
   docs/
     architecture/
 ```
 
-`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/servers/cli/` implements the second, the tenant work of the Spotultra CLI. `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
+`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/servers/cli/` implements the second, the tenant work of the Spotultra CLI. `packages/servers/query/` implements the third, which runs SQL, KQL and DAX. `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
 
 ## Architecture documentation
 

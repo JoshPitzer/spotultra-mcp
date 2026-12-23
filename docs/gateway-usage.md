@@ -1,6 +1,6 @@
 # Progressive gateway usage
 
-The client sees three tools: `spotultra_call` calls a tool of any server, `spotultra_search` finds servers, their instructions and REST operations, and `spotultra_status` reports setup and data state. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
+The client sees four tools: `spotultra_call` calls a tool of any server, `spotultra_query` runs a SQL, KQL or DAX statement on one item, `spotultra_search` finds servers, their instructions and REST operations, and `spotultra_status` reports setup and data state. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
 
 Register the server with your MCP client as described in the [setup guide](setup.md#what-setup-configures). Every `spotultra_call` request, and `spotultra_search` for the server directory or REST operations, requires a ready `spotultra-data` directory, configured by `spotultra-mcp setup --data-home <path>`. The gateway reaches `spotultra/api-operations` when the installed corpus in `spotultra-data/_operations` or an explicitly configured corpus root is available; call its eight `operation_*` tools through `spotultra_call`. Saved responses live under `spotultra-data/downloads`, and the tool returns their paths. See [API operations](api-operations.md).
 

@@ -8,7 +8,7 @@ Hand your AI assistant whole jobs across your tenant, and get back the answer in
 
 Your assistant can also do what Microsoft's own MCP tools can't. As of 2 December 2026, about 70% of the Fabric, Power BI and OneLake REST operations in SpotUltra's catalog had no equivalent in those tools. The gaps include refresh history and schedules, gateways, deployment pipelines, report exports, capacity management and tenant audit. SpotUltra reaches every one of those operations, and still uses Microsoft's tools for T-SQL, KQL and model editing.
 
-All of this costs your assistant less to carry. It sees three tools instead of about 120 tool definitions, and you make one registration and one sign-in instead of a server entry for every agent and item. Your password and tokens never reach the AI, and SpotUltra brings every change to you for approval.
+All of this costs your assistant less to carry. It sees four tools instead of about 120 tool definitions, and you make one registration and one sign-in instead of a server entry for every agent and item. Your password and tokens never reach the AI, and SpotUltra brings every change to you for approval.
 
 SpotUltra MCP is a local MCP server for Codex and Claude Code.
 
@@ -57,7 +57,7 @@ For a single call with inputs already known, your assistant calls the operation 
 
 ### Three tools, not about 120
 
-Your assistant sees three tools: `spotultra_status`, `spotultra_search` and `spotultra_call`. Those three stay the same however many servers and items it reaches. A server's tools and instructions enter the conversation only when your assistant looks them up with `spotultra_search`. Each call is checked against the tool's live schema, so your assistant doesn't guess endpoints or argument names.
+Your assistant sees four tools: `spotultra_status`, `spotultra_search`, `spotultra_call` and `spotultra_query`, which runs SQL, KQL and DAX. Those four stay the same however many servers and items it reaches. A server's tools and instructions enter the conversation only when your assistant looks them up with `spotultra_search`. Each call is checked against the tool's live schema, so your assistant doesn't guess endpoints or argument names.
 
 Compare that with adding Microsoft's servers to your client yourself. An MCP client reads the tool list of every server you add and sends each tool's name, description and full input schema to the model with every request. As of 2 December 2026, this is what your assistant would carry:
 
