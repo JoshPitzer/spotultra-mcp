@@ -315,6 +315,7 @@ export interface ValueMember {
   readonly lookup?: Lookup | SourceLookup | AnyOfLookup;
   readonly default?: PersonDefault;
   readonly sign_in_name?: SignInName;
+  readonly alone?: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly if_omitted?: Omission;
 }
@@ -446,6 +447,8 @@ interface ServiceRefusal {
 
 interface ContentEntry {
   readonly input: string;
+  readonly definition_ref?: number;
+  readonly replaces?: true;
   readonly handed_over_by: readonly { readonly operation: string; readonly returns: string; readonly carries?: readonly ContentCarry[] }[];
 }
 

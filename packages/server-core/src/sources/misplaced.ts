@@ -1,0 +1,45 @@
+import type { RunParameters } from "../contracts/index.js";
+import type { JsonObject } from "../shared/json.js";
+import { interleave } from "../shared/interleave.js";
+import { isUnder, requestMember } from "./addresses.js";
+import { sourcesConfig } from "./config.js";
+import { givenValues, type GivenValues } from "./given-values.js";
+import { KEYS } from "./shape.js";
+import type { ValueMember } from "./types.js";
+
+const { addresses, errors: { misplaced: text } } = sourcesConfig;
+
+export interface MisplacedInput {
+  readonly member: string;
+  readonly correction: string;
+}
+
+function container(member: string): string {
+  const cut = Math.max(member.lastIndexOf(addresses.member_separator), member.indexOf(addresses.separator));
+  return member.slice(0, cut + 1);
+}
+
+function besideAlone(given: GivenValues, member: ValueMember): readonly MisplacedInput[] {
+  const own = member[KEYS.member];
+  const value = member[KEYS.alone]?.find((entry) => given.get(own)?.includes(entry));
+  if (value === undefined) return [];
+  const correction = interleave(text.alone, [own, JSON.stringify(value)]);
+  const beside = [...given.keys()].filter((other) => other.startsWith(container(own)) && !isUnder(other, own)).map((other) => other.split(addresses.array_marker)[0]!);
+  return [...new Set(beside)].map((other) => ({ member: other, correction }));
+}
+
+function besideRun(given: GivenValues, { inputs, forms }: RunParameters): readonly MisplacedInput[] {
+  const list = requestMember(inputs.parameters);
+  const jobType = given.get(requestMember(inputs.job_type))?.find((value): value is string => typeof value === "string" && Object.hasOwn(forms, value));
+  if (jobType === undefined || ![...given.keys()].some((member) => isUnder(member, list))) return [];
+  return [{ member: list, correction: interleave(text.run, [jobType, requestMember(inputs.execution), JSON.stringify(forms[jobType])]) }];
+}
+
+export function misplacedRefusal(values: unknown, members: readonly ValueMember[], run?: RunParameters): JsonObject | undefined {
+  const found = misplacedInputs(givenValues(values), members, run);
+  return found.length ? { message: text.message, refusals: found.map((entry) => ({ ...entry })) } : undefined;
+}
+
+export function misplacedInputs(given: GivenValues, members: readonly ValueMember[], run?: RunParameters): readonly MisplacedInput[] {
+  return [...members.flatMap((member) => besideAlone(given, member)), ...run === undefined ? [] : besideRun(given, run)];
+}

@@ -35,10 +35,10 @@ test("every input with allowed values: the code given is taken; a near word is n
       const ref = `g1/${member.member}`;
       let exact;
       try { exact = await plan(id, { [ref]: { value } }); }
-      catch (error) { assert.ok(["answer_branch_conflict", "answer_form_invalid", "answer_ref_unknown"].includes(error.code), `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
+      catch (error) { assert.equal(error.code, "answers_refused", `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
       const bound = inputEntries(exact.internal).find((input) => input.ref === ref);
       if (bound?.state !== "stated") { counts.skipped += 1; continue; }
-      assert.equal(bound.binding.value, value, `${id} ${member.member}`);
+      assert.deepEqual([bound.binding.value].flat(), [value], `${id} ${member.member}`);
       counts.code += 1;
       const near = drop(value);
       if (value.length < 6 || allowed.includes(near)) continue;
@@ -71,7 +71,7 @@ test("every choice between kinds: a kind the plan has is taken, and a near word 
       const enclosing = inScope(valueSourceOf(id).choices, choice);
       let stated;
       try { stated = await plan(id, { ...enclosing, [ref]: { branch: kind } }); }
-      catch (error) { assert.ok(["answer_ref_unknown", "answer_branch_conflict", "answer_form_invalid"].includes(error.code), `${id} ${choice.at}: ${error.code} ${error.message}`); continue; }
+      catch (error) { assert.equal(error.code, "answers_refused", `${id} ${choice.at}: ${error.code} ${error.message}`); continue; }
       assert.equal(stated.internal.questions.find((entry) => entry.ref === ref && entry.answer_forms.clarify !== undefined), undefined, `${id} ${choice.at}: a kind the plan has is taken`);
       counts.taken += 1;
       const near = drop(kind);
@@ -107,11 +107,11 @@ test("every name the corpus gives an allowed value stands for that value: the va
           for (const given of [value, name]) {
             let made;
             try { made = await plan(id, { [ref]: { value: given } }); }
-            catch (error) { assert.ok(["answer_branch_conflict", "answer_form_invalid", "answer_ref_unknown"].includes(error.code), `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
+            catch (error) { assert.equal(error.code, "answers_refused", `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
             const bound = inputEntries(made.internal).find((input) => input.ref === ref);
             if (bound === undefined || bound.state === "not_chosen" || bound.state === "awaiting_choice") { counts.skipped += 1; continue; }
             assert.equal(questionOf(made.reply, ref), undefined, `${id} ${member.member}: ${JSON.stringify(given)} for ${JSON.stringify(name)} is asked about again`);
-            assert.deepEqual([bound.state, bound.binding.value], ["stated", value], `${id} ${member.member} ${name}`);
+            assert.deepEqual([bound.state, [bound.binding.value].flat()], ["stated", [value]], `${id} ${member.member} ${name}`);
             counts.names += 1;
             counted = true;
           }

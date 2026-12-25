@@ -191,7 +191,7 @@ test("with the list's lookup off, the input is asked as a stated value and a mat
   assert.equal(asked.ask, offSays("owner of Owners_Set", "microsoft-graph/1"));
   assert.equal(asked.form.match, undefined);
   const refused = await refusal(plan(owners({ match: { displayName: "Kelly" } })));
-  assert.equal(refused?.code, errors.form_invalid.code);
+  assert.equal(refused?.code, errors.answers_refused.code);
   assert.ok(refused.message.includes(offSays("owner of Owners_Set", "microsoft-graph/1")));
   assert.equal((await plan(owners({ value: "kelly" }))).runnable, true);
   const { plan: granted } = await setup(t, ["User.Read.All"]);
@@ -209,10 +209,10 @@ test("an optional input with a lookup that is not answered is left out, with no 
 test("a stated value of an input with a lookup is still checked, and a value the contract refuses points to match", async (t) => {
   const { plan } = await setup(t);
   const blank = await refusal(plan(create({ value: " " })));
-  assert.equal(blank?.code, errors.form_invalid.code);
+  assert.equal(blank?.code, errors.answers_refused.code);
   assert.ok(blank.message.includes(errors.reasons.value_blank));
   const wrong = await refusal(plan(create({ value: 42 })));
-  assert.equal(wrong?.code, errors.form_invalid.code);
+  assert.equal(wrong?.code, errors.answers_refused.code);
   assert.ok(wrong.message.includes(errors.reasons.source_name_with_match));
   assert.deepEqual(offeredNames(wrong), ["name"]);
 });

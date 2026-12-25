@@ -201,7 +201,6 @@
           "answers": {
             "type": "object",
             "additionalProperties": {
-              "type": "object",
               "additionalProperties": false,
               "minProperties": 1,
               "maxProperties": 1,
@@ -432,7 +431,6 @@
           "answers": {
             "type": "object",
             "additionalProperties": {
-              "type": "object",
               "additionalProperties": false,
               "minProperties": 1,
               "maxProperties": 1,

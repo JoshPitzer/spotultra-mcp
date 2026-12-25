@@ -277,14 +277,14 @@ test("a kind with no directory list keeps the plain gap question and refuses a n
   assert.equal(asked.ask, [texts.gap_external_ask[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_external_ask[1], "external:microsoft-entra", texts.gap_external_ask[2]].join(""));
   assert.equal(asked.form.match, undefined);
   const refused = await refusal(plan(grant(asKind("EntireTenant", { match: { displayName: "Finance Analysts" } }))));
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.equal(refused.code, "answers_refused");
   assert.match(refused.message, /no directory list holds a EntireTenant; a name is looked up only for: User, Group/u);
 });
 
 test("a name given before the kind of principal is refused with the input to answer first", async (t) => {
   const { plan } = await setup(t, both);
   const refused = await refusal(plan(grant({ "g1/body:principal.id": { match: { userPrincipalName: "kelly@example.com" } } })));
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.equal(refused.code, "answers_refused");
   assert.match(refused.message, /Answer first: principal\.type of Connections_AddConnectionRoleAssignment/u);
 });
 
@@ -310,7 +310,7 @@ test("with the lookup declined, the question names the operation that takes a si
 test("with the lookup declined, a name is refused with the same ways forward and a stated ID runs without the directory", async (t) => {
   const { plan, run, state } = await setup(t, undefined);
   const refused = await refusal(plan(grant(asKind("User", { match: { userPrincipalName: "kelly@example.com" } }))));
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.equal(refused.code, "answers_refused");
   assert.match(refused.message, /for a User: the directory lookup is not enabled for that kind of principal\. There are three ways forward/u);
   assert.match(refused.message, /plan this operation instead, which makes the same change and takes that name: fabric\/21/u);
   assert.match(refused.message, /enable the directory lookup in setup/u);
@@ -362,11 +362,11 @@ test("with the lookup chosen, a set condition on a principal's ID takes a name o
 test("a name in a condition without the type condition, or with the lookup declined, is refused; a stated ID is still taken", async (t) => {
   const chosen = await setup(t, both);
   const untyped = await refusal(chosen.plan(revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } } })));
-  assert.equal(untyped.code, "answer_form_invalid");
+  assert.equal(untyped.code, "answers_refused");
   assert.match(untyped.message, /state the condition principal\.type in the same where with one of: User, Group/u);
   const declined = await setup(t, undefined);
   const off = await refusal(declined.plan(revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } }, "principal.type": "User" })));
-  assert.equal(off.code, "answer_form_invalid");
+  assert.equal(off.code, "answers_refused");
   assert.match(off.message, /the directory lookup is not enabled for the kind User so a principal of that kind cannot be named here/u);
   const request = { ...revoke({ "principal.id": kelly }), goal: { operations: ["fabric/24"] } };
   const made = await declined.plan(request);
@@ -392,7 +392,7 @@ test("a name given as the principal's ID is refused when the plan is made, with 
   const off = await setup(t, undefined);
   const named = { value: "C11 Finance Analysts" };
   const refused = await refusal(off.plan(grant(asKind("Group", named))));
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.equal(refused.code, "answers_refused");
   assert.match(refused.message, /the value "C11 Finance Analysts" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
   assert.match(refused.message, /directory lookup is not enabled for that kind of principal\. There are two ways forward/u);
   const on = await setup(t, both);

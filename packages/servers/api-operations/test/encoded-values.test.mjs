@@ -7,6 +7,7 @@ import { planOf, writtenListEntries } from "./support/plan-groups.mjs";
 import { liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusedRef } from "./support/refusals.mjs";
 
 const marker = "[].";
 const plain = JSON.stringify({ name: "a value written as text" });
@@ -41,9 +42,9 @@ test("typed text for a row member the corpus declares as encoded is refused by t
     };
     counts.members += 1;
     const refused = await attempt(plain);
-    assert.equal(refused.code, "answer_form_invalid", `${entry.id} ${entry.ref}: ${JSON.stringify(refused.message ?? refused.plan?.runnable)}`);
+    assert.equal(refused.code, "answers_refused", `${entry.id} ${entry.ref}: ${JSON.stringify(refused.message ?? refused.plan?.runnable)}`);
     assert.ok(refused.message.includes(entry.as) && refused.message.includes("file"), `${entry.id}: ${refused.message}`);
-    assert.equal(refused.details?.ref, `${entry.ref}[].${entry.member}`, entry.id);
+    assert.equal(refusedRef(refused), `${entry.ref}[].${entry.member}`, entry.id);
     counts.refused += 1;
     const given = await attempt(encodedText);
     assert.ok(given.code === undefined || !String(given.message).includes(entry.as), `${entry.id} ${entry.ref}: text in the encoding is not refused for its encoding: ${given.message}`);

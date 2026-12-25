@@ -1,7 +1,7 @@
 import { type LoadedOperationContract, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
-import { arrayItems, memberPath } from "../shared/addresses.js";
+import { LOCATIONS, address, arrayItems, memberPath } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
 import { RequestCompositionError } from "./types.js";
@@ -17,8 +17,8 @@ function name(value: string): string {
   return value;
 }
 
-export function escaped(value: string): string {
-  if (forbiddenCharacters.test(value)) throw new RequestCompositionError(errors.xml_invalid);
+export function escaped(value: string, path?: string): string {
+  if (forbiddenCharacters.test(value)) throw new RequestCompositionError(errors.xml_invalid, path === undefined ? [] : [{ key: address(LOCATIONS.body, path), path, code: requestsConfig.violations.codes.malformed_value }]);
   return Object.entries(entities).reduce((text, [name, raw]) => text.replaceAll(raw, markup.entity_open + name + markup.entity_close), value);
 }
 
@@ -37,7 +37,7 @@ export function serializeXml(body: unknown, policy: LoadedOperationContract["tra
       return value.map((entry) => element(safeTag, entry, arrayItems(path))).join("");
     }
     if (value === null) return markup.tag_open + safeTag + markup.empty_tag_close;
-    const content = isPlainJsonObject(value) ? dataKeys(value).map((key) => element(key, readOwnDataValue(value, key).value, path ? memberPath(path, key) : key)).join("") : escaped(String(value));
+    const content = isPlainJsonObject(value) ? dataKeys(value).map((key) => element(key, readOwnDataValue(value, key).value, path ? memberPath(path, key) : key)).join("") : escaped(String(value), path);
     return wrapped(safeTag, content);
   }
   return element(root, body, "");

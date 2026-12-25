@@ -59,8 +59,8 @@ for (const [name, field] of [["a list's own key", "id"], ["another resource's ID
 test("a number that is not a whole number held exactly is refused as an ID", async () => {
   for (const field of ["id", "gatewayId"]) {
     for (const value of [1.5, 2 ** 53, -(2 ** 53)]) {
-      await assert.rejects(planned({ [field]: value }), (error) => error.message.includes(errors.reasons.identity_forms), `${field} ${value}`);
-      await assert.rejects(planned({ [field]: { any_of: ["7", value] } }), (error) => error.message.includes(errors.reasons.identity_forms), `${field} any_of ${value}`);
+      await assert.rejects(planned({ [field]: value }), (error) => error.message.includes(errors.reasons.record_forms), `${field} ${value}`);
+      await assert.rejects(planned({ [field]: { any_of: ["7", value] } }), (error) => error.message.includes(errors.reasons.record_forms), `${field} any_of ${value}`);
     }
   }
 });

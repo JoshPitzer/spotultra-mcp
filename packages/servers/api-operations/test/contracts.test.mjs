@@ -248,6 +248,20 @@ test("a member group lets a request send exactly one of its members, checks the 
   assert.deepEqual(form.member_groups, [{ members: ["definition", "payload"], choose: "exactly_one", says: executionConfig.form.member_groups.says.exactly_one }]);
 });
 
+test("a member group of at most one lets a request send none of its members, or one, and the form states the rule", async (t) => {
+  const root = await corpus(t, grouped([{ members: ["definition", "payload"], choose: "at_most_one" }]));
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  const runtime = await sendingRuntime(t, root);
+  const definition = { "body:definition.parts": [{ path: "a" }] };
+  const reference = { "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" };
+  assert.deepEqual((await built(runtime, { "body:displayName": "Sales" })).request.body, { displayName: "Sales" });
+  assert.deepEqual((await built(runtime, { "body:displayName": "Sales", ...definition })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
+  const both = await built(runtime, { "body:displayName": "Sales", ...definition, ...reference });
+  assert.deepEqual(both.violations.map((violation) => `${violation.path} ${violation.code}`), ["definition members_exclusive", "payload members_exclusive"]);
+  const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+  assert.deepEqual(form.member_groups, [{ members: ["definition", "payload"], choose: "at_most_one", says: executionConfig.form.member_groups.says.at_most_one }]);
+});
+
 test("a member group is decided on a body whose members were spooled, by their presence, without reading them back", async (t) => {
   const root = await corpus(t, grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]));
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });

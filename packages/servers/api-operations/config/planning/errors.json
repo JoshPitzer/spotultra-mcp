@@ -22,24 +22,12 @@
       ""
     ]
   },
-  "ref_unknown": {
-    "code": "answer_ref_unknown",
-    "parts": [
-      "No input in this plan has this ref."
-    ]
-  },
-  "form_invalid": {
-    "code": "answer_form_invalid",
+  "answers_refused": {
+    "code": "answers_refused",
     "parts": [
       "",
+      ": ",
       ""
-    ]
-  },
-  "branch_conflict": {
-    "code": "answer_branch_conflict",
-    "parts": [
-      "The answers choose more than one branch of ",
-      " where only one may be chosen."
     ]
   },
   "plan_too_large": {
@@ -60,8 +48,27 @@
     ],
     "none": "no scope"
   },
+  "recorded_twice": [
+    "The planner recorded the input ",
+    " twice."
+  ],
   "reasons": {
-    "identity_forms": "an identity is answered with match, id, token, set, each or same_as",
+    "ref_unknown": "no input in this plan has this ref",
+    "branch_conflict": "the answers choose more than one branch where only one may be chosen",
+    "answer_forms": "an answer is an object with exactly one of match, id, token, set, each, same_as, value, branch, from_record, file or returned, filled in; a value that is itself an object goes under value: {\"value\": {...}}",
+    "record_forms": "a record is named with {\"match\": {\"<member>\": \"<name>\"}}, by a member under members, or given with {\"id\": \"<its ID>\"}",
+    "list_form": "this list is answered with {\"each\": [{...}]}: one object for each element, holding the names under members",
+    "object_unclear": "an object that is empty or holds only the names of answer forms is not taken as a file's content: give {\"file\": \"<path>\"}, or text already encoded",
+    "list_of_values": [
+      "",
+      " takes a list, and the text given is not plainly one value of it: give each value as one element",
+      ""
+    ],
+    "in_form": [
+      " in the form ",
+      ""
+    ],
+    "object_content": "content given as an object is written as JSON, so it is taken only for a file whose path is that of a JSON file, without whole numbers beyond 2^53: give {\"file\": \"<path>\"}, or text already encoded",
     "match_members": "match may name only the names under members",
     "match_value": "each member under match takes one value: a non-empty text, a number or true or false, never null, a list or an object",
     "answer_blank": "the answer's text is empty: give the ID, token, ref or path",
@@ -94,7 +101,8 @@
     "file_set_not_allowed": "a set of files is given as {\"folder\": \"<folder>\"} or {\"files\": [\"<path>\", ...]}, for an input of a goal operation that takes a file and is not inside a list",
     "each_not_allowed": "only an input that takes many identities accepts each, with one answer for each record; a list the person writes takes each with one object for each element",
     "elements_not_list": "each with one object for each element is taken only by a list of the request body whose members the person writes. members holds any such lists of this operation, named without body:",
-    "elements_members": "an element of this list may hold only the names under members",
+    "elements_members": "an element of this list may hold only the names under members. A name with a dot is a member of an object, one with [] is in a list of objects; leave out an object or a list of objects that holds nothing, or give the list as []",
+    "beside_elements": "an answer beside a list written with each gives a member the elements leave out: one value for every element that takes the member, or a list with one for each element. At least one element must take it, and none may state another value. Otherwise state the member in each element",
     "elements_file": "a file is given as {\"file\": \"<path>\"} for a member that takes one, in every element or in none. members holds any members of this list that take a file",
     "named_only": "this input's source cannot be read in full, so its elements can only be named one by one",
     "value_required": "this input is answered with value",
@@ -125,6 +133,11 @@
     "record_member_target": "from_record on an input that takes an ID must name, as set, another input of this plan that names one record by match or id, and as member a member of that record that holds this ID",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
+    "value_refused": [
+      "the service refuses ",
+      ": ",
+      ""
+    ],
     "no_value_accepted": "the service accepts no value for this input: leave it out",
     "token_form": "a token is passed exactly as a run returned it",
     "token_per_record": "a token cannot answer a condition that is looked up separately for each record; name the record with match or id",
@@ -150,6 +163,27 @@
       "the value ",
       " cannot be sent for this input: ",
       "."
+    ],
+    "definition_format": {
+      "apart": [
+        "these files cannot be sent together, because no format takes them all: ",
+        ""
+      ],
+      "file": [
+        "",
+        " (",
+        ")"
+      ],
+      "wrong": [
+        "the file ",
+        " goes only with the format ",
+        ", not with ",
+        ""
+      ]
+    },
+    "value_at": [
+      "at ",
+      ": "
     ],
     "value_violations": {
       "format": [
@@ -190,6 +224,14 @@
       ],
       "wrong_type": [
         "it is not of the type the input takes (",
+        ")"
+      ],
+      "missing_required": [
+        "a required value is missing (",
+        ")"
+      ],
+      "unknown_member": [
+        "the input takes no such member (",
         ")"
       ],
       "value_not_permitted": [

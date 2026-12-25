@@ -42,10 +42,11 @@ test("every content pair of the corpus is proposed by a plan that names the read
   assert.ok(pairs.length >= 100 && carried >= 50, `${pairs.length} pairs, ${carried} carried`);
 });
 
-test("every content pair copies through the real executor: the read's saved response fills the write's body by reference, the write is sent, and its reply never echoes the content", async () => {
+test("every content pair copies through the real executor: the read's saved response fills the write's body by reference, the write is sent, and its reply never echoes the content; a returned value the write is known to refuse stops it before sending, with the recorded correction", async () => {
   const failures = [];
   let copied = 0;
   let refused = 0;
+  let stopped = 0;
   let ungenerated = 0;
   for (const pair of pairs) {
     const label = `${pair.operation} -> ${pair.consumer}`;
@@ -59,6 +60,13 @@ test("every content pair copies through the real executor: the read's saved resp
     const from_result = Object.fromEntries(under.filter((slot) => returned.includes(slot.name)).map((slot) => [slot.key, { result: read.result, path: `response:${slot.name}` }]));
     const before = sent.length;
     const reply = await operationHandlers.operation_call(api, { id: pair.consumer, input: required(pair.consumer, consumer, (key) => under.some((slot) => slot.key === key)), from_result }, signal);
+    const recorded = (valueSourceOf(pair.consumer).service_refusals ?? []).filter((refusal) => from_result[refusal.member] !== undefined);
+    if (reply.refusals !== undefined) {
+      assert.equal(sent.length, before, label);
+      assert.ok(reply.refusals.length > 0 && reply.refusals.every((refusal) => recorded.some((entry) => entry.member === refusal.member && entry.values.includes(refusal.value) && entry.correction === refusal.correction)), `${label}: ${JSON.stringify(reply)}`);
+      stopped += 1;
+      continue;
+    }
     const violations = reply.violations ?? [];
     const outside = violations.filter((violation) => !under.some((slot) => slot.key === violation.key));
     const shape = violations.filter((violation) => under.some((slot) => slot.key === violation.key) && ["missing_required", "unknown_member", "wrong_type"].includes(violation.code) && !(violation.code === "unknown_member" && violation.path.includes("[")));
@@ -69,7 +77,7 @@ test("every content pair copies through the real executor: the read's saved resp
     copied += 1;
   }
   assert.deepEqual(failures, []);
-  assert.ok(copied >= pairs.length * 0.8, `${copied} copied, ${refused} refused for a value the write does not take, ${ungenerated} not generated, of ${pairs.length}`);
+  assert.ok(copied >= pairs.length * 0.8, `${copied} copied, ${stopped} stopped for a value the service is known to refuse, ${refused} refused for a value the write does not take, ${ungenerated} not generated, of ${pairs.length}`);
 });
 
 test("an optional body with a required member is left out whole when nothing is given for it, for every such operation", async () => {

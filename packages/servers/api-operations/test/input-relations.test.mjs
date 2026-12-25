@@ -5,9 +5,9 @@ import { PlanInputRegistry, PlanFeedback } from "../dist/src/planning/build-stat
 
 test("deferred qualifiers run after set resolution and append questions in member order without moving inputs", async () => {
   const registry = new PlanInputRegistry();
-  const feedback = new PlanFeedback();
+  const feedback = new PlanFeedback(registry);
   const answers = {
-    given: {}, answer: () => undefined, peek: () => undefined, choiceStatus: () => new Map(),
+    given: {}, answer: () => undefined, peek: () => undefined, choiceStatus: () => new Map(), read: () => undefined,
     credentials: { secretInputs() {}, sqlTokenSets() {}, sqlTokenSiblings() {} },
   };
   const planner = new PlanInputPlanner({}, registry, {}, {}, {}, {}, answers, feedback, {});
@@ -25,11 +25,11 @@ test("deferred qualifiers run after set resolution and append questions in membe
   };
   await planner.members(context);
   const originalRefs = registry.inputs.map((input) => input.ref);
-  planner.finishBeforeSets();
+  await planner.finishBeforeSets();
   assert.deepEqual(planner.personQuestions.map((entry) => entry.ref), ["g1/body:required"]);
   assert.equal(registry.byRef.get("g1/body:first").state, "left_out");
   registry.replace({ ...registry.byRef.get("g1/body:target"), state: "fixed", binding: { kind: "value", value: "resolved by sets" } });
-  planner.finishAfterSets();
+  await planner.finishAfterSets();
   assert.deepEqual(registry.inputs.map((input) => input.ref), originalRefs);
   assert.deepEqual(planner.personQuestions.map((entry) => entry.ref), ["g1/body:required", "g1/body:first", "g1/body:second"]);
   assert.equal(registry.byRef.get("g1/body:first").state, "unresolved");

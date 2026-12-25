@@ -43,11 +43,29 @@
     "without_content": "without_content",
     "read_conditions": "read_conditions",
     "written_lists": "written_lists",
+    "definitions": "definitions",
+    "definition": "definition",
+    "parts": "parts",
+    "path": "path",
+    "placeholders": "placeholders",
+    "contents": "contents",
+    "required": "required",
+    "required_on": "required_on",
     "expanded": "expanded",
     "reply": "reply",
     "if_omitted": "if_omitted",
+    "refused": "refused",
+    "by_job": "by_job",
+    "refused_answers": "refused_answers",
+    "at_most_one": "at_most_one",
+    "by_value": "by_value",
     "from": "from",
-    "effect": "effect"
+    "effect": "effect",
+    "formats": "formats"
+  },
+  "definition_input": {
+    "format": "format",
+    "path": "parts[].path"
   },
   "goal_prefix": "g",
   "choice_marker": "choice:",
@@ -93,6 +111,10 @@
     "complete_below",
     "retained_from"
   ],
+  "definition_cases": {
+    "create": "on_create",
+    "update": "on_update"
+  },
   "form_prefix": "f",
   "branch_placeholder": "{branch}",
   "under_ends": [
@@ -132,7 +154,38 @@
     "written_lists": [
       "ref",
       "members",
-      "files"
+      "optional",
+      "by_value",
+      "files",
+      "definition"
+    ],
+    "definition_parts": [
+      "path",
+      "required",
+      "required_on",
+      "for_file_name_in",
+      "formats",
+      "note",
+      "on_create",
+      "on_update"
+    ],
+    "definition_placeholders": [
+      "name",
+      "pattern",
+      "refused_extensions",
+      "note"
+    ],
+    "definition_members": [
+      "name",
+      "type",
+      "items",
+      "required",
+      "required_on",
+      "values",
+      "note",
+      "on_create",
+      "on_update",
+      "members"
     ],
     "blocked": [
       "ref",
@@ -174,6 +227,7 @@
     ],
     "values": "values",
     "format": "form",
+    "max_length": "max_length",
     "named": "named",
     "conditions_in": "conditions_in",
     "name": "name",

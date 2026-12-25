@@ -7,6 +7,7 @@ import { recordIdentity, selectionTruth } from "../dist/src/runs/match.js";
 import { ownerKey } from "@spotultra/server-core";
 import { planningCorpus, fakeInvoker, completed, context, connectionHandlers } from "./fixtures/chains.mjs";
 import { readAs, settledRunner } from "./support/runs.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const address = (field) => "response:value[]." + field;
 const numberMeta = { quantity: "duration", unit: "seconds", semantics: "elapsed", precision: "decimal" };
@@ -91,7 +92,7 @@ test("02 record and field OR deduplicate, apply sibling AND and preserve array c
   await parity({ kind: "File", displayName: { $or: branches.map((branch) => branch.displayName) } }, records, ["both", "end"], { corpus });
   await parity({ "people[].role": "Owner", $or: [{ "people[].name": "Lee" }, { displayName: "wanted" }] }, records, ["both", "end"], { corpus });
   const bad = { $or: [{ displayName: "Test" }, { unknown: "Test" }] };
-  await assert.rejects(planned(bad, corpus), (error) => error.code === "answer_form_invalid");
+  await assert.rejects(planned(bad, corpus), refusedAs("g1/path_parameters:connectionId/$or1", "set.where may name only the conditions under members"));
 });
 
 test("03 present complements absent, including arrays, zero, false, null, and empty text", async () => {
@@ -111,7 +112,7 @@ test("04 numeric equality and inclusive intervals preserve strict boundaries and
   for (const [test, expected] of [[{ equal: 3 }, ["3"]], [{ at_least: 3, below: 4 }, ["3", "4"]], [{ at_least: 3, at_most: 4 }, ["3", "4", "5"]], [{ at_least: 3, at_most: 3 }, ["3"]], [{ at_most: 0 }, ["0", "1"]]]) {
     await parity({ usageCount: test }, records, expected);
   }
-  for (const test of [{ above: 3, at_least: 3 }, { equal: 3, below: 4 }, { above: 3, at_most: 3 }, { at_least: 4, below: 3 }]) await assert.rejects(planned({ usageCount: test }), (error) => error.code === "answer_form_invalid");
+  for (const test of [{ above: 3, at_least: 3 }, { equal: 3, below: 4 }, { above: 3, at_most: 3 }, { at_least: 4, below: 3 }]) await assert.rejects(planned({ usageCount: test }), refusedAs("g1/path_parameters:connectionId/where:usageCount", "The comparison interval is empty or equality is combined with a bound", "a date or number condition is stated as an object"));
 });
 
 function childCorpus({ operation = "power-bi/183", coverage = true, newest = false, paging } = {}) {
@@ -157,7 +158,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     await parity(where({ equal: 4 }, {}, { $or: [{ status: "Failed" }, { sequence: { at_least: 0 } }] }), parents, ["1"], options);
     const empty = { ...options, handlers: { [operation]: () => completed({ value: [] }) } };
     await parity(where({ equal: 0 }, {}, {}), parents, ["0", "1"], empty);
-    for (const invalid of [{ count_where: { count: { equal: 0 } } }, { count_where: { where: {}, count: { above: -1 } } }, { count_where: { where: {}, count: { equal: 1.5 } } }, { count_where: { where: {}, count: { equal: 1 }, extra: true } }, { count_where: { where: { unknown: "Failed" }, count: { equal: 0 } } }, { count_where: { where: {}, count: { equal: 1 }, distinct_by: "missing" } }]) await assert.rejects(planned({ [operation]: invalid }, corpus), (error) => error.code === "answer_form_invalid");
+    for (const invalid of [{ count_where: { count: { equal: 0 } } }, { count_where: { where: {}, count: { above: -1 } } }, { count_where: { where: {}, count: { equal: 1.5 } } }, { count_where: { where: {}, count: { equal: 1 }, extra: true } }, { count_where: { where: { unknown: "Failed" }, count: { equal: 0 } } }, { count_where: { where: {}, count: { equal: 1 }, distinct_by: "missing" } }]) await assert.rejects(planned({ [operation]: invalid }, corpus), refusedAs(["g1/path_parameters:connectionId/where:power-bi/183", "g1/path_parameters:connectionId/where:power-bi/186"], "Invalid expression, incompatible fields, or undeclared comparison", "count_where requires where and count, optional scalar distinct_by,", "set"));
   });
 
   test(`05/06 partial coverage and missing distinct values bound uncertainty on ${operation}`, async () => {
@@ -193,7 +194,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     assert.equal(undecidedOf(tied), 2);
     const unsupported = childCorpus({ operation });
     delete unsupported.valueSource("fabric/70").document.lists[0].conditions.at(-1).child.ordering;
-    await assert.rejects(planned(where, unsupported), (error) => error.code === "answer_form_invalid");
+    await assert.rejects(planned(where, unsupported), refusedAs(["g1/path_parameters:connectionId/where:power-bi/183", "g1/path_parameters:connectionId/where:power-bi/186"], "latest_where requires one nonempty where and declared source ordering"));
   });
 }
 
@@ -216,11 +217,11 @@ test("09 per-record numeric and temporal operands select identical IDs in read a
   const records = [{ id: "0", duration: 75, timeout: 60, finished: "2026-11-30T01:00:00Z", due: "2026-11-30T00:00:00Z" }, { id: "1", duration: 75, timeout: 90, finished: "2026-11-30T00:00:00Z", due: "2026-11-30T00:00:00Z" }, { id: "2", duration: 75 }];
   await parity({ duration: { above: { field: "timeout" } } }, records, ["0"], { corpus });
   await parity({ finished: { after: { field: "due" } } }, records, ["0"], { corpus });
-  for (const field of ["size", "missing", "displayName"]) await assert.rejects(planned({ duration: { above: { field } } }, corpus), (error) => error.code === "answer_form_invalid");
+  for (const field of ["size", "missing", "displayName"]) await assert.rejects(planned({ duration: { above: { field } } }, corpus), refusedAs("g1/path_parameters:connectionId/where:duration", "Invalid expression, incompatible fields, or undeclared comparison"));
 });
 
 test("invalid group forms and presence operands are rejected before reads", async () => {
-  for (const where of [{ $or: [] }, { $or: [{ displayName: "Test" }] }, { $or: [{}, { displayName: "Test" }] }, { displayName: { all_of: [] } }, { displayName: { all_of: ["Test"] } }, { displayName: { all_of: ["Test", "Test"], contains: "Test" } }, { displayName: { present: false } }, { displayName: { present: true, contains: "Test" } }]) await assert.rejects(planned(where), (error) => error.code === "answer_form_invalid");
+  for (const where of [{ $or: [] }, { $or: [{ displayName: "Test" }] }, { $or: [{}, { displayName: "Test" }] }, { displayName: { all_of: [] } }, { displayName: { all_of: ["Test"] } }, { displayName: { all_of: ["Test", "Test"], contains: "Test" } }, { displayName: { present: false } }, { displayName: { present: true, contains: "Test" } }]) await assert.rejects(planned(where), refusedAs(["g1/path_parameters:connectionId", "g1/path_parameters:connectionId/where:displayName"], "A group must stand alone at field scope and contain at least two", "absent is stated as {"));
 });
 
 test("02 three-valued AND/OR resolves false and true despite unknown children", () => {
@@ -347,7 +348,7 @@ test("01/02 reserved literal field addresses stay available and expression expan
   const fields = Array.from({ length: 9 }, (_, index) => "field" + index);
   const large = corpusFor(fields.map((field) => condition(field)));
   const nested = fields.reduceRight((branch, field) => ({ $or: [{ [field]: "Test", ...branch }, { [field]: "wanted", ...branch }] }), {});
-  await assert.rejects(planned(nested, large), (error) => error.code === "answer_form_invalid");
+  await assert.rejects(planned(nested, large), refusedAs("g1/path_parameters:connectionId/$or0/$or0/$or0/$or0/$or0/$or0/$or0/$or0/$or0", "Invalid expression, incompatible fields, or undeclared comparison"));
 });
 
 
@@ -404,7 +405,7 @@ test("QA F4 numeric and temporal field OR use the field operators and operands",
 });
 
 test("QA F5 count validation rejects every empty nonnegative integer interval before reading", async () => {
-  for (const count of [{ above: 2, below: 3 }, { below: 0 }, { above: 0, below: 1 }]) await assert.rejects(planned({ "power-bi/183": { count_where: { where: {}, count } } }, childCorpus()), (error) => error.code === "answer_form_invalid");
+  for (const count of [{ above: 2, below: 3 }, { below: 0 }, { above: 0, below: 1 }]) await assert.rejects(planned({ "power-bi/183": { count_where: { where: {}, count } } }, childCorpus()), refusedAs("g1/path_parameters:connectionId/where:power-bi/183", "The comparison interval is empty or equality is combined with a bound"));
   for (const count of [{ above: 2, at_most: 3 }, { at_least: 2, below: 3 }, { equal: 0 }]) assert.equal((await planned({ "power-bi/183": { count_where: { where: {}, count } } }, childCorpus())).plan.runnable, true);
 });
 

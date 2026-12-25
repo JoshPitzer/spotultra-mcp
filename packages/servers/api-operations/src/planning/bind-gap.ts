@@ -3,13 +3,14 @@ import { KEYS, interleave, type ValueMember } from "@spotultra/server-core";
 import { states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
+import { isExternalGap } from "./input-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
 import type { Known } from "./build-types.js";
 import type { LookupBindings } from "./bind-lookup.js";
 
-const { errors, texts, words } = planningConfig;
+const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
 
 interface GapBindingsContext {
@@ -23,13 +24,9 @@ interface GapBindingsContext {
 export class GapBindings {
   constructor(private readonly ports: GapBindingsContext) {}
 
-  external(member: ValueMember): boolean {
-    return (member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix);
-  }
-
   async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
     const key = ref(context.key, member[KEYS.member]);
-    if (this.external(member)) return this.ports.lookups.member(context, member, required, known, true);
+    if (isExternalGap(member)) return this.ports.lookups.member(context, member, required, known, true);
     if (this.ports.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
     this.ports.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
     this.ports.unanswerable.add(key);

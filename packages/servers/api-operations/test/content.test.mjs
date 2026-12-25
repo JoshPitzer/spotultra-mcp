@@ -12,6 +12,7 @@ import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusedRef } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -290,9 +291,9 @@ test("a stated value that the input's contract cannot take is refused when the p
   const { runtime, request } = await planned(t);
   const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { value: "Finance" } } };
   const refused = await operationHandlers.operation_plan(runtime, wrong, signal).then((reply) => reply, (error) => error);
-  assert.equal(refused.code ?? refused.error?.code, "answer_form_invalid");
-  assert.equal(refused.details.ref, "g2/path_parameters:workspaceId");
-  assert.match(refused.message, /^the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
+  assert.equal(refused.code ?? refused.error?.code, "answers_refused");
+  assert.equal(refusedRef(refused), "g2/path_parameters:workspaceId");
+  assert.match(refused.message, /: the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
   const fine = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(fine.runnable, true);
 });
@@ -471,13 +472,13 @@ test("a plan answer takes a file for a body input the person writes, and the con
   assert.equal(formOf(asked, "g1/path_parameters:workspaceId").file, undefined);
   const { "g1/body:definition.parts[].path": _path, "g1/body:definition.parts[].payloadType": _type, "g1/body:definition.parts[].payload": _payload, ...rest } = request.answers;
   const blankFile = { ...rest, "g1/body:definition.parts": { each: [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: " " } }] } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answer_form_invalid" && /the answer's text is empty/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answers_refused" && /the answer's text is empty/u.test(error.message));
 });
 
 test("several values given to an input that takes one are refused with that reason", async (t) => {
   const { runtime } = await planned(t);
   const request = { goal: { operations: ["fabric/344"] }, answers: { "g1/body:displayName": { value: ["Big", "Bigger"] } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code === "answer_form_invalid" && /is not of the type the input takes \(string\)/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code === "answers_refused" && /is not of the type the input takes \(string\)/u.test(error.message));
   const typed = { goal: request.goal, answers: { "g1/body:definition.parts[].payloadType": { value: { any_of: ["InlineBase64"] } } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answer_form_invalid" && /takes one value, not a list or an object/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answers_refused" && /takes one value, not a list or an object/u.test(error.message));
 });

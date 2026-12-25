@@ -59,7 +59,7 @@ test("a row of a body list that leaves out a member its contract requires is ask
         let plan;
         try { plan = await planOf(api, { goal: whole.goal, answers: { ...whole.answers, [list.ref]: { each: [short] } } }); }
         catch (error) {
-          assert.equal(error.code, "answer_form_invalid", `${id} ${list.ref} without ${member}: ${error.code} ${error.message}`);
+          assert.equal(error.code, "answers_refused", `${id} ${list.ref} without ${member}: ${error.code} ${error.message}`);
           if (!error.message.includes(missing)) { counts.other += 1; continue; }
           assert.ok(error.message.includes(member), `${id} ${list.ref} without ${member}: ${error.message}`);
           counts.refused += 1;

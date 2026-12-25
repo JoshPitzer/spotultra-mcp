@@ -16,7 +16,7 @@
   "tools": {
     "status": {
       "name": "spotultra_status",
-      "description": "For install, setup, and updates to the server.",
+      "description": "For install, setup, and updates to the server, and for the signed-in account and `tenant_id`.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

@@ -1,4 +1,4 @@
-import type { JsonScalar, ScalarType } from "../contracts/index.js";
+import type { DiscriminatorMemberType, JsonScalar, ScalarType } from "../contracts/index.js";
 
 export interface ProjectionRequest {
   readonly select: readonly string[];
@@ -117,7 +117,7 @@ export interface ProjectionContext {
   readonly truncatedSeen: Set<string>;
   readonly budget: ProjectionBudget;
   readonly enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
-  readonly discriminatedScalars: WeakMap<object, ReadonlyMap<string, ScalarType>>;
+  readonly branchTypes: WeakMap<object, ReadonlyMap<string, DiscriminatorMemberType>>;
 }
 
 export interface ProjectionRuntimeOptions {

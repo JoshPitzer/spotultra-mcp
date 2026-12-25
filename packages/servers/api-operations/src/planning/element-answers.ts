@@ -9,13 +9,48 @@ const { answers: names, errors, refs } = planningConfig;
 const reasons = errors.reasons;
 type Entry = Readonly<Record<string, JsonValue>>;
 
+export type Held = JsonValue | undefined | readonly Held[];
+
 export interface ElementAnswer {
   readonly value: JsonValue;
   readonly matches: readonly ElementMatch[];
+  readonly absent: readonly (readonly number[])[];
+}
+
+export function held(value: unknown, absent: readonly (readonly number[])[]): Held {
+  if (!absent.length) return value as Held;
+  if (absent.some((at) => at.length === 0)) return undefined;
+  if (!Array.isArray(value)) return value as Held;
+  return value.map((entry, index) => held(entry, absent.flatMap(([head, ...rest]) => head === index ? [rest] : [])));
+}
+
+export function presentList(values: readonly Held[]): Held {
+  return values.length > 0 && values.every((value) => value === undefined) ? undefined : values;
+}
+
+export function completed(own: Held, beside: readonly Held[], levels: number, settle: (at: readonly number[], own: Held) => Held, at: readonly number[] = []): Held {
+  if (own === undefined && beside.every((entry) => entry === undefined)) return undefined;
+  if (at.length === levels) return settle(at, own);
+  if (![own, ...beside].some((entry) => Array.isArray(entry))) return undefined;
+  const inner = (entry: Held, index: number): Held => Array.isArray(entry) ? entry[index] as Held : undefined;
+  const length = Math.max(0, ...[own, ...beside].map((entry) => Array.isArray(entry) ? entry.length : 0));
+  return presentList(Array.from({ length }, (_, index) => completed(inner(own, index), beside.map((entry) => inner(entry, index)), levels, settle, [...at, index])));
 }
 
 export function elementLevels(context: StepContext, member: ValueMember): number {
   return levelsOf(member[KEYS.member], refs.array_marker) + (context.form.takesArray?.(member[KEYS.member]) === true ? 1 : 0);
+}
+
+export function nesting(value: JsonValue): number {
+  return Array.isArray(value) ? 1 + Math.max(0, ...value.map(nesting)) : 0;
+}
+
+export function placedValue(key: string, value: JsonValue, levels: number, deepest: number): { readonly places: number; readonly at: (at: readonly number[]) => JsonValue | undefined } {
+  const places = (entry: JsonValue, depth: number): number => depth === 0 ? 1 : Array.isArray(entry) ? entry.reduce<number>((sum, inner) => sum + places(inner, depth - 1), 0) : 0;
+  const nested = nesting(value);
+  if (nested === deepest - levels) return { places: 1, at: () => value };
+  if (nested !== deepest) formInvalid(key, reasons.beside_elements);
+  return { places: places(value, levels), at: (at) => at.reduce<JsonValue | undefined>((inner, index) => Array.isArray(inner) ? inner[index] : undefined, value) };
 }
 
 export function firstAt(levels: number): number[] {
@@ -59,13 +94,17 @@ export function matchOf(value: JsonValue): Entry | undefined {
   return sole?.form === refs.element_forms.match && isObject(sole.raw) && Object.keys(sole.raw).length > 0 ? sole.raw : undefined;
 }
 
-export function matchLeaves(key: string, value: JsonValue, at: readonly number[]): ElementAnswer {
+export function matchLeaves(key: string, given: Held, at: readonly number[]): ElementAnswer {
+  if (given === undefined) return { value: null, matches: [], absent: [at] };
+  if (Array.isArray(given)) {
+    const placed = given.map((entry: Held, index) => matchLeaves(key, entry, [...at, index]));
+    return { value: placed.map((entry) => entry.value), matches: placed.flatMap((entry) => entry.matches), absent: placed.flatMap((entry) => entry.absent) };
+  }
+  const value = given as JsonValue;
   const match = matchOf(value);
-  if (match !== undefined) return { value: null, matches: [{ at, match }] };
+  if (match !== undefined) return { value: null, matches: [{ at, match }], absent: [] };
   if (soleForm(value)?.form === refs.element_forms.match) formInvalid(key, reasons.element_forms);
-  if (!Array.isArray(value)) return { value, matches: [] };
-  const placed = value.map((entry, index) => matchLeaves(key, entry, [...at, index]));
-  return { value: placed.map((entry) => entry.value), matches: placed.flatMap((entry) => entry.matches) };
+  return { value, matches: [], absent: [] };
 }
 
 function wrapped(levels: number): JsonValue {
@@ -73,7 +112,7 @@ function wrapped(levels: number): JsonValue {
 }
 
 function matched(levels: number, at: readonly number[], match: Entry): ElementAnswer {
-  return { value: wrapped(levels), matches: [{ at: [...at, ...firstAt(levels)], match }] };
+  return { value: wrapped(levels), matches: [{ at: [...at, ...firstAt(levels)], match }], absent: [] };
 }
 
 function isEntry(value: JsonValue): value is Entry {
@@ -84,7 +123,7 @@ function entryAnswer(key: string, entry: Entry, levels: number, at: readonly num
   const match = matchOf(entry);
   if (match !== undefined) return matched(levels, at, match);
   const sole = soleForm(entry);
-  if (sole?.form === names.modes.value) return { value: sole.raw, matches: [] };
+  if (sole?.form === names.modes.value) return { value: sole.raw, matches: [], absent: [] };
   const raw = sole?.form === names.modes.each ? sole.raw : undefined;
   if (levels > 0 && Array.isArray(raw) && raw.length > 0 && raw.every(isEntry)) return listed(key, raw, levels, at);
   return formInvalid(key, reasons.element_forms);
@@ -92,11 +131,11 @@ function entryAnswer(key: string, entry: Entry, levels: number, at: readonly num
 
 function listed(key: string, entries: readonly Entry[], levels: number, at: readonly number[]): ElementAnswer {
   const answers = entries.map((entry, index) => entryAnswer(key, entry, levels - 1, [...at, index]));
-  return { value: answers.map((answer) => answer.value), matches: answers.flatMap((answer) => answer.matches) };
+  return { value: answers.map((answer) => answer.value), matches: answers.flatMap((answer) => answer.matches), absent: answers.flatMap((answer) => answer.absent) };
 }
 
 export function elementLookupAnswer(key: string, answer: Answer, levels: number): ElementAnswer | undefined {
-  if (answer.matches !== undefined) return { value: answer.value ?? null, matches: answer.matches };
+  if (answer.matches !== undefined) return { value: answer.value ?? null, matches: answer.matches, absent: answer.absent ?? [] };
   if (answer.elements !== undefined) return listed(key, answer.elements, levels, []);
   if (answer.match !== undefined) return matched(levels, [], answer.match);
   return undefined;

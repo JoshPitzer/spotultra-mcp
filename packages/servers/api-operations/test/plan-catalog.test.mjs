@@ -10,6 +10,7 @@ import { runCatalogView } from "../dist/src/runs/view.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { rowsOf, stepEntries } from "./support/plan-groups.mjs";
 import { offeredNames } from "./support/field-tree.mjs";
+import { refusedRef } from "./support/refusals.mjs";
 
 const corpus = planningCorpus();
 const config = async (name) => JSON.parse(await readFile(new URL(`../config/planning/${name}.json`, import.meta.url), "utf8"));
@@ -75,7 +76,7 @@ test("the expanded child is the one the unknown-member refusal and the index row
   const rows = childRows(plain, "power-bi/160");
   const labels = rows.map((row) => `${row.member} (${row.list})`);
   await assert.rejects(view({ goal: refreshGoal, answers: inGroup, expand: [{ list: "power-bi/160", child: "unknown" }] }), (error) => error.message.endsWith(labels.join(", ")));
-  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { region: "Failed" } } } } }), (error) => error.code === "answer_form_invalid" && error.details.ref === datasetRef && canonicalJson(offeredNames(error).filter((name) => name.includes(" ("))) === canonicalJson(labels));
+  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { region: "Failed" } } } } }), (error) => error.code === "answers_refused" && refusedRef(error) === datasetRef && canonicalJson(offeredNames(error).filter((name) => name.includes(" ("))) === canonicalJson(labels));
   assert.ok(!labels.some((label) => label.startsWith("power-bi/185")));
 });
 

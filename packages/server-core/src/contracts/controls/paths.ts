@@ -111,7 +111,7 @@ export function responseDescriptorAt(root: ResponseDescriptor, path: string): Re
   if (root.type !== TYPES.object || root.members === undefined) {return null;}
   const resolved = resolveDescriptorReference<ResponseMember, ResponseDescriptor>(root.members, controlSegments(path), 0);
 
-  if (resolved.kind !== "one" || resolved.descriptor.type === TYPES.dynamic_scalar_record) {
+  if (resolved.kind !== "one" || resolved.descriptor.type === TYPES.dynamic_scalar_record || resolved.descriptor.type === TYPES.discriminated_items) {
     return null;
   }
   return resolved.descriptor;

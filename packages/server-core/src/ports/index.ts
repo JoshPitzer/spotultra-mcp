@@ -163,6 +163,7 @@ export interface OperationExecutorInput {
   readonly refusalValues?: (operation: string) => readonly unknown[];
   readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly refusals?: (operation: string, values: unknown) => Readonly<Record<string, unknown>> | undefined;
+  readonly misplaced?: (operation: string, contract: LoadedOperationContract, values: unknown) => Readonly<Record<string, unknown>> | undefined;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: Sleep;

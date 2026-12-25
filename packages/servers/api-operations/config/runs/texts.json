@@ -724,6 +724,11 @@
     ". ",
     ""
   ],
+  "compose_misplaced": [
+    "",
+    ": ",
+    ""
+  ],
   "compose_violations": {
     "missing_required": [
       "",

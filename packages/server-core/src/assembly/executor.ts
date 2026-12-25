@@ -1,11 +1,12 @@
 import { contractsConfig } from "../contracts/config.js";
+import { runParameters } from "../contracts/index.js";
 import { retiredError } from "../catalog/retired.js";
 import type { CatalogEntry, OperationCatalog } from "../catalog/index.js";
 import { resolveRequestSlots } from "../requests/index.js";
 import { createOperationExecutor as assembleExecutor, createOperationResolver, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
 import { shared } from "../shared/config.js";
-import { conditionalEncodings, isLoaded, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
+import { conditionalEncodings, isLoaded, misplacedRefusal, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import { createUncertainWrites } from "../storage/uncertain-writes.js";
@@ -74,6 +75,10 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     refusals: (id, values) => {
       const loaded = sources.operation(id);
       return isLoaded(loaded) ? refusedValues(loaded.document, values) : undefined;
+    },
+    misplaced: (id, contract, values) => {
+      const loaded = sources.operation(id);
+      return misplacedRefusal(values, isLoaded(loaded) ? loaded.document.members : [], runParameters(contract.sourceDocument));
     },
     ...(input.bindings === undefined ? {} : { bindings: input.bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),

@@ -12,6 +12,14 @@
     "shape": ["The value-source file does not have the shape this server understands: "],
     "identity": ["The value-source file names a different operation, plane or rules file: "]
   },
+  "definition": {
+    "code": "item_definition_unavailable",
+    "missing": ["The item-definition file is missing: "],
+    "unreadable": ["The item-definition file cannot be read or is larger than this server reads: "],
+    "not_json": ["The item-definition file is not valid JSON: "],
+    "shape": ["The item-definition file ", " does not have the shape this server understands: "],
+    "identity": ["The item-definition file names a different document or item: "]
+  },
   "kin": {
     "code": "in_kind_lists_unavailable",
     "invalid": ["The in-kind list declarations are not usable: "],
@@ -53,6 +61,11 @@
     "path_member": ".",
     "index_open": "[",
     "index_close": "]"
+  },
+  "misplaced": {
+    "message": "Nothing was sent. The request does not take the inputs named here together with the others given. Apply each correction and compose again.",
+    "alone": ["leave it out: with ", " ", ", the request gives no other input beside it"],
+    "run": ["a ", " job does not take this list: leave it out and give the parameters in ", " as ", ""]
   },
   "service_refusal": {
     "message": "Nothing was sent. The service is observed to reject a value given for an input, even where the published contract permits it. Apply each correction and compose again.",

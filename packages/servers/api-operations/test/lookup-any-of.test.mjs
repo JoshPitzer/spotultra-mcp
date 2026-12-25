@@ -10,6 +10,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 import { candidateRows, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
 import { inputEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -569,7 +570,7 @@ test("every answer sent again with a Files pick drops the tables list's schema, 
   assert.equal(tablesPinned.runnable, true, JSON.stringify(tablesPinned.questions));
   assert.deepEqual(tablesPinned.unused_answers, [filesInput]);
   const unknown = await refusal(plan(link({ match: { name: "customer" } }, { ...schema, "g1/body:target.path/list:": { branch: filesKey }, "g1/body:target.path/query_parameters:nothing": { value: "x" } })));
-  assert.equal(unknown?.code, errors.ref_unknown.code);
+  assert.ok(refusedAs("g1/body:target.path/query_parameters:nothing", "no input in this plan has this ref")(unknown));
   await run({ run_id: several.run_id, confirm: confirming.confirmation.digest });
   assert.deepEqual(state.sent, [{ target: { itemId: lake, path: "Files/customer" } }]);
 });

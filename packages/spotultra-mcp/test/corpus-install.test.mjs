@@ -42,6 +42,8 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   await write(root, "cli/README.md", "excluded\n");
   await write(root, "planning/value-source-rules.json", JSON.stringify({}));
   await write(root, "enum/1/enum.json", "{}");
+  await write(root, "items/definition/1/definition.json", "{}");
+  await write(root, "items/definition/1/parts/pages/{page}/page.json", "{}");
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) {
     const identity = { plane: plane === "fabric" ? "Fabric" : "PowerBI", spotultra_id: id, operation: "Things_Get", execution_identity: "either" };
     await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, JSON.stringify({ document: "operation-contract", ...identity }));
@@ -98,12 +100,13 @@ test("a first setup installs only the corpus content from git into spotultra-dat
   assert.equal(result.ref, "main");
   const installed = join(data, directory);
   const names = (await readdir(installed)).filter((name) => name !== ".git").sort();
-  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "planning", "power-bi", "servers"]);
+  assert.deepEqual(names, ["cli", "enum", "fabric", "index.json", "items", "planning", "power-bi", "servers"]);
   assert.deepEqual(await readdir(join(installed, "planning")), ["value-source-rules.json"]);
   assert.deepEqual((await readdir(join(installed, "cli"))).sort(), ["exchange", "model"]);
   assert.deepEqual((await readdir(join(installed, "cli/exchange"))).sort(), ["deployment.json", "operations.yaml", "responses.json", "schedules.json"]);
   assert.deepEqual(await readdir(join(installed, "cli/model")), ["queries.json"]);
   assert.deepEqual(await readdir(join(installed, "servers/microsoft")), ["service-errors.json"]);
+  assert.equal(await readFile(join(installed, "items/definition/1/parts/pages/{page}/page.json"), "utf8"), "{}");
   assert.equal((await readFile(join(installed, "cli/exchange/operations.yaml"), "utf8")).replaceAll("\r\n", "\n"), "read_workspace:\n  workspace: fabric/1\n");
   const identity = JSON.parse(await readFile(join(installed, "fabric/1/execution-identity.json"), "utf8"));
   assert.deepEqual(identity.delegated_scopes, { kind: "required", all_of: [{ any_of: ["Thing.Read.All"] }] });

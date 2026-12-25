@@ -7,6 +7,7 @@ import { loadKin, loadValueSources, sourcesConfig } from "@spotultra/server-core
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus, rulesDocument } from "./fixtures/chains.mjs";
 import { candidateRows, itemRows, runQuestions, settledRunner, tableRows, writeRows } from "./support/runs.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const signal = new AbortController().signal;
 
@@ -441,7 +442,7 @@ test("a token in a set condition is accepted only from the list that condition n
   assert.equal(sentTo(invoker, "fabric/3").length, 0);
   const corpus = await joinedCorpus(kinDocument());
   const plain = { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Web" } } }, "g1/path_parameters:connectionId/where:connectionDetails.type": { token: connection.token } };
-  await assert.rejects(buildPlan(corpus, parsePlanRequest({ goal: goal(["fabric/71"]), answers: plain })), { code: "answer_form_invalid" });
+  await assert.rejects(buildPlan(corpus, parsePlanRequest({ goal: goal(["fabric/71"]), answers: plain })), refusedAs("g1/path_parameters:connectionId/where:connectionDetails.type", "a token answers only a condition whose value is a record of another"));
 });
 
 test("the corpus reader fake matches the filename and preserves document serialization", async () => {

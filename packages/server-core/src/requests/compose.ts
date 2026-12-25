@@ -7,7 +7,7 @@ import { requestsConfig } from "./config.js";
 import { scalarText } from "./json.js";
 import { requestOrigin } from "./origin.js";
 import { resolveRequestSlots } from "./slots.js";
-import { RequestCompositionError, type ComposeRequestInput, type ComposedOperationRequest } from "./types.js";
+import { RequestCompositionError, type ComposeRequestInput, type ComposedOperationRequest, type RequestSlot } from "./types.js";
 import { placeholderCount, placeholderRefused, withSqlTokenSets } from "./sql-token.js";
 import { requestValues } from "./values.js";
 
@@ -20,6 +20,10 @@ const unresolvedPlaceholder = pattern(pathText.unresolved_placeholder);
 const headerName = pattern(headerText.name_pattern);
 const headerValueForbidden = pattern(headerText.value_forbidden);
 
+function malformed(code: string, key: string, path: string): RequestCompositionError {
+  return new RequestCompositionError(code, [{ key, path, code: requestsConfig.violations.codes.malformed_value }]);
+}
+
 function isDotSegment(text: string): boolean {
   return text === shared.paths.current_segment || text === shared.paths.parent_segment;
 }
@@ -31,9 +35,9 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
   const query: [string, string][] = [];
   const headers = Object.create(null) as Record<string, string>;
   const headerNames = new Set<string>();
-  function addHeader(name: string, value: string): void {
+  function addHeader(slot: RequestSlot, name: string, value: string): void {
     const canonical = name.toLowerCase();
-    if (!headerName.test(name) || headerValueForbidden.test(value) || headerNames.has(canonical)) throw new RequestCompositionError(errors.header_invalid);
+    if (!headerName.test(name) || headerValueForbidden.test(value) || headerNames.has(canonical)) throw malformed(errors.header_invalid, slot.key, slot.name);
     headerNames.add(canonical);
     headers[name] = value;
   }
@@ -43,8 +47,8 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     if (slot.location === LOCATIONS.path) {
       const text = scalarText(found.value);
       const segments = input.contract.transport?.path_encoding?.[slot.name] === policy.path_encoding.segments;
-      if (isDotSegment(text) || controlCharacters.test(text)) throw new RequestCompositionError(errors.path_invalid);
-      if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw new RequestCompositionError(errors.path_invalid);
+      if (isDotSegment(text) || controlCharacters.test(text)) throw malformed(errors.path_invalid, slot.key, slot.name);
+      if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw malformed(errors.path_invalid, slot.key, slot.name);
       path = path.replaceAll(pathText.placeholder_open + slot.name + pathText.placeholder_close, segments ? text.split(shared.paths.separator).map(encodeURIComponent).join(shared.paths.separator) : encodeURIComponent(text));
     } else if (slot.location === LOCATIONS.query) {
       if (Array.isArray(found.value)) {
@@ -56,12 +60,12 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     }
     else if (slot.location === LOCATIONS.header) {
       if (slot.descriptor.metadata_header) {
-        if (!isPlainJsonObject(found.value)) throw new RequestCompositionError(errors.header_invalid);
+        if (!isPlainJsonObject(found.value)) throw malformed(errors.header_invalid, slot.key, slot.name);
         for (const [name, text] of Object.entries(found.value)) {
-          if (typeof text !== "string") throw new RequestCompositionError(errors.header_invalid);
-          addHeader(slot.name + headerText.metadata_separator + name, text);
+          if (typeof text !== "string") throw malformed(errors.header_invalid, slot.key, slot.name);
+          addHeader(slot, slot.name + headerText.metadata_separator + name, text);
         }
-      } else addHeader(slot.name, scalarText(found.value));
+      } else addHeader(slot, slot.name, scalarText(found.value));
     }
   }
   if (unresolvedPlaceholder.test(path) || path.includes(pathText.forbidden_text) || !path.startsWith(shared.paths.separator)) throw new RequestCompositionError(errors.path_invalid);

@@ -41,7 +41,7 @@ test("a value written into a row of a body list is checked when the plan is buil
         let plan;
         try { plan = await planOf(api, { goal: good.goal, answers: { ...good.answers, [list.ref]: { each: [wrapped] } } }); }
         catch (error) {
-          assert.equal(error.code, "answer_form_invalid", `${id} ${list.ref}.${text}: ${error.code} ${error.message}`);
+          assert.equal(error.code, "answers_refused", `${id} ${list.ref}.${text}: ${error.code} ${error.message}`);
           counts.refused += 1;
           continue;
         }

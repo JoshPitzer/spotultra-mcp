@@ -7,7 +7,7 @@ export type ScalarType = "string" | "integer" | "number" | "boolean";
 
 export type DescriptorType = ScalarType | "array" | "object" | "binary";
 
-type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record";
+type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record" | "discriminated_items";
 
 export type RequestDescriptorType = ScalarType | "array" | "object" | "binary" | "dynamic_scalar" | "discriminated_scalar";
 
@@ -268,8 +268,9 @@ export interface DiscriminatorBranch {
 
 export interface DiscriminatorMemberType {
   readonly path: string;
-  readonly type: ScalarType;
+  readonly type: ScalarType | "array";
   readonly format?: string;
+  readonly items?: ResponseDescriptor;
 }
 
 export interface DiscriminatorScope {
@@ -290,9 +291,11 @@ export interface RequiredWrapper {
   readonly when: "always" | "parent_present";
 }
 
+export type GroupRule = "exactly_one" | "at_most_one";
+
 export interface MemberGroup {
   readonly members: readonly string[];
-  readonly choose: "exactly_one";
+  readonly choose: GroupRule;
 }
 
 export interface ResponseVariant {

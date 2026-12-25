@@ -6,6 +6,7 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { questionOf, rowsOf } from "./support/plan-groups.mjs";
 import { apiOperationsErrorResult } from "../dist/src/server/errors.js";
+import { refusalFacts, refusedRef } from "./support/refusals.mjs";
 
 const secrets = requestsConfig.secrets;
 const codes = requestsConfig.violations.codes;
@@ -136,10 +137,10 @@ test("an answer for a secret input is refused in the plan and when a run starts,
   for (const [operation, given, ref] of answers) {
     for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation] }, answers: given}, signal)]) {
       const refused = await refusal(attempt);
-      assert.equal(refused?.code, "answer_form_invalid", ref);
+      assert.equal(refused?.code, "answers_refused", ref);
       assert.ok(refused.message.includes(secrets.refused), ref);
-      assert.deepEqual(refused.details, { ref, violations: [{ ref, code: codes.secret_refused }], [secrets.reply.guidance]: guidance }, ref);
-      assert.deepEqual(apiOperationsErrorResult(refused).error, { code: "answer_form_invalid", message: refused.message, ...refused.details }, ref);
+      assert.deepEqual(refusalFacts(refused), { violations: [{ ref, code: codes.secret_refused }], [secrets.reply.guidance]: guidance }, ref);
+      assert.deepEqual(apiOperationsErrorResult(refused).error, { code: "answers_refused", message: refused.message, refused_answers: refused.details.refused_answers }, ref);
       assert.equal(JSON.stringify([refused.message, refused.details]).includes(SECRET), false, ref);
     }
   }
@@ -151,11 +152,11 @@ test("the plan still takes an address without a secret, and an answer for a ref 
   const taken = await plan(runtime, "power-bi/195", { "g1/body:fileUrl": stated("https://store.blob.core.windows.net/c/big.pbix") });
   assert.equal(questionOf(taken, "g1/body:fileUrl"), undefined);
   const unknown = await refusal(plan(runtime, "fabric/16", { "g1/body:credentialDetails.credentials.apiKey": stated(SECRET) }));
-  assert.equal(unknown?.code, "answer_ref_unknown");
-  assert.deepEqual(Object.keys(unknown.details), ["ref", "reply"]);
-  assert.equal(unknown.details.ref, "g1/body:credentialDetails.credentials.apiKey");
+  assert.equal(unknown?.code, "answers_refused");
+  assert.deepEqual(Object.keys(unknown.details), ["reply"]);
+  assert.equal(refusedRef(unknown), "g1/body:credentialDetails.credentials.apiKey");
   const shown = apiOperationsErrorResult(unknown);
-  assert.equal(shown.error.ref, "g1/body:credentialDetails.credentials.apiKey");
+  assert.equal(refusedRef(shown.error), "g1/body:credentialDetails.credentials.apiKey");
   assert.ok(rowsOf(shown.valid_refs).length > 0 && rowsOf(shown.valid_refs).every((entry) => entry.ref !== "g1/body:credentialDetails.credentials.apiKey"));
   assert.equal(JSON.stringify([unknown.message, unknown.details]).includes(SECRET), false);
 });

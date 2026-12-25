@@ -1,4 +1,4 @@
-import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type RunParameters, type ContentCarry, type FileSet, type GroupRule, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer, type ItemDefinition, type ItemDefinitionFailure } from "@spotultra/server-core";
 
 export type InputState = "stated" | "defaulted" | "searched" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
@@ -19,8 +19,12 @@ export interface Answer {
   readonly file?: FileAnswer;
   readonly files?: readonly FileAnswer[];
   readonly returned?: ReturnedField;
+  readonly raw?: JsonValue;
+  readonly word?: JsonValue;
+  readonly shown?: string;
   readonly per_element?: true;
   readonly matches?: readonly ElementMatch[];
+  readonly absent?: readonly (readonly number[])[];
 }
 
 export interface ReturnedField {
@@ -60,6 +64,7 @@ export interface ListChild {
 export interface PlanRequest {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
+  readonly refused: readonly AnswerRefusal[];
   readonly expand?: readonly ListChild[];
   readonly lists?: true;
 }
@@ -195,9 +200,11 @@ export interface PlanInput {
   readonly binding?: Binding;
   readonly answered?: true;
   readonly mapped_from?: JsonValue;
+  readonly shown_as?: string;
   readonly deprecated?: MemberDeprecation;
   readonly unchecked?: UncheckedValue;
   readonly fallback?: Question;
+  readonly absent?: readonly (readonly number[])[];
 }
 
 export interface Remedy {
@@ -305,7 +312,21 @@ export interface OwnList extends OwnPlace {
 export interface WrittenList {
   readonly ref: string;
   readonly members: readonly string[];
+  readonly optional?: readonly string[];
+  readonly by_value?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly files?: readonly string[];
+  readonly definition?: number;
+  readonly carried_in?: string;
+  readonly replaces?: true;
+}
+
+export type DefinitionCase = "create" | "update";
+
+export interface PlannedDefinition {
+  readonly id: number;
+  readonly input: string;
+  readonly definition: ItemDefinition | ItemDefinitionFailure;
+  readonly cases: readonly DefinitionCase[];
 }
 
 export interface ReadConditions {
@@ -364,11 +385,15 @@ export interface Plan {
   readonly optional: readonly OptionalInput[];
   readonly unopened: readonly UnopenedChoice[];
   readonly if_omitted: Readonly<Record<string, JsonObject>>;
+  readonly refused: Readonly<Record<string, JsonObject>>;
+  readonly by_job: Readonly<Record<string, JsonObject>>;
+  readonly exclusive: readonly (readonly string[])[];
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
   readonly read_conditions: readonly ReadConditions[];
   readonly written_lists: readonly WrittenList[];
+  readonly definitions: readonly PlannedDefinition[];
   readonly without_content: readonly string[];
   readonly set?: PlanSet;
   readonly sets?: readonly PlanSet[];
@@ -397,6 +422,7 @@ export interface PlanningOperation {
 export interface ValueViolation {
   readonly code: string;
   readonly bound?: string;
+  readonly at?: string;
   readonly expected?: string;
   readonly withheld?: boolean;
 }
@@ -414,6 +440,16 @@ interface RequiredGroup {
   readonly always: boolean;
 }
 
+interface MemberGroup {
+  readonly addresses: readonly string[];
+  readonly choose: GroupRule;
+}
+
+export interface MemberNeed {
+  readonly part: string;
+  readonly when?: { readonly member: string; readonly values: readonly JsonValue[] };
+}
+
 export interface DeclaredScope {
   readonly member: string;
   readonly values: readonly JsonValue[];
@@ -424,13 +460,23 @@ export type ChoiceScope =
   | { readonly state: "undecided" }
   | { readonly state: "outside"; readonly outside: readonly string[] };
 
+export interface TakenValue {
+  readonly type: string;
+  readonly format?: string;
+  readonly items?: TakenValue;
+  readonly max_length?: number;
+}
+
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
   readonly required_groups?: readonly RequiredGroup[];
+  readonly member_groups?: readonly MemberGroup[];
+  need?(member: string): MemberNeed | undefined;
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
   elementViolations?(member: string, value: JsonValue): readonly ValueViolation[];
+  taken?(member: string): TakenValue | undefined;
   secret?(member: string, value: JsonValue): boolean;
   secretInput?(member: string): string | undefined;
   longText?(member: string): boolean;
@@ -438,6 +484,7 @@ export interface PlanningForm {
   fileBytes?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
   readonly accepted_only?: boolean;
+  readonly run_parameters?: RunParameters;
   readonly selectable?: readonly string[];
   standIn?(member: string): JsonValue | undefined;
   credential?(member: string): string | undefined;
@@ -452,7 +499,7 @@ export interface PlanningForm {
 
 export interface RehearsalEntry {
   readonly member: string;
-  readonly value: JsonValue;
+  readonly value: unknown;
 }
 
 export interface RehearsalRefusal {
@@ -468,6 +515,7 @@ export interface PlanningCorpus {
   valueSource(id: string): LoadedValueSource | ValueSourceFailure | undefined;
   enumValues(ref: number): Promise<readonly JsonValue[]>;
   enumChoices(ref: number): Promise<EnumChoices>;
+  itemDefinition(ref: number): Promise<ItemDefinition | ItemDefinitionFailure>;
   form(id: string): Promise<PlanningForm>;
   results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
@@ -475,3 +523,16 @@ export interface PlanningCorpus {
 }
 
 export class PlanRefusal extends ApiOperationsError {}
+
+export interface RefusedAnswer {
+  readonly refs: readonly string[];
+  readonly says: string;
+  readonly facts: JsonObject;
+  readonly rests_on?: string;
+}
+
+export class AnswerRefusal extends PlanRefusal {
+  constructor(code: string, message: string, readonly answer: RefusedAnswer, details: JsonObject) {
+    super(code, message, details);
+  }
+}

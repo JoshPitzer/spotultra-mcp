@@ -2,6 +2,7 @@ import { requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } f
 import { bindings } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanInput } from "./types.js";
+import { definitionsView } from "./definition-view.js";
 import { statedLeaves } from "./element-answers.js";
 import { ref } from "./step-context.js";
 import { ReplyForms, tableOf, type FormRow } from "./reply-tables.js";
@@ -62,8 +63,8 @@ function optionalRows(plan: Pick<Plan, "optional" | "unopened" | "questions">): 
   return [...inputs, ...unopened];
 }
 
-function readAsView(plan: Plan): JsonObject {
-  const entries = plan.inputs.flatMap((input) => input.mapped_from === undefined || input.binding?.kind !== bindings.value ? [] : [{ [names.ref]: input.ref, [names.value]: input.binding.value, [names.word]: input.mapped_from }]);
+export function readAsView(inputs: readonly PlanInput[]): JsonObject {
+  const entries = inputs.flatMap((input) => input.mapped_from === undefined || input.binding?.kind !== bindings.value ? [] : [{ [names.ref]: input.ref, [names.value]: input.shown_as ?? input.binding.value, [names.word]: input.mapped_from }]);
   return tableOf(names.read_as, entries, columns.read_as);
 }
 
@@ -80,12 +81,18 @@ function branchRefs(plan: Pick<Plan, "questions">): Set<string> {
   return new Set(plan.questions.flatMap((question) => choiceMembers(question).map((member) => ref(question.ref.slice(0, question.ref.indexOf(refs.separator)), member))));
 }
 
-export function validRefsView(plan: Plan, others: readonly FormRow[]): JsonObject {
+export function validRefsView(plan: Plan, questions: Plan["questions"], others: readonly FormRow[]): JsonObject {
   const forms = new ReplyForms();
   const inBranch = branchRefs(plan);
-  const rows = [...plan.questions.map((question) => ({ ref: question.ref, form: question.answer_forms })), ...optionalRows(plan), ...others.filter((row) => !inBranch.has(row.ref))];
+  const asked = new Set(plan.questions.map((question) => question.ref));
+  const rows = [...optionalRows(plan), ...others.filter((row) => !inBranch.has(row.ref))].filter((row) => !asked.has(row.ref));
   const shown = rows.filter((row, index) => rows.findIndex((other) => other.ref === row.ref) === index);
-  return { ...tableOf(names.valid_refs, forms.rows(shown), columns.optional, refs.table_keys.ref, columns.optional), ...forms.toJson() };
+  return { ...forms.questions(questions), ...tableOf(names.valid_refs, forms.rows(shown), columns.optional, refs.table_keys.ref, columns.optional), ...forms.toJson() };
+}
+
+export function questionsView(questions: Plan["questions"]): JsonObject {
+  const forms = new ReplyForms();
+  return { ...forms.questions(questions), ...forms.toJson() };
 }
 
 export function planView(plan: Plan): JsonObject {
@@ -102,11 +109,15 @@ export function planView(plan: Plan): JsonObject {
     ...lists,
     ...optional,
     ...(Object.keys(plan.if_omitted).length ? { [names.if_omitted]: { ...plan.if_omitted } } : {}),
-    ...readAsView(plan),
+    ...(Object.keys(plan.refused).length ? { [names.refused]: { ...plan.refused } } : {}),
+    ...(Object.keys(plan.by_job).length ? { [names.by_job]: { ...plan.by_job } } : {}),
+    ...(plan.exclusive.length ? { [names.at_most_one]: plan.exclusive.map((keys) => [...keys]) } : {}),
+    ...readAsView(plan.inputs),
     ...uncheckedView(plan.inputs),
     ...(plan.without_content.length ? { [names.without_content]: [...plan.without_content] } : {}),
     ...tableOf(names.read_conditions, plan.read_conditions.map((entry) => ({ [names.ref]: entry.ref, [names.list]: entry.conditions_in })), columns.read_conditions),
-    ...tableOf(names.written_lists, plan.written_lists.map((entry) => ({ [names.ref]: entry.ref, [names.members]: [...entry.members], ...(entry.files === undefined ? {} : { [names.files]: [...entry.files] }) })), columns.written_lists),
+    ...tableOf(names.written_lists, plan.written_lists.map((entry) => ({ [names.ref]: entry.ref, [names.members]: [...entry.members], ...(entry.optional === undefined ? {} : { [names.optional]: [...entry.optional] }), ...(entry.by_value === undefined ? {} : { [names.by_value]: Object.fromEntries(Object.entries(entry.by_value).map(([member, values]) => [member, Object.fromEntries(Object.entries(values).map(([value, needed]) => [value, [...needed]]))])) }), ...(entry.files === undefined ? {} : { [names.files]: [...entry.files] }), ...(entry.definition === undefined ? {} : { [names.definition]: entry.definition }) })), columns.written_lists),
+    ...definitionsView(plan.definitions),
     ...tableOf(names.blocked, plan.blocked.map((entry) => ({ [names.ref]: entry.ref, [names.reason]: entry.detail })), columns.blocked),
     ...unusedView(plan),
   };

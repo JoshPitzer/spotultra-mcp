@@ -1,5 +1,5 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatedScalars, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
+import { discriminatedPaths, loadDiscriminators, validateDiscriminatedMembers, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
 import { loadNullableContainers } from "../controls/nullability.js";
 import { responseDescriptorAt } from "../controls/paths.js";
 import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "../descriptors/metadata.js";
@@ -143,8 +143,8 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
     }
     discriminators = loadDiscriminators(context, discriminatorsRaw.value, true, budget);
     validateDiscriminatorDescriptors(discriminators, (path) => responseDescriptorAt(root, path));
-    validateDiscriminatedScalars(discriminatedScalarPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
-  } else if (root !== null && discriminatedScalarPaths(root).length > 0) {
+    validateDiscriminatedMembers(discriminatedPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
+  } else if (root !== null && discriminatedPaths(root).length > 0) {
     fail();
   }
 

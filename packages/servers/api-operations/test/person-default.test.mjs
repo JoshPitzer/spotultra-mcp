@@ -275,5 +275,5 @@ test("a value stated beside a default on a looked-up input is listed as unchecke
   assert.equal(row(await on.internal("fabric/78", answers), "body:requests[].folder").state, "defaulted");
   assert.deepEqual(rowsOf(made.unchecked), [{ ref: "g1/body:requests[].folder", value: ["Files"] }]);
   const off = await setup(t, []);
-  await assert.rejects(off.plan("fabric/78", answers), (error) => error.code === "answer_form_invalid" && error.message.includes(interleave(planningErrors.reasons.default_off, ["/v1.0/users (microsoft-graph/1)"])));
+  await assert.rejects(off.plan("fabric/78", answers), (error) => error.code === "answers_refused" && error.message.includes(interleave(planningErrors.reasons.default_off, ["/v1.0/users (microsoft-graph/1)"])));
 });

@@ -56,7 +56,10 @@ function text(descriptor, name) {
     case "uri": return "https://example.com/sweep";
     case "byte": return "c3dlZXA=";
     case "email": return "sweep@example.com";
-    default: return length(`sweep ${name}`.replace(/[^A-Za-z0-9 ]/gu, ""));
+    default: {
+      const plain = length(`sweep ${name}`.replace(/[^A-Za-z0-9 ]/gu, ""));
+      return descriptor.pattern === undefined ? plain : [plain, plain.replaceAll(" ", ""), `${guid(5)}/${guid(6)}`, "Files/sweep", "10:00:00", "1.00:00:00", "2026-01-15T10:00:00", "?deletionid=sweep", "sweep", "10:00"].find((value) => new RegExp(descriptor.pattern, "u").test(value)) ?? plain;
+    }
   }
 }
 

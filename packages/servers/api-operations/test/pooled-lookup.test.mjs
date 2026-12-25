@@ -170,7 +170,7 @@ test("an ID or a match answering a question over several lists is looked for in 
   const caught = (promise) => promise.then(() => undefined, (error) => error);
   const refused = await caught(settledRun(runtime, { run_id: first.run_id, answers: unheld }, signal));
   const planned = await caught(operationHandlers.operation_plan(runtime, { ...perLakehouse, answers: { ...perLakehouse.answers, ...unheld } }, signal));
-  assert.equal(refused?.code, "answer_form_invalid");
+  assert.equal(refused?.code, "answers_refused");
   assert.deepEqual([refused.code, refused.message], [planned?.code, planned?.message]);
 });
 

@@ -1,4 +1,4 @@
-import { inputLabel, inputReason, takesEachElement } from "./input-forms.js";
+import { aloneView, inputLabel, inputReason, takesEachElement } from "./input-forms.js";
 import { type StepContext, ref } from "./step-context.js";
 import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
 import { listedValues } from "./input-facts.js";
@@ -171,13 +171,17 @@ export class PlanForms {
     return {
       ref: ref(context.key, member[KEYS.member]), kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [inputLabel(context, member[KEYS.member])]),
       why: inputReason(context),
-      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) },
+      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member), ...(instruction === undefined ? {} : { instruction }) },
     };
   }
 
   requiredGroupQuestion(context: StepContext, key: string, label: string, under: readonly string[]): Question {
     const ask = interleave(texts.required_group_ask, [label]);
     return { ref: key, kind: questionKinds.choice, ask, note: ask, why: inputReason(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } };
+  }
+
+  memberGroupQuestion(context: StepContext, addresses: readonly string[]): Question {
+    return { ref: ref(context.key, refs.required_marker + addresses[0]!), kind: questionKinds.choice, ask: texts.member_group_ask, note: texts.member_group_ask, why: inputReason(context), answer_forms: { one_of: addresses.map((address) => ref(context.key, address)) } };
   }
 
   conditionQuestion(conditionRef: string, condition: ListCondition, given: JsonValue, allowed: readonly JsonValue[], reason: "fits_several" | "fits_none", shown: OfferedValues): Question {

@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, fileFills, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, fileFills, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -187,6 +187,7 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
       ...(runsOnce(run, reviewed[0]!.step) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
     },
     ...filledBy(run, steps),
+    ...readAsView(run.plan.inputs),
     ...uncheckedView(run.plan.inputs),
     ...defaultedInputs(run, steps),
     ...skipView(confirmation.skip_digest),
@@ -230,6 +231,7 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     ...filledBy(run, new Set(byStep.keys())),
     ...tableOf(sections.converted, capped(run.conversions).map((entry) => ({ [keys.ref]: entry.ref, [keys.read]: entry.read, [keys.sent]: entry.sent })), columns.converted, keys.ref),
     ...lookedUp(run, new Set(byStep.keys())),
+    ...readAsView(run.plan.inputs),
     ...uncheckedView(run.plan.inputs),
     ...defaultedInputs(run, new Set(byStep.keys())),
     ...(run.plan.sets ? { sets: run.plan.sets.map((group) => {

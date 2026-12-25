@@ -127,10 +127,10 @@ export function projectOperationResponse(
 
   const selected = new Set<string>([...(trustedDefault ? activePaths : callerSelected), ...withheldPaths]);
   const enums = runtime.enums ?? new Map();
-  let discriminatedScalars: ProjectionContext["discriminatedScalars"] = new WeakMap();
+  let branchTypes: ProjectionContext["branchTypes"] = new WeakMap();
   if (variant.discriminators !== undefined) {
     try {
-      discriminatedScalars = validateResponseDiscriminators(rawResponse, root, variant.discriminators, enums, nullableContainers);
+      branchTypes = validateResponseDiscriminators(rawResponse, root, variant.discriminators, enums, nullableContainers);
     } catch (error) {
       return refused(refusals.response_contract_violation, shapeDiagnostic(error, rawResponse));
     }
@@ -147,7 +147,7 @@ export function projectOperationResponse(
       truncatedSeen: new Set<string>(),
       budget: { scalarBytes: 0 },
       enums,
-      discriminatedScalars,
+      branchTypes,
     };
     let data: unknown;
     try {

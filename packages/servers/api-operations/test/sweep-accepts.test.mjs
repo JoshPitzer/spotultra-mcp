@@ -16,7 +16,7 @@ test("an input for which the corpus lists the forms it takes refuses, when the p
     const ref = `g1/${member.member}`;
     for (const name of ["Sales Team", "kelly smith", "sales-team"]) {
       await assert.rejects(operationHandlers.operation_plan(api, { goal, answers: { [ref]: { value: name } } }), (error) => {
-        assert.equal(error.code, "answer_form_invalid", `${id} ${name}: ${error.message}`);
+        assert.equal(error.code, "answers_refused", `${id} ${name}: ${error.message}`);
         for (const form of member.accepts) assert.ok(error.message.includes(form.form) && (form.when === undefined || error.message.includes(form.when)), `${id}: ${error.message}`);
         return true;
       });

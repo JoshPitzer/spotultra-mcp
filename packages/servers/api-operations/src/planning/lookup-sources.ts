@@ -1,6 +1,6 @@
 import { inputLabel, inputReason } from "./input-forms.js";
 import { listLabel, matchNames, noListFits } from "./identity-inputs.js";
-import { lookupListRef, pooledRef, sourceKey } from "./references.js";
+import { lookupListRef, pooledRef, ref, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { KEYS, interleave, isAnyOfLookup, isLoaded, isObject, isSourceLookup, sameNameKey, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
@@ -93,7 +93,7 @@ export class LookupSources {
     if (found.off !== undefined) return formInvalid(key, found.off);
     if (found.none !== undefined) return noListFits(key, found.none);
     if (found.unlisted !== undefined) return formInvalid(key, interleave(reasons.lookup_no_list, [found.unlisted, found.kinds ?? ""]));
-    return formInvalid(key, reasons.lookup_kind_first + inputLabel(context, found.unknown ?? ""));
+    return formInvalid(key, reasons.lookup_kind_first + inputLabel(context, found.unknown ?? ""), {}, ref(context.key, found.unknown ?? ""));
   }
 
   unchecked(lookup: MemberLookup, found: Resolution): LookupAdvice {

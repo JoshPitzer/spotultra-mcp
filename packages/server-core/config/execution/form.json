@@ -1,7 +1,8 @@
 {
   "member_groups": {
     "says": {
-      "exactly_one": "Send exactly one of these members: the request is refused before anything is sent when it has none of them, or more than one."
+      "exactly_one": "Send exactly one of these members: the request is refused before anything is sent when it has none of them, or more than one.",
+      "at_most_one": "Send one of these members or none: the request is refused before anything is sent when it has more than one."
     }
   },
   "body_min_properties": {

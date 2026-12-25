@@ -47,7 +47,7 @@ export function compileResponsePaths(root: ResponseDescriptor): {
       return;
     }
 
-    if (descriptor.type === TYPES.dynamic_scalar_record) {
+    if (descriptor.type === TYPES.dynamic_scalar_record || descriptor.type === TYPES.discriminated_items) {
       addPath(prefix);
       return;
     }

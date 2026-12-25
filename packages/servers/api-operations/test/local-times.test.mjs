@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { sharedRuntime } from "./support/corpus.mjs";
+import { liveOperations, valueSourceOf } from "./support/generate.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
+
+const localForm = "YYYY-MM-DDTHH:mm:ss-without-Z-or-offset-in-the-zone-beside-it";
+const local = "2027-12-01T09:00:00";
+const refused = [`${local}Z`, `${local}+09:00`, "2027-02-31T09:00:00"];
+const inputs = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.form?.named === localForm).map(({ member }) => ({ id, member, ref: `g1/${member}` })));
+const planWith = async (id, answers) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [id] }, answers });
+
+test("a time given in the zone beside it is asked for in that form, taken as given and refused with a zone of its own or on a day that does not exist", async () => {
+  assert.deepEqual([...new Set(inputs.map(({ id }) => id))].sort(), ["fabric/884", "fabric/894"]);
+  for (const { id, member, ref } of inputs) {
+    const reply = await planWith(id, {});
+    assert.ok(rowsOf(reply.questions).some((question) => question.ref === ref), ref);
+    assert.ok(JSON.stringify([reply.questions, reply.forms]).includes(localForm), ref);
+    const form = await (await sharedRuntime()).planning.form(id);
+    assert.deepEqual(form.violations(member, local), []);
+    const taken = await planWith(id, { [ref]: { value: local } });
+    assert.equal(rowsOf(taken.questions).some((question) => question.ref === ref), false);
+    for (const value of refused) await assert.rejects(planWith(id, { [ref]: { value } }), (error) => error.message.includes(value) && error.message.includes(localForm), `${id} ${member} ${value}`);
+  }
+});

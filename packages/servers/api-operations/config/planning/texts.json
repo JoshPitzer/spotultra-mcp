@@ -45,6 +45,10 @@
     "What should ",
     " be for each selected record? One answer covers the whole set: one value for all, or a member of each record."
   ],
+  "choice_kept": [
+    "Answers kept, and not checked until this is answered: ",
+    ""
+  ],
   "choice_ask": [
     "Which of these alternatives does the person want for ",
     "?"
@@ -172,6 +176,10 @@
     ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."
   ],
   "list_separator": ", ",
+  "element_place": [
+    "[",
+    "]"
+  ],
   "input_label": [
     "",
     " of ",
@@ -188,6 +196,7 @@
     ")"
   ],
   "sentence_separator": " ",
+  "sentence_end": ".",
   "blocked_lookup_after_write": [
     "Looking up ",
     " needs a value that an earlier operation of this plan returns. That works during the run only for one named record or named records of a goal operation's input, after an operation that runs once; a set, a condition, or a value returned for each record of a set does not. Plan that part as a separate run after it.",
@@ -209,9 +218,10 @@
     ")"
   ],
   "required_group_ask": [
-    "The request needs ",
-    " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional, by its goal and member. This question has no answer of its own."
+    "Nothing was given for ",
+    ": answer at least one ref in one_of. This question takes no answer itself."
   ],
+  "member_group_ask": "Answer refs under exactly one of one_of. This question takes no answer itself.",
   "blocked_required_group": [
     "The request needs ",
     ", and no input of this plan can supply it."

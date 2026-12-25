@@ -94,7 +94,7 @@ export class DefaultBindings {
     const when = rule[KEYS.when];
     const sibling = when === undefined ? undefined : this.ports.registry.byRef.get(ref(context.key, when[KEYS.member]));
     if (when !== undefined && (sibling?.binding === undefined || sibling.state === states.unresolved)) {
-      if (given !== undefined) formInvalid(key, interleave(reasons.default_pending, [ref(context.key, when[KEYS.member]), when[KEYS.resolved_by]]));
+      if (given !== undefined) formInvalid(key, interleave(reasons.default_pending, [ref(context.key, when[KEYS.member]), when[KEYS.resolved_by]]), {}, ref(context.key, when[KEYS.member]));
       return { bound: false, ...(sibling !== undefined && unset.includes(sibling.state) ? {} : { form: this.pendingForm(context, rule) }) };
     }
     const fitting = this.fitting(context, member, rule, sibling);

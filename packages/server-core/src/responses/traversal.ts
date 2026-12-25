@@ -1,11 +1,11 @@
 import type { ProjectionContext } from "./types.js";
-import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
+import type { ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
 import { isRawJsonArray } from "./json.js";
 import { addScalarBytes } from "./budget.js";
-import { discriminatedScalarType } from "./discriminators.js";
+import { branchType } from "./discriminators.js";
 import { readOwnDataValue } from "../contracts/index.js";
 import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarOrNull, projectScalarValue } from "./scalars.js";
 import { projectDeclaredObject } from "./objects.js";
@@ -96,10 +96,11 @@ function projectMember(
     return null;
   }
   if (member.type === memberTypes.array) {
-    if (!member.items) {
+    const items = member.items?.type === memberTypes.discriminated_items ? branchType(container, member, ctx)?.items : member.items;
+    if (!items) {
       throw new ContractViolation();
     }
-    return projectArray(prefix, member.items, rawValue, ctx);
+    return projectArray(prefix, items, rawValue, ctx);
   }
   if (isScalarLeaf(member)) {
     return projectScalarOrNull(member, rawValue, ctx);
@@ -108,8 +109,8 @@ function projectMember(
     return projectDeclaredObject(prefix, member, rawValue, ctx, projectMember);
   }
   if (member.type === memberTypes.discriminated_scalar) {
-    const concreteType = discriminatedScalarType(container, member, ctx);
-    if (concreteType === undefined) {
+    const concreteType = branchType(container, member, ctx)?.type;
+    if (concreteType === undefined || concreteType === memberTypes.array) {
       throw new ContractViolation();
     }
     if (rawValue === null) {
@@ -119,7 +120,7 @@ function projectMember(
       addScalarBytes(ctx, NULL_JSON_BYTES);
       return null;
     }
-    return projectScalarValue(concreteType, rawValue, ctx);
+    return projectScalarValue(concreteType as ScalarType, rawValue, ctx);
   }
   throw new ContractViolation();
 }

@@ -185,7 +185,7 @@ export class LookupBindings {
       value = withAt(value, entry.at, stated);
       return false;
     });
-    return { value, matches };
+    return { value, matches, absent: answer.absent };
   }
 
   private asked(context: StepContext, member: ValueMember, required: boolean, lists: readonly ListChoice[]): boolean {

@@ -1,7 +1,8 @@
-import { fieldTree, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { fieldTree, interleave, isObject, requestAddress, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { PlanRefusal, type Answer, type FileAnswer, type Goal, type ListChild, type PlanRequest, type ReturnedField } from "./types.js";
+import { answerRefusal } from "./refused-answers.js";
+import { AnswerRefusal, PlanRefusal, type Answer, type FileAnswer, type Goal, type ListChild, type PlanRequest, type ReturnedField } from "./types.js";
 
 const { answers: names, errors, limits, refs } = planningConfig;
 type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record" | "file" | "returned";
@@ -27,12 +28,16 @@ export function requestInvalid(field: string, detail: string): never {
   throw new PlanRefusal(errors.request_invalid.code, interleave(errors.request_invalid.parts, [field, detail]));
 }
 
-export function formInvalid(ref: string, reason: string, details?: JsonObject): never {
-  throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [reason]), { [refs.replies.ref]: ref, ...details });
+export function formInvalid(ref: string, says: string, facts: JsonObject = {}, restsOn?: string): never {
+  throw answerRefusal({ refs: [ref], says, facts, ...(restsOn === undefined ? {} : { rests_on: restsOn }) });
+}
+
+export function branchConflict(refs: readonly string[]): never {
+  throw answerRefusal({ refs, says: errors.reasons.branch_conflict, facts: {} });
 }
 
 export function offeredMembers(names: readonly string[], prefix?: string): JsonObject {
-  return names.length === 0 ? {} : { [refs.replies.reply]: { [refs.replies.members]: fieldTree(names, prefix) } };
+  return names.length === 0 ? {} : { [refs.replies.members]: fieldTree(names, prefix) };
 }
 
 export type Invalid = (reason: string, details?: JsonObject) => never;
@@ -46,7 +51,7 @@ function filled(text: string): boolean {
 }
 
 function scalarRecord(value: unknown, ref: string): Readonly<Record<string, JsonValue>> {
-  if (!isObject(value) || Object.keys(value).length === 0) formInvalid(ref, errors.reasons.identity_forms);
+  if (!isObject(value) || Object.keys(value).length === 0) formInvalid(ref, errors.reasons.answer_forms);
   return value;
 }
 
@@ -66,17 +71,22 @@ export function fileAnswer(raw: unknown, ref: string): FileAnswer {
   return { path, fill: Object.fromEntries(Object.entries(fill).map(([text, field]) => [text, returnedField(field, ref)])) };
 }
 
+function namesInput(ref: string): boolean {
+  return requestAddress(ref.slice(ref.lastIndexOf(refs.separator) + refs.separator.length)) !== undefined;
+}
+
 function parseAnswer(value: unknown, ref: string): Answer {
-  if (!isObject(value)) formInvalid(ref, errors.reasons.identity_forms);
+  if (value !== undefined && value !== null && !isObject(value) && namesInput(ref)) return Object.freeze({ raw: value as JsonValue });
+  if (!isObject(value)) formInvalid(ref, errors.reasons.answer_forms);
   const present = modes.filter((mode) => Object.hasOwn(value, mode));
-  if (present.length !== 1) formInvalid(ref, errors.reasons.identity_forms);
+  if (present.length !== 1) formInvalid(ref, errors.reasons.answer_forms);
   const mode = present[0]!;
   const answer: { -readonly [key in keyof Answer]: Answer[key] } = {};
   const raw = value[mode];
   switch (mode) {
     case forms.match: answer.match = scalarRecord(raw, ref); break;
     case forms.id: case forms.token: case forms.same_as:
-      if (typeof raw !== "string" || raw.length === 0) formInvalid(ref, errors.reasons.identity_forms);
+      if (typeof raw !== "string" || raw.length === 0) formInvalid(ref, errors.reasons.answer_forms);
       if (!filled(raw)) formInvalid(ref, errors.reasons.answer_blank);
       answer[mode] = raw;
       break;
@@ -108,7 +118,7 @@ function parseAnswer(value: unknown, ref: string): Answer {
       answer.from_record = { set, member };
       break;
     }
-    default: formInvalid(ref, errors.reasons.identity_forms);
+    default: formInvalid(ref, errors.reasons.answer_forms);
   }
   return Object.freeze(answer);
 }
@@ -137,16 +147,30 @@ export function parsePlanRequest(value: unknown): PlanRequest {
   const raw = value[requestNames.answers] ?? {};
   if (!isObject(raw)) requestInvalid(requestNames.answers, errors.reasons.answers_form);
   const answers: Record<string, Answer> = {};
-  for (const [key, entry] of Object.entries(raw)) answers[key] = parseAnswer(entry, key);
+  const refused: AnswerRefusal[] = [];
+  for (const [key, entry] of Object.entries(raw)) {
+    try { answers[key] = parseAnswer(entry, key); } catch (error) {
+      if (!(error instanceof AnswerRefusal)) throw error;
+      refused.push(error);
+    }
+  }
   const expand = parseExpand(value[requestNames.expand]);
   const lists = value[requestNames.lists];
   if (lists !== undefined && typeof lists !== "boolean") requestInvalid(requestNames.lists, errors.reasons.lists_form);
-  return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }), ...(lists === true ? { lists } : {}) });
+  return Object.freeze({ goal, answers: Object.freeze(answers), refused: Object.freeze(refused), ...(expand === undefined ? {} : { expand }), ...(lists === true ? { lists } : {}) });
 }
 
-function answerRequest(answer: Answer): JsonObject {
-  const { elements, file, ...stated } = answer;
+function answerRequest(answer: Answer): JsonValue {
+  const { elements, file, raw, ...stated } = answer;
+  if (raw !== undefined) return raw;
   return { ...stated as unknown as JsonObject, ...(file === undefined ? {} : { [forms.file]: file.fill === undefined ? file.path : file as unknown as JsonValue }), ...(elements === undefined ? {} : { [forms.each]: elements as unknown as JsonValue }) };
+}
+
+export function statedAnswers(request: Pick<PlanRequest, "answers" | "refused">): Readonly<Record<string, Answer>> {
+  const [refused] = request.refused;
+  if (refused !== undefined) throw refused;
+  for (const [ref, answer] of Object.entries(request.answers)) if (answer.raw !== undefined) formInvalid(ref, errors.reasons.answer_forms);
+  return request.answers;
 }
 
 export function requestAnswers(answers: Readonly<Record<string, Answer>>): JsonObject {

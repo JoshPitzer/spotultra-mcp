@@ -1,6 +1,6 @@
 import { ref } from "./step-context.js";
 import { defaultWaits, fillSteps, inputParts, poolFor } from "./references.js";
-import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -10,6 +10,7 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { levelsOf } from "./build-facts.js";
+import { nesting } from "./element-answers.js";
 import type { PlannedSet } from "./build-types.js";
 
 const { errors, refs, texts } = planningConfig;
@@ -256,7 +257,7 @@ export class PlanSets {
     if (selection) return selection.fills ? 1 : 0;
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.value: case bindings.elements: case bindings.defaulted: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
+      case bindings.value: case bindings.elements: case bindings.defaulted: return nesting(binding.value);
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.registry.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
         const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;

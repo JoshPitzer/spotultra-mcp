@@ -6,6 +6,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun, tableRows, writeRows } from "./support/runs.mjs";
 import { treePaths } from "./support/field-tree.mjs";
+import { refusalFacts } from "./support/refusals.mjs";
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/returned/${name}`, import.meta.url));
 const made = (number) => `00000000-0000-4000-8000-00000000000${number}`;
@@ -43,7 +44,7 @@ test("one run creates items that need each other's IDs in inputs of several kind
   const { stops, done } = await confirmed(run, {
     goal: { operations: ["fabric/107", "fabric/304", "fabric/509", "fabric/646"] },
     answers: {
-      "g1/body:displayName": value("Home"), "g2/body:displayName": value("Notes"), "g3/body:displayName": value("Reader"), "g4/body:displayName": value("Settings"),
+      "g1/body:displayName": value("Home"), "g2/body:displayName": value("Notes"), "g3/body:displayName": value("Reader"), "g3/body:definition.format": value("ipynb"), "g4/body:displayName": value("Settings"),
       "g3/body:folderId": { returned: returned("g2") }, "g3/body:description": { returned: returned("g2", "displayName") },
       "g3/body:definition.parts": { each: [part("notebook-content.ipynb", { path: fixture("notebook-content.ipynb"), fill: { "<WORKSPACE>": returned("g1"), "<FOLDER>": returned("g2") } })] },
       "g4/body:definition.parts": { each: [part("variables.json", { path: fixture("variables.json"), fill: { "<WORKSPACE>": returned("g1") } })] },
@@ -101,8 +102,8 @@ test("a field the step does not return is refused with every field it does retur
   const { selectable } = await runtime.planning.form("power-bi/63");
   const request = { goal: { operations: ["power-bi/63", "fabric/107"] }, answers: { "g2/body:displayName": value("Home"), "g2/body:description": { returned: returned("g1", "no such field") } } };
   await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => {
-    assert.deepEqual(treePaths(error.details.reply.returns).sort(), selectable.map((path) => path.slice("response:".length)).sort());
-    return error.message === "no such field is not one field that g1 returns.";
+    assert.deepEqual(treePaths(refusalFacts(error).returns).sort(), selectable.map((path) => path.slice("response:".length)).sort());
+    return error.message === "g2/body:description: no such field is not one field that g1 returns.";
   });
 });
 

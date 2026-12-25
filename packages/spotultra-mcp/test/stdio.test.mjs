@@ -280,4 +280,6 @@ test("every text that says where the status tool shows something names a field t
   assert.equal(report.files_to_send, join(await realpath(join(home, "chosen")), settings.data.directory, settings.data.files_directory));
   assert.ok(named.some((entry) => entry.field === "files_to_send"));
   assert.equal(report.client_id, env[settings.environment.client_id]);
+  assert.equal(report.tenant_id, env[settings.environment.tenant_id]);
+  assert.ok((await client.listTools()).tools.find((entry) => entry.name === settings.tools.status.name).description.includes("`tenant_id`"));
 });

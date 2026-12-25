@@ -10,6 +10,7 @@
     "binary": "binary",
     "dynamic_scalar": "dynamic_scalar",
     "dynamic_scalar_record": "dynamic_scalar_record",
-    "discriminated_scalar": "discriminated_scalar"
+    "discriminated_scalar": "discriminated_scalar",
+    "discriminated_items": "discriminated_items"
   }
 }

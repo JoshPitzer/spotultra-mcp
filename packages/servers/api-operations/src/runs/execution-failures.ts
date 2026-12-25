@@ -18,7 +18,7 @@ export function executionViolationsSay(error: Readonly<Record<string, unknown>>)
   const bounds: Readonly<Record<string, string>> = texts.compose_bounds;
   const violations = Array.isArray(error.violations) ? error.violations.filter(isObject) : [];
   const refusals = Array.isArray(error.refusals) ? error.refusals.filter(isObject) : [];
-  if (!violations.length && refusals.length) return refusals.map((refusal) => interleave(texts.compose_refusal, [String(refusal.member), String(refusal.value), String(refusal.correction)])).join(texts.sentence_separator);
+  if (!violations.length && refusals.length) return refusals.map((refusal) => refusal.value === undefined ? interleave(texts.compose_misplaced, [String(refusal.member), String(refusal.correction)]) : interleave(texts.compose_refusal, [String(refusal.member), String(refusal.value), String(refusal.correction)])).join(texts.sentence_separator);
   if (!violations.length) return composeCode(error);
   return violations.map((violation) => {
     const known = says[String(violation.code)];

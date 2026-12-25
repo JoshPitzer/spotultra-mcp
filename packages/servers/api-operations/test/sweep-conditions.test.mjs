@@ -20,12 +20,14 @@ async function planned(operation, records, where) {
     const answers = { [`g1/${consumer.member}`]: { set: { where } } };
     try {
       const plan = await planOf(api, { goal, answers });
-      usable.set(key, consumer);
       const ref = `g1/${consumer.member}`;
-      return { condition: inputEntries(plan).find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
+      const input = plan.inputs.find((entry) => entry.ref === ref);
+      if (input.state === "awaiting_choice") continue;
+      usable.set(key, consumer);
+      return { condition: input.binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
     } catch (error) {
       refusal = error;
-      if (!["answer_ref_unknown", "plan_set_not_goal", "answer_form_invalid"].includes(error.code) || usable.has(key)) throw error;
+      if (!["answers_refused", "plan_set_not_goal"].includes(error.code) || usable.has(key)) throw error;
     }
   }
   throw refusal ?? new Error("no consumer");
@@ -38,7 +40,7 @@ async function opposite(operation, list, condition, generated, label) {
   let made;
   try { made = await planned(operation, list.records, { [generated.short]: where }); }
   catch (error) {
-    if (!ordered && error.code === "answer_form_invalid" && /looked up separately for each record/u.test(error.message)) return;
+    if (!ordered && error.code === "answers_refused" && /looked up separately for each record/u.test(error.message)) return;
     assert.fail(`${label}: planning the opposite refused: ${error.code} ${error.message}`);
   }
   const holds = (record) => satisfies(record, list.records, [made.condition], new Map());
@@ -163,7 +165,7 @@ test("absent is refused beside another key and inside a list of values, with the
     ]) {
       if (condition === undefined) continue;
       const short = shortMember(list.records, condition.member);
-      await assert.rejects(planned(operation, list.records, { [short]: where }), (error) => error.code === "answer_form_invalid" && expected.test(error.message), `${operation} ${short} ${JSON.stringify(where)}`);
+      await assert.rejects(planned(operation, list.records, { [short]: where }), (error) => error.code === "answers_refused" && expected.test(error.message), `${operation} ${short} ${JSON.stringify(where)}`);
       checked += 1;
     }
   }
@@ -188,7 +190,7 @@ test("every child list takes 'no record' and 'no record that meets this', planne
         assert.equal(some.child.none, true, label);
         check(some.child.where[0], child.records, generated, label);
       }
-      await assert.rejects(planned(operation, list.records, { [condition.child.operation]: { none: false } }), (error) => error.code === "answer_form_invalid" && /only where or only none/u.test(error.message), label);
+      await assert.rejects(planned(operation, list.records, { [condition.child.operation]: { none: false } }), (error) => error.code === "answers_refused" && /only where or only none/u.test(error.message), label);
       exercised += 1;
     }
   }

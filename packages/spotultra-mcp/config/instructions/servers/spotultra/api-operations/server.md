@@ -3,7 +3,7 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 **Plan first**, for named records or more than one REST call:
 
 1. Name each operation by its method and path, with `{}` for each ID or name: `POST /v1/workspaces/{}/folders`. Use `operation_search` only for one whose path you don't know, and send the `id` it returns.
-2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing.
+2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing. Plan before you write the files of an item's definition: the reply says which it takes.
    `{"tool":"operation_plan","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]}}}`
 3. Send the same `goal` with your `answers` to `operation_run`, not to the plan again: it starts when nothing is open, and otherwise sends nothing and returns the open questions.
    `{"tool":"operation_run","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`
@@ -18,7 +18,8 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `optional` rows `[ref, form]`: answer those the person's words cover (a name, a setting, a place). Nothing is put in one you leave out, also when an earlier step made the record: its form's `returned` then lists the step and field to answer with.
 - `forms[key]`: the answers a ref accepts, with their details; give exactly one.
 - `values[key]`: allowed values.
-- `written_lists` rows `[ref, members, files]`: lists you write yourself, such as a definition's `parts`. Answer the ref with `each`.
+- `written_lists` rows `[ref, members, optional, by_value, files, definition]`: lists you write yourself, such as a definition's `parts`. Answer the ref with `each`, and give each element every member except those under `optional`, where an entry that is no member, such as `a[]`, is a whole part, and those `by_value` `{member: {value: [members]}}` ties to another value. A member's own ref is `<ref>[].<member>`.
+- `definitions[definition]`: the files that item takes, complete unless its `status` is `unavailable`: don't look them up elsewhere. `parts`: the paths, with each `{name}` yours to fill by `placeholders`; one with `for_file_name_in` is sent for each plain file name in that setting, one with `definition.format` only when that input is one of these values: left out, it is filled in where your files need it. `contents[path]`: what a file holds, or each element of its list with `type` `array`; leave out settings you don't need. Where one plan both creates and updates, `on_create`, `on_update` and `required_on` say which of the two a rule holds for.
 - `runnable: true`: nothing is open.
 
 ## Answers
@@ -30,7 +31,7 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `set` (a list key): many records; later operations repeat for each. `{"set":"all"}`, or `{"set":{"where":{"displayName":{"starts_with":"Test"}}}}`
 
 - `returned`: a value an earlier operation of the goal returns, for any input, listed in its form or not: its step and the field. `{"returned":{"step":"g1","member":"id"}}`. A required ID an earlier step returns is filled in without an answer.
-- `each` (a `written_lists` ref, or an input holding several IDs): one object per element. In a written list each member is its plain value, never `{"value":...}`, and a member under `files` takes a `file` answer; where the service takes base64 a file's bytes are encoded for you, and typed text must already be base64. `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}`, or `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`
+- `each` (a `written_lists` ref, or an input holding several IDs): one object per element. In a written list each member is its plain value, never `{"value":...}`, and a member under `files` takes a `file` answer; where the service takes base64 a file's bytes are encoded for you, a JSON file's content may be given as the object itself unless its exact bytes matter, and typed text must already be base64. `{"each":[{"path":"notebook-content.ipynb","payload":{"file":"<path>"}}]}`, or `{"each":[{"id":"<id>"},{"match":{"displayName":"B"}}]}`
 - `file`, where the content comes from a file: its full path, `{"file":"<path>"}`. A text in the file is replaced, everywhere and as it is, by a value an earlier step returns with `{"file":{"path":"<path>","fill":{"<text>":{"step":"g1","member":"id"}}}}`.
 
 For a reply key or a form not described here, read the planner's instructions with `spotultra_search`:

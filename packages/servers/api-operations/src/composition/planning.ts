@@ -1,9 +1,9 @@
-import { acceptedValues, isObject, requestAddress, requestMember, enumChoices, executionConfig, executorSettings, readCorpusEnum, shared, type CorpusEnum, type EnumChoices, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type OperationInvoker, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { acceptedValues, isObject, requestAddress, enumChoices, executionConfig, executorSettings, readCorpusEnum, readItemDefinition, shared, type CorpusEnum, type EnumChoices, type ItemDefinition, type ItemDefinitionFailure, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type OperationInvoker, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm, type RehearsalEntry, type RehearsalRefusal } from "../planning/index.js";
 import { compilePlanningForm } from "./planning-form.js";
 import { planningConfig } from "../planning/config.js";
 import { executionViolationsSay } from "../runs/execution-failures.js";
-import { assemble, ownViolations, splitFiles } from "../runs/values.js";
+import { assemble, ownViolations, splitFiles, violationMember } from "../runs/values.js";
 import { createResultIndex } from "./planning-results.js";
 
 const executorNames = executionConfig.arguments;
@@ -28,6 +28,11 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     if (!enums.has(ref)) enums.set(ref, readEnum(ref));
     return enums.get(ref)!;
   }
+  const definitions = new Map<number, Promise<ItemDefinition | ItemDefinitionFailure>>();
+  function itemDefinition(ref: number): Promise<ItemDefinition | ItemDefinitionFailure> {
+    if (!definitions.has(ref)) definitions.set(ref, readItemDefinition(catalog.readText, ref));
+    return definitions.get(ref)!;
+  }
   let readerIndex: ParentReaders | undefined;
   function readers(source: { readonly operation: string; readonly records: string }) {
     readerIndex ??= parentReaders(catalog.list().map((entry) => ({ id: entry.id, path: entry.path, method: entry.method, effect: entry.effect, retired: entry.retired, deprecated: entry.deprecated })), (id) => layer.operation(id));
@@ -46,8 +51,9 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
     const own = ownViolations(violations, substituted, slots, placed);
     if (violations.length > 0 ? own.length === 0 : [...substituted, ...placed].some((member) => requestAddress(member)?.section === planningConfig.refs.body_section)) return undefined;
-    const key = own[0]?.key;
-    return { says: executionViolationsSay({ ...attempt.error, violations: own }), ...(typeof key === "string" ? { member: requestMember(key) } : {}) };
+    const [refused] = Array.isArray(attempt.error.refusals) ? attempt.error.refusals.filter(isObject) : [];
+    const member = own[0] === undefined ? refused?.member : violationMember(own[0]);
+    return { says: executionViolationsSay({ ...attempt.error, violations: own }), ...(typeof member === "string" ? { member } : {}) };
   }
   return Object.freeze({
     rehearse,
@@ -74,6 +80,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       const document = await enumDocument(ref);
       return document === undefined ? { values: [] } : enumChoices(document);
     },
+    itemDefinition,
     form,
   });
 }

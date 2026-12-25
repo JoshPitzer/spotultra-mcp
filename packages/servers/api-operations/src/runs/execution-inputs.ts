@@ -1,4 +1,4 @@
-import { atIndex, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { atIndex, held, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
@@ -287,7 +287,7 @@ export class RunInputs {
       if (input.step !== stepKey) continue;
       const resolved = this.evaluateBinding(input, input.binding, item, evaluation);
       const value = evaluation instanceof RehearsalEvaluation && (resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value) ? evaluation.standIn(input) : resolved;
-      if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
+      if (value !== undefined) entries.push({ member: input.member, value: held(this.fitted(input, value), input.absent ?? []) });
     }
     return entries;
   }

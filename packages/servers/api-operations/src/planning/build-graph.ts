@@ -1,6 +1,7 @@
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, isChildList, isIdentitySource, isUnder, type IdentitySource, type ListEntry } from "@spotultra/server-core";
 import { bindings, effects, readerKinds, roles, states } from "./codes.js";
+import { isComposed } from "./input-facts.js";
 import { planningConfig } from "./config.js";
 import type { FollowUp, PlanKin, PlanningCorpus, OwnList, PlanRequest, PlanStep, SelectSpec, UnlistedProbe } from "./types.js";
 import { conditionLeaves } from "./where.js";
@@ -241,7 +242,7 @@ export class PlanGraph {
       for (const entry of context.loaded.document[KEYS.content] ?? []) {
         const key = ref(context.key, entry[KEYS.input]);
         const under = this.registry.inputs.filter((input) => input.step === context.key && isUnder(input.member, entry[KEYS.input]));
-        if (this.registry.byRef.get(key)?.binding !== undefined || !under.length || under.some((input) => input.state !== states.left_out)) continue;
+        if (this.registry.byRef.get(key)?.binding !== undefined || !under.length || under.some((input) => input.state !== states.left_out && !isComposed(input))) continue;
         found.push(key);
       }
     }

@@ -51,7 +51,8 @@
     "refresh_fields": ["top", "latest_top", "collection", "id", "request_id", "refresh_type", "exception"],
     "refresh_completion": ["state_path", "pending_values", "additional_failed_values"],
     "refresh_correlation": ["case_sensitive", "without_request_id", "plain_types", "full_types"],
-    "job_run": ["role", "job_types", "execution"],
+    "job_run": ["role", "job_types", "inputs", "execution"],
+    "job_inputs": ["job_type", "execution", "parameters"],
     "job_list": ["role", "start", "unqualified_start_suffix"],
     "job_detail": ["role", "id", "failure_message"],
     "job_type": ["job_type", "parameter_type"],
@@ -245,6 +246,9 @@
     "dynamic_scalar_record": [
       "type"
     ],
+    "discriminated_items": [
+      "type"
+    ],
     "sensitivity": [
       "kind",
       "when"
@@ -339,7 +343,13 @@
     "member_type": [
       "path",
       "type",
-      "format"
+      "format",
+      "items"
+    ],
+    "member_type_items": [
+      "type",
+      "format",
+      "items"
     ],
     "required_wrapper": [
       "path",
@@ -495,7 +505,8 @@
     "parent_present": "parent_present"
   },
   "member_group_choose": {
-    "exactly_one": "exactly_one"
+    "exactly_one": "exactly_one",
+    "at_most_one": "at_most_one"
   },
   "ownership": {
     "person_owned": "person_owned",

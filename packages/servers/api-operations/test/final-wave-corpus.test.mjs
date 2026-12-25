@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { candidateRows, runQuestions, settledRun } from "./support/runs.mjs";
 import { inputEntries, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const lakehouse = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -55,7 +56,7 @@ test("F: a data access role's item member path is joined from the request's own 
   await completed(runtime, request);
   assert.deepEqual(writes(calls).find((call) => call.path.endsWith("/dataAccessRoles")).body.members.fabricItemMembers, [{ itemAccess: ["ReadAll"], sourcePath: `${workspace}/${lakehouse}` }]);
   const refused = await operationHandlers.operation_plan(runtime, { ...request, answers: { ...request.answers, "g1/body:members.fabricItemMembers[].sourcePath": { value: "x/y" } } }, signal).catch((error) => error);
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.ok(refusedAs("g1/body:members.fabricItemMembers[].sourcePath", "this input takes its value from the record or the runtime, not from")(refused));
 });
 
 const shortcut = (operation, prefix, path, extra = {}) => ({
@@ -143,9 +144,9 @@ test("D: a shortcut list filtered by its target path may name the target table, 
 test("D: without the target workspace and item stated once each, a named target table is refused and text still works", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const refused = await operationHandlers.operation_plan(runtime, filtered({ "target.oneLake.path": { match: { name: "customer" } } }), signal).catch((error) => error);
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.ok(refusedAs("g1/list/where:target.oneLake.path", "a record can be named here only when this set also states target")(refused));
   const several = await operationHandlers.operation_plan(runtime, filtered({ ...target, "target.oneLake.itemId": { any_of: [{ match: { displayName: "ERP_Silver" } }, { match: { displayName: "CRM_Silver" } }] }, "target.oneLake.path": { match: { name: "customer" } } }), signal).catch((error) => error);
-  assert.equal(several.code, "answer_form_invalid");
+  assert.ok(refusedAs("g1/list/where:target.oneLake.itemId", "this condition is looked up separately for each record, so it takes")(several));
   assert.equal((await operationHandlers.operation_plan(runtime, filtered({ "target.oneLake.path": "Tables/dbo/customer" }), signal)).runnable, true);
 });
 
@@ -183,7 +184,7 @@ test("D: an ID given at a target item condition's own ref binds the tables list,
   assert.deepEqual(calls.filter((call) => call.path.endsWith("/unity-catalog/tables")).map((call) => call.path), [`/delta/${sourceWorkspace}/${sourceLakehouse}/api/2.1/unity-catalog/tables`]);
   const grouped = filtered({ "target.oneLake.workspaceId": sourceWorkspace, "target.oneLake.itemId": { $or: [{ match: { displayName: "ERP_Silver" } }, { match: { displayName: "CRM_Silver" } }] }, "target.oneLake.path": { match: { name: "orders" } } });
   const refused = await operationHandlers.operation_plan(runtime, grouped, signal).catch((error) => error);
-  assert.equal(refused.code, "answer_form_invalid");
+  assert.ok(refusedAs("g1/list/where:target.oneLake.path", "a record can be named here only when this set also states target")(refused));
 });
 
 test("D: a match given at the target path condition's own ref replaces the stated text", async (t) => {
