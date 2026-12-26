@@ -30,7 +30,7 @@ Value-source planning builds on ideas that existed before it: planning backward 
 2. **Planning without a model.** Because the sources are recorded, a plan is computed by following them backward from the goal. No language model chooses a step or a source, and the same request gives the same plan and the same digest (rules 7 to 9).
 3. **A plan the person sees, and a run bound to it.** The plan is returned with its questions and blocked inputs before any request is sent. A run starts only when the plan, computed again, has the digest the runner was given (rules 14 and 15).
 4. **Names matched to records by stated rules.** The source list is read to its end, within stated limits, before a record is selected. A person's words select a single record only when exactly one record matches them as a whole value. With no match or several, the run stops and asks (rules 16 to 18).
-5. **Writes bound to what was confirmed.** A write is confirmed against the records it will change, is recorded before it is sent, and is not sent again when its outcome is uncertain (rules 19 to 21).
+5. **Writes bound to what was confirmed.** A write is confirmed against the records it will change, or against the confirmed write that returns them, is recorded before it is sent, and is not sent again when its outcome is uncertain (rules 19 to 21).
 
 The first item makes the others possible. The question "which call supplies this value?" is otherwise left to a model at run time, to a planner that matches names or service descriptions, to the person who writes a workflow, or, for the inputs a connector's author chooses, to a hand-written option list. Here it is answered once for each input, in a published record that anyone can inspect.
 
@@ -118,6 +118,8 @@ The key words "MUST", "MUST NOT", "SHOULD" and "MAY" in this document are to be 
     - a plan that only reads, and finds no matching record, ends with an empty result;
     - where the person asks explicitly for the latest record under a parent, the runner takes that record.
 19. Before the runner sends an operation that the corpus marks as a write, it MUST stop for confirmation. The confirmation MUST show the records the write will change and MUST be bound to them, so that approval of one set of records cannot be used for another. The agent MUST put the confirmation to the person and MUST NOT answer it itself.
+    - A later write that takes values an earlier write of the same confirmation returns MAY be confirmed with it, before those values exist. The confirmation MUST then name, for each such value, the step and the field that return it. Before the runner sends that write, it MUST check that the request differs from the confirmed one only in those values.
+    - A write whose target or values must be read after an earlier write MUST be confirmed on its own, once they have been read.
 20. Where a later write takes a value that an earlier write returns, the runner MUST check that the later request can be composed before it sends the first write, using stand-in values for the results that do not exist yet. Where no stand-in exists for a value, this check MAY be skipped for that request.
 21. The runner MUST record a write durably before sending it. After a restart it MUST NOT resend a write whose outcome is uncertain.
 22. Where a goal repeats over a set of records, the runner SHOULD do the repetition itself and return the result, without passing each intermediate list through the agent.
@@ -227,7 +229,6 @@ The reference implementation was checked against this specification on 6 Decembe
 - **Rule 8:** the digest covers the goal, the answers, the contracts, the value sources and the corpus rules. It does not cover the enumeration files, the record of retired operations, or the server's own settings, so a change to one of those can change a plan without changing its digest.
 - **Rule 16:** 13 identity inputs take their value from a list that returns only its first page. The runner asks the person before using a match from such a list.
 - **Rule 19:** an operation sent with POST that only reads, such as a search, is not a write and runs without confirmation. The runner cannot tell whether a person or the agent answered a confirmation; rule 19 places that duty on the agent.
-- **Rule 20:** in a run over many records, the check is made for the first record only.
 - **Rule 21:** the durable record is kept only when the server is configured with a folder for its runs. Without one, the record is held in memory.
 
 ## About

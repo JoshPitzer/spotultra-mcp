@@ -91,7 +91,7 @@ Microsoft also offers Fabric IQ at a second address, plus per-item Warehouse and
 
 ### Careful with your tenant
 
-- Before anything changes, a planned job stops with one confirmation that lists every write and its target by name. It runs only after you agree.
+- Before anything changes, a planned job stops with one confirmation that lists every write and its target by name. An ID that does not exist yet is shown by the step that will return it. The job runs only after you agree, and asks again only for a write whose target has to be looked up after an earlier write.
 - A single change is prepared as an exact request for you to review, then sent once.
 - If a change's outcome is unclear, SpotUltra won't send the same request again unless you explicitly agree to the repeat.
 - Large content, such as a report or notebook definition, moves from one operation to the next without passing through the chat.
