@@ -100,7 +100,7 @@ test("diagnostic storage is factual while its adapter preserves the home-require
   await assert.rejects(createDiagnosticStore(configuration).save({}), (error) => {
     assert.ok(error instanceof GatewayError);
     assert.equal(error.code, "data_home_required");
-    assert.equal(error.message, "Choose where spotultra-data lives: run node cli.mjs setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run node cli.mjs setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.");
+    assert.equal(error.message, "spotultra-data is not set up. Run node cli.mjs setup, which creates it in its default place in the home folder and remembers it for later launches. To choose another place, add --data-home <path>: setup creates spotultra-data inside <path>, or uses <path> itself when it is already named spotultra-data.");
     return true;
   });
   const root = await temporary(t, "diagnostic-storage-");

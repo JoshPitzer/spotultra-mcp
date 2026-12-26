@@ -64,10 +64,6 @@ function absolute(value: string): string {
   return resolve(value);
 }
 
-export function dataHomeRequired(messages: DataMessages, program: string): GatewayError {
-  return new GatewayError(errors.codes.home_required, fill(messages.home_required, { program }));
-}
-
 export function spoolFolder(root: string, settings: DataLayoutSettings): string {
   return join(absolute(root), settings.spool_directory, String(process.pid));
 }

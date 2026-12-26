@@ -133,7 +133,7 @@ The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses 
 
 1. Go to [Try SpotUltra](https://www.spotultra.com/try-now/) and copy the installation request.
 2. Paste it into Codex or Claude Code.
-3. Your assistant checks prerequisites, installs SpotUltra MCP and CLI, and walks you through each choice: where your data folder goes, which Microsoft account and organization to use, and the browser sign-in. It then checks that the connection works.
+3. Your assistant checks prerequisites, installs SpotUltra MCP and CLI, and sets up your data folder, and walks you through each choice: which Microsoft account and organization to use, and the browser sign-in. It then checks that the connection works.
 
 **You'll need:**
 
@@ -145,7 +145,7 @@ The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses 
 
 ## Your data
 
-You choose where SpotUltra keeps its `spotultra-data` folder. It holds the operations corpus, the results your assistant downloads, files you want to send to Microsoft services, and the CLI's catalog. Requests go to Microsoft services. Tool replies can contain your tenant's data, and your assistant client's own settings decide how its model handles them. The [privacy policy](https://github.com/JoshPitzer/spotultra-mcp/blob/main/PRIVACY.md) has the details.
+SpotUltra keeps its files in one local folder in your home folder: `~/SpotUltra/spotultra-data` on macOS or `%USERPROFILE%\SpotUltra\spotultra-data` on Windows. Tell your assistant if you want it somewhere else. It holds the operations corpus, the results your assistant downloads, files you want to send to Microsoft services, and the CLI's catalog. Requests go to Microsoft services. Tool replies can contain your tenant's data, and your assistant client's own settings decide how its model handles them. The [privacy policy](https://github.com/JoshPitzer/spotultra-mcp/blob/main/PRIVACY.md) has the details.
 
 ## Documentation
 

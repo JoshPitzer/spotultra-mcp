@@ -16,6 +16,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- `setup` no longer needs a folder. A new installation gets `spotultra-data` in the `SpotUltra` folder of the home folder, and running setup again keeps the folder already in use. `--data-home` and `SPOTULTRA_DATA_HOME` still choose another place. The setup guidance no longer asks the user where the folder should live. Setup asks for a folder only when the home folder is synced to the cloud, the recorded location cannot be read, or a move has no new place.
 - All refused answers come back in one reply, `answers_refused`, with what is wrong with each and the questions still open. It replaces `answer_ref_unknown` and `answer_form_invalid`.
 - The query tool's description says what SQL, KQL and DAX each do and how to find the workspace and item IDs. It no longer tells the agent to show the person a statement that changes data and get a yes before running it.
 - The server instructions ask for every call that can already be made in one turn, and list the Microsoft servers by ID only. The planner page says to list an item's job after the item, to query what code depends on before writing it, and to check finished work once.

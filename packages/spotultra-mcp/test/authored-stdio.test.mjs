@@ -62,8 +62,10 @@ test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source,
   assert.equal(status.data.data_root, join(directory, "Env", "spotultra-data"));
   assert.equal(status.data.source, settings.data_messages.recorded_source);
   assert.equal(status.data.recorded_in, join(directory, "state", settings.storage.data_location_file));
-  const refused = await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);
-  assert.equal(JSON.parse(refused.stderr).error.code, "data_home_required");
+  const again = JSON.parse((await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory })).stdout);
+  assert.equal(again.data_root, join(directory, "Env", "spotultra-data"));
+  assert.equal(again.source, settings.data_messages.recorded_source);
+  assert.equal(again.created, false);
 });
 
 test("status separates a folder named by SPOTULTRA_DATA_HOME that was never created from a recorded folder that is gone", async (t) => {

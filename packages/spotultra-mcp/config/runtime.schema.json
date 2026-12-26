@@ -1525,18 +1525,48 @@
       "additionalProperties": false,
       "required": [
         "home_required",
+        "location_required",
+        "location_reasons",
         "not_directory",
         "broken_link",
         "failed",
         "reasons",
         "record_invalid",
         "recorded_source",
+        "default_source",
         "status"
       ],
       "properties": {
         "home_required": {
           "type": "string",
           "minLength": 1
+        },
+        "location_required": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_reasons": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "home_synced",
+            "record_invalid",
+            "no_target"
+          ],
+          "properties": {
+            "home_synced": {
+              "type": "string",
+              "minLength": 1
+            },
+            "record_invalid": {
+              "type": "string",
+              "minLength": 1
+            },
+            "no_target": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         "not_directory": {
           "type": "string",
@@ -1562,6 +1592,10 @@
           "minLength": 1
         },
         "recorded_source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default_source": {
           "type": "string",
           "minLength": 1
         },

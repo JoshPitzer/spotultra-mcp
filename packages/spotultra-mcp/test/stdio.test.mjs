@@ -59,7 +59,7 @@ test("help, --help and -h print the same usage", async (t) => {
     const result = await run(process.execPath, [cli, argument], { env, cwd: home });
     assert.equal(result.stdout, help);
   }
-  assert.match(settings.help, /setup --data-home <path>/u);
+  assert.match(settings.help, /^ {2}setup {2,}Create spotultra-data /mu);
 });
 
 test("onboarding prints the list of sections and the first sections only, without creating state", async (t) => {
@@ -121,10 +121,13 @@ test("runtime messages name the installed launcher and never npx", async (t) => 
   const refused = async (...values) => (await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr;
   const unknown = JSON.parse(await refused("nothing")).error.message;
   assert.ok(unknown.includes(`${program} help`), unknown);
+  const record = join(home, settings.storage.data_location_file);
+  await writeFile(record, "unreadable");
   const setup = JSON.parse(await refused("setup")).error.message;
+  await rm(record);
   assert.ok(setup.includes(`${program} setup --data-home <path>`), setup);
   const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
-  assert.ok(status.data.next_step.includes(`${program} setup --data-home <path>`), status.data.next_step);
+  assert.ok(status.data.next_step.includes(`${program} setup to create it`), status.data.next_step);
   for (const text of [unknown, setup, status.data.next_step]) assert.ok(!text.includes("{program}"), text);
   assert.deepEqual(await readdir(home), []);
 });
@@ -145,7 +148,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.equal(status.onboarding.complete, false);
   assert.deepEqual(status.onboarding.pending, ["data", "sign_in"]);
   assert.equal(status.onboarding.actions.length, 2);
-  assert.ok(status.onboarding.actions[0].includes(`${program} setup --data-home <parent-folder>`));
+  assert.ok(status.onboarding.actions[0].includes(`Run ${program} setup, which creates`));
   assert.ok(status.onboarding.actions[1].includes(`${program} onboarding, then print each section from setup/azure-cli on with ${program} onboarding --section <name>`));
   assert.ok(!status.onboarding.actions[1].includes("it prints from section"));
   assert.ok(settings.onboarding.actions.account.includes("{program} onboarding --section setup/sign-in-problems"));

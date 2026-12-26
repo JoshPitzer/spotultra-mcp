@@ -11,7 +11,7 @@ This document defines maintained input ownership. The package includes JSON load
 | `packages/spotultra-mcp/data/` | The shipped registry of supported upstream identities, classifications, capabilities, and reference definitions. |
 | `packages/servers/<server>/config/` | Configuration privately owned by an authored server package, compiled into the build as JSON imports. |
 | Configured corpus root outside the installed artifact | The Fabric, Power BI, OneLake and Kusto reference corpus read by the authored servers. |
-| User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions in the state home; the user-chosen `spotultra-data` directory with user files and downloaded files. |
+| User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions in the state home; the `spotultra-data` directory with user files and downloaded files. |
 | Package manifests | Package metadata and declared package dependencies. |
 
 Maintained data describes what is supported. Configuration selects and configures those supported capabilities for a deployment. Give each value or dataset one owner; keep connection values in configuration and refer to them from registry definitions rather than copying them.
@@ -105,7 +105,15 @@ User-added Microsoft upstream records must pass the same HTTPS origin, route, an
 
 ## Credentials and runtime state
 
-Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` (or `SPOTULTRA_DATA_HOME`) creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records its real path in `<state-home>/data-location.json`. Launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. `spotultra_status`, and `spotultra_search` for a server's, tool's or parameter's instructions, are available during setup. Every `spotultra_call` request, and `spotultra_search` for the server directory or REST operations, requires a ready data directory and returns `data_folder_required` when the configured location is unavailable.
+Everything the product keeps on the user's machine apart from the state home lives in one directory named `spotultra-data`. `setup` records its real path in `<state-home>/data-location.json` and takes the location from the first of these:
+
+1. `--data-home <path>`, then `SPOTULTRA_DATA_HOME`: setup creates `spotultra-data` inside `<path>`, or uses `<path>` when it is already named `spotultra-data`.
+2. The recorded location, so running setup again keeps the directory in use. The reply's `source` is `recorded`.
+3. The default, `spotultra-data` in the `SpotUltra` folder of the home folder (`suggested_folder` in `config/data/sync-folders.json`). The reply's `source` is `default`.
+
+Setup returns `data_home_required` and asks for `--data-home` when the home folder is itself inside a synced folder, when the recorded location cannot be read (a default would start a second directory and leave the first one behind), and when `--move-data` or `--leave-old-data` is given with only the recorded location. `src/data/setup-location.ts` makes this choice.
+
+Launches never use the default: they resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. `spotultra_status`, and `spotultra_search` for a server's, tool's or parameter's instructions, are available during setup. Every `spotultra_call` request, and `spotultra_search` for the server directory or REST operations, requires a ready data directory and returns `data_folder_required` when the configured location is unavailable.
 
 Setup refuses a location inside a folder that a cloud sync service manages (OneDrive personal or work, including a `Documents` folder redirected into it, Dropbox, Google Drive, iCloud Drive and Box), with `data_root_in_sync_folder`, the provider, its `sync_root` and a `suggested_data_home` in the user's home folder. `--allow-sync-folder` uses it anyway and returns the same entry under `warnings`, which `status` and `spotultra_status` also show for an existing install. The signals (environment variables, the OneDrive account registry values, Dropbox's `info.json`, and folder names under the home folder or a drive root) are in `config/data/sync-folders.json`. Links and junctions are resolved first, and Windows and macOS paths are compared without regard to case.
 

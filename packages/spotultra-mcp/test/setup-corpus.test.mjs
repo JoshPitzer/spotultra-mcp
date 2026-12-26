@@ -241,7 +241,7 @@ test("corpus check without an installed corpus says how to install it", { skip }
   const check = await run(["corpus", "check", ...state], cliEnvironment(), directory);
   assert.equal(check.code, 1);
   assert.equal(check.reply.state, "not_installed");
-  assert.match(check.reply.message, /setup --data-home <parent-folder>/u);
+  assert.match(check.reply.message, / setup sets it up and installs the corpus/u);
 });
 
 test("a corpus whose rules this build cannot read is reported as plans unavailable, with what still works and the commands to run", { skip }, async (t) => {

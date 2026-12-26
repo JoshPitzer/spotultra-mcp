@@ -232,7 +232,7 @@ test("status reports the installed commit and source, and an explicit root that 
   assert.equal(absent.repository, settings.repository);
   assert.ok(absent.next_step.includes(`npx spotultra-mcp setup --data-home ${quoteArgument(emptyData)}`) && absent.next_step.includes(settings.repository), absent.next_step);
   const noData = await corpusStatus({ settings: { corpus: settings }, corpus_repository: settings.repository }, inspector(), "npx spotultra-mcp");
-  assert.ok(noData.next_step.includes("setup --data-home <parent-folder>") && noData.next_step.includes(settings.repository), noData.next_step);
+  assert.ok(noData.next_step.includes(" setup sets it up and installs the corpus") && noData.next_step.includes(settings.repository), noData.next_step);
   const noRepository = await corpusStatus({ ...configuration(join(emptyData, directory), "installed"), data_home: emptyData }, inspector(), "npx spotultra-mcp");
   assert.match(noRepository.next_step, /--corpus-repository <repository>/u);
 });
