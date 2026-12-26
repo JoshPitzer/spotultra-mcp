@@ -17,7 +17,7 @@ export function fakeInvoker(handlers) {
       const id = `${target.plane}/${target.id}`;
       const refused = handlers.refuseCompose?.(id, target.values);
       if (refused) return { error: refused === true ? { code: "invalid_input" } : refused };
-      const value = { plane: target.plane, id: target.id, effect: operations[id].effect, display: { method: operations[id].effect === "read" ? "GET" : "POST", url: id, body: target.values }, sha256: createHash("sha256").update(JSON.stringify([id, target.values])).digest("hex") };
+      const value = { plane: target.plane, id: target.id, effect: operations[id].effect, display: { method: operations[id].effect === "read" ? "GET" : "POST", url: `https://fixture.test/${id}`, body: target.values }, sha256: createHash("sha256").update(JSON.stringify([id, target.values])).digest("hex") };
       composed.push({ id, values: target.values });
       return { composed: value };
     },

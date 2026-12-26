@@ -7,7 +7,7 @@ import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
 import { memberValue, recordName, sendsDerived } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
-import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
+import type { OuterRecord, PendingValue, PendingWrite, RecordOrigin, ReviewedWrite, StepResult } from "./types.js";
 import { assemble, FileReference, ownViolations, splitFiles, type MemberValue } from "./values.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -42,14 +42,19 @@ export class Waiting {
 }
 
 class StandIn {
-  constructor(readonly member: string) {}
+  constructor(readonly producer: string, readonly returns: string) {}
 }
 
 type Resolved = unknown;
 
 export type KnownValues = ReadonlyMap<string, Resolved>;
 
-type InputEvaluation = RehearsalEvaluation | KnownEvaluation | undefined;
+type InputEvaluation = StandInEvaluation | KnownEvaluation | undefined;
+
+export interface SealedValues {
+  readonly entries: MemberValue[];
+  readonly pending: readonly PendingValue[];
+}
 
 class KnownEvaluation {
   constructor(readonly values: KnownValues) {}
@@ -59,11 +64,16 @@ function knownEvaluation(values: KnownValues | undefined): InputEvaluation {
   return values === undefined ? undefined : new KnownEvaluation(values);
 }
 
-class RehearsalEvaluation {
+abstract class StandInEvaluation {
   readonly substituted = new Set<string>();
   incomplete = false;
 
   constructor(private readonly placeholder: (input: PlanInput) => Resolved) {}
+
+  abstract awaits(producer: string, result: Readonly<StepResult> | undefined): boolean;
+  abstract replaces(input: PlanInput, resolved: Resolved): boolean;
+  begin(_input: PlanInput): void {}
+  awaited(_producer: string, _returns: string, _text?: string): void {}
 
   standIn(input: PlanInput): Resolved {
     this.substituted.add(input.member);
@@ -73,8 +83,44 @@ class RehearsalEvaluation {
   }
 }
 
+class RehearsalEvaluation extends StandInEvaluation {
+  awaits(_producer: string, result: Readonly<StepResult> | undefined): boolean {
+    return result === undefined || result.outcome === outcomes.awaiting_confirmation;
+  }
+
+  replaces(input: PlanInput, resolved: Resolved): boolean {
+    return resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value;
+  }
+}
+
+class SealedEvaluation extends StandInEvaluation {
+  readonly pending: PendingValue[] = [];
+  private member = "";
+  private reached = false;
+
+  constructor(placeholder: (input: PlanInput) => Resolved, private readonly producers: readonly string[]) { super(placeholder); }
+
+  awaits(producer: string): boolean { return this.producers.includes(producer); }
+
+  replaces(_input: PlanInput, resolved: Resolved): boolean {
+    return resolved instanceof StandIn || resolved === undefined && this.reached;
+  }
+
+  override begin(input: PlanInput): void {
+    this.member = input.member;
+    this.reached = false;
+  }
+
+  override awaited(step: string, returns: string, text?: string): void {
+    this.reached = true;
+    if (this.pending.some((entry) => entry.member === this.member && entry.step === step && entry.returns === returns && entry.text === text)) return;
+    this.pending.push({ member: this.member, step, returns, ...(text === undefined ? {} : { text }) });
+  }
+}
+
 export class RunInputs {
   private readonly allowed = new Map<number, readonly JsonValue[]>();
+  private readonly placeholder = (input: PlanInput): Resolved => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member);
 
   constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: InputsCapability, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
 
@@ -255,9 +301,12 @@ export class RunInputs {
 
   private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation, text?: string): Resolved {
     const result = executionHeld(this.run, item, producer);
+    if (evaluation instanceof StandInEvaluation && evaluation.awaits(producer, result)) {
+      evaluation.awaited(producer, returns, text);
+      return new StandIn(producer, returns);
+    }
     const saved = result?.returned?.find((entry) => entry.ref === input.ref && entry.text === text);
     if (saved !== undefined) return saved.value;
-    if (evaluation instanceof RehearsalEvaluation && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
     if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
     return this.tokens.extract(input, producer, returns, result);
   }
@@ -285,20 +334,30 @@ export class RunInputs {
     const entries: MemberValue[] = [];
     for (const input of this.run.plan.inputs) {
       if (input.step !== stepKey) continue;
+      const standing = evaluation instanceof StandInEvaluation ? evaluation : undefined;
+      standing?.begin(input);
       const resolved = this.evaluateBinding(input, input.binding, item, evaluation);
-      const value = evaluation instanceof RehearsalEvaluation && (resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value) ? evaluation.standIn(input) : resolved;
+      const value = standing?.replaces(input, resolved) ? standing.standIn(input) : resolved;
       if (value !== undefined) entries.push({ member: input.member, value: held(this.fitted(input, value), input.absent ?? []) });
     }
     return entries;
   }
 
+  sealedValues(stepKey: string, item: RunItemView, producers: readonly string[]): SealedValues | undefined {
+    const evaluation = new SealedEvaluation(this.placeholder, producers);
+    try {
+      const entries = this.evaluateMembers(stepKey, item, evaluation);
+      return evaluation.incomplete ? undefined : { entries, pending: evaluation.pending };
+    } catch { return undefined; }
+  }
+
   async rehearse(goals: readonly PlanStep[], items: readonly RunItemView[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
     for (const item of items) {
-      const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
+      const first = goals.find((goal) => executionHeld(this.run, item, goal.key)?.outcome === outcomes.awaiting_confirmation || pending.some((write) => write.step === goal.key && write.item === item.index));
       if (first === undefined || item.withheld !== undefined) continue;
       for (const goal of goals.slice(goals.indexOf(first) + 1)) {
         if (goal.effect !== effects.write || item.steps.get(goal.key) !== undefined || runsOnce(this.run, goal.key) !== (item === this.run.once)) continue;
-        const evaluation = new RehearsalEvaluation((input) => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member));
+        const evaluation = new RehearsalEvaluation(this.placeholder);
         let entries: MemberValue[] | undefined;
         try { entries = this.evaluateMembers(goal.key, item, evaluation); }
         catch { entries = undefined; }
@@ -360,7 +419,8 @@ export class RunInputs {
     return this.catalog.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator);
   }
 
-  verifyReusedScopes(goal: PlanStep, item: RunItemView): void {
+  verifyReusedScopes(goal: PlanStep, item: RunItemView, producers: readonly string[]): void {
+    const evaluation = new SealedEvaluation(this.placeholder, producers);
     for (const input of this.run.plan.inputs) {
       if (input.step !== goal.key || input.binding?.kind !== bindings.same_as) continue;
       const source = this.catalog.memberDocument(input)?.[KEYS.source];
@@ -374,8 +434,8 @@ export class RunInputs {
         const used = executionInput(this.run, inputReference(original.ref, context[KEYS.input]));
         const requested = executionInput(this.run, inputReference(goal.key, from));
         if (!used || !requested) continue;
-        const earlier = this.resolveBinding(used, used.binding, producer);
-        const current = this.resolveBinding(requested, requested.binding, item);
+        const earlier = this.evaluateBinding(used, used.binding, producer, evaluation);
+        const current = this.evaluateBinding(requested, requested.binding, item, evaluation);
         if (earlier !== undefined && current !== undefined && canonicalJson(earlier) !== canonicalJson(current)) {
           throw new RunStop(stops.selection_scope_mismatch, texts.selection_scope_mismatch, undefined, undefined,
             { input: input.ref, same_as: original.ref, owner_input: requested.ref, selected_owner: String(earlier), requested_owner: String(current) });

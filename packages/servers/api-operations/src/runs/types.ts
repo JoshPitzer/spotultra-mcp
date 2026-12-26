@@ -251,10 +251,19 @@ export interface RunItem {
   readonly steps: Map<string, StepResult>;
 }
 
+export interface PendingValue {
+  readonly member: string;
+  readonly step: string;
+  readonly returns: string;
+  readonly text?: string;
+}
+
 export interface PendingWrite {
   readonly step: string;
   readonly item: number;
   readonly composed: ComposedInvocation;
+  readonly pending_values?: readonly PendingValue[];
+  readonly shown?: ComposedInvocation["display"];
   readonly after?: readonly string[];
   readonly accepted_only?: true;
 }
@@ -267,6 +276,7 @@ export interface ReviewedWrite {
   readonly request: JsonObject;
   readonly targetProof?: string;
   readonly files: readonly FileEvidence[];
+  readonly pending_values?: readonly PendingValue[];
   readonly after?: readonly string[];
   readonly accepted_only?: true;
 }

@@ -1,4 +1,4 @@
-import { completed, connectionHandlers, items, listHandlers, namedConnections } from "../fixtures/chains.mjs";
+import { completed, connectionHandlers, items, listHandlers, namedConnections, stages } from "../fixtures/chains.mjs";
 import { goal, setup } from "./run-scenarios.mjs";
 
 export async function chosen(where, records) {
@@ -26,6 +26,16 @@ export async function workspacesBy(where, records) {
 
 export function deleteHandlers(failing, records, outcome) {
   return listHandlers({ "power-bi/11": () => completed({ value: records }), "power-bi/12": (values) => failing.includes(values["path:reportId"]) ? outcome : completed(null) });
+}
+
+export const release = {
+  "g1/body:displayName": { value: "Release" },
+  "g2/body:workspaceId": { match: { displayName: "ABC" } },
+  "g2/path_parameters:stageId": { match: { displayName: "Test" } },
+};
+
+export function pipelineHandlers(overrides = {}) {
+  return listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: stages }), "fabric/10": () => completed(null), ...overrides });
 }
 
 export function archiveHandlers(overrides = {}) {

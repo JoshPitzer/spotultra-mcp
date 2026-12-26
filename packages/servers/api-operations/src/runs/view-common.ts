@@ -122,7 +122,7 @@ export function shownHeaders(headers: unknown): JsonObject {
 }
 
 export function writeRequest(write: PendingWrite, item: RunItemView | undefined): JsonObject {
-  const display = write.composed.display;
+  const display = write.shown ?? write.composed.display;
   return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), ...(item?.identity === undefined ? {} : { id: json(item.identity) }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...shownHeaders(display.headers) };
 }
 

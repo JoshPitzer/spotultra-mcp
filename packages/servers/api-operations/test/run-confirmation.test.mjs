@@ -5,7 +5,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { readFile } from "node:fs/promises";
 import { completed, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { setup, continuePaused, recordPages, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
-import { deleteHandlers, archiveHandlers } from "./support/run-scenario-builders.mjs";
+import { deleteHandlers, pipelineHandlers, release } from "./support/run-scenario-builders.mjs";
 import { workspaceAnswers, moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure } from "./fixtures/run-scenarios.mjs";
 
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -25,13 +25,6 @@ const deleteGoal = buildDeleteGoal();
 const manyReports = reportRecords();
 
 const ownedByOther = ownershipFailure();
-
-const archive = {
-  "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
-  "g1/body:displayName": { value: "Archive" },
-};
-
-const archiveAll = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/body:items": { set: { where: { type: "report" } } } };
 
 test("a goal can expand past 64 steps and its final write still needs confirmation", async () => {
   const { invoker, start } = setup(listHandlers());
@@ -169,19 +162,16 @@ test("a condition on another resource is resolved by name before the set is sele
   assert.ok(invoker.sent.some((entry) => entry.id === "fabric/4"));
 });
 
-test("a write that depends on an earlier write's result is confirmed separately after the earlier one completes", async () => {
+test("a write that depends on an earlier write's result is confirmed with it, and sent with the value the earlier one returned", async () => {
   const { invoker, start, call } = setup({ "fabric/20": () => completed({ id: "ws-new" }), "fabric/21": () => completed(null) });
   const first = await start(goal(["fabric/20", "fabric/21"]), { "g1/body:displayName": { value: "Lab" } });
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/20"]);
-  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(writeRows(second).map((entry) => entry.operation), ["fabric/21"]);
-  assert.equal(writeRows(second)[0].body["path:workspaceId"], "ws-new");
-  assert.equal(writes(invoker, "fabric/21").length, 0);
-  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/20", "fabric/21"]);
+  assert.deepEqual(tableRows(first.confirmation.filled_by_earlier_steps).map((entry) => [entry.ref, entry.value, entry.returned_by]), [["g2/path_parameters:workspaceId", "{g1.id}", "g1"]]);
+  assert.deepEqual([writes(invoker, "fabric/20"), writes(invoker, "fabric/21")], [[], []]);
+  const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");
-  assert.equal(writes(invoker, "fabric/21").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/21").map((entry) => entry.values["path:workspaceId"]), ["ws-new"]);
 });
 
 test("named elements are split at the per-request limit like a set and held to the element requirements", async () => {
@@ -255,13 +245,13 @@ test("a large set keeps the whole of what Microsoft said about a failure, for a 
 });
 
 test("discarding the second confirmation of a staged run leaves the first stage's write as it is and says so", async () => {
-  const { invoker, start, call } = setup(archiveHandlers());
-  const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
+  const { invoker, start, call } = setup(pipelineHandlers());
+  const first = await start(goal(["fabric/8", "fabric/10"]), release);
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   const dropped = await call({ run_id: first.run_id, discard: true });
   assert.equal(dropped.status, "stopped");
-  assert.deepEqual(tableRows(dropped.once).map((row) => [row.step, row.outcome]), [["g1", "completed"]]);
-  assert.equal(writes(invoker, "fabric/3").length, 0);
+  for (const [step, outcome] of [["g1", "completed"], ["g2", "not_sent"]]) assert.equal((await call({ run_id: first.run_id, read: { step } })).results[0].outcome, outcome);
+  assert.equal(writes(invoker, "fabric/10").length, 0);
   await assert.rejects(call({ run_id: first.run_id, confirm: second.confirmation.digest }), { code: "confirmation_mismatch" });
 });
 

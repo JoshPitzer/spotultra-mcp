@@ -6,12 +6,12 @@ import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { PendingWrite, ReviewedStage } from "./types.js";
-import { assemble, type MemberValue } from "./values.js";
+import { assemble } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunReview } from "./review.js";
 import type { RunCatalog } from "./execution-catalog.js";
-import { type RunInputs, Waiting } from "./execution-inputs.js";
+import { type RunInputs, type SealedValues, Waiting } from "./execution-inputs.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunTransport } from "./execution-transport.js";
@@ -89,34 +89,31 @@ export class RunDispatch {
           break;
         }
         if (!await this.selection.lookedUp(goal, item)) { stalled = true; break; }
-        let entries: MemberValue[];
-        try { entries = this.inputs.memberValues(goal.key, item); }
-        catch (error) {
-          if (error instanceof Waiting) { stalled = true; break; }
-          throw error;
-        }
+        const given = this.givenValues(goal, item, waitsOn);
+        if (given === undefined) { stalled = true; break; }
+        const { entries, pending: awaited } = given;
         const unplaced: string[] = [];
         const values = assemble(entries, await this.catalog.slots(goal.operation), unplaced);
         const misplaced = unplaced.filter((member) => this.run.plan.inputs.find((input) => input.step === goal.key && input.member === member)?.state !== states.fixed);
         if (misplaced.length) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [[...new Set(misplaced)].join(texts.list_separator), goal.operation]));
-        this.inputs.verifyReusedScopes(goal, item);
+        this.inputs.verifyReusedScopes(goal, item, waitsOn);
         if (item.steps.get(goal.key) === undefined) this.inputs.takenRecords(goal, item);
         const outcome = goal.effect === effects.read
           ? await this.readStep.execute(item, goal, values, entries, waitsOn)
-          : await this.writeStep.execute(item, goal, values, waitsOn, pending, records, current, stage);
+          : await this.writeStep.execute(item, goal, values, waitsOn, pending, records, current, stage, awaited);
         if (outcome === TraversalOutcome.Stall) { stalled = true; break; }
         if (outcome === TraversalOutcome.Break) break;
         if (outcome === TraversalOutcome.Return) return;
       }
     }
-    if (records && stage?.phase === phases.review) {
+    if (stage?.phase === phases.review) {
       const item = items[0]!;
       const goals = allGoals.filter((step) => appliesToItem(step, item) || runsOnce(this.run, step.key));
       const rehearsals = goals.flatMap((goal) => {
         const write = runsOnce(this.run, goal.key) === (item === once) ? stage.approved.get(itemReference(goal.key, item.index)) : undefined;
         return write === undefined ? [] : [write];
       });
-      if (rehearsals.length) await this.inputs.rehearse(goals, items, rehearsals);
+      await this.inputs.rehearse(goals, items, rehearsals);
     }
     if (pending.length) {
       this.selection.ownSelections(allGoals, items);
@@ -125,6 +122,14 @@ export class RunDispatch {
       return;
     }
     return stalled;
+  }
+
+  private givenValues(goal: PlanStep, item: ProgressItem, waitsOn: readonly string[]): SealedValues | undefined {
+    try { return { entries: this.inputs.memberValues(goal.key, item), pending: [] }; }
+    catch (error) {
+      if (!(error instanceof Waiting)) throw error;
+      return goal.effect === effects.write ? this.inputs.sealedValues(goal.key, item, waitsOn) : undefined;
+    }
   }
 
   private async resume(item: ProgressItem, goal: PlanStep, continuation: InvocationContinuation): Promise<TraversalOutcome> {

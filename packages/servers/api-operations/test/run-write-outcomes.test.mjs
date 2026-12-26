@@ -196,14 +196,15 @@ test("a run stopped before a confirmed write is sent releases that write and sho
   const copy = await start(goal(["onelake/92", "onelake/93"]), { "g1/body:source": { value: "source" } });
   const copied = await call({ run_id: copy.run_id, confirm: copy.confirmation.digest });
   const token = copied.outcome.handle_tokens["g2/query_parameters:copyid"];
+  const before = invoker.released.filter((entry) => entry === "onelake/93").length;
   const pending = await start(goal(["fabric/20", "onelake/93"]), { ...lab, "g2/query_parameters:copyid": { token } });
   assert.equal((await call({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "paused");
-  assert.equal(invoker.released.includes("onelake/93"), false);
+  assert.equal(invoker.released.filter((entry) => entry === "onelake/93").length, before);
   clock += runLimits.token_ttl_ms + 1;
   const stopped = await call({ run_id: pending.run_id, continue: true });
   assert.deepEqual([stopped.status, stopped.error.code], ["stopped", "token_unknown"]);
   assert.equal(writes(invoker, "onelake/93").length, 0);
-  assert.equal(invoker.released.filter((entry) => entry === "onelake/93").length, 1);
+  assert.equal(invoker.released.filter((entry) => entry === "onelake/93").length, before + 1);
   const held = await call({ run_id: pending.run_id, read: { step: "g2" } });
   assert.equal(held.results[0].outcome, "not_sent");
 });

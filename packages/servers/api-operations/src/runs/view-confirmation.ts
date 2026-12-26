@@ -8,10 +8,12 @@ import { filesIn } from "./file-evidence.js";
 import { linkedOrigin, listedIn, poolMembers, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
+import { pendingReference } from "./sealed-request.js";
 import { excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
 import type { PendingWrite, ReviewedWrite, Selection } from "./types.js";
 
-const { limits, members, texts } = runsConfig;
+const { codes, limits, members, texts } = runsConfig;
+const { outcomes } = codes;
 const effects = catalogConfig.effects;
 const sections = members.sections;
 const columns = members.tables;
@@ -40,12 +42,12 @@ function filledBy(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
     if (!steps.has(input.step)) return [];
-    return (binding?.kind === bindings.hand_over ? [{ step: binding.step }] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
+    return (binding?.kind === bindings.hand_over ? [binding] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
   });
   return tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref, [keys.ref, sections.text]);
 }
 
-function filledRow(run: RunView, input: PlanInput, { step, text }: { readonly step: string; readonly text?: string }): JsonObject[] {
+function filledRow(run: RunView, input: PlanInput, { step, returns, text }: { readonly step: string; readonly returns: string; readonly text?: string }): JsonObject[] {
   const items = run.items ?? [];
   const holder = runsOnce(run, step) ? run.once : items.length === 1 ? items[0] : undefined;
   const entry = holder?.steps.get(step)?.returned?.find((candidate) => candidate.ref === input.ref && candidate.text === text);
@@ -55,7 +57,8 @@ function filledRow(run: RunView, input: PlanInput, { step, text }: { readonly st
     const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
     return scalar && String(value).length <= limits.max_given_length ? [{ ref: other.ref, value }] : [];
   });
-  return entry === undefined ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry.value, returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
+  const awaited = holder?.steps.get(step)?.outcome === outcomes.awaiting_confirmation;
+  return entry === undefined && !awaited ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry?.value ?? pendingReference({ member: input.member, step, returns }), returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
 }
 
 function setGroups(run: RunView, selection: Selection, items: readonly RunItemView[], targets: Targets): JsonObject {
@@ -184,7 +187,7 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
     ...startsWorkView(reviewed.filter((write) => write.accepted_only === true).map((write) => write.step)),
     ...(files.length ? { [sections.files]: files } : {}),
     set: { count, records_read: count, bytes: run.fileRun!.totalBytes,
-      ...(runsOnce(run, reviewed[0]!.step) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
+      ...(reviewed.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
     },
     ...filledBy(run, steps),
     ...readAsView(run.plan.inputs),

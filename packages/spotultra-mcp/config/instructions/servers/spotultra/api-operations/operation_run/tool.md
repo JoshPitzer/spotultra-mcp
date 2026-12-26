@@ -42,7 +42,8 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `writes` rows `[operation, method, url, body]`: show every request. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.
 - `skip_failures`: ask the person whether to stop at the first record that fails or carry on and report failures; confirm with `skip_failures` only if they choose to carry on. Either way the run stops where it cannot tell whether a change went through.
 - `batches` `[count, max]`: the set is sent as that many requests; if one does not complete, later ones are not sent and earlier ones stay done.
-- A write that needs an earlier write's result stops for its own confirmation. Writes already sent stay.
+- `{g2.id}` in a request: the `id` step `g2` returns, filled in once `g2` has run. The one confirmation covers it.
+- A write that needs something read after an earlier write stops for its own confirmation. Writes already sent stay.
 - A lost `confirm`: `wait`, never `confirm` again. `confirmation_mismatch`: read the current confirmation; after a discard, start a new run.
 
 ## Results

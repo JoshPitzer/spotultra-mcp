@@ -43,6 +43,11 @@
     "source": "^\\{([^{}]+)\\}$",
     "flags": "u"
   },
+  "url": {
+    "query_start": "?",
+    "query_separator": "&",
+    "query_assignment": "="
+  },
   "location_base": "https://localhost",
   "message_end": {
     "source": "[.\\s]+$",

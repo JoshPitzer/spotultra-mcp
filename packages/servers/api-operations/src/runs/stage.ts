@@ -10,6 +10,7 @@ export function clearStage(stage: ReviewedStage): void {
   stage.requestCounts.clear();
   stage.digest = "";
   stage.cursor = 0;
+  stage.onceDone = false;
   stage.phase = phases.review;
 }
 

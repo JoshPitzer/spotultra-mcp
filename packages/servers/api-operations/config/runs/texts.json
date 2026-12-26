@@ -34,6 +34,11 @@
     " satisfy the stated conditions, so nothing was sent.",
     ""
   ],
+  "pending_value": [
+    "{",
+    ".",
+    "}"
+  ],
   "record_review_changed": [
     "The request of ",
     " for ",

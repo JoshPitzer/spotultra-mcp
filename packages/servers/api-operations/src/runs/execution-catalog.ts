@@ -25,6 +25,10 @@ export class RunCatalog {
     return (await this.form(operation)).slot_keys;
   }
 
+  path(operation: string): string {
+    return this.deps.corpus.operation(operation)?.path ?? "";
+  }
+
   memberDocument(input: PlanInput) {
     const operation = planStep(this.run, input.step)?.operation;
     const loaded = operation === undefined ? undefined : this.deps.corpus.valueSource(operation);

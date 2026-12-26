@@ -43,7 +43,7 @@ export function planningCorpus({ status = "available", kin = noKin, documents = 
     async enumChoices(ref) { return { values: enums[ref] ?? [], ...(deprecated[ref] === undefined ? {} : { deprecated_values: deprecated[ref] }) }; },
     async form(id) {
       const keys = new Set(operations[id].slots ?? operations[id].members.map((entry) => slotKey(entry.member)));
-      return { slot_keys: keys, server_keys: new Set(), deprecated: (member) => deprecatedInputs[id]?.[member] };
+      return { slot_keys: keys, server_keys: new Set(), standIn: (member) => `stand-in:${member}`, deprecated: (member) => deprecatedInputs[id]?.[member] };
     },
   };
 }

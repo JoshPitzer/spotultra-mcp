@@ -123,7 +123,7 @@ function freshRun(effect, invoke, { onFailure, approved = true, sent = false, be
     slots: async () => { await beforeSlots?.(); return []; }, lists: () => [],
   }, {
     memberValues: () => [], verifyReusedScopes: () => {}, takenRecords: () => {},
-    unlistedTarget: () => events.push(["target"]), targetOrigin: () => { events.push(["origin"]); },
+    rehearse: async () => {}, unlistedTarget: () => events.push(["target"]), targetOrigin: () => { events.push(["origin"]); },
   }, {}, { lookedUp: async (goal, item) => { await beforeLookup?.(goal, item); return true; } }, {
     compose: async () => { events.push(["compose"]); return composed; },
     read: async () => { events.push(["read"]); return invoke(); },

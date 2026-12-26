@@ -39,14 +39,13 @@ export class RunBatches {
         executionWorkBudget(this.signal);
         const stalled = await this.dispatch.walkRange(goals, [once], once, files);
         if (stalled === undefined) return;
-        if (files.phase === phases.review && files.reviewed.length) { this.review.confirmReviewed(files); return; }
         if (files.phase === phases.send) this.assertStageConsumed(files, once, goals, true);
-        if (stalled || goals.some((goal) => runsOnce(this.run, goal.key) && !executionSettled(executionHeld(this.run, once, goal.key)))) {
+        if (!files.reviewed.length && (stalled || goals.some((goal) => runsOnce(this.run, goal.key) && !executionSettled(executionHeld(this.run, once, goal.key))))) {
           if (files.phase === phases.send) { this.review.resetFile(files); throw new RunStop(limits.paused_reason, texts.budget_pause); }
           this.finishWalk(goals, items, true);
           return;
         }
-        this.review.resetFile(files);
+        if (!files.reviewed.length && !files.approved.size) this.review.resetFile(files);
         files.onceDone = true;
       }
       while (files.cursor < items.length) {
@@ -111,11 +110,17 @@ export class RunBatches {
           stage.cursor += 1;
         }
         this.selection.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
-        if (stage.phase === phases.review && stage.reviewed.length) { this.review.confirmReviewed(stage); return; }
+        if (stage.phase === phases.review && stage.reviewed.length) {
+          if (!onceStage) { this.review.confirmReviewed(stage); return; }
+          stage.onceDone = true;
+          stage.cursor = 0;
+          continue;
+        }
         if (onceStage) {
           const complete = goals.every((goal) => !runsOnce(this.run, goal.key) || executionSettled(executionHeld(this.run, once, goal.key)));
           if (complete || stage.phase === phases.send) {
-            this.review.reset(stage);
+            if (stage.approved.size) stage.cursor = 0;
+            else this.review.reset(stage);
             stage.onceDone = complete;
             continue;
           }
