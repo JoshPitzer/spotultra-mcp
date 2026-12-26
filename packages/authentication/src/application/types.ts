@@ -1,4 +1,3 @@
-import type { JsonObject } from "@spotultra/gateway-core";
 import type { AuthenticationSettings } from "../types.js";
 
 interface ApplicationCertificateConfiguration {
@@ -27,5 +26,4 @@ export interface ApplicationAuthenticationInput {
 export interface ApplicationAuthentication {
   acquire(resource: string, signal?: AbortSignal): Promise<string>;
   context(): ApplicationAuthenticationContext | undefined;
-  status(): JsonObject;
 }

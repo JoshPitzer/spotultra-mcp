@@ -5,7 +5,6 @@
   "interaction_required": { "code": "auth_login_required", "message": "Microsoft requires an explicit browser sign-in or consent." },
   "tenant_mismatch": { "code": "auth_tenant_mismatch", "message": "Microsoft sign-in returned a different tenant." },
   "account_mismatch": { "code": "auth_account_mismatch", "message": "Microsoft sign-in returned a different account." },
-  "attempts_invalid": { "code": "auth_configuration_invalid", "message": "Silent acquisition attempts must be configured as a positive integer." },
   "resources_missing": { "code": "auth_configuration_invalid", "message": "No authentication resources are configured." },
   "identifiers_invalid": { "code": "auth_configuration_invalid", "message": "Authentication tenant and client identifiers must be UUIDs." },
   "authority_invalid": { "code": "auth_configuration_invalid", "message": "Authentication authority must be an HTTPS origin." },
