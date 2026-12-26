@@ -3,7 +3,7 @@ Fabric, Power BI, OneLake and Microsoft Graph REST operations, through `spotultr
 **Plan first**, for named records or more than one REST call:
 
 1. Name each operation by its method and path, with `{}` for each ID or name: `POST /v1/workspaces/{}/folders`. Use `operation_search` only for one whose path you don't know, and send the `id` it returns.
-2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing. Plan before you write the files of an item's definition: the reply says which it takes.
+2. Plan once with `spotultra_call`, to see the questions. List all of the job's writes in one goal, in the order they run, also those that need an ID an earlier one returns, and the read of any other value they need from a new item, such as a new warehouse's connection string; only writes that must go ahead when another fails take a goal of their own. The lookups that turn names into IDs are added. Planning sends nothing. Plan before you write the files of an item's definition: the reply says which it takes.
    `{"tool":"operation_plan","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]}}}`
 3. Send the same `goal` with your `answers` to `operation_run`, not to the plan again: it starts when nothing is open, and otherwise sends nothing and returns the open questions.
    `{"tool":"operation_run","arguments":{"goal":{"operations":["GET /v1/workspaces/{}/reports"]},"answers":{"g1/path_parameters:workspaceId":{"match":{"displayName":"Sales"}}}}}`

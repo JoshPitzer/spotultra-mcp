@@ -27,7 +27,7 @@ export class RunStepResults {
     await this.disk.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: kept });
   }
 
-  record(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): void {
+  record(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome, handedBody: unknown = outcome.body): void {
     const reader = outcome.status === invoked.accepted ? this.acceptedReads?.readOnPath(goal.operation) : undefined;
     const location = outcome.headers?.[headerNames.location];
     const located = outcome.status === invoked.accepted && location !== undefined ? this.acceptedReads?.readAt(location) : undefined;
@@ -46,10 +46,10 @@ export class RunStepResults {
       ...(note === undefined ? {} : { note }),
     });
     if (outcome.status === invoked.accepted) this.tokens.handleTokens(item, goal);
-    if (outcome.status === invoked.completed) this.returned(item, goal);
+    if (outcome.status === invoked.completed) this.returned(item, goal, handedBody);
   }
 
-  private returned(item: ProgressItem, goal: PlanStep): void {
+  private returned(item: ProgressItem, goal: PlanStep, body: unknown): void {
     const result = item.steps.get(goal.key);
     if (result === undefined) return;
     const values: Returned[] = [];
@@ -58,7 +58,7 @@ export class RunStepResults {
       for (const entry of handed) {
         if (entry.step !== goal.key) continue;
         try {
-          const value = this.tokens.extract(input, goal.key, entry.returns, result);
+          const value = this.tokens.extract(input, goal.key, entry.returns, { ...result, body });
           if (handable(value)) values.push({ ref: input.ref, ...("text" in entry ? { text: entry.text } : {}), value });
         } catch { continue; }
       }

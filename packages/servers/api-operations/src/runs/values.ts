@@ -1,4 +1,4 @@
-import { isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isObject, isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 
 const { addresses } = sourcesConfig;
 
@@ -80,6 +80,12 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   const next = target[key] !== null && typeof target[key] === "object" && !Array.isArray(target[key]) ? target[key] as Record<string, unknown> : {};
   target[key] = next;
   write(next, name, body.slice(end), value, member, spread, unplaced);
+}
+
+export function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  const inner = target[head!];
+  return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
 }
 
 export function unindexed(path: string): string {

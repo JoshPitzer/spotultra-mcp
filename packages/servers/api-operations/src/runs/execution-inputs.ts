@@ -8,7 +8,7 @@ import { runsConfig } from "./config.js";
 import { memberValue, recordName, sendsDerived } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingValue, PendingWrite, RecordOrigin, ReviewedWrite, StepResult } from "./types.js";
-import { assemble, FileReference, ownViolations, splitFiles, type MemberValue } from "./values.js";
+import { assemble, FileReference, ownViolations, placed, splitFiles, type MemberValue } from "./values.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { handedScalar, type RunTokens } from "./tokens.js";
@@ -26,12 +26,6 @@ const effects = catalogConfig.effects;
 const unfitted: readonly string[] = [bindings.value, bindings.elements, bindings.defaulted, bindings.joined, bindings.file, bindings.files];
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
 const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
-
-function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
-  const [head, ...rest] = path;
-  const inner = target[head!];
-  return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
-}
 
 function statesIdentity(source: IdentitySource, recordMember: string): boolean {
   return source[KEYS.identity] === recordMember && !sendsDerived(source);
@@ -347,8 +341,13 @@ export class RunInputs {
     const evaluation = new SealedEvaluation(this.placeholder, producers);
     try {
       const entries = this.evaluateMembers(stepKey, item, evaluation);
-      return evaluation.incomplete ? undefined : { entries, pending: evaluation.pending };
+      return evaluation.incomplete || evaluation.pending.some((value) => this.listed(value)) ? undefined : { entries, pending: evaluation.pending };
     } catch { return undefined; }
+  }
+
+  private listed({ step: key, returns }: PendingValue): boolean {
+    const step = planStep(this.run, key);
+    return step?.effect === effects.read && (isArrayMember(returns) || this.catalog.lists(step.operation).some((list) => list[KEYS.records].startsWith(returns)));
   }
 
   async rehearse(goals: readonly PlanStep[], items: readonly RunItemView[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {

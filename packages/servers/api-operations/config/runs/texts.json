@@ -117,6 +117,11 @@
     ", returned by ",
     ", is a list or an object, and a file takes one text or number there."
   ],
+  "handed_list_incomplete": [
+    "",
+    " takes values from a list of ",
+    " that could not be read to its end."
+  ],
   "handed_value_missing": [
     "The value ",
     " was not returned by ",

@@ -95,7 +95,8 @@ export class RunTokens {
     else value = this.headerValue(result.headers, path, planStep(this.run, input.step)?.operation ?? "", input.member);
     if (value !== undefined && value !== null) return value;
     if (value === null && !input.required) return undefined;
-    throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
+    const incomplete = listAddress(path) && (result.list_complete === false || Object.values(result.lists ?? {}).some((list) => !list.complete));
+    throw new RunStop(stops.handed_value_missing, interleave(incomplete ? texts.handed_list_incomplete : texts.handed_value_missing, [input.ref, producer]));
   }
 
   headerValue(headers: StepResult["headers"], name: string, operation: string, memberAddress: string): unknown {

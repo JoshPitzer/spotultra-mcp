@@ -38,7 +38,13 @@ function acceptedOutside(run: RunView): JsonObject {
   return shown.length ? { accepted_outside_list: json(shown), ...(shown.length < accepted.length ? { accepted_outside_list_count: accepted.length } : {}) } : {};
 }
 
-function filledBy(run: RunView, steps: ReadonlySet<string>): JsonObject {
+function awaitedReads(run: RunView): string[] {
+  const items = [...run.once === undefined ? [] : [run.once], ...run.items ?? []];
+  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && items.some((item) => item.steps.get(step.key)?.outcome === outcomes.awaiting_confirmation)).map((step) => step.key);
+}
+
+function filledBy(run: RunView, writes: ReadonlySet<string>): JsonObject {
+  const steps = new Set([...writes, ...awaitedReads(run)]);
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
     if (!steps.has(input.step)) return [];

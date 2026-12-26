@@ -99,7 +99,7 @@ export class RunDispatch {
         this.inputs.verifyReusedScopes(goal, item, waitsOn);
         if (item.steps.get(goal.key) === undefined) this.inputs.takenRecords(goal, item);
         const outcome = goal.effect === effects.read
-          ? await this.readStep.execute(item, goal, values, entries, waitsOn)
+          ? await this.readStep.execute(item, goal, values, entries, waitsOn, awaited)
           : await this.writeStep.execute(item, goal, values, waitsOn, pending, records, current, stage, awaited);
         if (outcome === TraversalOutcome.Stall) { stalled = true; break; }
         if (outcome === TraversalOutcome.Break) break;
@@ -128,7 +128,7 @@ export class RunDispatch {
     try { return { entries: this.inputs.memberValues(goal.key, item), pending: [] }; }
     catch (error) {
       if (!(error instanceof Waiting)) throw error;
-      return goal.effect === effects.write ? this.inputs.sealedValues(goal.key, item, waitsOn) : undefined;
+      return this.inputs.sealedValues(goal.key, item, waitsOn);
     }
   }
 

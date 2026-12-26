@@ -6,11 +6,12 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
-- One confirmation covers all the writes of a planner run, also those that use an ID an earlier write of the run returns. Creating a workspace, a folder in it and items in that folder asks once, as does a one-time write followed by a set of records or files. The confirmation shows each value still to come as a reference, such as `{g1.id}`. Before it sends such a write, the run checks that nothing but those values differs from what was confirmed. A write whose target has to be looked up after an earlier write still gets a confirmation of its own.
+- One confirmation covers all the writes of a planner run, also those that use an ID an earlier write of the run returns, or a value read back from what it made, such as a new warehouse's connection string. Creating a workspace, a folder in it and items in that folder asks once, as does a one-time write followed by a set of records or files. The confirmation shows each value still to come as a reference, such as `{g1.id}`. Before it sends such a write, the run checks that nothing but those values differs from what was confirmed. A write whose target has to be looked up after an earlier write still gets a confirmation of its own.
 - A request of a set that cannot be composed, or a target an operation does not take, stops the run before the first write is sent, also when it comes after a one-time write.
 
 ### Fixed
 
+- An input that takes many values can take a field of every record of a list an earlier read of the run returns, such as `value[].id`. The plan accepted it and the run then stopped with `handed_value_missing`. Conditions stated on that list apply, and a list that could not be read to its end hands over nothing.
 - A planner write whose send failed unexpectedly is recorded as uncertain and stops the run. In a run without a set, `continue` could send it again. A run that stops releases every approval it still holds.
 
 ## 0.7.0 — 2026-12-22

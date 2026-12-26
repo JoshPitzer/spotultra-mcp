@@ -1,4 +1,4 @@
-import { KEYS, executionConfig, interleave, isObject, resolveSelect, selectedRecord, type InvocationOutcome, type InvocationStatus, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, collectionPath, executionConfig, interleave, isObject, resolveSelect, selectedRecord, type InvocationOutcome, type InvocationStatus, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { ownPlaces, tableOf, type OwnList, type OwnPlace, type PlanStep } from "../planning/execution-contract.js";
 import type { ProgressItem, ReadStepCapability } from "./state.js";
 import { runsConfig } from "./config.js";
@@ -6,7 +6,7 @@ import { recordOrigin } from "./run-facts.js";
 import { restatedMembers, withoutRestated } from "./restated-inputs.js";
 import { kinComplete } from "./match.js";
 import type { ListRead, OwnRead, StepList } from "./types.js";
-import type { MemberValue } from "./values.js";
+import { placed, type MemberValue } from "./values.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunSelection } from "./execution-selection.js";
@@ -72,6 +72,14 @@ export class RunOwnLists {
         ...(beside === undefined || Object.keys(beside).length === 0 ? {} : { [sections.fields]: beside }),
       },
     };
+  }
+
+  handedBody(own: OwnStepRead): Readonly<Record<string, unknown>> {
+    const read = [...own.asked, ...own.others].flatMap(({ place, read }) => {
+      const path = collectionPath(place.list[KEYS.records]);
+      return path === undefined || read === undefined || !read.complete || read.unreturned === true ? [] : [{ path, records: read.records.filter((record) => recordOrigin(this.run, record) === undefined) }];
+    });
+    return read.reduce<Readonly<Record<string, unknown>>>((body, { path, records }) => placed(body, path, records), { ...own.asked[0]!.read.beside });
   }
 
   stepLists(own: OwnStepRead): Readonly<Record<string, StepList>> {
