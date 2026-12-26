@@ -4,13 +4,27 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Breaking
+
+- This build reads the operations corpus that adds item definitions. Update the MCP and corpus together and restart the client. 0.7.0 accepts that corpus, but 104 operations stop working there, among them creating a lakehouse, a warehouse or a semantic model and running an item's job.
+
+### Added
+
+- A plan shows the files an item's definition takes, for a create or an update, and what the structured ones hold. The corpus's `items/` folder holds these definitions, and setup installs it.
+- A plan shows, before anything is answered, the values the service refuses with what to do instead, inputs that exclude each other, the form a value takes, and the form run parameters take for each job type.
+- A JSON file of a definition can be given as the object itself. A file's bytes are encoded for you where the service takes base64.
+
 ### Changed
 
+- All refused answers come back in one reply, `answers_refused`, with what is wrong with each and the questions still open. It replaces `answer_ref_unknown` and `answer_form_invalid`.
+- The query tool's description says what SQL, KQL and DAX each do and how to find the workspace and item IDs. It no longer tells the agent to show the person a statement that changes data and get a yes before running it.
+- The server instructions ask for every call that can already be made in one turn, and list the Microsoft servers by ID only. The planner page says to list an item's job after the item, to query what code depends on before writing it, and to check finished work once.
 - One confirmation covers all the writes of a planner run, also those that use an ID an earlier write of the run returns, or a value read back from what it made, such as a new warehouse's connection string. Creating a workspace, a folder in it and items in that folder asks once, as does a one-time write followed by a set of records or files. The confirmation shows each value still to come as a reference, such as `{g1.id}`. Before it sends such a write, the run checks that nothing but those values differs from what was confirmed. A write whose target has to be looked up after an earlier write still gets a confirmation of its own.
 - A request of a set that cannot be composed, or a target an operation does not take, stops the run before the first write is sent, also when it comes after a one-time write.
 
 ### Fixed
 
+- A plan no longer offers a value the corpus records as refused by the service, and leaves out an optional input when no value remains. A refused value is answered with the input, the value and the correction.
 - An input that takes many values can take a field of every record of a list an earlier read of the run returns, such as `value[].id`. The plan accepted it and the run then stopped with `handed_value_missing`. Conditions stated on that list apply, and a list that could not be read to its end hands over nothing.
 - A planner write whose send failed unexpectedly is recorded as uncertain and stops the run. In a run without a set, `continue` could send it again. A run that stops releases every approval it still holds.
 
