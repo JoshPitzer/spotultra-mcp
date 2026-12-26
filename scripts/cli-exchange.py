@@ -37,7 +37,6 @@ def select(mapping, names):
 
 
 def wire(mapping, names):
-    # The compiled handlers and the MCP input schemas still own the allowed names.
     fields = select(mapping, names)
     if any(name != value for name, value in fields.items()):
         raise ValueError(f"Unsupported CLI protocol names in {names}")

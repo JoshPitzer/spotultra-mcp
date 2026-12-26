@@ -1,5 +1,3 @@
-"""Check the standalone CLI exchange snapshot against a reviewed corpus."""
-
 import os
 from pathlib import Path
 import shutil
