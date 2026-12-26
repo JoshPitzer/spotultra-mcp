@@ -19,7 +19,7 @@ function admitEndpoint(server: UpstreamDefinition, settings: RuntimeSettings): v
     ? settings.endpoint_policy.public_origins
     : settings.endpoint_policy.resources[server.resource];
   const prefixes = settings.endpoint_policy.paths[endpoint.origin];
-  if (server.kind !== upstreamHttp.kinds.microsoft || endpoint.protocol !== upstreamHttp.protocols.microsoft || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith(catalog.prefix_marker) ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
+  if (endpoint.protocol !== upstreamHttp.protocols.microsoft || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith(catalog.prefix_marker) ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
     throw new GatewayError(upstreamCodes.endpoint_refused, errors.endpoint_refused.message);
   }
   const placeholders = [...server.endpoint.matchAll(placeholder)].map((entry) => entry[1]);

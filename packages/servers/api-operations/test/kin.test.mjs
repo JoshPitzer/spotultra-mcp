@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusReader } from "./support/corpus-reader.mjs";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { plannedOperations } from "./support/planned-operations.mjs";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { loadKin, loadValueSources, sourcesConfig } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus, rulesDocument } from "./fixtures/chains.mjs";
 import { candidateRows, itemRows, runQuestions, settledRunner, tableRows, writeRows } from "./support/runs.mjs";
-import { stepEntries } from "./support/plan-groups.mjs";
 import { refusedAs } from "./support/refusals.mjs";
 
 const signal = new AbortController().signal;
@@ -188,16 +189,15 @@ test("a refusal before anything is sent ends the fan-out and is not repeated", a
   assert.equal(result.result.total, connections.length);
 });
 
-test("the plan names the in-kind read on its step and its digest covers the join only when used", async () => {
+test("the plan digest covers the join only when used", async () => {
   const withKin = await joinedCorpus(kinDocument());
   const without = await joinedCorpus(kinDocument({ reads: [] }));
   const request = parsePlanRequest({ goal: goal(["fabric/70"]), answers: {} });
   const joined = await buildPlan(withKin, request);
   const plain = await buildPlan(without, request);
   assert.notEqual(joined.plan_sha256, plain.plan_sha256);
-  const step = stepEntries(joined).find((entry) => entry.step === "g1");
-  assert.deepEqual(step.in_kind, [{ group: "connections", resource: "Connections and gateway data sources", operation: "power-bi/71", name: "Gateways_GetDatasources", list: "response:value[]", also_reads: ["power-bi/70"], writes: [] }]);
-  assert.ok(joined.operations.some((operation) => operation.id === "power-bi/71") && joined.operations.some((operation) => operation.id === "power-bi/70"));
+  const planned = await plannedOperations(withKin, request);
+  assert.ok(planned.includes("power-bi/71") && planned.includes("power-bi/70"));
   const other = parsePlanRequest({ goal: goal(["fabric/1"]), answers: {} });
   assert.equal((await buildPlan(withKin, other)).plan_sha256, (await buildPlan(without, other)).plan_sha256);
   const changed = await joinedCorpus(kinDocument({ writes: [{ operation: "fabric/71", evidence: "test" }] }));
@@ -377,8 +377,7 @@ test("a join whose other operation has no usable value source is shown as unavai
   const invoker = fakeInvoker(connectionHandlers());
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"]), answers: {} };
-  const plan = await buildPlan(corpus, parsePlanRequest(request));
-  assert.match(stepEntries(plan)[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);
+  await buildPlan(corpus, parsePlanRequest(request));
   const result = await runner.handle({ ...request }, context, signal);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);

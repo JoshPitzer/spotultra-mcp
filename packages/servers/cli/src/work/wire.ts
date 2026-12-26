@@ -7,7 +7,7 @@ import { workConfig } from "./config.js";
 
 export interface Final {
   readonly status: string;
-  readonly values?: JsonObject;
+  readonly values: JsonObject;
   readonly error?: StepError;
 }
 
@@ -88,5 +88,5 @@ export function refusal(runId: string | undefined, step: number, error: StepErro
 }
 
 export function inlineReply(runId: string, step: number, files: readonly string[], final: Final): JsonObject {
-  return { run_id: runId, step, status: final.status, files: [...files], values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
+  return { run_id: runId, step, status: final.status, files: [...files], values: final.values, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
 }

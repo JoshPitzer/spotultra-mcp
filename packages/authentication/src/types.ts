@@ -39,12 +39,12 @@ export interface LoginOptions {
 
 export interface Authentication extends CredentialProvider {
   context(signal?: AbortSignal): Promise<AuthenticationContext>;
-  login(options?: LoginOptions): Promise<JsonObject>;
+  login(options: LoginOptions): Promise<JsonObject>;
   status(): Promise<JsonObject>;
   logout(): Promise<JsonObject>;
   granted(resource: string): readonly string[] | undefined;
   optional(): Promise<Readonly<Record<string, readonly string[]>>>;
-  inspect(scopes: readonly string[], signal?: AbortSignal): Promise<Inspection>;
+  inspect(scopes: readonly string[]): Promise<Inspection>;
 }
 
 export type MicrosoftFailure = {

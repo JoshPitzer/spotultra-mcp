@@ -46,9 +46,6 @@
     "child_list": "child_list",
     "search": "search"
   },
-  "blocked": {
-    "search_each_invalid": "when_absent_search_each_invalid"
-  },
   "questions": {
     "choice": "choice",
     "condition": "condition"

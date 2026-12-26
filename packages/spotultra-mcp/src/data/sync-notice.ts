@@ -1,14 +1,8 @@
-import { dataConfig } from "./config.js";
 import { localFolderSuggestion, syncFolderFor, type SyncFolder } from "./sync-folders.js";
-import { localSystem, type System } from "./system.js";
-
-const settings = dataConfig.sync_folders;
-
-type SyncPolicy = "refuse" | "warn";
+import { localSystem } from "./system.js";
 
 export interface SyncInspectionInput {
   readonly data_root: string;
-  readonly system?: System;
 }
 
 export interface SyncFinding extends SyncFolder {
@@ -17,7 +11,7 @@ export interface SyncFinding extends SyncFolder {
 }
 
 export async function findSyncFolder(input: SyncInspectionInput): Promise<SyncFinding | undefined> {
-  const system = input.system ?? localSystem;
+  const system = localSystem;
   const folder = await syncFolderFor(input.data_root, system);
   if (folder === undefined) return undefined;
   const suggested = await localFolderSuggestion(system);
@@ -25,5 +19,5 @@ export async function findSyncFolder(input: SyncInspectionInput): Promise<SyncFi
 }
 
 export function syncFolderAllowed(allowed: boolean): boolean {
-  return allowed || settings.policy as SyncPolicy === "warn";
+  return allowed;
 }

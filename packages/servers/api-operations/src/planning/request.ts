@@ -118,7 +118,6 @@ function parseAnswer(value: unknown, ref: string): Answer {
       answer.from_record = { set, member };
       break;
     }
-    default: formInvalid(ref, errors.reasons.answer_forms);
   }
   return Object.freeze(answer);
 }
@@ -177,6 +176,6 @@ export function requestAnswers(answers: Readonly<Record<string, Answer>>): JsonO
   return Object.fromEntries(Object.entries(answers).map(([ref, answer]) => [ref, answerRequest(answer)]));
 }
 
-export function refuse(entry: { readonly code: string; readonly parts: readonly string[] }, values: readonly string[], details?: JsonObject): never {
-  throw new PlanRefusal(entry.code, interleave(entry.parts, values), details);
+export function refuse(entry: { readonly code: string; readonly parts: readonly string[] }, values: readonly string[]): never {
+  throw new PlanRefusal(entry.code, interleave(entry.parts, values));
 }

@@ -40,7 +40,7 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
   };
   const standIns = new Map([...held ?? []].flatMap(([token, file]) => file.characters === undefined ? [] : [[token, { characters: file.characters, placeholders: file.placeholders ?? 0, sha256: file.sha256, text: () => text(file) }] as const]));
   const composed = composeRequest({
-    contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
+    contract: operation.contract, values, enums: operation.enums, limits: input.limits.requests,
     ...(shown === undefined ? {} : { shown_as: shown }),
     ...(standIns.size === 0 ? {} : { stand_ins: standIns }),
     ...(reviewKey === undefined ? {} : { review_key: reviewKey }),

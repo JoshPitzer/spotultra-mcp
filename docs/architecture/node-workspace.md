@@ -14,7 +14,7 @@ This follows npm's documented [workspace organization](https://docs.npmjs.com/cl
 | `spotultra-mcp` | `src/configuration/` | Load and validate application settings and maintained definitions. |
 | `spotultra-mcp` | `src/hosting/` | Host concrete authored MCP server factories through private loopback Streamable HTTP in the application process. |
 | `spotultra-mcp` | `src/server/` | Build the shared MCP server and register its capabilities. |
-| `spotultra-mcp` | `src/transports/` | Adapt that server to stdio. `streamable-http/` is reserved for the hosted transport and holds no code yet. |
+| `spotultra-mcp` | `src/transports/` | Adapt that server to stdio. |
 | `@spotultra/gateway-core` | `src/contracts/` | Own public contracts required by discovery and routing. |
 | `@spotultra/gateway-core` | `src/catalog/` | Represent capabilities available through the gateway. |
 | `@spotultra/gateway-core` | `src/routing/` | Route operations through injected capability interfaces. |

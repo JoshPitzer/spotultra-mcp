@@ -29,17 +29,16 @@ function collectRequestCredentialDescriptor(
   required: boolean,
   unsupported: UnsupportedCredentialInput[],
   conditional: string[],
-  inheritedAlways = false,
 ): void {
   const sensitivity = descriptor.sensitivity;
-  const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
+  const credentialAlways = sensitivity?.when === SENSITIVITY.when.always;
 
   const opaqueBinding = (descriptor as RequestMember).credentialInput !== undefined;
-  if (!inheritedAlways && sensitivity?.when === SENSITIVITY.when.always) {
+  if (sensitivity?.when === SENSITIVITY.when.always) {
     if (!opaqueBinding) {
-      unsupported.push(Object.freeze({ path, required, supported: false as const }));
+      unsupported.push(Object.freeze({ path, required }));
     }
-  } else if (!inheritedAlways && sensitivity?.when === SENSITIVITY.when.uri_has_userinfo_or_query) {
+  } else if (sensitivity?.when === SENSITIVITY.when.uri_has_userinfo_or_query) {
     conditional.push(path);
   }
   if (credentialAlways) {
@@ -214,7 +213,7 @@ export function compileSqlTokenFields(
   const outside = [pathParameters, queryParameters, headerParameters].reduce((total, section) => total + (section?.members ?? []).reduce((sum, member) => sum + declaredTokens(member), 0), 0);
   if (outside > 0) fail();
   if (body === null) return Object.freeze([]);
-  const members = body.members ?? body.root.members ?? [];
+  const members = body.members ?? [];
   const declared = declaredTokens(body.root) + (body.members === undefined ? 0 : body.members.reduce((total, member) => total + declaredTokens(member), 0));
   const fields: SqlTokenField[] = [];
   for (const member of members) {

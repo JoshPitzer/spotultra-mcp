@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parentReaders } from "../../../dist/src/planning/index.js";
+import { planningForm } from "../../support/planning-form.mjs";
 import { documentOf, enums, operationIds, operations } from "./catalog.mjs";
 
 function slotKey(name) {
@@ -23,9 +24,10 @@ export function planningCorpus({ status = "available", kin = noKin, documents = 
       const entry = operations[id];
       if (!entry) return undefined;
       const [plane, reference_id] = id.split("/");
-      return { id, plane, reference_id, path: entry.path, name: entry.name, summary: entry.name, effect: entry.effect, contract_sha256: "c".repeat(64) };
+      return { id, plane, reference_id, path: entry.path, name: entry.name, effect: entry.effect, contract_sha256: "c".repeat(64) };
     },
     kin,
+    async rehearse() { return undefined; },
     valueSource: (id) => loaded.get(id),
     results(producer) {
       const found = [];
@@ -33,7 +35,7 @@ export function planningCorpus({ status = "available", kin = noKin, documents = 
         for (const item of entry.document.members) {
           const state = item.source?.state;
           if (item.source?.produced_by === producer && state?.result && !found.some((result) => result.result_operation === state.result.operation)) {
-            found.push({ state_operation: state.operation, result_operation: state.result.operation, result_context: state.result.context, evidence: state.result.evidence });
+            found.push({ result_operation: state.result.operation, result_context: state.result.context });
           }
         }
       }
@@ -43,7 +45,7 @@ export function planningCorpus({ status = "available", kin = noKin, documents = 
     async enumChoices(ref) { return { values: enums[ref] ?? [], ...(deprecated[ref] === undefined ? {} : { deprecated_values: deprecated[ref] }) }; },
     async form(id) {
       const keys = new Set(operations[id].slots ?? operations[id].members.map((entry) => slotKey(entry.member)));
-      return { slot_keys: keys, server_keys: new Set(), standIn: (member) => `stand-in:${member}`, deprecated: (member) => deprecatedInputs[id]?.[member] };
+      return planningForm({ slot_keys: keys, selectable: ["response:value[].id", "response:value[].displayName"], standIn: (member) => `stand-in:${member}`, deprecated: (member) => deprecatedInputs[id]?.[member] });
     },
   };
 }

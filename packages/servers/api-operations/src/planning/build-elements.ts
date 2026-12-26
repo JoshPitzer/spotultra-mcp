@@ -58,7 +58,7 @@ export class PlanElements {
   }
 
   private besideMembers(context: StepContext, member: ValueMember): { readonly need?: MemberNeed; readonly members: readonly ValueMember[] } | undefined {
-    const need = context.form.need?.(member[KEYS.member]);
+    const need = context.form.need(member[KEYS.member]);
     const row = rowOf(member[KEYS.member]);
     const part = need !== undefined && (row === undefined || need.part.length > row.length) ? need.part : row;
     if (part === undefined || part === bodyAddress("")) return undefined;
@@ -71,7 +71,7 @@ export class PlanElements {
     const byValue: Record<string, Record<string, string[]>> = {};
     for (const member of members) {
       const name = member[KEYS.member].slice(element.length);
-      const need = context.form.need?.(member[KEYS.member]);
+      const need = context.form.need(member[KEYS.member]);
       if (need === undefined) { optional.add(name); continue; }
       if (need.part.startsWith(element)) optional.add(need.part.slice(element.length));
       if (need.when === undefined) continue;
@@ -82,7 +82,7 @@ export class PlanElements {
   }
 
   async complete(context: StepContext): Promise<void> {
-    const depth = (member: string): number => { const selector = context.form.need?.(member)?.when?.member; return selector === undefined ? 0 : depth(selector) + 1; };
+    const depth = (member: string): number => { const selector = context.form.need(member)?.when?.member; return selector === undefined ? 0 : depth(selector) + 1; };
     for (const member of [...context.loaded.document[KEYS.members]].sort((left, right) => depth(left[KEYS.member]) - depth(right[KEYS.member]))) {
       await this.ports.feedback.attempt(async () => {
         const beside = this.besideMembers(context, member);

@@ -1,7 +1,7 @@
 import { identityAnswer, identityQuestion } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
-import { bindings, blockedReasons, roles, states, valueKinds } from "./codes.js";
+import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Binding, MemberForms, PlanningCorpus, Question } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
@@ -14,8 +14,6 @@ import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
 import { memberForms } from "./question-shape.js";
-
-const answered = { answered: true } as const;
 
 interface IdentityBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "enumChoices" | "valueSource">;
@@ -44,7 +42,7 @@ export class IdentityBindings {
     this.ports.sets.registerIdentity(key, source);
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
-    if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray?.(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, member[KEYS.kind], planningConfig.texts.blocked_list_in_row);
+    if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
       if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
       const carried = await this.carriedParent(context, member, source);
@@ -60,13 +58,13 @@ export class IdentityBindings {
     }
     if (answer.from_record !== undefined) {
       this.ports.relations.deferRecordMember({ ref: key, anchor: answer.from_record.set, member: answer.from_record.member, listOf: (anchor) => this.ports.catalog.listOf(anchor) });
-      this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: answer.from_record.set, record_member: answer.from_record.member }, ...answered }));
+      this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: answer.from_record.set, record_member: answer.from_record.member } }));
       return;
     }
     const binding = identityAnswer(context, member, source, answer, (source) => this.ports.catalog.listOf(source));
     if (binding.kind === bindings.same_as) {
       this.ports.relations.deferSameAs({ ref: key, target: binding.ref });
-      this.ports.registry.record(baseInput(context, member, required, states.same_as, { binding, ...answered }));
+      this.ports.registry.record(baseInput(context, member, required, states.same_as, { binding }));
       return;
     }
     if (binding.kind === bindings.set) {
@@ -75,8 +73,8 @@ export class IdentityBindings {
       await this.ports.supply.selectSet(context, member, required, source, binding.where, member[KEYS.many] !== undefined);
       return;
     }
-    this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding, ...answered }));
-    if (binding.kind === bindings.each || binding.token === undefined) this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
+    this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding }));
+    if (binding.kind === bindings.each || binding.token === undefined) this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, source, role: roles.lookup });
   }
 
   async searched(context: StepContext, member: ValueMember, required: boolean, binding: Extract<Binding, { readonly kind: "searched" }>): Promise<void> {
@@ -84,12 +82,12 @@ export class IdentityBindings {
     const source = member[KEYS.source];
     if (member[KEYS.kind] !== valueKinds.identity || !isIdentitySource(source)) {
       this.ports.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
-      if (required) this.ports.feedback.block(key, blockedReasons.search_each_invalid, interleave(planningConfig.texts.blocked_search_each, [key]));
+      if (required) this.ports.feedback.block(key, interleave(planningConfig.texts.blocked_search_each, [key]));
       return;
     }
     if (Object.hasOwn(this.ports.answers.given, key)) { await this.identity(context, member, required); return; }
     this.ports.registry.record(baseInput(context, member, required, states.searched, { binding }));
-    this.ports.graph.defer({ ref: binding.step, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.search });
+    this.ports.graph.defer({ ref: binding.step, consumer: context.key, depth: context.depth, source, role: roles.search });
   }
 
   async answerForms(context: StepContext, member: ValueMember, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {

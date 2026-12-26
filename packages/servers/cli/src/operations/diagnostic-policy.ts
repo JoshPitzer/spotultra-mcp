@@ -1,10 +1,7 @@
-import { executionConfig, type OperationCorpus, type ServiceDiagnostics } from "@spotultra/server-core";
-import { refuse } from "../shared/errors.js";
-import type { CheckedOperations } from "./bindings.js";
+import { type OperationCorpus, type ServiceDiagnostics } from "@spotultra/server-core";
 
 export type DiagnosticPolicy = ServiceDiagnostics["analysis_services"];
 
-export async function loadDiagnosticPolicy(corpus: OperationCorpus, _checked: CheckedOperations): Promise<DiagnosticPolicy> {
-  if (!corpus.diagnostics?.analysis_services) refuse(executionConfig.service_errors.invalid);
+export async function loadDiagnosticPolicy(corpus: OperationCorpus): Promise<DiagnosticPolicy> {
   return corpus.diagnostics.analysis_services;
 }

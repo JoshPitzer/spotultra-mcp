@@ -3,7 +3,6 @@ import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMem
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanInput, PlannedDefinition, PlanningCorpus, PlanSet, PlanRequest, WrittenList } from "./types.js";
-import { namesOf } from "./words.js";
 import { expandedRows } from "./catalog.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -61,7 +60,7 @@ export class PlanResultBuilder {
       const selectors = new Set([...chain.map((set) => set.source_ref ?? set.ref), ...(collections ?? [])]);
       const after = [...new Set([...selectors].flatMap((key) => goalsBefore(steps, key)))];
       const consumer = this.graph.goalSteps.findIndex((key) => this.graph.steps.get(key)?.repeat === leaf.ref);
-      if (after.some((key) => this.graph.goalSteps.indexOf(key) >= consumer)) this.feedback.block(leaf.ref, states.set, texts.selection_dependency_cycle);
+      if (after.some((key) => this.graph.goalSteps.indexOf(key) >= consumer)) this.feedback.block(leaf.ref, texts.selection_dependency_cycle);
       return {
         ref: leaf.ref, step: leaf.step, fills: leaf.fills,
         ...(outer ? { outer } : {}), ...(ancestors.length > 1 ? { ancestors } : {}),
@@ -78,11 +77,11 @@ export class PlanResultBuilder {
     for (const step of steps) {
       if (goals.has(step.key)) continue;
       const waited = goalsBefore(steps, step.key);
-      if (waited.length && !stagedReads.has(step.key) && !this.sets.duringRun(step, waited, goals)) this.feedback.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+      if (waited.length && !stagedReads.has(step.key) && !this.sets.duringRun(step, waited, goals)) this.feedback.block(step.key, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
       else if (step.role === roles.lookup && step.repeat === undefined && this.registry.inputs.some((input) => input.step === step.key && this.sets.throughSet(input))) {
         const served = step.serves ?? step.key;
         const owner = this.registry.byRef.get(served)?.step;
-        this.feedback.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [served, owner ? this.graph.steps.get(owner)?.repeat ?? "" : ""]));
+        this.feedback.block(step.key, interleave(texts.blocked_lookup_under_set, [served, owner ? this.graph.steps.get(owner)?.repeat ?? "" : ""]));
       }
     }
     const operations = [...this.catalog.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
@@ -95,13 +94,13 @@ export class PlanResultBuilder {
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);
       const offers = this.inputPlanner.offers.get(input.ref);
       const listed = this.answers.writtenListOf(input.ref) !== undefined;
-      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), ...(input.kind === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) } : {}) }), ...(offers === undefined ? {} : { [names.modes.returned]: offers.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
-      const { ref: _ref, kind: _kind, ...facts } = entry;
+      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) }), ...(offers === undefined ? {} : { [names.modes.returned]: offers.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      const { ref: _ref, ...facts } = entry;
       return listed && Object.keys(facts).length === 0 ? [] : [entry];
     });
     const proposed = this.inputPlanner.proposals.filter((entry) => {
       const binding = this.registry.byRef.get(entry.ref)?.binding;
-      return binding?.kind === bindings.hand_over || binding?.kind === bindings.set && this.graph.steps.get(binding.step)?.held === entry.step;
+      return binding?.kind === bindings.hand_over;
     });
     const lists = this.forms.referencedLists(this.feedback.questions, this.inputPlanner.readConditions);
     const expand = this.request.expand;
@@ -114,16 +113,16 @@ export class PlanResultBuilder {
       ...this.feedback.questions.flatMap(choiceOptional),
     ].filter((input) => !Object.hasOwn(this.answers.given, ref(input.step, input.member)) && !Object.hasOwn(refused, ref(input.step, input.member)));
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional), unopened: Object.freeze(unopened.map((choice) => this.answers.credentials.withSecretNotice(choice))),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), unopened: Object.freeze(unopened),
       if_omitted: omittedInputs(this.corpus, operationOf, omitted), refused, by_job: byJob, exclusive: Object.freeze([...this.inputPlanner.exclusive]), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
-      ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.filter((list) => !this.closedList(list)).map((entry) => this.answers.credentials.withSecretNotice(entry))), definitions: Object.freeze([...definitions]), without_content: Object.freeze(this.graph.withoutContent().filter((key) => !this.feedback.questions.some((question) => groupRefs(question).includes(key)))),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
+      ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.filter((list) => !this.closedList(list))), definitions: Object.freeze([...definitions]), without_content: Object.freeze(this.graph.withoutContent().filter((key) => !this.feedback.questions.some((question) => groupRefs(question).includes(key)))),
+      steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked),
       secret_inputs: Object.freeze(this.answers.credentials.secretInputsForPlan()),
       ...(sets.length ? { set: { ...sets[0]!, ...(this.sets.once.length ? { once: this.sets.once } : {}) } } : {}),
       ...(sets.length > 1 ? { sets } : {}),
       follow_ups: this.graph.followUps(),
       ...(unused.length ? { unused: Object.freeze([...unused]) } : {}),
-      operations, rules_sha256: rules, runnable: this.feedback.questions.length === 0 && this.feedback.blocked.length === 0, plan_sha256,
+      runnable: this.feedback.questions.length === 0 && this.feedback.blocked.length === 0, plan_sha256,
     });
   }
 }

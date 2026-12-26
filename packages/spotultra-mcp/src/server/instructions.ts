@@ -19,7 +19,7 @@ async function serverFolders(configuration: ApplicationConfiguration): Promise<M
   return folders;
 }
 
-export function serverInstructions(configuration: ApplicationConfiguration): (request: JsonObject) => Promise<JsonObject> {
+function serverInstructions(configuration: ApplicationConfiguration): (request: JsonObject) => Promise<JsonObject> {
   const settings = configuration.settings.instructions_files;
   const { arguments: names, reply, errors } = settings;
   const refuse = (error: { readonly code: string; readonly message: string }, details?: JsonObject): never => {

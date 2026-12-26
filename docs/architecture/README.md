@@ -28,7 +28,6 @@ spotultra-mcp/
         server/
         transports/
           stdio/
-          streamable-http/    reserved, no code yet
       test/
     gateway-core/
       config/

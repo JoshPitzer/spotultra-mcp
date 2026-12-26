@@ -45,8 +45,8 @@ async function connected(t, { profile = {}, call = () => assert.fail("nothing sh
     if (typeof init.body === "string" && JSON.parse(init.body).method === "tools/call" && call.lost) throw new TypeError("fetch failed");
     return reply;
   });
-  const application = await createApplication({ ...configuration, settings: { ...configuration.settings, direct_host: { ...configuration.settings.direct_host, servers: [] } } });
-  const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch, exposed_tools: application.exposed_tools });
+  const application = await createApplication({ ...configuration, settings: { ...configuration.settings, direct_host: { ...configuration.settings.direct_host, servers: [] } } }, async () => configuration);
+  const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch, exposed_tools: application.exposed_tools, status: application.status });
   const client = new Client({ name: "exposed-tools", version: "0.0.0" });
   const [near, far] = InMemoryTransport.createLinkedPair();
   await server.connect(far);
@@ -105,5 +105,5 @@ test("a profile that disables the server leaves the tool out", bounded, async (t
   assert.match((await connected(t)).client.getInstructions(), /spotultra_query/u);
   const { client, tools, configuration } = await connected(t, { profile: { disabled_servers: ["spotultra/query"] } });
   assert.doesNotMatch(client.getInstructions(), /spotultra_query|\{/u);
-  assert.deepEqual(tools.map((tool) => tool.name), [configuration.settings.tool.name, configuration.settings.tools.instructions.name]);
+  assert.deepEqual(tools.map((tool) => tool.name), [configuration.settings.tool.name, configuration.settings.tools.instructions.name, configuration.settings.tools.status.name]);
 });

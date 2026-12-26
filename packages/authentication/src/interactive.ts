@@ -29,7 +29,7 @@ function interactiveConsentOptions(input: AuthenticationInput, options: LoginOpt
 }
 
 export function createInteractiveWorkflows(input: AuthenticationInput, session: InteractiveSession) {
-  async function login(options: LoginOptions = {}): Promise<JsonObject> {
+  async function login(options: LoginOptions): Promise<JsonObject> {
     return bounded((assertActive, deadline) => session.manage(assertActive, deadline, async () => {
       assertActive();
       const identity = requireIdentity(input);

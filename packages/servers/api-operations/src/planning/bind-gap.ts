@@ -30,6 +30,6 @@ export class GapBindings {
     if (this.ports.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
     this.ports.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
     this.ports.unanswerable.add(key);
-    if (required) this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
+    if (required) this.ports.feedback.block(key, interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
   }
 }

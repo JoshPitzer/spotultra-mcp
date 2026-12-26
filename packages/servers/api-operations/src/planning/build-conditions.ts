@@ -2,7 +2,7 @@ import { operators } from "./comparison-primitives.js";
 import { conditionToken, conditionSelection, matchesByName } from "./identity-inputs.js";
 import { ref } from "./step-context.js";
 import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
-import { appliedModes, bindings, roles, valueKinds } from "./codes.js";
+import { appliedModes, bindings, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { conditionInvalid, formInvalid, offeredMembers, type Invalid } from "./request.js";
 import type { Binding, PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
@@ -165,7 +165,7 @@ export class PlanConditions {
     if (resource === undefined || isGapResource(resource)) {
       const gap = resource?.[KEYS.gap] ?? "";
       if (!gap.startsWith(words.external_gap_prefix) || typeof identity !== "string") {
-        this.feedback.block(conditionRef, condition[KEYS.compare], interleave(texts.blocked_resource_gap, [gap]));
+        this.feedback.block(conditionRef, interleave(texts.blocked_resource_gap, [gap]));
         return base;
       }
       if (blank(identity)) invalid(reasons.where_blank);
@@ -181,7 +181,7 @@ export class PlanConditions {
   private selected(setRef: string, conditionRef: string, condition: ListCondition, source: IdentitySource, given: JsonValue, depth: number, beside: Beside, base: SetCondition, conditions?: Readonly<Record<string, Binding>>): SetCondition {
     const spec = conditionSelection(conditionRef, given, source, condition, (entry) => this.catalog.listOf(entry));
     this._conditionMatches.set(conditionRef, spec);
-    this.suppliers.defer({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, kind: valueKinds.identity, source, role: roles.condition, ...(conditions === undefined ? {} : { conditions }) });
+    this.suppliers.defer({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, source, role: roles.condition, ...(conditions === undefined ? {} : { conditions }) });
     return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(source[KEYS.records], member), value])) };
   }
 
@@ -207,11 +207,11 @@ export class PlanConditions {
   private async childCondition(setRef: string, conditionRef: string, invalid: Invalid, base: SetCondition, child: ChildList, raw: JsonValue, depth: number): Promise<SetCondition> {
     const list = this.catalog.childList(child);
     if (list === undefined) {
-      this.feedback.block(conditionRef, base.compare, interleave(texts.blocked_child_list, [child[KEYS.operation]]));
+      this.feedback.block(conditionRef, interleave(texts.blocked_child_list, [child[KEYS.operation]]));
       return base;
     }
     if (!child[KEYS.context].some((binding) => binding[KEYS.from_member] !== undefined)) {
-      this.feedback.block(conditionRef, base.compare, interleave(texts.blocked_child_unbound, [child[KEYS.operation]]));
+      this.feedback.block(conditionRef, interleave(texts.blocked_child_unbound, [child[KEYS.operation]]));
       return base;
     }
     const offered = list[KEYS.conditions].filter(inChildList);
@@ -251,7 +251,7 @@ export class PlanConditions {
       }
     } else inner = parseChild(raw, invalid, base.compare, offered.map((condition) => conditionKey(list, condition)));
     const where = await this.conditions(conditionRef, offered, list, inner.where, depth + 1, true);
-    this.suppliers.defer({ ref: conditionRef, consumer: setRef, depth: depth + 1, kind: valueKinds.identity, source: child, role: roles.child_list });
+    this.suppliers.defer({ ref: conditionRef, consumer: setRef, depth: depth + 1, source: child, role: roles.child_list });
     return { ...base, child: { step: conditionRef, operation: child[KEYS.operation], records: child[KEYS.records], where, ...(inner.none ? { none: true as const } : {}), ...(count === undefined ? {} : { count }), ...(distinct === undefined ? {} : { distinct_by: distinct, distinct_compare: distinctCompare! }), ...(latest === undefined ? {} : { latest }), ...(latestTieCompare === undefined ? {} : { latest_tie_compare: latestTieCompare }), ...(child.coverage === undefined ? {} : { coverage: child.coverage }) } };
   }
 

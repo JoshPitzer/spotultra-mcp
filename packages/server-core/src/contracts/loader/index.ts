@@ -9,16 +9,8 @@ import { utf8Bytes } from "../validation/json.js";
 import { createContractValidationContext } from "../validation/options.js";
 import type { ContractLoaderOptions, ContractValidationContext } from "../validation/options.js";
 
-const LOADER_PROVENANCE = new WeakSet<object>();
 const JSON_SYNTAX = loaderConfig.syntax.json;
 const JSON_WHITESPACE = pattern(shared.patterns.whitespace_run);
-
-export function hasLoaderProvenance(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  return LOADER_PROVENANCE.has(value);
-}
 
 function loadDocumentWithinOptions(input: unknown, context: ContractValidationContext): LoadedOperationContract {
   let loaded: LoadedOperationContract;
@@ -30,20 +22,12 @@ function loadDocumentWithinOptions(input: unknown, context: ContractValidationCo
     }
     throw new OperationContractError("invalid_contract");
   }
-  LOADER_PROVENANCE.add(loaded);
   return loaded;
 }
 
-function loadJsonWithinOptions(input: string | Uint8Array, context: ContractValidationContext): LoadedOperationContract {
+function loadJsonWithinOptions(input: string, context: ContractValidationContext): LoadedOperationContract {
   let text: string;
-  try {
-    text = decodeOperationContractInput(input);
-  } catch (error) {
-    if (error instanceof OperationContractError) {
-      throw error;
-    }
-    throw new OperationContractError("invalid_contract");
-  }
+  text = decodeOperationContractInput(input);
 
   let parsed: unknown;
   try {
@@ -101,27 +85,12 @@ function requireUniqueControlKeys(text: string, maxDepth: number): void {
   }
 }
 
-function decodeOperationContractInput(input: string | Uint8Array): string {
-  if (typeof input === "string") {
-
-    if (input.length > shared.limits.contract_max_bytes) {
-      fail();
-    }
-    const byteLength = utf8Bytes(input);
-    if (byteLength === 0 || byteLength > shared.limits.contract_max_bytes) {
-      fail();
-    }
-    return input;
-  }
-
-  if (!(input instanceof Uint8Array)) {
+function decodeOperationContractInput(input: string): string {
+  const byteLength = utf8Bytes(input);
+  if (byteLength === 0 || byteLength > shared.limits.contract_max_bytes) {
     fail();
   }
-  if (input.byteLength === 0 || input.byteLength > shared.limits.contract_max_bytes) {
-    fail();
-  }
-
-  return new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(input);
+  return input;
 }
 
-export function loadOperationContractJson(input: string | Uint8Array, options: ContractLoaderOptions): LoadedOperationContract { return loadJsonWithinOptions(input, createContractValidationContext(options)); }
+export function loadOperationContractJson(input: string, options: ContractLoaderOptions): LoadedOperationContract { return loadJsonWithinOptions(input, createContractValidationContext(options)); }

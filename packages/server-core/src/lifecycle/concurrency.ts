@@ -30,8 +30,6 @@ interface AbsentRead {
 
 interface ConcurrencyResult {
   readonly request: LifecycleRequest;
-  readonly requests: number;
-  readonly read_contract_digest?: string;
   readonly applied?: AppliedEtag;
   readonly absent?: AbsentRead;
 }
@@ -46,19 +44,17 @@ function absentRead(input: ConcurrencyInput, contract: ConcurrencyInput["contrac
 
 export async function applyConcurrency(input: ConcurrencyInput): Promise<ConcurrencyResult> {
   const policy = input.contract.concurrency;
-  if (policy == null) return { request: input.request, requests: 0 };
+  if (policy == null) return { request: input.request };
   const operation = await input.resolve(policy.read.plane, policy.read.spotultraId);
   requireLinkedRead(operation.contract);
-  if (input.expected_read_digest !== undefined && input.expected_read_digest !== operation.digest) throw new LifecycleError(shared.codes.linked_contract_changed);
   const values = linkedValues(input.values, policy.read.bindings);
   const request = await input.compose(operation, values);
   if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
   active(input.signal);
   const response = await input.dispatch(request, input.signal);
   active(input.signal);
-  const digest = operation.digest === undefined ? {} : { read_contract_digest: operation.digest };
   const absent = absentRead(input, operation.contract, response);
-  if (absent !== undefined) return { request: input.request, requests: 1, absent, ...digest };
+  if (absent !== undefined) return { request: input.request, absent };
   if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === lifecycleKinds.terminal)) throw new LifecycleError(errors.precondition_read_refused);
   const etag = policy.read.etag.source === etagSources.header ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
   if (!boundedText(etag, input.limits.max_etag_bytes ?? input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
@@ -74,5 +70,5 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
     next = withBody(input.request, JSON.stringify(body));
   }
   const applied = { etag, plane: operation.contract.plane, spotultraId: operation.contract.spotultraId };
-  return { request: next, requests: 1, applied, ...digest };
+  return { request: next, applied };
 }

@@ -38,7 +38,7 @@ test("a list with no key takes no member of its records as their identity, and i
   const source = await plannedSource({ key: null, name: null, match_on: [] });
   assert.equal(source.label, member("name"));
   assert.equal(recordIdentity({ id: "ds-1", name: "Sales" }, source), null);
-  assert.equal(recordNaming({ id: "ds-1", name: "Sales" }, source).name, "Sales");
+  assert.equal(recordNaming({ id: "ds-1", name: "Sales" }, source, []).name, "Sales");
 });
 
 test("a list with no key, no name and nothing shown identifies and labels a record by nothing it holds", () => {
@@ -46,5 +46,5 @@ test("a list with no key, no name and nothing shown identifies and labels a reco
   const source = ownSource("power-bi/160", "/v1.0/myorg/groups/{groupId}/datasets", list);
   assert.deepEqual([source.key, source.name, source.label, source.identity], [null, null, null, records]);
   assert.equal(recordIdentity({ id: "ds-1", name: "Sales" }, source), null);
-  assert.deepEqual(recordNaming({ id: "ds-1", name: "Sales" }, source), { name: texts.unnamed, member: records, unnamed: false });
+  assert.deepEqual(recordNaming({ id: "ds-1", name: "Sales" }, source, []), { name: texts.unnamed, member: records, unnamed: false });
 });

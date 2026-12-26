@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createCorpusExecutor, loadOperationCorpus } from "../dist/src/index.js";
+import { corpusExecutor } from "./support/corpus-executor.mjs";
+import { loadOperationCorpus } from "../dist/src/index.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
@@ -23,7 +24,7 @@ test("a ranged OneLake read uses its declared 206 variant and saves the download
   const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
   const requests = [];
   const bytes = Buffer.from("first bytes");
-  const executor = createCorpusExecutor({
+  const executor = corpusExecutor(t, {
     corpus,
     downloads_root: downloads,
     credentials: { acquire: async () => "token" },

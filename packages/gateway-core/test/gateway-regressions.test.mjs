@@ -644,10 +644,6 @@ test("a call naming a tool that differs only by case from two tools is refused w
   assert.deepEqual(requests.calls.map((entry) => entry.name), [upper.name]);
 });
 
-test("server ids that differ only by case are refused as duplicates", () => {
-  assert.throws(() => fixture({ definitions: [defaultDefinition, { ...defaultDefinition, id: defaultDefinition.id.toUpperCase() }] }), (error) => error.code === "configuration_invalid");
-});
-
 test("a catalog search sends only the dimensions to the server's search tool", async () => {
   const declared = catalogFixture();
   await declared.gateway.operations(catalogRequest());

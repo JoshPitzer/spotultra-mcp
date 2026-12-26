@@ -1,6 +1,5 @@
 {
   "run_id": "run_id",
-  "plan_sha256": "plan_sha256",
   "start_token": "start_token",
   "modes": {
     "confirm": "confirm",

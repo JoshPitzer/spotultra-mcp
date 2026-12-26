@@ -18,19 +18,19 @@ const node = settings.onboarding.server.command;
 const withCommand = (command) => ({ ...settings, onboarding: { ...settings.onboarding, server: { ...settings.onboarding.server, command } } });
 
 const cases = [
-  ["darwin", "/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} /usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
-  ["darwin", "/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} '/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
-  ["darwin", "/Users/Pat O'Neil/lib/cli.mjs", `${node} '/Users/Pat O'\\''Neil/lib/cli.mjs'`],
-  ["linux", "/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} /home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
-  ["linux", "/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} '/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
-  ["win32", "C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `${node} C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs`],
-  ["win32", "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `${node} "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs"`],
-  ["win32", "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs", `${node} "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs"`],
+  ["darwin", "/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
+  ["darwin", "/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs", `'/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
+  ["darwin", "/Users/Pat O'Neil/lib/cli.mjs", `'/Users/Pat O'\\''Neil/lib/cli.mjs'`],
+  ["linux", "/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
+  ["linux", "/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs", `'/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
+  ["win32", "C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs`],
+  ["win32", "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `"C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs"`],
+  ["win32", "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs", `"C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs"`],
 ];
 
 for (const [platform, entry, expected] of cases) {
-  test(`the ${platform} launcher for ${entry} is ${expected}`, () => {
-    assert.equal(launcherFor(settings, entry, platform), expected);
+  test(`the ${platform} argument for ${entry} is ${expected}`, () => {
+    assert.equal(quoteArgument(entry, platform), expected);
   });
 }
 

@@ -34,8 +34,5 @@ export function loadSensitivity(
   ) {
     fail();
   }
-  if (side === "response" && when !== SENSITIVITY.when.always) {
-    fail();
-  }
   return Object.freeze({ kind: SENSITIVITY.kind as CredentialSensitivity["kind"], when: when as CredentialSensitivity["when"] });
 }

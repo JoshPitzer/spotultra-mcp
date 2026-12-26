@@ -128,7 +128,7 @@ export async function list(call: Pick<Call, "artifacts">, answer: Reply, member 
 }
 
 export function notFoundReply(answer: Reply): boolean {
-  return !answer.uncertain && answer.absent === true;
+  return answer.absent === true;
 }
 
 function tenantMessage(answer: Reply): string | undefined {

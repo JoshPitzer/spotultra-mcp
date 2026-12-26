@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createCorpusExecutor, executorSettings, loadOperationContractJson, loadOperationCorpus } from "../dist/src/index.js";
+import { corpusExecutor } from "./support/corpus-executor.mjs";
+import { executorSettings, loadOperationCorpus } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { acceptedValues, composeRequest, enumChoices, enumRefs, readCorpusEnum } from "../dist/src/requests/index.js";
 import { decodeXmlResponse } from "../dist/src/execution/xml.js";
 
@@ -41,7 +43,7 @@ test("transport declarations must match their contract and cannot override statu
     const document = source(id);
     assert.doesNotThrow(() => load(document));
     Object.assign(document.transport, bad);
-    assert.throws(() => load(document), { name: "OperationContractError" }, id);
+    assert.throws(() => load(document), { message: "Operation contract is invalid" }, id);
   }
 });
 
@@ -78,7 +80,7 @@ test("Query Blob Contents streams Avro on its own 202 variant and refuses an une
   let media = "avro/binary";
   const requests = [];
   const bytes = Buffer.from("opaque stream");
-  const executor = createCorpusExecutor({
+  const executor = corpusExecutor(t, {
     corpus, downloads_root: downloads, credentials: { acquire: async () => "token" },
     fetch: async (url, init) => {
       requests.push(init.body);

@@ -38,7 +38,7 @@ export function completed(own: Held, beside: readonly Held[], levels: number, se
 }
 
 export function elementLevels(context: StepContext, member: ValueMember): number {
-  return levelsOf(member[KEYS.member], refs.array_marker) + (context.form.takesArray?.(member[KEYS.member]) === true ? 1 : 0);
+  return levelsOf(member[KEYS.member], refs.array_marker) + (context.form.takesArray(member[KEYS.member]) === true ? 1 : 0);
 }
 
 export function nesting(value: JsonValue): number {

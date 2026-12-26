@@ -80,7 +80,7 @@ function setGroups(run: RunView, selection: Selection, items: readonly RunItemVi
     }
   }
   const seen = capped([...groups.values()]).map(({ targets, ...group }) => ({ ...group, [sections.targets]: targets }));
-  return { group_count: groups.size, groups: run.recordRun === undefined ? seen : bytePage(seen, pageBytes(run)) };
+  return { group_count: groups.size, groups: bytePage(seen, pageBytes(run)) };
 }
 
 function callerScope(run: RunView, set = run.plan.set): JsonObject {

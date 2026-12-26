@@ -36,7 +36,6 @@ All upstream connections use Streamable HTTP. Endpoint definitions and connectio
 | `packages/spotultra-mcp/src/composition/` | Import the included authored-server factories and assemble the application through public package interfaces; open the direct endpoints and their endpoint files. |
 | `packages/spotultra-mcp/src/hosting/` | Host the authored server instances on private loopback HTTP endpoints in the application's process, for the gateway and for a direct endpoint. |
 | `packages/spotultra-mcp/src/transports/stdio/` | Serve the gateway to a local client through standard streams. Read each line as it arrives, and spool a long string value to `spotultra-data/spool/<pid>/` in place of holding it. |
-| `packages/spotultra-mcp/src/transports/streamable-http/` | Reserved for serving the gateway through its shared, Azure-hosted HTTP boundary. It holds no code yet. |
 | `packages/upstream-mcp/src/clients/` | Expose negotiated upstream MCP capabilities through the gateway core's public contracts. |
 | `packages/upstream-mcp/src/transports/streamable-http/` | Connect to private authored-server endpoints and remote Microsoft HTTPS endpoints. |
 | `packages/upstream-mcp/src/lifecycle/` | Own upstream connection readiness, cancellation, closure, and connection-resource cleanup. |

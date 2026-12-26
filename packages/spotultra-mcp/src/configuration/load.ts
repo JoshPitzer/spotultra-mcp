@@ -73,7 +73,7 @@ export async function loadPublishedPermissions(root: string, files: JsonObject):
 
 export async function loadInstructionSet(root: string, index_file: unknown, schema_file: unknown): Promise<InstructionSet> {
   const indexPath = resourcePath(root, index_file);
-  const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, schema_file))), await readJson(indexPath));
+  const index = validated<{ topics: { name: string; description: string }[] }>(validator(await readJson(resourcePath(root, schema_file))), await readJson(indexPath));
   const directory = dirname(indexPath);
   const names = new Set(index.topics.map((entry) => entry.name));
   if (names.size !== index.topics.length) throw refusal(errors.topics_repeated);
@@ -81,10 +81,9 @@ export async function loadInstructionSet(root: string, index_file: unknown, sche
     const cut = name.lastIndexOf(load.topic_separator);
     if (cut !== -1 && !names.has(name.slice(0, cut))) throw refusal(errors.topic_without_parent);
   }
-  if (index.topics.some((entry) => entry.related?.some((name) => !names.has(name) || name === entry.name))) throw refusal(errors.related_unknown);
   return {
     content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${load.page_extension}`)),
-    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
+    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
   };
 }
 
@@ -92,7 +91,7 @@ function authoredInstructions({ authored_servers: servers, instructions_separato
   return Object.values(servers).flatMap((server) => "instructions" in server && !profile.disabled_servers?.includes(server.id) ? [separator + server.instructions] : []).join("");
 }
 
-export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
+export async function loadConfiguration(entry: string, options: ConfigurationOptions): Promise<ApplicationConfiguration> {
   const { root, files, identity, settings } = await loadRuntimeSettings(entry);
   const environment = settings.environment;
   const homeOverride = options.home ?? process.env[environment.home];

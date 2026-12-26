@@ -66,7 +66,7 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
   const factsOf = (value: string): SpooledFacts | undefined => calls.getStore()?.entries.get(value);
   async function settle(scope: SpoolScope, delivered?: boolean): Promise<void> {
     const state = live.get(scope.id);
-    if (state === undefined || state !== scope) return;
+    if (state === undefined) return;
     state.stopWaiting?.();
     state.released = true;
     live.delete(state.id);

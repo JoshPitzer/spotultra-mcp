@@ -25,10 +25,7 @@ export function createSession(input: AuthenticationInput) {
   function runtime(identity: AuthenticationIdentity): Promise<AuthenticationRuntime> {
     if (!runtimePromise) {
       const pending: Promise<AuthenticationRuntime> = createRuntime(input, identity).catch((error: unknown) => {
-        if (runtimePromise === pending) {
-          runtimePromise = undefined;
-          accounts.clear();
-        }
+        runtimePromise = undefined;
         throw error;
       });
       runtimePromise = pending;
@@ -54,7 +51,7 @@ export function createSession(input: AuthenticationInput) {
   async function selectedAccount(identity: AuthenticationIdentity, assertActive: () => void, generation: number): Promise<{ selection: AccountSelection; assertSelection: () => void }> {
     const selection = await readSelection(identity, input.settings.cache.metadata_max_bytes);
     assertActive();
-    if (managementActive || selectionGeneration !== generation) {
+    if (selectionGeneration !== generation) {
       throw refusal(errors.selection_changed);
     }
     if (!selection) throw refusal(errors.login_required);
@@ -67,7 +64,7 @@ export function createSession(input: AuthenticationInput) {
       selection,
       assertSelection: () => {
         assertActive();
-        if (managementActive || selectionGeneration !== generation || pinnedSelection !== key) {
+        if (selectionGeneration !== generation) {
           throw refusal(errors.selection_changed);
         }
       },

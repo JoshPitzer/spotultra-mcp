@@ -134,7 +134,7 @@ for (const action of ["cancel", "close", "cancel and close"]) {
   test(`${action} immediately after admission prevents connection setup`, async (t) => {
     const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
     const upstream = provider();
-    t.after(() => upstream.close());
+    if (!action.includes("close")) t.after(() => upstream.close());
     const caller = new AbortController();
     const pending = upstream.listTools(target("http://127.0.0.1:8765/mcp"), caller.signal);
     if (action.includes("cancel")) caller.abort();
@@ -192,7 +192,6 @@ test("closing the provider settles queued calls without sending them", async (t)
     return { content: [] };
   } });
   const upstream = provider({ limits: { max_concurrent_requests: 1 } });
-  t.after(() => upstream.close());
   const run = () => upstream.callTool(fixture.target, tool.name, {}, undefined, tool);
   const active = assert.rejects(run());
   await started.promise;
@@ -253,7 +252,6 @@ test("raw upstream isError tool result is preserved without replay", async (t) =
 test("standalone SSE stays open without reconnect and closes with the pool", async (t) => {
   const fixture = await legacyFixture(t, { sse: true });
   const upstream = provider({ limits: { idle_timeout_ms: 5000 } });
-  t.after(() => upstream.close());
   assert.equal((await upstream.listTools(fixture.target))[0].name, tool.name);
   await waitFor(() => fixture.state.sseOpened === 1, "Standalone SSE stream was not opened");
   await delay(300);

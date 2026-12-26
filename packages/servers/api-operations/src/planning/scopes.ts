@@ -16,7 +16,7 @@ function agrees(published: ChoiceScopeRule | undefined, declared: DeclaredScope 
 export function scopeDisagreement(choices: readonly Choice[], form: PlanningForm): string | undefined {
   for (const choice of choices) {
     const selectedBy = choice[KEYS.selected_by];
-    const declared = typeof selectedBy === "object" ? form.declaredScope?.(selectedBy[KEYS.member]) : undefined;
+    const declared = typeof selectedBy === "object" ? form.declaredScope(selectedBy[KEYS.member]) : undefined;
     if (!agrees(choice[KEYS.scope], declared)) return interleave(disagrees.parts, [choice[KEYS.at], stated(choice[KEYS.scope]), stated(declared)]);
   }
   return undefined;

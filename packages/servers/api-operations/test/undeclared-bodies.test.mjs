@@ -7,7 +7,7 @@ import test from "node:test";
 import { readCorpusJson } from "./support/corpus.mjs";
 import { contractOf, trackingOperation } from "./support/generate.mjs";
 import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 

@@ -6,7 +6,7 @@ import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { cliServer } from "@spotultra/server-cli";
 import { createAuthoredCredentialAdapter } from "../dist/credentials/authored.js";
 import { authoredInput } from "../dist/composition/authored.js";
-import { serverDataPaths } from "../dist/data/setup.js";
+import { availableDataPaths } from "../dist/data/setup.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const failures = settings.authored_composition.errors;
@@ -189,7 +189,7 @@ test("error translation stays at the existing boundaries for grants, optional sc
 
 test("composition passes compatible adapter interfaces to both authored server packages", async () => {
   const { adapter } = setup();
-  const paths = serverDataPaths(process.cwd(), "server", settings.data);
+  const paths = await availableDataPaths(process.cwd(), "server", settings.data);
   const upstreamTools = { call: async () => ({}) };
   for (const server of [apiOperationsServer, cliServer]) {
     const credentials = adapter.credentialsFor(server);

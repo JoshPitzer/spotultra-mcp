@@ -1,5 +1,5 @@
-import type { ChildList, IdentitySource, JsonObject, JsonValue, ListCondition, ListEntry, ValueMember } from "@spotultra/server-core";
-import type { Binding, PlanKin, OwnList, PlanStep, StepRole, UnlistedProbe } from "./types.js";
+import type { ChildList, IdentitySource, JsonObject, JsonValue, ListCondition, ListEntry } from "@spotultra/server-core";
+import type { Binding, OwnList, PlanStep, StepRole, UnlistedProbe } from "./types.js";
 
 export type ChoiceStatus = "free" | "required" | "not_chosen" | "awaiting";
 
@@ -25,7 +25,6 @@ export interface MutableStep {
   source?: IdentitySource;
   list?: ListEntry;
   repeat?: string;
-  in_kind?: PlanKin[];
   if_unlisted?: UnlistedProbe[];
   own?: OwnList[];
   held?: string;
@@ -46,7 +45,6 @@ export interface Deferred {
   readonly ref: string;
   readonly consumer: string;
   readonly depth: number;
-  readonly kind: ValueMember["kind"];
   readonly source: IdentitySource | ChildList;
   readonly role: StepRole;
   readonly held?: string;
@@ -64,4 +62,4 @@ export interface SupplierQueue {
   defer(task: Deferred): void;
 }
 
-export type StepView = Omit<Readonly<MutableStep>, "after"> & { readonly after: ReadonlySet<string> };
+export type StepView = Omit<Readonly<MutableStep>, "after">;

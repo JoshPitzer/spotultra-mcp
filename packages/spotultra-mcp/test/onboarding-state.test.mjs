@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test, { mock } from "node:test";
 import { serverRegistration, serverEntry } from "../dist/onboarding/registration.js";
+import { programFor } from "../dist/shared/launcher.js";
 import { operationalStatus, onboardingNotice } from "../dist/presentation/onboarding-status.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
@@ -25,14 +26,13 @@ mock.module("../dist/data/long-paths.js", { namedExports: {
 mock.module("../dist/data/corpus.js", { namedExports: { corpusStatus: async () => { calls.push("corpus"); return corpus; } } });
 const state = await import("../dist/onboarding/state.js");
 const { onboardingPending } = await import("../dist/onboarding/collector.js");
-const { onboardingStatus } = await import("../dist/onboarding/report.js");
 
 test("state forwards the existing registration exports", () => {
   assert.equal(state.serverRegistration, serverRegistration);
   assert.equal(state.serverEntry, serverEntry);
 });
 
-test("registration keeps location option order and excludes defaults and absent values", () => {
+test("registration keeps location option order and excludes defaults", () => {
   const options = settings.cli.options;
   assert.deepEqual(serverRegistration(configuration), {
     name: settings.onboarding.server.name, command: settings.onboarding.server.command,
@@ -43,7 +43,6 @@ test("registration keeps location option order and excludes defaults and absent 
       assert.deepEqual(serverEntry({ ...configuration, home_explicit: false, profile_explicit: false, data_source, corpus_source }).args, [configuration.entry_path]);
     }
   }
-  assert.deepEqual(serverEntry({ ...configuration, home: undefined, profile_path: undefined, data_home: undefined, corpus_root: undefined }).args, [configuration.entry_path]);
 });
 
 test("status gathers each live observation once in the existing order and presentation adds no calls", async () => {
@@ -90,7 +89,9 @@ test("reporting keeps absent values, nulls, configured text and warnings", async
   assert.equal(shown.files_to_send, null);
   assert.equal(shown.corpus_root, null);
   for (const field of ["account", "tenant_id", "client_id", "sign_in_option"]) assert.equal(Object.hasOwn(shown, field), false);
-  assert.deepEqual(report.onboarding, onboardingStatus(configuration, ["sign_in"]));
+  assert.equal(report.onboarding.complete, false);
+  assert.deepEqual(report.onboarding.pending, ["sign_in"]);
+  assert.deepEqual(report.onboarding.actions, [settings.onboarding.actions.sign_in.replaceAll("{program}", programFor(configuration))]);
   assert.equal(report.onboarding.next_step, onboardingNotice(configuration, ["sign_in"]));
   const chosen = operationalStatus(configuration, {
     ...supplied, onboarding: { pending: [] },

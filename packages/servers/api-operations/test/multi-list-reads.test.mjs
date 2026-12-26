@@ -8,7 +8,8 @@ import { rowsOf } from "./support/plan-groups.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun, settledRunner, writeRows } from "./support/runs.mjs";
 import { createRunStarter } from "./support/plan-and-start.mjs";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { documentOf } from "./fixtures/chains/catalog.mjs";
 

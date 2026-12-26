@@ -21,7 +21,7 @@ export function validatePostReadPaginationTargets(
     if (pagination === undefined) {continue;}
     if (pagination.tokenQueryParameter !== undefined && queryNames.has(pagination.tokenQueryParameter)) {fail();}
     if (pagination.tokenBodyMember !== undefined) {
-      if (body === null || body.root.type !== TYPES.object || body.members === undefined) {fail();}
+      if (body === null || body.root.type !== TYPES.object) {fail();}
       if ([...bodyPaths, ...controlPaths].some((path) => pathsOverlap(path, pagination.tokenBodyMember as string))) {fail();}
     }
   }

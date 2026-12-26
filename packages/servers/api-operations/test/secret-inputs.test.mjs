@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
@@ -99,7 +99,7 @@ test("an operation whose credential input takes a binding, and one with no secre
 
 const plan = async (operation, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [operation] }, answers }, signal);
 
-test("a plan states the secret inputs of its steps up front by ref, the question that opens them and the choice not yet open that holds them carry the notice, and optional leaves that choice out while its type is asked", async () => {
+test("a plan states the secret inputs of its steps up front by ref, the question that opens them carries the notice, and optional leaves that choice out while its type is asked", async () => {
   const made = await plan("fabric/16", { "g1/choice:body:": { branch: "ShareableCloud" } });
   const refs = connectionSecrets.map((key) => [`g1/${key}`, always]);
   const sorted = (shown) => ({ ...shown, [reply.members]: [...shown[reply.members]].sort((left, right) => left[reply.ref].localeCompare(right[reply.ref])) });
@@ -114,7 +114,6 @@ test("a plan states the secret inputs of its steps up front by ref, the question
   assert.deepEqual(sorted(opening[reply.secret_inputs]), notice(refs, reply.ref));
   for (const question of built.questions.filter((entry) => entry !== opening)) assert.equal(question[reply.secret_inputs], undefined, question.ref);
   const dormant = built.unopened.find((choice) => choice.ref === "g1/choice:body:credentialDetails.credentials");
-  assert.deepEqual(sorted(dormant[reply.secret_inputs]), notice(refs, reply.ref));
   assert.equal(optionalEntries(built).some((entry) => entry.ref === dormant.ref), false);
   assert.equal(rowsOf(made.optional).some((row) => row.ref === dormant.ref), false);
 });
@@ -185,7 +184,7 @@ test("a bodyless operation has no body input and a withheld secret still blocks 
   assert.equal(rowsOf(withheldSecret.blocked).find((entry) => entry.ref === "g1/body:signature")?.reason, planningTexts.blocked_sensitive);
 });
 
-test("a required input that takes a secret is blocked with the notice, a required address input is asked with its condition, and other questions carry nothing", async (t) => {
+test("a required input that takes a secret is blocked, a required address input is asked with its condition, and other questions carry nothing", async (t) => {
   const { runtime, calls } = await syntheticRuntime(t);
   const shown = expandedForm(await operationHandlers.operation_form(runtime, { id: "fabric/91" }, signal));
   assert.deepEqual(shown[reply.secret_inputs], notice([["body:signature", always], ["body:source", address]]));
@@ -197,7 +196,6 @@ test("a required input that takes a secret is blocked with the notice, a require
   assert.ok(questionOf(made, "g1/body:source") !== undefined && questionOf(made, "g1/body:displayName") !== undefined);
   assert.equal(JSON.stringify([made.questions, made.forms, made.blocked]).includes(reply.secret_inputs), false);
   const built = await planOf(runtime, { goal: { operations: ["fabric/91"] }, answers: {} });
-  assert.deepEqual(built.blocked.find((entry) => entry.ref === "g1/body:signature")[reply.secret_inputs], notice([["g1/body:signature", always]], reply.ref));
   assert.deepEqual(built.questions.find((question) => question.ref === "g1/body:source")[reply.secret_inputs], notice([["g1/body:source", address]], reply.ref));
   assert.equal(built.questions.find((question) => question.ref === "g1/body:displayName")[reply.secret_inputs], undefined);
   const view = shown.value_sources.members;

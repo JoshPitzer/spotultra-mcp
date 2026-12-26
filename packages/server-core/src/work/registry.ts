@@ -22,14 +22,14 @@ export class WorkRegistry {
     return done;
   }
 
-  async abort(key: string, reason?: unknown): Promise<void> {
+  async abort(key: string, reason: unknown): Promise<void> {
     const held = this.held.get(key);
     if (held === undefined) return;
     held.controller.abort(reason);
     await held.done.catch(() => undefined);
   }
 
-  abortAll(reason?: unknown): void {
+  abortAll(reason: unknown): void {
     for (const held of this.held.values()) held.controller.abort(reason);
   }
 

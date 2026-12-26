@@ -36,7 +36,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   if (!object(instructions) || instructions[directory.plane] !== operation.entry.plane || instructions[directory.spotultra_id] !== operation.entry.reference_id || !Array.isArray(members)) throw new OperationExecutorError(executionConfig.codes.value_directory_invalid);
   const fixed = operation.entry.fixed_query ?? {};
   const said = directoryInstructions(members);
-  const resolved = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument);
+  const resolved = resolveRequestSlots(operation.contract, operation.enums);
   const credentialObjects = new Set(resolved.flatMap((slot) => slot.descriptor.credential_input === undefined ? [] : [enclosing(slot.location, slot.name)].filter((key): key is string => key !== undefined)));
   const slots = resolved.map((slot) => {
     const fixedValue = slot.location === LOCATIONS.query && Object.hasOwn(fixed, slot.name) ? fixed[slot.name] : undefined;

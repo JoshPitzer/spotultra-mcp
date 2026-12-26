@@ -4,7 +4,6 @@
   "read_only_annotation": "readOnlyHint",
   "listed_tools_field": "tools",
   "codes": {
-    "configuration_invalid": "configuration_invalid",
     "tool_not_found": "tool_not_found",
     "tool_ambiguous": "tool_ambiguous",
     "catalog_search_refused": "catalog_search_refused",
@@ -14,8 +13,6 @@
     "directory_unavailable": "directory_unavailable"
   },
   "messages": {
-    "limits_invalid": "Gateway limits must be positive integers.",
-    "identifiers_duplicate": "Upstream identifiers must be unique.",
     "tool_not_found": "The selected tool is not present in the upstream's current catalog; tools lists the names it has now.",
     "tool_ambiguous": "Several tools of this server have this name apart from case; give the exact name from matches.",
     "call_interrupted": "The upstream call was interrupted; its execution outcome is not established.",

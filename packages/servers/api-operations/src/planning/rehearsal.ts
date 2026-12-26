@@ -17,7 +17,7 @@ function inputNamed(plan: Plan, step: string, member: string): string {
 }
 
 export async function rehearsePlan(corpus: PlanningCorpus, plan: Plan, feedback: Pick<PlanFeedback, "attempt">): Promise<void> {
-  if (!plan.runnable || corpus.rehearse === undefined) return;
+  if (!plan.runnable) return;
   for (const step of plan.steps) {
     if (step.role !== roles.goal) continue;
     const form = await corpus.form(step.operation);
@@ -28,7 +28,7 @@ export async function rehearsePlan(corpus: PlanningCorpus, plan: Plan, feedback:
     for (const input of plan.inputs) {
       if (input.step !== step.key || input.binding === undefined) continue;
       if (input.binding.kind === bindings.value) { entries.push({ member: input.member, value: held(input.binding.value, input.absent ?? []) }); continue; }
-      const standIn = form.standIn?.(input.member);
+      const standIn = form.standIn(input.member);
       if (standIn === undefined) { complete = false; break; }
       entries.push({ member: input.member, value: listed(input.member, standIn) });
       (files.includes(input.binding.kind) ? placed : substituted).push(input.member);

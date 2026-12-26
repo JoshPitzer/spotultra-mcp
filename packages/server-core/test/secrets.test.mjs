@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson, requestsConfig, secretInputMark, secretInputs, secretInputsNotice } from "../dist/src/index.js";
+import { executorSettings, requestsConfig, secretInputMark, secretInputs, secretInputsNotice } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { composeRequest } from "../dist/src/requests/index.js";
 
 const secrets = requestsConfig.secrets;

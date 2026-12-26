@@ -50,7 +50,7 @@ export function branchType(
 }
 
 function discriminatorDescriptor(root: ResponseDescriptor, path: string): ResponseMember | null {
-  let members = root.type === memberTypes.object ? root.members : undefined;
+  let members = root.members;
   let remaining = path;
   while (members !== undefined) {
     const arrayBoundary = remaining.indexOf(ARRAY_SUFFIX);
@@ -103,7 +103,6 @@ function discriminatorContexts(
     traversalPrefix = context;
   }
   const leaf = (arraySegments.at(-1) as string).replace(LEADING_MEMBER_SEPARATOR, "");
-  if (leaf.length === 0) {throw new ContractViolation();}
   const leafPath = traversalPrefix.length === 0 ? leaf : `${traversalPrefix}${MEMBER_SEPARATOR}${leaf}`;
   return values.map(({ value, elements }) => {
     if (!isPlainJsonObject(value)) {throw new ContractViolation();}

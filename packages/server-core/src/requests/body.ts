@@ -36,12 +36,12 @@ interface RedactedCredential {
   readonly decoded_bytes: number;
 }
 
-function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs): unknown {
+function shortened(value: unknown, limit: number, shownAs: ShownAs): unknown {
   if (typeof value === "string") {
     const shown = shownAs?.get(value);
     if (shown !== undefined) return shown;
     const bytes = Buffer.byteLength(value, textEncoding);
-    return limit !== undefined && bytes > limit ? { bytes, sha256: digestHex(value) } satisfies ShortenedText : value;
+    return bytes > limit ? { bytes, sha256: digestHex(value) } satisfies ShortenedText : value;
   }
   if (Array.isArray(value)) return value.map((entry) => shortened(entry, limit, shownAs));
   if (isPlainJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortened(entry, limit, shownAs)]));
@@ -74,7 +74,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   }
   const preview = Object.create(null) as Record<string, unknown>;
   const wire = Object.create(null) as Record<string, unknown>;
-  const token = planSqlToken(input.contract, values, slots, input.limits);
+  const token = planSqlToken(input.contract, values, slots);
   const credentials = new Map(resolveCredentials(input.contract, values, input.bindings, token.filled).map((entry) => [entry.path, entry]));
   let present = false;
   let rootBody: unknown;
@@ -105,13 +105,12 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   validateMemberGroups(input.contract, wireBody, violations);
   validateRootMinProperties(bodyContract, slots, wireBody, violations);
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
-  if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = serializeBody(wireBody, bodyContract.wireFormat, input.contract.transport);
   const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);
   if (token.fills.length > 0 && xml || placeholderCount(text) + spooledPlaceholders !== token.fills.length) placeholderRefused();
   return {
-    wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
+    wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? shared.http.media_types.json,
     ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),
   };
 }

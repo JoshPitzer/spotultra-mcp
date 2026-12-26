@@ -43,7 +43,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const operation = ticket.operation;
   const dispatch = createOperationTransport(parts.input, context, executionLane(operation), observation, operation.entry.effect === catalogConfig.effects.write, parts.dispatcher);
   const values = ticket.request.bound_values;
-  const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+  const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
   const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
   const final = (status: number): boolean => isFinalResponse(operation.contract, status);

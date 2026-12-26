@@ -84,21 +84,12 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
         throw new GatewayError(codes.catalog_too_large, messages.catalog_pages);
       });
     },
-    async serverInfo(target, signal) {
-      return pool.use(target, signal, async (client) => {
-        const info = client.getServerVersion();
-        return info === undefined ? undefined : objectCopy(info);
-      });
-    },
     async serverInstructions(target, signal) {
       return pool.use(target, signal, async (client) => client.getInstructions());
     },
     async callTool(target, tool, arguments_, signal, toolDefinition) {
       let started = false;
       try {
-        if (toolDefinition === undefined || toolDefinition.name !== tool) {
-          throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);
-        }
         return await pool.use(target, signal, async (client, operationSignal) => {
           started = true;
           const result = await withCallSignal(operationSignal, () => client.callTool({ name: tool, arguments: arguments_ }, {

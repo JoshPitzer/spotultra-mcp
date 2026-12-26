@@ -1,8 +1,6 @@
-import "@spotultra/gateway-core";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity } from "./configuration.js";
-import { refusal } from "./errors.js";
 import { readGrants } from "./grants.js";
 import { createInteractiveWorkflows } from "./interactive.js";
 import { readSelection } from "./selection.js";
@@ -10,15 +8,11 @@ import { createSession } from "./session.js";
 import { createSilentWorkflows } from "./silent.js";
 import type { Authentication, AuthenticationInput } from "./types.js";
 
-const { errors } = authenticationConfig;
 const tokenValidity = authenticationConfig.status.token_validity;
 
 export function createAuthentication(suppliedInput: AuthenticationInput): Authentication {
   const input: AuthenticationInput = structuredClone(suppliedInput);
   const session = createSession(input);
-  if (!Number.isSafeInteger(input.settings.silent_acquire_attempts) || input.settings.silent_acquire_attempts < 1) {
-    throw refusal(errors.attempts_invalid);
-  }
   const { acquire, context, inspect } = createSilentWorkflows(input, session);
   const { login, logout } = createInteractiveWorkflows(input, session);
 

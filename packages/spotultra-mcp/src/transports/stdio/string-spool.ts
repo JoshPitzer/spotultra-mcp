@@ -4,7 +4,6 @@ import { stdioConfig } from "./config.js";
 const grammar = stdioConfig.reader;
 const encoding = grammar.encoding as BufferEncoding;
 const byteOf = (text: string): number => Buffer.from(text, encoding)[0]!;
-const LINE = byteOf(grammar.line_end);
 const QUOTE = byteOf(grammar.quote);
 const ESCAPE = byteOf(grammar.escape);
 const UNICODE = byteOf(grammar.unicode);
@@ -96,7 +95,7 @@ export class StringSpool {
     } else {
       let end = index;
       const limit = Math.min(bytes.length, index + this.chunkBytes);
-      while (end < limit && bytes[end] !== QUOTE && bytes[end] !== ESCAPE && bytes[end] !== LINE && bytes[end]! >= grammar.control_below) end += 1;
+      while (end < limit && bytes[end] !== QUOTE && bytes[end] !== ESCAPE && bytes[end]! >= grammar.control_below) end += 1;
       if (end === index) {
         this.invalid = true;
         end += 1;

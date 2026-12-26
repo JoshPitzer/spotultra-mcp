@@ -114,16 +114,16 @@ export function createRunDisk(root: string, finishedTtlMs = limits.finished_run_
     }),
     tokens: (id: string, tokens: ReadonlyMap<string, RecordToken>) => queued(id, async () => { await writer.write([id, disk.tokens_file], text(Object.fromEntries(tokens))); }),
     progress: (id: string, line: ProgressLine) => queued(id, async () => { await writer.append([id, disk.progress_file], JSON.stringify(line) + disk.line_end); }),
-    remove: (id: string, expiredAt?: number) => queued(id, async () => {
+    remove: (id: string, expiredAt: number) => queued(id, async () => {
       const alreadyHeld = holding.has(id);
       const expired = async () => {
         const record = recordOf(id, parsed(await writer.read([id, disk.run_file])));
-        return record !== undefined && expiredAt !== undefined && expiresAt(record, finishedTtlMs) <= expiredAt;
+        return record !== undefined && expiresAt(record, finishedTtlMs) <= expiredAt;
       };
-      if (expiredAt !== undefined && !alreadyHeld && !await expired()) return;
+      if (!alreadyHeld && !await expired()) return;
       if (!await claim(id)) return;
       try {
-        if (expiredAt !== undefined && !await expired()) return;
+        if (!await expired()) return;
         await writer.remove([id]);
         counts.delete(id);
         holding.delete(id);

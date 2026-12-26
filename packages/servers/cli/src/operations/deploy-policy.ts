@@ -29,9 +29,9 @@ function role(corpus: OperationCorpus, checked: CheckedOperations, key: unknown,
   const resolved = checked.resolved.get(binding.id);
   const area = entry.area.replaceAll(schema.area_separator, "").toLowerCase();
   const item = type.toLowerCase();
-  if (!resolved || columns.personal || entry.retired || entry.action !== action ||
-      (area !== item && area !== item + schema.plural) || entry.contract_sha256 !== checked.identities.get(binding.id)?.operation_sha256 ||
-      resolved.contract.method !== shared.http.methods.post || resolved.contract.operation !== binding.name) invalid();
+  if (!resolved || columns.personal || entry.action !== action ||
+      (area !== item && area !== item + schema.plural) ||
+      resolved.contract.method !== shared.http.methods.post) invalid();
   const notebook = type === exchange.kinds.profiling_notebook;
   if (notebook !== (binding.slots.format !== undefined)) invalid();
   if (notebook) {
@@ -81,7 +81,7 @@ export async function loadDeployPolicy(corpus: OperationCorpus, checked: Checked
     mappings[type] = Object.freeze({ create: create.name, ...(update && { update: update.name }),
       ...(type === exchange.kinds.profiling_notebook && { format: exchange.notebook_format }) });
   }
-  if (!supported.length || !exact(mappings, supported)) invalid();
+  if (!exact(mappings, supported)) invalid();
   for (const binding of [checked.operations.read_report.workspace, checked.operations.read_report.personal]) {
     const report = binding && checked.resolved.get(binding.id);
     if (!report?.contract.responseVariants.some(v =>

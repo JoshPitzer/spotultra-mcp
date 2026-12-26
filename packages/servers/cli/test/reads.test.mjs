@@ -275,7 +275,7 @@ function gated() {
 
 test("a status call with hold_seconds replies as soon as the step leaves running, and a later status call lists the same files", async (t) => {
   const { fake, release } = gated();
-  const { call } = await server(t, fake);
+  const { call } = await server(t, fake, undefined, undefined, null);
   const subject = project();
   const first = await call("read_model", { subject, workspace, item: model });
   assert.equal(first.status, "running");
@@ -292,7 +292,7 @@ test("a status call with hold_seconds replies as soon as the step leaves running
 
 test("a status call whose hold ends while the step still runs replies running, and a call without hold_seconds replies at once", async (t) => {
   const { fake, release } = gated();
-  const { call, settle } = await server(t, fake);
+  const { call, settle } = await server(t, fake, undefined, undefined, null);
   const subject = project();
   const first = await call("read_model", { subject, workspace, item: model });
   const started = Date.now();

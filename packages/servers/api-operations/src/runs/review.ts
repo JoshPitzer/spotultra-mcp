@@ -103,7 +103,7 @@ export class RunReview {
       offset += item.batch?.records.length ?? 1;
     }
     for (const entry of this.run.withheld) evidence.update(Buffer.from(canonicalJson(entry)));
-    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, progress: new RecordProgress() };
+    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), digest: "", evidence: evidence.hex(), targetItems, progress: new RecordProgress() };
   }
 
   confirm(pending: readonly PendingWrite[]): void {
@@ -157,7 +157,6 @@ export class RunReview {
   reviewWrite(write: PendingWrite, item: RunItemView, records: boolean): ReviewedWrite {
     const display = write.shown ?? write.composed.display;
     const files = filesIn(display.body);
-    if (!records && write.composed.review_sha256 === undefined) throw this.changedFile(write.step, item);
     if (!records && write.step === this.run.plan.set?.step && !files.some((file) => file.file === item.identity && file.bytes === (item.record as { readonly bytes: number }).bytes)) {
       throw this.changedFile(write.step, item);
     }
@@ -177,7 +176,6 @@ export class RunReview {
     const stage = this.owned(view);
     stage.reviewed.push(write);
     stage.approved.set(key, write);
-    stage.requestCounts.set(write.step, (stage.requestCounts.get(write.step) ?? 0) + 1);
     stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, write.accepted_only ?? false, ...(write.targetProof === undefined ? [] : [write.targetProof]), ...(write.pending_values === undefined ? [] : [write.pending_values])]));
     const files = this.run.fileRun;
     if (files === undefined) return;
@@ -185,7 +183,7 @@ export class RunReview {
     for (const file of write.files) {
       if (files.fileSampleBytes >= max) break;
       files.fileSampleBytes += Buffer.byteLength(JSON.stringify(file)) + 1;
-      if (files.fileSampleBytes < max) files.fileSample.push({ step: write.step, file });
+      if (files.fileSampleBytes < max) files.fileSample.push({ file });
     }
   }
 }

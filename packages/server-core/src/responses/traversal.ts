@@ -32,9 +32,6 @@ function projectArray(
   const output: unknown[] = [];
   for (let index = 0; index < limit; index += 1) {
     const step = readOwnDataValue(rawValue, String(index));
-    if (!step.present) {
-      throw new ContractViolation(`${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}`, elementPrefix);
-    }
 
     try {
       output.push(projectDescriptorAsElement(elementPrefix, itemDescriptor, step.value, ctx));
@@ -43,16 +40,14 @@ function projectArray(
       const declared = error.declaredPath ?? error.path;
       const concrete = error.path === undefined
         ? `${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}`
-        : error.path.startsWith(elementPrefix)
-          ? `${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}${error.path.slice(elementPrefix.length)}`
-          : error.path;
+        : `${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}${error.path.slice(elementPrefix.length)}`;
       throw new ContractViolation(concrete, declared);
     }
   }
   return output;
 }
 
-function nullAccepted(nullable: boolean | undefined, alwaysPresent: boolean | null | undefined): boolean {
+function nullAccepted(nullable: boolean | undefined, alwaysPresent: boolean | undefined): boolean {
   return nullable === true || nullable === undefined && alwaysPresent !== true;
 }
 

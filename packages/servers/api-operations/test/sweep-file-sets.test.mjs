@@ -1,21 +1,25 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createFileReader, executionConfig } from "@spotultra/server-core";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
-import { operationHandlers } from "../dist/src/server/operations.js";
-import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
-import { running, settledRun, tableRows, writeRows } from "./support/runs.mjs";
-import { questionOf, questionsOf } from "./support/plan-groups.mjs";
-import { context, corpusRoot, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations } from "./support/generate.mjs";
-import { fakeService } from "./support/service.mjs";
+const local = new URL("../../../server-core/dist/src/storage/local.js", import.meta.url).href;
+const { createFileReader } = await import(local);
+const fixtures = new Map();
+mock.module(local, { namedExports: { createFileReader: (path) => fixtures.get(path) ?? createFileReader(path) } });
+const { executionConfig } = await import("@spotultra/server-core");
+const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
+const { operationHandlers } = await import("../dist/src/server/operations.js");
+const { connectApiOperations, decodeToolText } = await import("./support/public-api.mjs");
+const { running, settledRun, tableRows, writeRows } = await import("./support/runs.mjs");
+const { questionOf, questionsOf } = await import("./support/plan-groups.mjs");
+const { context, corpusRoot, signal } = await import("./support/corpus.mjs");
+const { answered } = await import("./support/driver.mjs");
+const { contractOf, guid, liveOperations } = await import("./support/generate.mjs");
+const { fakeService } = await import("./support/service.mjs");
 
 const runs = JSON.parse(readFileSync(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 const { authentication_block_bytes: blockBytes } = executionConfig.files;
@@ -53,11 +57,12 @@ function folder(files, options = {}) {
 
 async function corpusRuntime(t, fetch, { files_root }) {
   const downloads = await mkdtemp(join(tmpdir(), "file-set-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
+  fixtures.set(downloads, files_root.reader);
+  t.after(async () => { fixtures.delete(downloads); await rm(downloads, { recursive: true, force: true }); });
   const api = await createApiOperationsRuntime({
     corpus_root: corpusRoot,
     downloads_root: downloads,
-    files: files_root.reader,
+    files_root: files_root.reader === undefined ? files_root : downloads,
     invocation: async () => context,
     credentials: { acquire: async () => "test-token" },
     fetch,
@@ -152,7 +157,7 @@ test("a folder outside the default one is sent under its own name, and the confi
   await mkdir(join(elsewhere, "exports", "deep"), { recursive: true });
   for (const path of ["exports/a.csv", "exports/deep/b.csv"]) await writeFile(join(elsewhere, path), path);
   const calls = [];
-  const api = await corpusRuntime(t, service(calls), { files_root: { reader: createFileReader(home) } });
+  const api = await corpusRuntime(t, service(calls), { files_root: home });
   const waiting = await run(api, await planFor(api, { folder: join(elsewhere, "exports") }));
   assert.deepEqual(waiting.confirmation?.files.map((entry) => entry.file), ["exports/a.csv", "exports/deep/b.csv"].map((path) => join(elsewhere, path)), JSON.stringify(waiting.error));
   assert.equal((await confirm(api, waiting)).status, "completed");

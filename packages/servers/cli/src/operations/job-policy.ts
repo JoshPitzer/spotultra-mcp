@@ -35,7 +35,7 @@ function boundOperation(corpus: OperationCorpus, checked: CheckedOperations, bin
 
 function parse(run: unknown, list: unknown, detail: unknown, supported: readonly string[], allowed: readonly unknown[]) {
   if (!exact(run, keys.job_run) || run.role !== roles.run || !exact(list, keys.job_list) || list.role !== roles.list ||
-      !exact(detail, keys.job_detail) || detail.role !== roles.detail || !supported.length) invalid();
+      !exact(detail, keys.job_detail) || detail.role !== roles.detail) invalid();
   const { job_types, execution } = run;
   if (!exact(job_types, supported) || !exact(execution, keys.job_execution)) invalid();
   const types: Record<string, JobType> = {};

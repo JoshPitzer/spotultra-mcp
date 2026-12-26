@@ -214,51 +214,13 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "credential_binding_refused",
             "private_auth_required",
-            "private_cancelled",
             "private_auth_unavailable",
             "private_auth_invalid",
             "response_endpoint_refused"
           ],
           "properties": {
-            "credential_binding_refused": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "code",
-                "message"
-              ],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "message": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
             "private_auth_required": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "code",
-                "message"
-              ],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "message": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            "private_cancelled": {
               "type": "object",
               "additionalProperties": false,
               "required": [

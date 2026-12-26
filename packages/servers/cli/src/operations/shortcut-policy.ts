@@ -17,9 +17,9 @@ export function loadShortcutPolicy(checked: CheckedOperations) {
   const lookup = checked.resolved.get(read.id);
   const policy = write?.contract.sourceDocument.shortcut;
   if (!write || !lookup || !exact(policy, keys.shortcut) || !exact(policy.read, keys.shortcut_read) ||
-      !word(policy.conflict_policy) || write.contract.method !== shared.http.methods.post ||
+      !word(policy.conflict_policy) ||
       lookup.contract.method !== shared.http.methods.get || write.contract.host !== lookup.contract.host ||
-      write.contract.plane !== lookup.contract.plane || policy.read.plane !== lookup.contract.plane ||
+      write.contract.plane !== lookup.contract.plane ||
       policy.read.spotultra_id !== lookup.contract.spotultraId ||
       !lookup.contract.path.startsWith(write.contract.path + shared.paths.separator)) invalid();
   const tail = lookup.contract.path.slice(write.contract.path.length + 1).split(shared.paths.separator);
@@ -31,11 +31,10 @@ export function loadShortcutPolicy(checked: CheckedOperations) {
   })) invalid();
   if (create.slots.workspace !== read.slots.workspace || create.slots.item !== read.slots.item) invalid();
   const conflict = write.slots.find(slot => slot.key === create.slots.conflict);
-  if (!conflict || conflict.server_owned || conflict.descriptor.credential_input ||
+  if (!conflict ||
       !conflict.descriptor.permitted_values?.includes(policy.conflict_policy)) invalid();
   for (const key of [create.slots.workspace, create.slots.item]) {
     if (!key || !lookup.slots.some(slot => slot.key === key && slot.required)) invalid();
   }
-  if (!create.slots.target || !write.wrappers.includes(create.slots.target)) invalid();
   return Object.freeze({ conflict: policy.conflict_policy });
 }

@@ -70,7 +70,7 @@ async function canonical(path: string): Promise<string> {
 
 function inside(parent: string, child: string): boolean {
   const between = relative(parent, child);
-  return between === "" || !(isAbsolute(between) || between === fileSettings.parent_segment || between.startsWith(`${fileSettings.parent_segment}${sep}`));
+  return !(isAbsolute(between) || between === fileSettings.parent_segment || between.startsWith(`${fileSettings.parent_segment}${sep}`));
 }
 
 async function holdsFile(path: string): Promise<boolean> {

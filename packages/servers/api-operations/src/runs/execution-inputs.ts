@@ -1,7 +1,7 @@
 import { atIndex, held, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
@@ -31,9 +31,7 @@ function statesIdentity(source: IdentitySource, recordMember: string): boolean {
   return source[KEYS.identity] === recordMember && !sendsDerived(source);
 }
 
-export class Waiting {
-  constructor(readonly step: string) {}
-}
+export class Waiting {}
 
 class StandIn {
   constructor(readonly producer: string, readonly returns: string) {}
@@ -114,7 +112,7 @@ class SealedEvaluation extends StandInEvaluation {
 
 export class RunInputs {
   private readonly allowed = new Map<number, readonly JsonValue[]>();
-  private readonly placeholder = (input: PlanInput): Resolved => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member);
+  private readonly placeholder = (input: PlanInput): Resolved => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn(input.member);
 
   constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: InputsCapability, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
 
@@ -301,7 +299,7 @@ export class RunInputs {
     }
     const saved = result?.returned?.find((entry) => entry.ref === input.ref && entry.text === text);
     if (saved !== undefined) return saved.value;
-    if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
+    if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting();
     return this.tokens.extract(input, producer, returns, result);
   }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test, { mock } from "node:test";
-import { GitFailure, GitUnavailable } from "../dist/data/corpus-errors.js";
+import { classifyGitFailure, GitFailure, GitUnavailable } from "../dist/data/corpus-errors.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).corpus;
 const calls = [];
@@ -81,7 +81,7 @@ test("Git failure reasons preserve timeout and access precedence without changin
     reset(() => failed(output, code, killed));
     await assert.rejects(repository.fetch("/installed", "fixture"), (error) => {
       assert.ok(error instanceof GitFailure);
-      assert.equal(error.reason, reason);
+      assert.equal(classifyGitFailure(configured, error.output, error.timed_out), reason);
       assert.equal(error.output, output);
       return true;
     });

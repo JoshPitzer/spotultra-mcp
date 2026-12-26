@@ -1,6 +1,6 @@
 import { layoutConfig } from "../layout/config.js";
 import { places } from "../layout/paths.js";
-import { notFoundReply, read, withCall, write, type Call, type Reply } from "../operations/call.js";
+import { read, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
@@ -52,7 +52,7 @@ export async function settleWrite(step: StepContext, ends: Ends): Promise<Final>
   if (file === undefined) return uncertain(ends.unknown);
   return withCall(step.environment, undefined, async (call) => {
     const answer = await readFrom(call, upload.on, upload.path);
-    if (!answer.ok) return notFoundReply(answer) ? failed(ends.not_made) : uncertain(ends.unknown);
+    if (!answer.ok) return uncertain(ends.unknown);
     const written = await call.artifacts.bytes(answer.document);
     if (written === undefined) return uncertain(ends.unknown);
     return written.equals(await step.environment.payloads.bytes(upload.folder, file)) ? completed({ path: upload.path }) : failed(ends.not_made);

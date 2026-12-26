@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -284,7 +284,7 @@ test("a schedule's occurrence choice applies only under the Monthly type, where 
   assert.equal(states(await build(goal("fabric/72", start)), [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
 });
 
-test("inputs leaves out the members of a decided choice's other branches, and optional lists a choice not yet open once, with its branches, every member that opens it and the notice for the secrets it opens", async (t) => {
+test("inputs leaves out the members of a decided choice's other branches, and optional lists a choice not yet open once, with its branches and every member that opens it", async (t) => {
   const { plan, build } = await setup(t);
   const members = credentialType.branches.flatMap((branch) => branch.members);
   const open = await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }));
@@ -301,7 +301,7 @@ test("inputs leaves out the members of a decided choice's other branches, and op
   assert.deepEqual(rowsOf(shown.branch).map((row) => row.branch), credentialType.branches.map((branch) => branch.value));
   assert.deepEqual([shown.members, shown.opened_by], [members.map((name) => `g1/body:${name}`), `g1/body:${credential("credentialType")}`]);
   assert.deepEqual(optionalType[reply.secret_inputs], notice);
-  assert.deepEqual(unopened(await build(goal("fabric/78", { connectivityType: "ShareableCloud" }))), [{ ref: `g1/choice:body:${credentials}`, kind: "choice", selected_by: `body:${credential("credentialType")}`, [reply.secret_inputs]: notice, branches: credentialType.branches.map((branch) => branch.value), members: members.map((name) => `body:${name}`) }]);
+  assert.deepEqual(unopened(await build(goal("fabric/78", { connectivityType: "ShareableCloud" }))), [{ ref: `g1/choice:body:${credentials}`, kind: "choice", selected_by: `body:${credential("credentialType")}`, branches: credentialType.branches.map((branch) => branch.value), members: members.map((name) => `body:${name}`) }]);
   const branched = goal("fabric/78", { connectivityType: "ShareableCloud" });
   branched.answers[`g1/choice:body:${credentials}`] = { branch: "Basic" };
   assert.deepEqual(asked(await plan(branched)), [`g1/body:${credential("username")}`]);

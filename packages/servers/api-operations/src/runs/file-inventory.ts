@@ -14,7 +14,7 @@ export function fileStage(progress: Pick<RunProgressState, "file">, invoker: Ope
   return progress.file(() => ({
     phase: phases.inventory, inventory: { scan: invoker.files(named), found: new Map() },
     cursor: 0, batchEnd: 0, onceDone: false, nextWriteAt: 0, digest: "", totalBytes: 0,
-    reviewed: [], approved: new Map(), requestCounts: new Map(), fileSample: [], fileSampleBytes: 0,
+    reviewed: [], approved: new Map(), fileSample: [], fileSampleBytes: 0,
   }));
 }
 

@@ -150,7 +150,7 @@ export class PlanAnswers {
     };
     const depth = (choice: Choice): number => {
       const selectedBy = choice[KEYS.selected_by];
-      return typeof selectedBy === "object" ? context.form.scopeDepth?.(selectedBy[KEYS.member]) ?? 0 : 0;
+      return typeof selectedBy === "object" ? context.form.scopeDepth(selectedBy[KEYS.member]) : 0;
     };
     for (const choice of [...context.loaded.document[KEYS.choices] ?? []].sort((left, right) => depth(left) - depth(right))) {
       const settled = await this.feedback.attempt(() => {
@@ -161,7 +161,7 @@ export class PlanAnswers {
         const names = branchNames(choice);
         const selectedBy = choice[KEYS.selected_by];
         const discriminator = typeof selectedBy === "object" ? selectedBy : undefined;
-        const scoped = discriminator === undefined ? undefined : context.form.scope?.(discriminator[KEYS.member], known);
+        const scoped = discriminator === undefined ? undefined : context.form.scope(discriminator[KEYS.member], known);
         if (scoped?.state === "outside") { for (const member of scoped.outside) mark(member, choiceStatuses.not_chosen); return; }
         const given = this.answer(choiceRef);
         if (scoped?.state === "undecided") { for (const member of all) mark(member, choiceStatuses.awaiting); return; }

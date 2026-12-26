@@ -1,10 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createQueryCapability } from "../../dist/src/index.js";
+import { createQueryCapability } from "../../dist/src/capability.js";
 import { context, ids } from "./config.mjs";
 import { corpus } from "./corpus.mjs";
 
+const systemFetch = globalThis.fetch;
 export const address = "https://trd-abc123.z4.kusto.fabric.microsoft.com";
 export const database = { id: ids.resource, type: "KQLDatabase", workspaceId: ids.workspace, displayName: "Sales events", properties: { queryServiceUri: address } };
 export const csv = (text) => ({ state: "answered", is_error: false, content: [{ type: "resource", resource: { text } }, { type: "text", text: "Query returned rows." }] });
@@ -24,22 +25,23 @@ export async function harness(t, { answer = () => csv("n\n1\n"), respond = () =>
   const calls = [];
   const requests = [];
   const acquired = [];
+  globalThis.fetch = async (url, init) => {
+    const request = { url: String(url), method: init.method, headers: new Headers(init.headers), body: init.body === undefined ? undefined : JSON.parse(init.body), signal: init.signal };
+    requests.push(request);
+    return request.method === "GET" ? item(request) : respond(request);
+  };
+  cleanup.defer(() => { globalThis.fetch = systemFetch; });
   const open = async () => {
     const capability = await createQueryCapability({
       corpus, downloads_root: join(home, "query"), uncertain_root: join(home, "runs"),
       credentials: { acquire: async (resource) => { acquired.push(resource); return acquire(resource); } },
       upstream_tools: { call: async (request, signal) => { calls.push(request); return answer(request, signal); } },
-      fetch: async (url, init) => {
-        const request = { url: String(url), method: init.method, headers: new Headers(init.headers), body: init.body === undefined ? undefined : JSON.parse(init.body), signal: init.signal };
-        requests.push(request);
-        return request.method === "GET" ? item(request) : respond(request);
-      },
     });
     cleanup.defer(() => capability.close());
     return capability;
   };
   const capability = await open();
-  const run = (language, query, more = {}, signal) => capability.run({ language, ...ids, query, ...more }, context, signal);
-  const read = (result, more = {}, as = context) => capability.read({ result, ...more }, as);
+  const run = (language, query, more = {}, signal = new AbortController().signal) => capability.run({ language, ...ids, query, ...more }, context, signal);
+  const read = (result, more = {}, as = context) => capability.read({ result, ...more }, as, new AbortController().signal);
   return { home, cleanup, open, capability, run, read, calls, requests, acquired };
 }

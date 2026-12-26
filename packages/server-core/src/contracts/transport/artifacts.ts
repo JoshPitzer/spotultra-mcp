@@ -8,17 +8,17 @@ import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import type { ContractLimits } from "../validation/options.js";
 
-export function isPrivateArtifactFilename(value: unknown, explicitLimits?: Pick<ContractLimits, "maxPrivateFilenameLength">): value is string {
-  const maximum = explicitLimits?.maxPrivateFilenameLength;
-  return maximum !== undefined && typeof value === "string"
+export function isPrivateArtifactFilename(value: unknown, explicitLimits: Pick<ContractLimits, "maxPrivateFilenameLength">): value is string {
+  const maximum = explicitLimits.maxPrivateFilenameLength;
+  return typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_filename.test(value)
     && !value.includes(shared.paths.parent_segment);
 }
 
-export function isPrivateArtifactMediaType(value: unknown, explicitLimits?: Pick<ContractLimits, "maxPrivateMediaTypeLength">): value is string {
-  const maximum = explicitLimits?.maxPrivateMediaTypeLength;
-  return maximum !== undefined && typeof value === "string"
+export function isPrivateArtifactMediaType(value: unknown, explicitLimits: Pick<ContractLimits, "maxPrivateMediaTypeLength">): value is string {
+  const maximum = explicitLimits.maxPrivateMediaTypeLength;
+  return typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_media_type.test(value);
 }

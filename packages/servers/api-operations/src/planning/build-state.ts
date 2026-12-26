@@ -66,7 +66,7 @@ export class PlanFeedback {
   removeAt(index: number): void { this._questions.splice(index, 1); }
   replaceAt(index: number, question: Question): void { this._questions[index] = question; }
 
-  block(key: string, reason: string, detail: string): void {
-    this._blocked.push({ ref: key, reason, detail });
+  block(key: string, detail: string): void {
+    this._blocked.push({ ref: key, detail });
   }
 }

@@ -45,7 +45,7 @@ export interface RunDisk {
   read(id: string, entry: ReadRecord): Promise<void>;
   tokens(id: string, tokens: ReadonlyMap<string, RecordToken>): Promise<void>;
   progress(id: string, line: ProgressLine): Promise<void>;
-  remove(id: string, expiredAt?: number): Promise<void>;
+  remove(id: string, expiredAt: number): Promise<void>;
   records(): Promise<readonly RunRecord[]>;
   load(id: string): Promise<SavedRun | undefined>;
   hold(id: string): Promise<boolean>;

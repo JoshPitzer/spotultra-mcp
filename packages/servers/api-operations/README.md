@@ -11,7 +11,7 @@ The corpus is the only operation format. An operation is identified by `<plane-d
 - `downloads_root`: the absolute path of the folder where operation responses are saved.
 - `files_root` (optional): the default folder for files sent in a request body, in which a relative path is looked up. A full path is read where the file is, with or without this folder.
 - `runs_root` (optional): the folder that holds this server's runs (`spotultra-data/runs/api-operations`).
-- `invocation`, `credentials` and an optional `fetch`.
+- `invocation` and `credentials`.
 
 `createApiOperationsServer` registers the ten tools declared in `config/tools.json`. `operation_search`, `operation_hierarchy`, `operation_describe`, and `operation_form` discover operations offline. `operation_call` executes reads. A standalone write is composed with `operation_compose`, reviewed, and sent once with `operation_send`. Requests are never automatically replayed. `operation_result` reads a saved response through its result handle.
 

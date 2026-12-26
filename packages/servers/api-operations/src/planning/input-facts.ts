@@ -86,7 +86,7 @@ export function filterText(filter: MatchFilter, source: IdentitySource, match: R
 }
 
 export function baseInput(context: StepContext, member: ValueMember, required: boolean, state: InputState, extra: Partial<PlanInput> = {}): PlanInput {
-    const deprecated = context.form.deprecated?.(member[KEYS.member]);
+    const deprecated = context.form.deprecated(member[KEYS.member]);
     return { ref: ref(context.key, member[KEYS.member]), step: context.key, member: member[KEYS.member], kind: member[KEYS.kind], required, state, ...(deprecated === undefined ? {} : { deprecated }), ...extra };
   }
 

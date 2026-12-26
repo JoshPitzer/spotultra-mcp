@@ -23,7 +23,7 @@ async function readJson(read: CorpusTextReader, path: string): Promise<unknown> 
 
 export async function corpusRevision(read: CorpusTextReader): Promise<CorpusRevision> {
   const index = await readJson(read, shared.corpus.inventory_index);
-  let references: ReturnType<typeof inventoryOf> = [];
+  let references: ReturnType<typeof inventoryOf>;
   try { references = inventoryOf(index as InventoryIndex); }
   catch { references = []; }
   const operations = references.map((reference) => corpusFile(reference.provider, reference.reference_id)).sort();

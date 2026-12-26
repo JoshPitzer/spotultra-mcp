@@ -9,7 +9,7 @@ import type { ValueMember } from "./types.js";
 
 const { addresses, errors: { misplaced: text } } = sourcesConfig;
 
-export interface MisplacedInput {
+interface MisplacedInput {
   readonly member: string;
   readonly correction: string;
 }

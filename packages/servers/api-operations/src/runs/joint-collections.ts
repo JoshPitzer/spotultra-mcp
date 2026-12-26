@@ -33,7 +33,7 @@ export function jointCollectionItems(refs: readonly string[], selections: Readon
       const selection = selections.get(ref)!;
       const group = indices.get(ref)!.get(key) ?? [];
       batches.set(ref, {
-        ...selection, indices: group.map((index) => selection.indices?.[index] ?? index), records: group.map((index) => selection.records[index]),
+        ...selection, indices: group, records: group.map((index) => selection.records[index]),
         identities: group.map((index) => selection.identities[index]!), names: group.map((index) => selection.names[index]!),
         ...(outer ? { owners: group.map(() => outer) } : {}),
       });

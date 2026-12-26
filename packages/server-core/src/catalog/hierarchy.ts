@@ -16,7 +16,7 @@ function counts(entries: readonly CatalogEntry[]): JsonObject {
   return { operation_count: entries.length - retired - deprecated, ...(retired === 0 ? {} : { retired_count: retired }), ...(deprecated === 0 ? {} : { deprecated_count: deprecated }) };
 }
 
-export function catalogHierarchy(entries: readonly CatalogEntry[], filters?: CatalogFilters): JsonObject {
+export function catalogHierarchy(entries: readonly CatalogEntry[], filters: CatalogFilters): JsonObject {
   const selected = filterCatalog(entries, filters);
   return {
     total: selected.length,

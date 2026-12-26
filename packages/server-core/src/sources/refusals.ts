@@ -11,7 +11,7 @@ export function serviceRefusalValues(layer: ValueSourceLayer, id: string): reado
   return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
 }
 
-export interface MemberRefusal {
+interface MemberRefusal {
   readonly value: JsonValue;
   readonly correction: string;
 }

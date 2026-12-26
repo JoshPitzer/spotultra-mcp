@@ -61,7 +61,6 @@ export function errorFields(response: LifecycleResponse, maxDepth: number, selec
 
 function bodyText(response: LifecycleResponse): string {
   if ("raw_text" in response && typeof response.raw_text === "string") return response.raw_text;
-  if (typeof response.body === "string") return response.body;
   if (response.body instanceof Uint8Array) return new TextDecoder(shared.text.decoder_label).decode(response.body);
   return "";
 }

@@ -4,7 +4,7 @@ import { retiredError } from "../catalog/retired.js";
 import type { CatalogEntry, OperationCatalog } from "../catalog/index.js";
 import { resolveRequestSlots } from "../requests/index.js";
 import { createOperationExecutor as assembleExecutor, createOperationResolver, executorSettings } from "../execution/index.js";
-import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
+import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationSpool } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { conditionalEncodings, isLoaded, misplacedRefusal, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
@@ -19,16 +19,12 @@ interface CorpusExecutorInput {
   readonly downloads_root: string;
   readonly uncertain_root?: string;
   readonly files_root?: string;
-  readonly files?: OperationFileReader;
   readonly spool?: OperationSpool;
   readonly credentials: OperationCredentialSource;
   readonly bindings?: NonNullable<OperationExecutorInput["bindings"]>;
-  readonly lifecycle?: OperationExecutorInput["lifecycle"];
-  readonly fetch?: typeof fetch;
-  readonly sleep?: OperationExecutorInput["sleep"];
 }
 
-export function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
+function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
   return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(input.limits, input.now), createUncertainWrites(uncertainRoot));
 }
 
@@ -53,7 +49,7 @@ function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput,
 export async function corpusRequestInputs(catalog: OperationCatalog, entry: CatalogEntry) {
   const resolver = createOperationResolver(corpusSettings(catalog));
   const operation = await resolver.load(entry.provider, entry.reference_id);
-  const slots = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, entry.fixed_query);
+  const slots = resolveRequestSlots(operation.contract, operation.enums, entry.fixed_query);
   const wrappers = (operation.contract.requiredWrappers ?? [])
     .filter(wrapper => wrapper.when === contractsConfig.grammar.required_wrapper_when.always)
     .map(wrapper => shared.addresses.locations.body + shared.addresses.location_separator + wrapper.path);
@@ -65,10 +61,9 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
   return createOperationExecutor({
     ...corpusSettings(catalog),
     diagnostics: input.corpus.diagnostics,
-    ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
-    files: input.files ?? createFileReader(input.files_root),
+    files: createFileReader(input.files_root),
     ...(input.spool === undefined ? {} : { spool: input.spool }),
     encodings: (id) => conditionalEncodings(sources, id),
     refusalValues: (id) => serviceRefusalValues(sources, id),
@@ -81,7 +76,5 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
       return misplacedRefusal(values, isLoaded(loaded) ? loaded.document.members : [], runParameters(contract.sourceDocument));
     },
     ...(input.bindings === undefined ? {} : { bindings: input.bindings }),
-    ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
-    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   }, input.uncertain_root);
 }

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadLongRunningPolicy } from "../dist/src/assembly/long-running.js";
-import { loadOperationContractJson, loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
+import { loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { Agent } from "undici";
 import { readFile } from "node:fs/promises";
 import test, { after } from "node:test";
@@ -188,7 +189,7 @@ test("accepted polling and throttled reads wait for each service interval withou
       requests.push({ method: init.method, path: new URL(url).pathname, time });
       return responses.shift();
     },
-  }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, dispatcher);
+  }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, () => dispatcher);
   const request = { method: "POST", url: `${origin}/v1/workspaces/a/notebooks/b/getDefinition`, headers: {} };
   const response = await dispatch(request);
   const result = await pollLongRunningOperation({
@@ -229,7 +230,7 @@ test("the loader rejects repeated tracking keys even when the last value is vali
     const duplicate = json.replace(token, token + value + "," + token);
     assert.notEqual(duplicate, json);
     assert.deepEqual(JSON.parse(duplicate), JSON.parse(json));
-    assert.throws(() => load(duplicate), { code: "invalid_contract" });
+    assert.throws(() => load(duplicate), { message: "Operation contract is invalid" });
   }
 });
 

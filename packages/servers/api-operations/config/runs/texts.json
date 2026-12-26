@@ -31,8 +31,7 @@
   "files_unavailable": "The files named could not be read.",
   "empty_set": [
     "No records of ",
-    " satisfy the stated conditions, so nothing was sent.",
-    ""
+    " satisfy the stated conditions, so nothing was sent."
   ],
   "pending_value": [
     "{",
@@ -291,8 +290,7 @@
   ],
   "shared_limit_reached": [
     "The other inputs that share the limit of ",
-    " elements per request already use it, so no element of the set fits a request.",
-    ""
+    " elements per request already use it, so no element of the set fits a request."
   ],
   "not_listed": [
     " ",

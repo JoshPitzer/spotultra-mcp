@@ -24,13 +24,13 @@ function corpusPath(...segments: string[]): string {
   return segments.join(shared.paths.separator);
 }
 
-function unavailable(code: string, reason: string, rulesFile: string): ValueSourceLayer {
-  return Object.freeze({ status: statuses.unavailable, code, reason, rules_file: rulesFile, failures: [], operation: () => undefined });
+function unavailable(code: string, reason: string): ValueSourceLayer {
+  return Object.freeze({ status: statuses.unavailable, code, reason, failures: [], operation: () => undefined });
 }
 
 async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
   const file = corpusPath(operation.id, layout.operation_document);
-  const failure = (parts: readonly string[], detail: string): ValueSourceFailure => ({ id: operation.id, file, problem: interleave(parts, [detail]) });
+  const failure = (parts: readonly string[], detail: string): ValueSourceFailure => ({ id: operation.id, problem: interleave(parts, [detail]) });
   const acquired = await acquireSource(read, file, layout.file_max_bytes);
   if (acquired.kind === "missing") return failure(errors.operation.missing, file);
   if (acquired.kind === "unreadable") return failure(errors.operation.unreadable, file);
@@ -53,13 +53,13 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
 export async function loadValueSources(read: ValueSourceReader, operations: readonly ValueSourceOperation[]): Promise<ValueSourceLayer> {
   const rulesFile = corpusPath(layout.rules_file);
   const acquired = await acquireSource(read, rulesFile, layout.file_max_bytes);
-  if (acquired.kind === "missing") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_missing, [rulesFile]), rulesFile);
-  if (acquired.kind === "unreadable") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
+  if (acquired.kind === "missing") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_missing, [rulesFile]));
+  if (acquired.kind === "unreadable") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]));
   const { content, value: rules } = acquired;
   const violations = shapeViolations(rules, shape.root_shapes.rules, layout.max_violations_per_file);
   const documentName = (rules as Readonly<Record<string, unknown>>)[KEYS.document];
   if (violations.length || documentName !== shape.documents.rules) {
-    return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_shape, [rulesFile, violations.join(errors.violations.separator)]), rulesFile);
+    return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_shape, [rulesFile, violations.join(errors.violations.separator)]));
   }
   const loaded = await mapBounded(operations, layout.read_concurrency, (operation) => loadOperation(read, operation));
   const byId = new Map(loaded.map((entry) => [entry.id, entry]));

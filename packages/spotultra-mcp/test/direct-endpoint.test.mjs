@@ -34,7 +34,7 @@ function folderOf(configuration) {
 }
 
 async function started(t, configuration) {
-  const application = await createApplication(configuration);
+  const application = await createApplication(configuration, async () => configuration);
   t.after(() => application.close());
   return application;
 }
@@ -88,7 +88,7 @@ async function deadProcess() {
 
 test("the CLI server's direct endpoint opens with the application, is written to a file only the user can read on every platform, serves the CLI tools to the key in that file, and is removed at close", async (t) => {
   const configuration = await configured(t);
-  const application = await createApplication(configuration);
+  const application = await createApplication(configuration, async () => configuration);
   let closed = false;
   t.after(() => closed ? undefined : application.close());
   const folder = folderOf(configuration);

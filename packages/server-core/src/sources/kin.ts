@@ -29,7 +29,6 @@ interface KinWhere {
 interface KinValue {
   readonly from: JsonValue;
   readonly to: JsonValue;
-  readonly evidence: string;
 }
 
 interface KinMember {
@@ -40,7 +39,6 @@ interface KinMember {
 
 interface KinWrite {
   readonly operation: string;
-  readonly evidence: string;
 }
 
 export interface KinDeclaration {

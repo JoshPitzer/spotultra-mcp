@@ -10,7 +10,7 @@ after(() => dispatcher.close());
 function setup({ fetch, credentials, limits = {} } = {}) {
   const observation = { attempted: 0, successful_write_response: false, downloads: [] };
   const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits, fetch };
-  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, dispatcher) };
+  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, () => dispatcher) };
 }
 const request = { method: "POST", url: "https://api.example/items", headers: {}, body: "{}" };
 
@@ -67,10 +67,10 @@ test("download ownership detaches caller cancellation and forwards stream cancel
   assert.equal(heldBody(new Response(null)), null);
 });
 
-test("body limits and HEAD suppression cancel bodies after recording response status", async () => {
+test("an invalid content length and HEAD suppression cancel bodies after recording response status", async () => {
   for (const head of [false, true]) {
     let cancelled = false;
-    const state = setup({ limits: { response_max_bytes: 1 }, fetch: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { headers: { "content-length": "2" } }) });
+    const state = setup({ fetch: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { headers: { "content-length": head ? "2" : "invalid" } }) });
     const pending = state.dispatch({ ...request, method: head ? "HEAD" : "POST" });
     if (head) assert.equal((await pending).body, null);
     else await assert.rejects(pending, { code: "api_response_too_large" });

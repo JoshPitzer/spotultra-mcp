@@ -24,7 +24,6 @@ export const effects = catalogConfig.effects as Named<StepEffect>;
 export const valueKinds = named<ValueKind>(vocabularies.kind);
 export const absenceRules = named<AbsenceRule>(vocabularies.when_absent);
 export const matchAbsenceRules = named<MatchAbsenceRule>(vocabularies.match_absent);
-export const blockedReasons = codes.blocked;
 export const choiceRules = named<ChoiceRule>(vocabularies.choose);
 export const groupRules = contractsConfig.grammar.member_group_choose as Named<GroupRule>;
 export const ownerships = named<BranchOwnership>(vocabularies.ownership);

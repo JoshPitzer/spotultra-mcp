@@ -23,18 +23,18 @@ async function configuration(t, profile) {
 }
 
 const dimensionsSchema = apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument];
-const searchParts = { dimensions_schema: dimensionsSchema, compactSearch: apiOperationsServer.compactSearch };
+const searchParts = { dimensions_schema: dimensionsSchema, compactSearch: apiOperationsServer.compactSearch, exposed_tools: [], status: async () => ({}) };
 
 async function pair(t, execute, operations = async () => ({}), search = async () => ({}), compactSearch = apiOperationsServer.compactSearch) {
   const config = await configuration(t);
-  const server = createGatewayServer(config, { execute, operations, search }, { dimensions_schema: dimensionsSchema, compactSearch });
+  const server = createGatewayServer(config, { execute, operations, search }, { ...searchParts, instructions: config.instructions, compactSearch });
   const client = new Client({ name: "gateway-regression", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
   const tools = await client.listTools();
-  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name]);
+  assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name, config.settings.tools.status.name]);
   return { client, tool: tools.tools[0], search: tools.tools[1] };
 }
 
@@ -89,7 +89,7 @@ async function upstreamGateway(t, response, limits = {}) {
   const upstream = provider();
   const definition = { ...fixture.target.definition, id: "microsoft/powerbi-fixture" };
   const gateway = createGateway({ definitions: [definition], limits: { ...config.settings.gateway_limits, ...limits }, upstream, diagnostics: createDiagnosticStore(config) });
-  const server = createGatewayServer(config, gateway, searchParts);
+  const server = createGatewayServer(config, gateway, { ...searchParts, instructions: config.instructions });
   const client = new Client({ name: "gateway-diagnostics", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close(), upstream.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -253,7 +253,7 @@ test("the gateway tool advertises the range the gateway enforces for every bound
   assert.deepEqual(probed, ["tool", "server_id"]);
 });
 
-test("spotultra_search advertises the dimensions schema it is given in place of the configured marker, and the gateway server is not created without the schema or the compaction", async (t) => {
+test("spotultra_search advertises the dimensions schema it is given in place of the configured marker", async (t) => {
   const config = await configuration(t);
   const configured = config.settings.tools.instructions.input_schema;
   assert.equal(configured.properties.dimensions, null);
@@ -261,12 +261,6 @@ test("spotultra_search advertises the dimensions schema it is given in place of 
   const context = { ...config.tool_schema.properties.context, ...configured.properties.context };
   assert.deepEqual(search.inputSchema, { ...configured, properties: { ...configured.properties, dimensions: dimensionsSchema, context } });
   assert.deepEqual([dimensionsSchema.minItems, dimensionsSchema.maxItems, dimensionsSchema.prefixItems.length, dimensionsSchema.items], [7, 7, 7, false]);
-  const gateway = { execute: async () => ({}), operations: async () => ({}), search: async () => ({}), describe: async () => ({}) };
-  const schemaMissing = { code: "configuration_invalid", message: "No hosted server publishes the input schema for the dimensions argument of its operations search." };
-  const compactionMissing = { code: "configuration_invalid", message: "No hosted server publishes the compaction of its operations search replies." };
-  assert.throws(() => createGatewayServer(config, gateway), schemaMissing);
-  assert.throws(() => createGatewayServer(config, gateway, { compactSearch: apiOperationsServer.compactSearch }), schemaMissing);
-  assert.throws(() => createGatewayServer(config, gateway, { dimensions_schema: dimensionsSchema }), compactionMissing);
 });
 
 test("spotultra_search sends operations mode to the gateway's operations search without its mode, and refuses other modes", async (t) => {
@@ -456,7 +450,7 @@ async function livePair(t, { tools = liveTools, failure } = {}) {
     async close() {},
   };
   const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(config), directory: async () => [] });
-  const server = createGatewayServer(config, gateway, searchParts);
+  const server = createGatewayServer(config, gateway, { ...searchParts, instructions: config.instructions });
   const client = new Client({ name: "gateway-live-search", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

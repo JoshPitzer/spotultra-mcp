@@ -104,7 +104,7 @@ export class RunSelectionLookup {
     const dropped = read.records.length - kept.length;
     if (dropped === 0) return read;
     this.run.notes.push(duplicatesExplanation(source[KEYS.collection], dropped, unkeyed));
-    return { ...read, records: kept, duplicates: dropped };
+    return { ...read, records: kept };
   }
 
   async recordValues(step: PlanStep, source: IdentitySource, record: unknown, item?: RunItemView, known?: KnownValues): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {

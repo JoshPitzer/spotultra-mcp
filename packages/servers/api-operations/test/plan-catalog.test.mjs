@@ -103,7 +103,7 @@ test("lists carry only their conditions and child lists: the condition forms the
 });
 
 test("an enumeration repeated in lists is sent once under values, each condition names its key, and resolving gives back every value", () => {
-  const type = { values: ["Report", "SemanticModel"], meanings: { SemanticModel: ["dataset"] } };
+  const type = { values: ["Report", "SemanticModel"] };
   const state = { values: ["Active", "Removed"] };
   const lists = {
     a: { list: "A", conditions: [{ member: "type", compare: "fixed_values", ...type }, { member: "state", compare: "fixed_values", ...state }] },
@@ -118,7 +118,6 @@ test("an enumeration repeated in lists is sent once under values, each condition
   const [child] = rowsOf(shown.b.child_lists);
   assert.deepEqual([child.member, child.list, child.conditions], ["x/1", "X", 1]);
   assert.deepEqual(rowsOf(child.expanded.conditions).map((row) => values[row.values]), [type.values]);
-  assert.doesNotMatch(JSON.stringify(shown), /meanings|dataset/u);
   const single = new ReplyForms();
   listsView({ a: lists.a }, undefined, single);
   assert.deepEqual(Object.keys(single.toJson().values), ["v1", "v2"]);

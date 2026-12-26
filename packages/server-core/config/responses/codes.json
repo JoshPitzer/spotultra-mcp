@@ -1,12 +1,10 @@
 {
   "refusals": {
-    "invalid_operation_contract": "invalid_operation_contract",
     "invalid_projection_request": "invalid_projection_request",
     "path_not_selectable": "path_not_selectable",
     "response_contract_violation": "response_contract_violation",
     "projection_too_large": "projection_too_large",
-    "no_selectable_response_paths": "no_selectable_response_paths",
-    "binary_response_not_inline": "binary_response_not_inline"
+    "no_selectable_response_paths": "no_selectable_response_paths"
   },
   "outcomes": {
     "projected": "projected",

@@ -7,7 +7,7 @@ import { errors } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const path = shared.corpus.cli_deployment;
 const document = JSON.parse(await corpus.catalog.readText(path, shared.limits.contract_max_bytes));
 const invalid = { code: errors.deploy_policy_invalid.code };

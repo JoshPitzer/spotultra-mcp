@@ -23,7 +23,7 @@ export function issueToken(): string {
   return randomHex(executionConfig.tickets.token_bytes);
 }
 
-export function createTicketStore<T>(input: { readonly ttl_ms: number | undefined; readonly max_entries: number | undefined; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
+export function createTicketStore<T>(input: { readonly ttl_ms: number | undefined; readonly max_entries: number | undefined; readonly now?: () => number }): TicketStore<T> {
   const ttl = input.ttl_ms;
   const capacity = input.max_entries;
   if (ttl !== undefined && (!Number.isSafeInteger(ttl) || ttl < 1) || capacity !== undefined && (!Number.isSafeInteger(capacity) || capacity < 1)) throw new Error(codes.ticket_settings_invalid);
@@ -34,7 +34,6 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number | undefine
     const entry = entries.get(token);
     if (entry?.expiry) clearTimeout(entry.expiry.timer);
     entries.delete(token);
-    if (entry) input.dispose?.(entry.value);
   }
   function prune(now: number): void {
     for (const [token, entry] of entries) if (entry.expiry && entry.expiry.at <= now) remove(token);
@@ -58,7 +57,7 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number | undefine
         const now = clock();
         if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + ttl)) throw new Error(codes.ticket_clock_invalid);
         prune(now);
-        expiry = { at: now + ttl, timer: setTimeout(() => { if (!closed) prune(clock()); }, ttl).unref() };
+        expiry = { at: now + ttl, timer: setTimeout(() => { prune(clock()); }, ttl).unref() };
       }
       while (capacity !== undefined && entries.size >= capacity) {
         const oldest = entries.keys().next().value;

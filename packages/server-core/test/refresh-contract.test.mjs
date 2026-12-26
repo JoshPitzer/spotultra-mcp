@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const root = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
@@ -41,7 +42,7 @@ test("the contract loader rejects mixed declarations, wrong roles and malformed 
   ]) {
     const contract = read(id);
     change(contract.refresh);
-    assert.throws(() => load(JSON.stringify(contract)), { code: "invalid_contract" }, String(change));
+    assert.throws(() => load(JSON.stringify(contract)), { message: "Operation contract is invalid" }, String(change));
   }
 });
 
@@ -52,6 +53,6 @@ test("a repeated refresh key cannot mask a different value", () => {
     const duplicate = json.replace(token, token + "null," + token);
     assert.notEqual(duplicate, json);
     assert.deepEqual(JSON.parse(duplicate), JSON.parse(json));
-    assert.throws(() => load(duplicate), { code: "invalid_contract" });
+    assert.throws(() => load(duplicate), { message: "Operation contract is invalid" });
   }
 });

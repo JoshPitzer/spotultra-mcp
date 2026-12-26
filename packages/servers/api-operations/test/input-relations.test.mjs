@@ -1,3 +1,4 @@
+import { planningForm } from "./support/planning-form.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PlanInputPlanner } from "../dist/src/planning/build-inputs.js";
@@ -20,7 +21,7 @@ test("deferred qualifiers run after set resolution and append questions in membe
   ];
   const context = {
     key: "g1", operation: { id: "fixture/1", name: "Fixture" },
-    loaded: { document: { members } }, form: { slot_keys: new Set(members.map((member) => member.member)), server_keys: new Set() },
+    loaded: { document: { members } }, form: planningForm({ slot_keys: new Set(members.map((member) => member.member)) }),
     bound: new Map(), depth: 0,
   };
   await planner.members(context);

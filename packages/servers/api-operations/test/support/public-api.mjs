@@ -1,5 +1,5 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../../dist/src/index.js";
+import { createApiOperationsServer } from "../../dist/src/server/index.js";
 
 export async function connectApiOperations(t, api, identity) {
   const server = createApiOperationsServer(api);

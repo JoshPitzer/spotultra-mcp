@@ -135,7 +135,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
       fail();
     }
   }
-  const { selectablePaths, credentialMaterialWithheld } = compileResponseVariantPaths(responseVariants);
+  const { selectablePaths } = compileResponseVariantPaths(responseVariants);
 
   const requestCredentialPaths = compileRequestCredentialPaths(
     pathParameters,
@@ -205,7 +205,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     concurrency,
   );
 
-  const recovery = compileRecovery(responseVariants, pathParameters, method, explicitRead);
+  const recovery = compileRecovery(responseVariants, pathParameters, method);
   const sourceDocument = freezeSourceDocument(context, input);
   const selector = sourceDocument[KEYS.selector];
   if (selector !== undefined && !validSelector(selector)) fail();
@@ -248,6 +248,5 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     ...(requestCredentialPaths.unsupported.length === 0 ? {} : { unsupportedCredentialInputs: requestCredentialPaths.unsupported }),
     ...(sqlTokenFields.length === 0 ? {} : { sqlTokenFields }),
     ...(requestCredentialPaths.conditional.length === 0 ? {} : { conditionalCredentialInputPaths: requestCredentialPaths.conditional }),
-    ...(credentialMaterialWithheld.length === 0 ? {} : { credentialMaterialWithheld }),
   });
 }

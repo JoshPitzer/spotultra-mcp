@@ -11,7 +11,7 @@ export function classifyGitFailure(settings: CorpusSettings, output: string, tim
 export class GitUnavailable extends Error {}
 
 export class GitFailure extends Error {
-  constructor(readonly output: string, readonly timed_out: boolean, readonly reason: CorpusGitFailureReason = timed_out ? dataConfig.corpus.reasons.timeout as CorpusGitFailureReason : dataConfig.corpus.reasons.other as CorpusGitFailureReason) {
+  constructor(readonly output: string, readonly timed_out: boolean) {
     super(output);
   }
 }
@@ -27,7 +27,7 @@ export class CorpusRefusal extends Error {
 }
 
 export class CorpusRetrievalFailure extends CorpusRefusal {
-  constructor(override readonly key: "retrieve_failed" | "fetch_failed" | "check_failed", values: CorpusValues, readonly failure: GitFailure, details: JsonObject = {}, readonly reason: CorpusGitFailureReason = failure.reason) {
+  constructor(override readonly key: "retrieve_failed" | "fetch_failed" | "check_failed", values: CorpusValues, readonly failure: GitFailure, details: JsonObject, readonly reason: CorpusGitFailureReason) {
     super(key, values, details);
   }
 

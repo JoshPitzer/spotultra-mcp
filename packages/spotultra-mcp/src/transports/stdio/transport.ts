@@ -44,7 +44,6 @@ export class SpoolingStdioTransport implements Transport {
     let lines;
     try { lines = await this.reader.push(chunk); }
     catch (error) {
-      await this.reader.clear().catch(() => undefined);
       this.onerror?.(error instanceof Error ? error : new Error(String(error)));
       return;
     }

@@ -1,12 +1,15 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createCliRuntime } from "../../dist/src/runtime.js";
 import { createCliServer } from "../../dist/src/server/index.js";
-import { context, sleep } from "./config.mjs";
+import { context } from "./config.mjs";
 import { dataFolder } from "./fixtures.mjs";
+import { replaceFetch, replaceWaits } from "../../../../../test/support/process.mjs";
 
-export async function server(t, fake, { corpusRoot, folder, redact = (value) => value }) {
+export async function server(t, fake, { corpusRoot, folder, redact = (value) => value, waits = async () => {} }) {
+  replaceFetch(t, fake.fetch);
+  if (waits !== null) replaceWaits(t, waits);
   const data = folder ?? await dataFolder(t);
-  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact, fetch: fake.fetch, sleep });
+  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact });
   const client = new Client({ name: "cli-test", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = createCliServer(runtime);

@@ -1,17 +1,13 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import type { JsonObject } from "../shared/json.js";
 import { catalogConfig } from "./config.js";
-import { markerViews, parseMarker, type MarkedEntry, type MarkerRecord, type MarkerReplacement } from "./marker.js";
+import { markerViews, parseMarker, type MarkedEntry, type MarkerRecord } from "./marker.js";
 
 const { retired: settings } = catalogConfig;
 
 export type RetiredRecord = MarkerRecord;
 
 export interface RetiredView {
-  readonly removed_on: string | null;
-  readonly evidence: string;
-  readonly replaced_by?: readonly MarkerReplacement[];
-  readonly no_replacement?: { readonly reason: string };
   readonly message: string;
 }
 

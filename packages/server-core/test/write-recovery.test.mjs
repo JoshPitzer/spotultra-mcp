@@ -4,8 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { digestHex, executorSettings, loadOperationContractJson } from "../dist/src/index.js";
-import { createOperationExecutor } from "../dist/src/assembly/executor.js";
+import { digestHex, executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
+import { createOperationExecutor } from "./support/operation-executor.mjs";
 import { createDownloadWriter } from "../dist/src/storage/downloads.js";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
@@ -97,7 +98,7 @@ test("unsafe recovery declarations are refused by the contract loader", () => {
   ]) {
     const data = fixture();
     change(data);
-    assert.throws(() => loadOperationContractJson(JSON.stringify(data.start), executorSettings.contract), { name: "OperationContractError" });
+    assert.throws(() => loadOperationContractJson(JSON.stringify(data.start), executorSettings.contract), { message: "Operation contract is invalid" });
   }
 });
 

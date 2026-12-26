@@ -25,7 +25,6 @@ export interface RunReadMembers {
 
 interface RunRequestMembers {
   readonly run_id: string;
-  readonly plan_sha256: string;
   readonly start_token: string;
   readonly modes: RunModeMembers;
   readonly read: RunReadMembers;
@@ -34,7 +33,6 @@ interface RunRequestMembers {
 export const runReadMembers: RunReadMembers = argumentNames.read;
 export const runRequestMembers: RunRequestMembers = {
   run_id: argumentNames.run_id,
-  plan_sha256: argumentNames.plan_sha256,
   start_token: argumentNames.start_token,
   modes: argumentNames.modes,
   read: runReadMembers,

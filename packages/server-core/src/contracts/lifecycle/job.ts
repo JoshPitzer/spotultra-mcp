@@ -15,7 +15,7 @@ function field(context: ContractValidationContext, value: unknown): string {
   return name;
 }
 
-export type InputResolver = (address: string) => boolean;
+type InputResolver = (address: string) => boolean;
 
 function validateRun(context: ContractValidationContext, job: Record<string, unknown>, resolves: InputResolver): void {
   requireClosedKeys(job, CLOSED_KEYS.job_run);

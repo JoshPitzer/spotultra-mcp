@@ -83,7 +83,7 @@ export async function createWorkspace(step: StepContext): Promise<Final> {
       return completed(workspaceValues(id, found[fields.name] as string, false));
     }
     const answer = await sent(call, { display_name: displayName, capacity });
-    if (answer !== undefined && answer.ok && !answer.uncertain) {
+    if (answer !== undefined && answer.ok) {
       const created = await body(call, answer);
       const id = isObject(created) ? created[fields.id] : undefined;
       if (isObject(created) && typeof id === "string") {
@@ -97,7 +97,7 @@ export async function createWorkspace(step: StepContext): Promise<Final> {
     const again = "refused" in after ? [] : named(after.records, displayName, fields);
     const [match] = again;
     if (match !== undefined && again.length === 1) return completed(workspaceValues(match[fields.id] as string, match[fields.name] as string, lost));
-    if (lost || answer === undefined) return uncertain(stepError(errors.uncertain));
+    if (lost) return uncertain(stepError(errors.uncertain));
     return failed(failureOf(answer));
   });
 }

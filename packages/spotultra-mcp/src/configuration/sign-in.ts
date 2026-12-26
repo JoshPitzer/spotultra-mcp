@@ -7,7 +7,7 @@ import type { RuntimeSettings, SignInSettings } from "./types.js";
 
 const scopesMissing = configurationConfig.errors.scopes_missing;
 
-export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSettings["sign_in_scopes"]["modes"], apis: readonly PermissionApi[], lookup: readonly string[] = []): SignInSettings {
+export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSettings["sign_in_scopes"]["modes"], apis: readonly PermissionApi[], lookup: readonly string[]): SignInSettings {
   const named = settings.sign_in_scopes.modes[mode];
   const configured = settings.authentication.resources;
   if (named === undefined) {

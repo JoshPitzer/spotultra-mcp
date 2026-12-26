@@ -127,7 +127,7 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
       if (options.signal?.aborted) throw new OperationExecutorError(codes.operation_cancelled);
       const slice: MatchSlice = checkpoint ? { from: checkpoint } : {};
       const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
-        limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0, frame: reply,
+        limits: input.limits.projection, status, enums, frame: reply,
         ...(match === undefined ? {} : { match, matchSlice: slice }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
       });
       if (slice.verified) {

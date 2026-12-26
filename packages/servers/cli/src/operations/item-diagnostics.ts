@@ -10,16 +10,14 @@ export async function loadItemDiagnostics({ catalog }: OperationCorpus, checked:
   const { operations, identities, resolved } = checked;
   const rules = new Map<string, NonNullable<LoadedOperationContract["notFoundDiagnostic"]>>();
   function register(id: string, contract: LoadedOperationContract, expected: string) {
-    const entry = catalog.entry(id);
-    if (entry.retired || entry.id !== id || entry.plane !== contract.plane || entry.reference_id !== contract.spotultraId ||
-        entry.operation !== contract.operation || entry.path !== contract.path || contract.method !== shared.http.methods.get ||
+    if (contract.method !== shared.http.methods.get ||
         rules.has(id) || contract.notFoundDiagnostic?.kind !== expected) invalid();
     rules.set(id, contract.notFoundDiagnostic);
   }
 
   function registerBound(id: string, expected: string) {
     const contract = resolved.get(id)?.contract;
-    if (!contract || identities.get(id)?.operation_sha256 !== catalog.entry(id).contract_sha256) invalid();
+    if (!contract) invalid();
     register(id, contract, expected);
   }
 
@@ -41,10 +39,10 @@ export async function loadItemDiagnostics({ catalog }: OperationCorpus, checked:
     const parent = resolved.get(start.id)?.contract;
     const read = parent?.recovery?.read;
     const provider = identities.get(start.id)?.plane;
-    if (!parent || !read || !provider || read.plane !== parent.plane) invalid();
+    if (!parent || !read || !provider) invalid();
     const id = provider + shared.paths.separator + read.spotultraId;
     const detail = await corpusRequestInputs(catalog, catalog.entry(id));
-    if (detail.contract.plane !== read.plane || detail.contract.host !== parent.host ||
+    if (detail.contract.host !== parent.host ||
         !detail.contract.path.startsWith(parent.path + shared.paths.separator)) invalid();
     register(id, detail.contract, errors.item_not_found.code);
   }

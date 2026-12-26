@@ -13,7 +13,6 @@
     "lists": "lists",
     "default": "default",
     "list": "list",
-    "input": "input",
     "unused": "unused_answers",
     "questions": "questions",
     "forms": "forms",
@@ -92,14 +91,6 @@
   "own_list_separator": ":",
   "own_identity": "id",
   "own_member_separator": ".",
-  "condition_forms": {
-    "expressions": "expressions",
-    "absent": "absent",
-    "several_values": "several_values",
-    "fragment": "fragment",
-    "bounds": "bounds",
-    "child_list": "child_list"
-  },
   "element_forms": {
     "match": "match",
     "id": "id",
@@ -235,18 +226,12 @@
     "list": "list",
     "match": "match",
     "member": "member",
-    "deprecated": "deprecated",
-    "instruction": "instruction",
     "conditions": "conditions",
     "operators": "operators",
     "compare": "compare",
     "answer_forms": "answer_forms",
     "condition_dropped": [
-      "or_absent",
-      "groups",
-      "meanings",
       "deprecated_values",
-      "gap",
       "says"
     ],
     "expanded_kept": [

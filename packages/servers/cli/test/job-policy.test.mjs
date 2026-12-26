@@ -7,7 +7,7 @@ import { loadJobPolicy } from "../dist/src/operations/job-policy.js";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, server, tenant, writeJson } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const policy = await loadJobPolicy(corpus, checked);
 const run = checked.operations.run_job.workspace.id;
 const list = checked.operations.job_instances.workspace.id;

@@ -92,7 +92,7 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
   const paginationRaw = readOwnDataValue(obj, KEYS.pagination);
   let pagination: PaginationDeclaration | undefined;
   if (paginationRaw.present) {
-    if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !(method === METHODS.post && explicitRead)) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
+    if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !explicitRead) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
       fail();
     }
     const loadedPagination = loadPagination(context, paginationRaw.value, method);
@@ -117,7 +117,7 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
     if (
       !isPlainJsonObject(resultCollectionRaw.value) ||
       pagination !== undefined ||
-      (method !== METHODS.get && !(method === METHODS.post && explicitRead)) ||
+      (method !== METHODS.get && !explicitRead) ||
       lifecycle.kind !== LIFECYCLE.terminal ||
       root?.type !== TYPES.object
     ) {

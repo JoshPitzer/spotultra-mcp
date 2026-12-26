@@ -29,7 +29,7 @@ function isDotSegment(text: string): boolean {
 }
 
 export function composeRequest(input: ComposeRequestInput): ComposedOperationRequest {
-  const slots = resolveRequestSlots(input.contract, input.enums, input.raw, input.fixed_query);
+  const slots = resolveRequestSlots(input.contract, input.enums, input.fixed_query);
   const values = requestValues({ ...input, values: withSqlTokenSets(input.contract, input.values) }, slots);
   let path = input.contract.path;
   const query: [string, string][] = [];
@@ -48,7 +48,7 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
       const text = scalarText(found.value);
       const segments = input.contract.transport?.path_encoding?.[slot.name] === policy.path_encoding.segments;
       if (isDotSegment(text) || controlCharacters.test(text)) throw malformed(errors.path_invalid, slot.key, slot.name);
-      if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw malformed(errors.path_invalid, slot.key, slot.name);
+      if (segments && (text.includes(pathText.forbidden_text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw malformed(errors.path_invalid, slot.key, slot.name);
       path = path.replaceAll(pathText.placeholder_open + slot.name + pathText.placeholder_close, segments ? text.split(shared.paths.separator).map(encodeURIComponent).join(shared.paths.separator) : encodeURIComponent(text));
     } else if (slot.location === LOCATIONS.query) {
       if (Array.isArray(found.value)) {
@@ -68,10 +68,10 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
       } else addHeader(slot, slot.name, scalarText(found.value));
     }
   }
-  if (unresolvedPlaceholder.test(path) || path.includes(pathText.forbidden_text) || !path.startsWith(shared.paths.separator)) throw new RequestCompositionError(errors.path_invalid);
+  if (unresolvedPlaceholder.test(path)) throw new RequestCompositionError(errors.path_invalid);
   const base = requestOrigin(input.contract, slots, values);
   const url = new URL(path, base);
-  if (base.origin !== url.origin || url.username || url.password || url.hash) throw new RequestCompositionError(errors.origin_invalid);
+  if (base.origin !== url.origin || url.username || url.password) throw new RequestCompositionError(errors.origin_invalid);
   const grouped = new Map<string, string[]>();
   for (const [key, value] of query) grouped.set(key, [...(grouped.get(key) ?? []), value]);
   for (const [key, entries] of grouped) {
@@ -82,9 +82,7 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
   if (placeholderCount(url.href) > 0 || Object.values(headers).some((value) => placeholderCount(value) > 0)) placeholderRefused();
   const body = composeBody(input, slots, values);
   if (body.content_type) {
-    const existingName = Object.keys(headers).find((key) => key.toLowerCase() === shared.http.headers.content_type);
-    if (existingName && headers[existingName] !== body.content_type) throw new RequestCompositionError(errors.content_type_invalid);
-    if (!existingName) headers[outgoingHeaders.content_type] = body.content_type;
+    headers[outgoingHeaders.content_type] = body.content_type;
   }
   if (body.wire !== undefined) headers[outgoingHeaders.content_length] = String(typeof body.wire === "string" ? Buffer.byteLength(body.wire, textEncoding) : body.wire.byteLength);
   else if (input.contract.transport?.zero_content_length) headers[outgoingHeaders.content_length] = String(0);

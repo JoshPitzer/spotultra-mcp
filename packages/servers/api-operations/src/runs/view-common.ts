@@ -1,10 +1,10 @@
 import type { RunView, RunItemView, StateView } from "./state.js";
 import { conditionSays, conditionsView, setConditions, type ReadAs, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
-import { KEYS, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
+import { KEYS, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { selectionRefs, sourceRef, runsOnce, inputOf, planStep, readOnly } from "./run-facts.js";
+import { selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import type { PendingWrite, RecordRun, Returned, ReviewedWrite, ListRead, Selection } from "./types.js";
@@ -169,22 +169,22 @@ export function reviewedRecordRequest(run: RunView, write: ReviewedWrite, paging
   };
 }
 
-export function kinView(run: RunView, read: ListRead | undefined, selection?: Selection): JsonObject {
-  const verification = selection?.unverified?.length ? { unverified: json(selection.unverified), unverified_reason: texts.unverified_conditions } : {};
-  const uncertainty = selection?.undecided === undefined ? {} : { undecided: selection.undecided.length, undecided_names: capped(selection.undecided) };
-  if (read?.in_kind === undefined) return { ...verification, ...uncertainty };
-  const only = (selection?.records ?? []).map((record, index) => origin(run, record) === undefined ? undefined : selection!.names[index] ?? "").filter((name): name is string => name !== undefined);
+export function kinView(run: RunView, read: ListRead, selection: Selection): JsonObject {
+  const verification = selection.unverified?.length ? { unverified: json(selection.unverified), unverified_reason: texts.unverified_conditions } : {};
+  const uncertainty = selection.undecided === undefined ? {} : { undecided: selection.undecided.length, undecided_names: capped(selection.undecided) };
+  if (read.in_kind === undefined) return { ...verification, ...uncertainty };
+  const only = selection.records.map((record, index) => origin(run, record) === undefined ? undefined : selection.names[index] ?? "").filter((name): name is string => name !== undefined);
   const reports = run.recordRun === undefined ? read.in_kind : bytePage(capped(read.in_kind), pageBytes(run));
   return {
     ...verification, in_kind: json(reports), in_kind_complete: kinComplete(read),
     ...(reports.length < read.in_kind.length ? { in_kind_reports: read.in_kind.length } : {}),
-    ...(selection === undefined ? {} : { selected_in_kind_only: only.length, ...(only.length ? { in_kind_only_names: capped(only) } : {}) }),
+    selected_in_kind_only: only.length, ...(only.length ? { in_kind_only_names: capped(only) } : {}),
     ...uncertainty,
   };
 }
 
-export function outsideView(selection: Selection | undefined): JsonObject {
-  return selection?.outside_list === undefined ? {} : { outside_list: json(selection.outside_list) };
+export function outsideView(selection: Selection): JsonObject {
+  return selection.outside_list === undefined ? {} : { outside_list: json(selection.outside_list) };
 }
 
 export function withheldView(run: RunView): JsonObject {
@@ -200,7 +200,7 @@ function sentenceContext(run: RunView): SentenceContext {
 
 function absentSelected(selection: Selection, records: string, condition: SetCondition): string {
   const adds = excludesValues(condition.alternatives?.operator) || condition.or_absent === true || testReadings(condition).some((reading) => reading.kind === "absent");
-  if (!adds || condition.compare === compareModes.child_list) return "";
+  if (!adds) return "";
   const without = selection.records.filter((record) => memberValues(record, records, condition.member).every((value) => value === undefined || value === null)).length;
   return interleave(texts.condition_says.absent_count, [String(without), String(selection.records.length)]);
 }

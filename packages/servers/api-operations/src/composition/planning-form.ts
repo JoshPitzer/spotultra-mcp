@@ -1,4 +1,4 @@
-import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, runParameters, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
+import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, runParameters, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
 import { mapAllowedValue, type ChoiceScope, type DeclaredScope, type Fitted, type PlanningForm, type TakenValue, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -141,7 +141,7 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const descriptor = inList ? undefined : describedAt(at);
     if (key === undefined || descriptor === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
+    validateValue(value, descriptor, key, member, found);
     if (!found.length && descriptor.credential_input !== undefined && !credentialValueAccepted(descriptor, value)) found.push({ key, path: member, code: requestsConfig.violations.codes.credential_refused });
     return viewed(descriptor, member, found);
   };
@@ -151,7 +151,7 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const items = describedAt(at)?.items;
     if (key === undefined || items === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, items, key, member, found, executorSettings.limits.requests);
+    validateValue(value, items, key, member, found);
     return viewed(items, member, found);
   };
   const elementViolations = (member: string, value: JsonValue): readonly ValueViolation[] => {
@@ -160,7 +160,7 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const descriptor = (at?.within ?? []).filter((segment) => isArrayMember(segment)).length === 1 ? describedAt(at) : undefined;
     if (key === undefined || descriptor === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
+    validateValue(value, descriptor, key, member, found);
     return viewed(descriptor, member, found);
   };
   const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];

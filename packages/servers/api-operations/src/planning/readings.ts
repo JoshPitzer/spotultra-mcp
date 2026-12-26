@@ -23,7 +23,7 @@ const numeric: readonly string[] = [types.integer, types.number];
 const composite: readonly string[] = [types.object, types.array];
 
 function guarded({ form }: StepContext, member: string): boolean {
-  return form.credential?.(member) !== undefined || form.secretInput?.(member) !== undefined || form.sqlToken?.(member) !== undefined;
+  return form.credential(member) !== undefined || form.secretInput(member) !== undefined || form.sqlToken(member) !== undefined;
 }
 
 function readNumber(taken: TakenValue, value: JsonValue): JsonValue {
@@ -49,13 +49,13 @@ function readValue(taken: TakenValue | undefined, member: ValueMember, key: stri
 }
 
 function wrongType(context: StepContext, member: string, value: JsonValue): boolean {
-  return (context.form.violations?.(member, value) ?? []).some((violation) => violation.code === requestsConfig.violations.codes.wrong_type);
+  return context.form.violations(member, value).some((violation) => violation.code === requestsConfig.violations.codes.wrong_type);
 }
 
 function readStated(context: StepContext, member: ValueMember, key: string, answer: Answer, value: JsonValue): Answer {
   const name = member[KEYS.member];
   if (isArrayMember(name) || !wrongType(context, name, value)) return answer;
-  const read = readValue(context.form.taken?.(name), member, key, value);
+  const read = readValue(context.form.taken(name), member, key, value);
   return wrongType(context, name, read) ? answer : { ...answer, value: read, word: value };
 }
 
@@ -65,7 +65,7 @@ export function readAnswer(context: StepContext, member: ValueMember, key: strin
   const name = member[KEYS.member];
   if (given === undefined) return answer;
   if (member[KEYS.kind] === valueKinds.identity) {
-    const taken = context.form.taken?.(name);
+    const taken = context.form.taken(name);
     if (typeof given === "string" && uuidText.test(given) && (taken?.items ?? taken)?.format === shared.formats.names.uuid) return { id: given };
     return raw === undefined ? answer : formInvalid(key, reasons.record_forms, offeredMembers(matchNames(member[KEYS.source] as IdentitySource)));
   }
@@ -80,7 +80,7 @@ export function readList(key: string, members: readonly string[], answer: Answer
   const given = answer.raw ?? answer.value;
   const elements = Array.isArray(given) ? given : [given];
   if (elements.length > 0 && elements.every((element) => isObject(element) && Object.keys(element).length > 0)) return { elements: elements as Answer["elements"] & object };
-  return answer.elements === undefined ? formInvalid(key, reasons.list_form, offeredMembers(members)) : answer;
+  return formInvalid(key, reasons.list_form, offeredMembers(members));
 }
 
 function whole(value: JsonValue): boolean {
@@ -103,7 +103,7 @@ function isContent(value: JsonValue): boolean {
 
 export function readElements(context: StepContext, member: ValueMember, key: string, name: string, elements: NonNullable<Answer["elements"]>): ReadElements {
   const encoding = member[KEYS.encoded]?.[KEYS.as];
-  const taken = guarded(context, member[KEYS.member]) || member[KEYS.kind] === valueKinds.fixed_values ? undefined : context.form.taken?.(member[KEYS.member]);
+  const taken = guarded(context, member[KEYS.member]) || member[KEYS.kind] === valueKinds.fixed_values ? undefined : context.form.taken(member[KEYS.member]);
   let converted = false;
   const written: JsonValue[] = [];
   const stated = elements.map((element) => elementValue(element, name) as JsonValue | undefined);

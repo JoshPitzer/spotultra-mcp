@@ -6,8 +6,7 @@ import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
 import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
 import { UNLIMITED, validProjectionLimits } from "./budget.js";
-import { NORMALIZED_MATCHES } from "./match-normalization.js";
-import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
+import { utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
 import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
@@ -42,10 +41,6 @@ export function projectOperationResponse(
   request: unknown,
   runtime: ProjectionRuntimeOptions = {},
 ): ProjectionResult {
-
-  if (!hasLoaderProvenance(contract)) {
-    return refused(refusals.invalid_operation_contract);
-  }
   const limits = runtime.limits;
   if (!validProjectionLimits(limits)) {return refused(refusals.invalid_projection_request);}
   const normalized = normalizeProjectionRequest(request, limits);
@@ -67,7 +62,6 @@ export function projectOperationResponse(
 
   let matchMetadataResult: ProjectionMatchMetadata | undefined;
   if (runtime.match !== undefined) {
-    if (!NORMALIZED_MATCHES.has(runtime.match)) {return refused(refusals.invalid_projection_request);}
     try {
       const matched = scanResponseMatch(
         rawResponse,
@@ -90,7 +84,7 @@ export function projectOperationResponse(
     if (callerSelected.size !== 0) {
       return refused(refusals.invalid_projection_request);
     }
-    if (rawResponse !== null && rawResponse !== undefined) {
+    if (rawResponse !== null) {
       return deepFreeze({ outcome: outcomes.body_set_aside, data: null, truncated: [] as const });
     }
     return deepFreeze({ outcome: outcomes.no_content, data: null, truncated: [] as const });
@@ -101,14 +95,10 @@ export function projectOperationResponse(
     if (callerSelected.size !== 0) {
       return refused(refusals.invalid_projection_request);
     }
-    return rawResponse === undefined || rawResponse instanceof Uint8Array ? refused(refusals.binary_response_not_inline) : wholeBody(rawResponse, maxBytes, runtime);
+    return wholeBody(rawResponse, maxBytes, runtime);
   }
 
-  const trustedDefault = runtime.contractDefaultSelection === true && callerSelected.size === 0;
-
-  if (callerSelected.size === 0 && withheldPaths.length === 0 && !trustedDefault) {
-    return refused(refusals.invalid_projection_request);
-  }
+  const trustedDefault = callerSelected.size === 0;
 
   for (const path of callerSelected) {
     if (!activePaths.includes(path)) {
@@ -138,7 +128,6 @@ export function projectOperationResponse(
 
   const attempt = (itemLimit: number): ProjectionAttempt => {
     const ctx: ProjectionContext = {
-      limits,
       selected,
       withheld,
       nullableContainers,

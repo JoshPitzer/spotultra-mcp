@@ -4,6 +4,7 @@ import test from "node:test";
 import { createCorpusExecutor, loadOperationCorpus } from "@spotultra/server-core";
 import { createCliRuntime } from "../dist/src/runtime.js";
 import { context, corpusRoot, dataFolder, guid } from "./support/harness.mjs";
+import { replaceFetch } from "../../../../test/support/process.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const entry = corpus.catalog.entry("fabric/113");
@@ -20,7 +21,8 @@ async function setup(t) {
     signals.push(init.signal);
     return new Response(JSON.stringify({ id: workspace, displayName: "Sales", description: "", type: "Workspace" }), { headers: { "content-type": "application/json" } });
   };
-  const cli = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, credentials, invocation: async () => context, redact: (value) => value, fetch });
+  replaceFetch(t, fetch);
+  const cli = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, credentials, invocation: async () => context, redact: (value) => value });
   t.after(() => cli.close());
   const send = () => cli.environment.sessions.withSession(undefined, async ({ executor, context }) => {
     t.mock.method(executor, "close");
@@ -58,7 +60,7 @@ test("sequential CLI sessions alone share the runtime's pool while each executor
 for (const firstClosed of ["CLI runtime", "other executor"]) {
   test(`CLI pooling coexists with another executor when ${firstClosed} closes first`, async (t) => {
     const { cli, data, agents, fetch, send } = await setup(t);
-    const other = createCorpusExecutor({ corpus, downloads_root: data.downloads, credentials, fetch });
+    const other = createCorpusExecutor({ corpus, downloads_root: data.downloads, credentials });
     t.after(() => other.close());
     await send();
     const reply = await other.send(request, context);

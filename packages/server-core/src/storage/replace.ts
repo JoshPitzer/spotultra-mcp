@@ -10,9 +10,8 @@ const { errors, replace } = storageConfig;
 const segmentName = pattern(shared.patterns.safe_filename);
 
 export interface ReplacingWriter {
-  readonly root: string;
   path(location: readonly string[]): string;
-  write(location: readonly string[], content: string | Uint8Array | AsyncIterable<string | Uint8Array>): Promise<string>;
+  write(location: readonly string[], content: string | AsyncIterable<string | Uint8Array>): Promise<string>;
   clear(folder: readonly string[]): Promise<void>;
   remove(folder: readonly string[]): Promise<void>;
   make(folder: readonly string[]): Promise<string>;
@@ -28,16 +27,15 @@ function located(root: string, location: readonly string[]): string {
   return join(root, ...location);
 }
 
-async function* pieces(content: string | Uint8Array | AsyncIterable<string | Uint8Array>): AsyncIterable<string | Uint8Array> {
-  if (typeof content === "string" || content instanceof Uint8Array) yield content;
+async function* pieces(content: string | AsyncIterable<string | Uint8Array>): AsyncIterable<string | Uint8Array> {
+  if (typeof content === "string") yield content;
   else yield* content;
 }
 
 export function createReplacingWriter(root: string): ReplacingWriter {
   return Object.freeze({
-    root,
     path: (location: readonly string[]) => located(root, location),
-    async write(location: readonly string[], content: string | Uint8Array | AsyncIterable<string | Uint8Array>): Promise<string> {
+    async write(location: readonly string[], content: string | AsyncIterable<string | Uint8Array>): Promise<string> {
       const target = located(root, location);
       await mkdir(dirname(target), { recursive: true });
       const temporary = join(dirname(target), replace.temporary_prefix + randomHex(replace.temporary_bytes) + replace.temporary_suffix);

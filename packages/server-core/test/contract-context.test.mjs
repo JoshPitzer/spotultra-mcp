@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { consumeNode } from "../dist/src/contracts/validation/budget.js";
 import { createContractValidationContext, lifecyclePlanePermitted } from "../dist/src/contracts/validation/options.js";
 import { isPrivateArtifactFilename, isPrivateArtifactMediaType } from "../dist/src/contracts/transport/artifacts.js";
@@ -9,7 +10,7 @@ const options = (limits = {}, lifecyclePlanes) => ({
   limits: { ...executorSettings.contract.limits, ...limits },
   ...(lifecyclePlanes === undefined ? {} : { lifecyclePlanes }),
 });
-const invalid = (error) => error.code === "invalid_contract";
+const invalid = (error) => error.message === "Operation contract is invalid";
 
 test("node validators use independent explicit contexts and retain inclusive limits", async () => {
   const small = createContractValidationContext(options({ maxNodes: 1, maxDepth: 1 }));
@@ -46,16 +47,14 @@ test("per-load contexts freeze limits and nested plane snapshots without freezin
   assert.equal(lifecyclePlanePermitted(createContractValidationContext(options()), "fabric_core_lro", "PowerBI"), true);
 });
 
-test("context creation preserves invalid option error codes", () => {
+test("context creation preserves the invalid contract error for invalid options", () => {
   for (const input of [undefined, {}, { limits: null }, options({ maxNodes: 0 }), options({ maxDepth: 1.5 })]) {
     assert.throws(() => createContractValidationContext(input), invalid);
     assert.throws(() => loadOperationContractJson("{}", input), invalid);
   }
 });
 
-test("artifact predicates keep explicit-limit and missing-limit behavior outside loading", () => {
-  assert.equal(isPrivateArtifactFilename("file.txt"), false);
-  assert.equal(isPrivateArtifactMediaType("text/plain"), false);
+test("artifact predicates keep explicit-limit behavior outside loading", () => {
   assert.equal(isPrivateArtifactFilename("file.txt", { maxPrivateFilenameLength: 8 }), true);
   assert.equal(isPrivateArtifactFilename("file.txt", { maxPrivateFilenameLength: 7 }), false);
   assert.equal(isPrivateArtifactMediaType("text/plain", { maxPrivateMediaTypeLength: 10 }), true);

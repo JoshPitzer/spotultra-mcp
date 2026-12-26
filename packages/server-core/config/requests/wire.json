@@ -17,6 +17,6 @@
   },
   "policy": {
     "path_encoding": { "segments": "segments" },
-    "query_serialization": { "repeat": "repeat", "comma": "comma" }
+    "query_serialization": { "repeat": "repeat" }
   }
 }

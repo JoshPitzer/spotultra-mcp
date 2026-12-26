@@ -202,7 +202,7 @@ export class PlanSets {
     }
     const used = new Set(this._groups.flatMap((group) => group.flatMap((set) => [set.ref, set.source_ref ?? set.ref, ...(this._collections.get(set.ref) ?? [])])));
     for (const selection of this._selected) {
-      if (!used.has(selection.ref)) this.feedback.block(selection.ref, states.set, texts.selection_consumer_missing);
+      if (!used.has(selection.ref)) this.feedback.block(selection.ref, texts.selection_consumer_missing);
     }
     for (const step of this.graph.steps.values()) {
       if (step.role !== roles.lookup) continue;
@@ -219,7 +219,6 @@ export class PlanSets {
       const input = this.registry.byRef.get(step.serves!);
       if (input?.binding?.kind !== bindings.select || !this._listInputs.has(input.ref)) continue;
       const end = input.member.lastIndexOf(refs.array_marker);
-      if (end < 0) continue;
       const row = input.member.slice(0, end + refs.array_marker.length);
       if (!this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) {
         this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
@@ -276,7 +275,7 @@ export class PlanSets {
       if (!levels.length) continue;
       const depth = this.arrayDepth(input);
       const unfilled = levels.find((list, level) => level >= depth && !this.registry.inputs.some((other) => other.step === input.step && other !== input && other.member.startsWith(list) && this.arrayDepth(other) > level && levelsOf(other.member, marker) > level));
-      if (unfilled !== undefined) this.feedback.block(input.ref, input.kind, interleave(texts.blocked_unplaceable, [unfilled]));
+      if (unfilled !== undefined) this.feedback.block(input.ref, interleave(texts.blocked_unplaceable, [unfilled]));
     }
   }
 }

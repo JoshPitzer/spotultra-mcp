@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createCorpusExecutor, loadOperationCorpus } from "../dist/src/index.js";
+import { corpusExecutor } from "./support/corpus-executor.mjs";
+import { loadOperationCorpus } from "../dist/src/index.js";
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const read = (path) => readJson(new URL(path, import.meta.url));
@@ -25,7 +26,7 @@ async function send(t, { entry, contract }, body, mediaType, extra = {}) {
   const cleanup = new AsyncDisposableStack();
   t.after(() => cleanup.disposeAsync());
   cleanup.defer(() => rm(downloads, { recursive: true, force: true }));
-  const executor = createCorpusExecutor({ corpus, downloads_root: downloads, credentials: { acquire: async () => "token" }, fetch: async () => new Response(body, { status: 200, headers: { "content-type": mediaType } }) });
+  const executor = corpusExecutor(t, { corpus, downloads_root: downloads, credentials: { acquire: async () => "token" }, fetch: async () => new Response(body, { status: 200, headers: { "content-type": mediaType } }) });
   cleanup.defer(() => executor.close());
   const values = Object.fromEntries(contract.path_parameters.members.map((member) => [`path:${member.name}`, uuid]));
   const reply = await executor.send({ plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, values, ...extra }, context);

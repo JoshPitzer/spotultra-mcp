@@ -34,17 +34,17 @@ export interface StoredResponse {
   readonly body: unknown;
 }
 
-async function setAside(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, pages: readonly DownloadedFile[], signal?: AbortSignal): Promise<StoredResponse> {
+async function setAside(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, signal?: AbortSignal): Promise<StoredResponse> {
   const body = response.body instanceof ReadableStream ? await received(response, response.body, signal) : held(response);
-  if (body === undefined) return { target, pages, body: null };
+  if (body === undefined) return { target, body: null };
   const file = await save(parts, plan, target, { ...response, body }, signal);
-  return { target, pages, set_aside: file, body: await inline(parts, file, signal) };
+  return { target, set_aside: file, body: await inline(parts, file, signal) };
 }
 
 export async function store(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<StoredResponse> {
   const target = await responseTarget(parts, plan, result);
   if (!target) return { body: result.response.body };
-  if (declaresNoBody(target.contract, target.status)) return setAside(parts, plan, target, result.response, pages, signal);
+  if (declaresNoBody(target.contract, target.status)) return setAside(parts, plan, target, result.response, signal);
   const binary = isBinaryResponse(target.contract, target.status);
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);

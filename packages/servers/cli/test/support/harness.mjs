@@ -12,6 +12,6 @@ export function tenant(handlers) {
   return routeTenant(handlers, contractOf);
 }
 
-export async function server(t, fake, folder, redact = (value) => value) {
-  return connectServer(t, fake, { corpusRoot, folder, redact });
+export async function server(t, fake, folder, redact = (value) => value, waits = undefined) {
+  return connectServer(t, fake, { corpusRoot, folder, redact, waits });
 }

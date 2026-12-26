@@ -27,7 +27,7 @@ function isSelection(value: unknown, identity: AuthenticationIdentity): value is
 export async function readSelection(identity: AuthenticationIdentity, maxBytes: number): Promise<AccountSelection | undefined> {
   try {
     const info = await lstat(identity.selectionPath);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > maxBytes) {
+    if (!info.isFile() || info.size > maxBytes) {
       throw refusal(errors.selection_invalid);
     }
     const bytes = await readFile(identity.selectionPath);

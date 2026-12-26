@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import * as fs from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
+import * as timers from "node:timers/promises";
 import { temporary } from "./corpus-fixture.mjs";
-import { promoteCorpus } from "../dist/data/corpus-promote.js";
+
+const { mkdir, readFile, writeFile } = fs;
+let host;
+mock.module("node:fs/promises", { namedExports: { ...fs, rename: (...args) => host.move(...args) } });
+mock.module("node:timers/promises", { namedExports: { ...timers, setTimeout: (...args) => host.wait(...args) } });
+const promotion = await import("../dist/data/corpus-promote.js");
+
+async function promoteCorpus(source, target, { platform, move, wait }) {
+  const original = Object.getOwnPropertyDescriptor(process, "platform");
+  host = { move, wait };
+  Object.defineProperty(process, "platform", { ...original, value: platform });
+  try { await promotion.promoteCorpus(source, target); }
+  finally { Object.defineProperty(process, "platform", original); }
+}
 
 for (const code of ["EPERM", "EACCES", "EBUSY"]) {
   test(`Windows promotion retries transient ${code} without discarding the validated source`, async (t) => {

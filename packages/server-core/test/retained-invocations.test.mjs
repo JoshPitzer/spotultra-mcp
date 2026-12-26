@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { Agent } from "undici";
-import { createCorpusExecutor, loadOperationCorpus } from "../dist/src/index.js";
+import { corpusExecutor } from "./support/corpus-executor.mjs";
+import { loadOperationCorpus } from "../dist/src/index.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const corpus = await loadOperationCorpus({ corpus_root: process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url))) });
@@ -29,7 +30,7 @@ function setup(t, fetch = async () => response(), sleep) {
     signals.push(init.signal);
     return fetch(url, init, agents.length);
   } };
-  const owner = createCorpusExecutor(input);
+  const owner = corpusExecutor(t, input);
   t.after(() => owner.close());
   return { owner, agents, signals, input };
 }
@@ -73,7 +74,7 @@ test("overlapping retained invocations pool with another owner and release only 
   });
   const invocation = await composed(owner);
   await owner.close();
-  const other = createCorpusExecutor(input);
+  const other = corpusExecutor(t, input);
   t.after(() => other.close());
   t.after(() => { for (const gate of release) gate.resolve(); });
   assert.equal((await other.send(request, context)).outcome, "succeeded");

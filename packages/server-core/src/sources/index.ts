@@ -5,7 +5,7 @@ export { valueSourceLayerView, valueSourceView } from "./view.js";
 export { readItemDefinition, type ItemDefinition, type ItemDefinitionFailure } from "./definitions.js";
 export { conditionalEncodings } from "./encodings.js";
 export type { GivenValues } from "./given-values.js";
-export { misplacedInputs, misplacedRefusal, type MisplacedInput } from "./misplaced.js";
+export { misplacedInputs, misplacedRefusal } from "./misplaced.js";
 export { memberRefusals, refusedValues, serviceRefusalValues } from "./refusals.js";
 export { kinLayerView, loadKin, type KinLayer, type KinRead } from "./kin.js";
 export { isAnyOfLookup, isChildList, isFieldPart, isGapResource, isIdentitySource, isLiteralPart, isLoaded, isOmittedEffect, isOmittedFrom, isOmittedValue, isPathIdentityPart, isSourceLookup, takesList } from "./types.js";

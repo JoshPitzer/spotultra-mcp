@@ -5,7 +5,7 @@ import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { Question } from "./types.js";
-import { fittingValues, mapAllowedValue, sameWritten, type ValueNames } from "./words.js";
+import { fittingValues, mapAllowedValue, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import { clarifyNote } from "./question-shape.js";
@@ -16,7 +16,6 @@ import { leaves, reshaped, baseInput } from "./input-facts.js";
 
 const { errors } = planningConfig;
 const reasons = errors.reasons;
-const answered = { answered: true } as const;
 
 interface FixedBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
@@ -26,7 +25,7 @@ interface FixedBindingsContext {
   readonly elements: Pick<PlanElements, "fillsIn" | "lacks">;
   readonly feedback: Pick<PlanFeedback, "ask">;
   readonly unanswerable: Set<string>;
-  readonly fixedOptions: Map<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }>;
+  readonly fixedOptions: Map<string, { readonly view: JsonObject; readonly instruction?: string }>;
 }
 
 export class FixedBindings {
@@ -47,7 +46,7 @@ export class FixedBindings {
     const refused = memberRefusals(context.loaded.document, member[KEYS.member]).map(({ value }) => value);
     const shown = await this.ports.forms.offeredValues(source, refused);
     const withheld = refused.length > 0 && shown.current.length === 0;
-    const instruction = context.form.instruction?.(member[KEYS.member]);
+    const instruction = context.form.instruction(member[KEYS.member]);
     const question = (): Question => this.ports.forms.fixedQuestion(context, member, source, shown, instruction);
     if (answer !== undefined) {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -68,7 +67,7 @@ export class FixedBindings {
       if (this.ports.elements.lacks(key)) { this.ask(context, member, required, question()); return; }
       const value = listed ? reshaped(given, [...mapped as JsonValue[]]) : mapped[0]!;
       const changed = items.some((item, index) => !sameWritten(mapped[index]!, item));
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...answered, ...(changed ? { mapped_from: given } : {}) }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...(changed ? { mapped_from: given } : {}) }));
       return;
     }
     if (required && shown.current.length === 1 && source[KEYS.applies_to] === undefined) {
@@ -81,7 +80,7 @@ export class FixedBindings {
       return;
     }
     if (!required && !this.ports.elements.lacks(key)) {
-      this.ports.fixedOptions.set(key, { view: { ...shown.view, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member) }, ...(meanings === undefined ? {} : { meanings }), ...(instruction === undefined ? {} : { instruction }) });
+      this.ports.fixedOptions.set(key, { view: { ...shown.view, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member) }, ...(instruction === undefined ? {} : { instruction }) });
       this.ports.registry.record(baseInput(context, member, required, states.left_out));
       return;
     }

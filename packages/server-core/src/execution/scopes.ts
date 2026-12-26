@@ -48,17 +48,17 @@ function assess(groups: readonly ScopeGroup[], held: ReadonlySet<string>) {
   return { missing, met: missing.length ? false : conditional ? null : true };
 }
 
-export function satisfiesScopes(requirements: DelegatedScopes | undefined, granted: readonly string[], values?: Inputs): boolean {
+export function satisfiesScopes(requirements: DelegatedScopes | undefined, granted: readonly string[]): boolean {
   if (requirements?.kind === scopeKinds.none) return true;
   if (requirements?.kind !== scopeKinds.required) return false;
-  return assess(activeGroups(requirements.all_of, values), grants(granted)).met === true;
+  return assess(activeGroups(requirements.all_of), grants(granted)).met === true;
 }
 
 export function requiredScopes(entry: OperationEntry, status: number, values: Inputs): Readonly<Record<string, unknown>> {
   if (!settings.statuses.includes(status)) return {};
   const requirements = entry.delegated_scopes;
   if (requirements?.kind === scopeKinds.inherited) return { scope_requirements: requirements, scope_hint: settings.inherited };
-  if (requirements?.kind !== scopeKinds.required || entry.execution_identity === scopeKinds.application_only) return {};
+  if (requirements?.kind !== scopeKinds.required) return {};
   const all_of = activeGroups(requirements.all_of, values);
   if (!all_of.length) return {};
   const scopes = all_of.flatMap(group => group.when ? [] : group.any_of.filter(name => !name.includes(placeholder)));

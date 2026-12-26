@@ -13,6 +13,7 @@ export function fakeInvoker(handlers) {
     uncertain(entry) {
       return entry.effect === "write" && uncertain.has(entry.sha256);
     },
+    uncertainDecision() { return undefined; },
     async compose(target) {
       const id = `${target.plane}/${target.id}`;
       const refused = handlers.refuseCompose?.(id, target.values);

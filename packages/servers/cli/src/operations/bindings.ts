@@ -38,20 +38,19 @@ export interface CheckedOperations {
   readonly resolved: ReadonlyMap<string, Resolved>;
 }
 
-export async function checkOperations(catalog: OperationCatalog, tracking: readonly ConfiguredOperation[] = []): Promise<CheckedOperations> {
+export async function checkOperations(catalog: OperationCatalog, tracking: readonly ConfiguredOperation[]): Promise<CheckedOperations> {
   const operations = await readBindings(catalog);
   const identities = new Map<string, OperationIdentity>();
   const resolved = new Map<string, Resolved>();
   async function check(configured: ConfiguredOperation, spec?: { capability: string; effect: string; expand?: string }) {
-    const { id, name, path, slots } = configured;
+    const { id, slots } = configured;
     const entry = entryFor(catalog, id);
     if (admin.test(entry.path)) refuse(errors.operation_admin, id);
     if (entry.retired !== undefined) throw retiredError(entry.id, entry.retired);
-    if (entry.id !== id || entry.operation !== name || entry.path !== path || identities.has(id) ||
+    if (identities.has(id) ||
         (spec && (entry.capability !== spec.capability || entry.effect !== spec.effect))) refuse(errors.operation_mismatch, id);
     identities.set(id, { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256 });
     const inputs = await corpusRequestInputs(catalog, entry);
-    if (inputs.contract.operation !== name || inputs.contract.path !== path) refuse(errors.operation_mismatch, id);
     resolved.set(id, inputs);
     const mapped = new Set(Object.values(slots));
     const usable = inputs.slots.filter(input => !input.server_owned && !input.descriptor.credential_input);

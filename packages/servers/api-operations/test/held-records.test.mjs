@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
 import { confirmedRun, settledRunner, writeRows } from "./support/runs.mjs";
@@ -27,7 +28,6 @@ test("an input whose records an earlier goal read already selected is filled fro
   assert.equal(selection.held, "g1");
   assert.ok(selection.after.includes("g1"));
   assert.ok(!result.steps.some((entry) => entry.operation === "fabric/2"));
-  assert.deepEqual(result.proposed.map((entry) => [entry.ref, entry.step]), [["g2/path_parameters:itemId", "g1"]]);
 });
 
 test("an input listed before the input its held records depend on is still filled from the earlier read", async () => {

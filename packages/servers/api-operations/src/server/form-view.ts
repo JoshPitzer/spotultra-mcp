@@ -43,7 +43,7 @@ const shapers: Readonly<Record<string, Shaper>> = {
   [names.required_wrappers]: (value) => table(rowsOf(value), [contractKeys.path, contractKeys.when], contractKeys.path),
   [names.member_groups]: memberGroups,
   [names.response_variants]: (value) => table(rowsOf(value).map(withoutEmpty), names.variant_columns, names.status),
-  [names.file_downloads]: (value) => table(rowsOf(value).map(withoutEmpty), names.download_columns, names.status),
+  [names.file_downloads]: (value) => table(rowsOf(value), names.download_columns, names.status),
   [names.value_sources]: valueSourcesView,
 };
 

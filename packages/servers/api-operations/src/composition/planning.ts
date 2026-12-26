@@ -65,7 +65,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     operation(id: string) {
       const entry = catalog.list().find((candidate) => candidate.id === id);
       return entry === undefined ? undefined : {
-        id: entry.id, plane: entry.provider, reference_id: entry.reference_id, path: entry.path, name: entry.operation, summary: entry.summary, effect: entry.effect, contract_sha256: entry.contract_sha256,
+        id: entry.id, plane: entry.provider, reference_id: entry.reference_id, path: entry.path, name: entry.operation, effect: entry.effect, contract_sha256: entry.contract_sha256,
         ...(entry.long_running && catalog.longRunning ? { lifecycle_sha256: catalog.longRunning.sha256 } : {}),
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
         ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated.message }),

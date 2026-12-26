@@ -53,7 +53,6 @@ const { withCall } = await import("../dist/src/operations/call.js");
 const { errors } = await import("../dist/src/shared/errors.js");
 const context = { tenant_id: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", account_id: "account" };
 const credentials = { acquire: async () => "token" };
-const fetch = async () => { throw new Error("unused"); };
 const sleep = async () => {};
 const redact = (value) => value;
 
@@ -61,7 +60,7 @@ async function runtime(failure, injected = true) {
   state = { events: [], inputs: [], executors: [], serial: 0, failure, error: new Error(failure) };
   return createCliRuntime({
     corpus_root: "/corpus", catalog_root: "/catalog", downloads_root: "/downloads", credentials, redact,
-    ...(injected ? { uncertain_root: "/journal", fetch, sleep } : {}),
+    ...(injected ? { uncertain_root: "/journal" } : {}),
     async invocation() {
       state.events.push("identity");
       if (failure === "identity") throw state.error;
@@ -82,7 +81,7 @@ test("runtime sessions preserve per-call assembly, identity timing, injected obj
       assert.equal(call.identities, cli.environment.identities);
       assert.equal(call.operations, cli.environment.operations);
       assert.equal(call.redact, redact);
-      assert.equal(call.sleep, sleep);
+      assert.equal(call.sleep, core.defaultSleep);
       assert.deepEqual(call.context, { ...context, tenant_id: context.tenant_id.toLowerCase() });
       assert.ok(Object.isFrozen(call.context));
       return "result";
@@ -91,8 +90,8 @@ test("runtime sessions preserve per-call assembly, identity timing, injected obj
   assert.deepEqual(state.events, Array(2).fill(["random", "make", "construct", "identity", "work", "close", "remove"]).flat());
   assert.notEqual(state.executors[0], state.executors[1]);
   assert.deepEqual(state.inputs, [
-    { corpus, credentials, uncertain_root: "/journal", downloads_root: "/downloads/_raw/1", files_root: "/files", fetch, sleep },
-    { corpus, credentials, uncertain_root: "/journal", downloads_root: "/downloads/_raw/2", fetch, sleep },
+    { corpus, credentials, uncertain_root: "/journal", downloads_root: "/downloads/_raw/1", files_root: "/files" },
+    { corpus, credentials, uncertain_root: "/journal", downloads_root: "/downloads/_raw/2" },
   ]);
 });
 
@@ -150,8 +149,6 @@ test("runtime environment retains its public assembly fields and optional field 
   assert.equal(cli.environment.corpus, corpus);
   assert.equal(cli.environment.credentials, credentials);
   assert.equal(cli.environment.redact, redact);
-  assert.equal(cli.environment.fetch, fetch);
-  assert.equal(cli.environment.sleep, sleep);
   assert.equal(cli.environment.uncertain_root, "/journal");
   const context = await cli.environment.invocation();
   assert.deepEqual(context, { tenant_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", account_id: "account" });
@@ -161,7 +158,7 @@ test("runtime environment retains its public assembly fields and optional field 
   await assert.rejects(cli.environment.invocation(), { code: errors.closed.code });
   assert.deepEqual(state.events, ["identity"]);
   const defaults = await runtime(undefined, false);
-  for (const field of ["uncertain_root", "fetch", "sleep"]) assert.equal(Object.hasOwn(defaults.environment, field), false);
+  assert.equal(Object.hasOwn(defaults.environment, "uncertain_root"), false);
 });
 
 test("public invocation retains validation and identity acquisition failures without allocating a session", async () => {

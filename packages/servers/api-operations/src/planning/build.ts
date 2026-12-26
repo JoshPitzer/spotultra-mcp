@@ -71,7 +71,7 @@ class Planner {
       this.graph.addGoal(context, previous);
       previous = context.key;
       const own = context.operation.effect === effects.read ? ownPlaces(context.key, context.loaded.document[KEYS.lists] ?? []) : [];
-      for (const place of own) await this.graph.attachKin(context.key, context.operation.id, place.list[KEYS.records]);
+      for (const place of own) await this.graph.attachKin(context.operation.id, place.list[KEYS.records]);
       await this.inputPlanner.members(context);
       for (const place of own) if (own.length > 1 || place.list[KEYS.conditions].length > 0) await this.feedback.attempt(() => this.inputPlanner.ownList(context, place));
     }

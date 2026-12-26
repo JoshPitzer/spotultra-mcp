@@ -32,7 +32,7 @@ function jsonOrText(text: string): unknown {
 async function filledResponse(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, token: string, input: OperationExecutorInput, deadline: AbortSignal): Promise<TransportResponse> {
   const { limits, diagnostics } = input;
   const clean = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, scrubbed(value, token)]));
-  const bytes = await readBody(response, limits.response_max_bytes, deadline);
+  const bytes = await readBody(response, deadline);
   const text = bytes.byteLength ? filledText(bytes, token) : undefined;
   if (errorStatus(response.status)) {
     if (bytes.byteLength && text === undefined) refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { http_status: response.status, request_attempted: true });
@@ -56,9 +56,9 @@ function mediaTypeEssence(value: string): string {
   return value.split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
 }
 
-async function readBody(response: Response, maximum: number | undefined, deadline: AbortSignal): Promise<Buffer> {
+async function readBody(response: Response, deadline: AbortSignal): Promise<Buffer> {
   const lengthText = response.headers.get(http.headers.content_length);
-  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || maximum !== undefined && Number(lengthText) > maximum)) {
+  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)))) {
     await response.body?.cancel().catch(() => undefined);
     throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
   }
@@ -72,7 +72,6 @@ async function readBody(response: Response, maximum: number | undefined, deadlin
         const chunk = await reader.read();
         if (chunk.done) break;
         length += chunk.value.byteLength;
-        if (maximum !== undefined && length > maximum) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
         chunks.push(chunk.value);
       }
     } catch (error) {
@@ -97,9 +96,8 @@ export async function decodeResponse(response: Response, request: LifecycleReque
   if (!failed && (overlay.download?.(response.status) === true || overlay.final?.(response.status) === true)) {
     return download(resultHeaders, mediaType);
   }
-  const bytes = await readBody(response, input.limits.response_max_bytes, deadline);
+  const bytes = await readBody(response, deadline);
   if (!bytes.byteLength) return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
-  if (!failed && overlay.media_types?.(response.status)?.includes(mediaType) === false) throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
   const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || mediaType.includes(transport.text_media.xml_marker) || mediaType.startsWith(transport.text_media.text_prefix);
   if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
   let text: string;

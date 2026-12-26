@@ -6,6 +6,6 @@ export { contextRead, discriminatorApplies, enclosingPaths, heldMembers, members
 export type { ScopeLookup, ScopeRead } from './controls/scopes.js';
 export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';
-export { hasLoaderProvenance, loadOperationContractJson } from './loader/index.js';
+export { loadOperationContractJson } from './loader/index.js';
 export { runParameters, type RunParameters } from './lifecycle/run-parameters.js';
 export type { ContractLoaderOptions } from './validation/options.js';

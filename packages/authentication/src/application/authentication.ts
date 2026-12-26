@@ -24,7 +24,7 @@ export function createApplicationAuthentication(supplied: ApplicationAuthenticat
       assertActive();
       if (!runtime) {
         const pending = createApplicationRuntime(input, identity, assertActive).catch((error: unknown) => {
-          if (runtime === pending) runtime = undefined;
+          runtime = undefined;
           throw error;
         });
         runtime = pending;

@@ -38,9 +38,6 @@ export class ConnectionPool {
   private readonly factory: ConnectionFactory;
 
   constructor(private readonly limits: UpstreamLimits, factory: () => ConnectionFactory) {
-    if (!Object.values(limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
-      throw new GatewayError(codes.limits_invalid, messages.limits_invalid);
-    }
     this.requests = new RequestQueue(limits);
     this.factory = factory();
   }
@@ -65,7 +62,7 @@ export class ConnectionPool {
     const disposal = this.dispose(entry);
     if (!this.retiring.has(disposal)) {
       this.retiring.add(disposal);
-      void disposal.then(() => { this.retiring.delete(disposal); }, () => { this.retiring.delete(disposal); });
+      void disposal.then(() => { this.retiring.delete(disposal); });
     }
     return disposal;
   }
@@ -73,7 +70,7 @@ export class ConnectionPool {
   private reserve(target: ResolvedUpstream): Connection {
     const signature = JSON.stringify([target.definition.id, target.definition.kind, target.definition.resource, target.endpoint]);
     const existing = this.entries.get(target.connection_key);
-    if (existing !== undefined && !existing.closed) {
+    if (existing !== undefined) {
       if (existing.signature !== signature) {
         throw new GatewayError(codes.connection_mismatch, messages.connection_mismatch);
       }
@@ -85,7 +82,6 @@ export class ConnectionPool {
       existing.active += 1;
       return existing;
     }
-    if (existing !== undefined) this.entries.delete(existing.key);
     const create = this.factory.prepare(target);
     let previous = Promise.resolve();
     if (this.entries.size >= this.limits.max_connections) {
@@ -138,7 +134,7 @@ export class ConnectionPool {
       if (entry.closed) throw entry.failure ?? new GatewayError(codes.connection_closed, messages.closed_during_initialization);
     }).catch((error: unknown) => {
       const failure = upstreamError(error, operations.connection);
-      if (entry.failure === undefined || entry.failure.code === codes.connection_closed || entry.failure.code === codes.cancelled) entry.failure = failure;
+      entry.failure = failure;
       void this.retire(entry);
       throw entry.failure;
     });
@@ -186,7 +182,6 @@ export class ConnectionPool {
   }
 
   close(): Promise<void> {
-    if (this.closing !== undefined) return this.closing;
     this.requests.close();
     const entries = [...this.entries.values()];
     this.entries.clear();

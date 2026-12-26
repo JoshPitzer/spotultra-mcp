@@ -13,20 +13,20 @@ function invalid(): never {
 async function detailFor({ catalog }: OperationCorpus, id: string) {
   try {
     const entry = catalog.entry(id);
-    if (entry.id !== id || entry.retired || Object.keys(entry.fixed_query).length) invalid();
+    if (Object.keys(entry.fixed_query).length) invalid();
     return await corpusRequestInputs(catalog, entry);
   } catch { invalid(); }
 }
 
 export async function checkRefreshDetail(corpus: OperationCorpus, provider: string, start: LoadedOperationContract, historyStates: readonly string[]) {
   const recovery = start.recovery;
-  if (!recovery || recovery.status !== accepted || recovery.read.plane !== start.plane) invalid();
+  if (!recovery) invalid();
   const { read, slot } = recovery;
   const { contract, enums } = await detailFor(corpus, provider + shared.paths.separator + read.spotultraId);
   const slash = contract.path.lastIndexOf(shared.paths.separator);
   const handle = placeholder.exec(contract.path.slice(slash + 1))?.[1];
   const parameters = contract.pathParameters?.members;
-  if (contract.sourceDocument.refresh !== undefined || contract.plane !== read.plane || contract.spotultraId !== read.spotultraId || contract.host !== start.host ||
+  if (contract.sourceDocument.refresh !== undefined || contract.host !== start.host ||
       contract.method !== shared.http.methods.get || contract.path.slice(0, slash) !== start.path || !handle || pathPrefix + handle !== slot ||
       contract.body || contract.queryParameters || contract.headerParameters || !parameters || parameters.length !== read.bindings.length ||
       !parameters.every(member => member.required && member.type === shared.contract.member_types.string &&
@@ -41,10 +41,10 @@ export async function checkRefreshDetail(corpus: OperationCorpus, provider: stri
         self.bindings.some(binding => binding.from === pathPrefix + member.name && binding.to === binding.from)) ||
       !sameJson(self.completion, read.completion)) invalid();
 
-  const { section, path } = addressParts(read.completion.path);
+  const { path } = addressParts(read.completion.path);
   const { pendingValues, succeededValues, failedValues } = read.completion;
   const states = [...pendingValues, ...succeededValues, ...failedValues, ...historyStates];
-  if (section !== shared.addresses.locations.response || !contract.responseVariants.some(variant => variant.lifecycle.kind === kinds.terminal)) invalid();
+  if (!contract.responseVariants.some(variant => variant.lifecycle.kind === kinds.terminal)) invalid();
   for (const variant of contract.responseVariants) {
     const member = variant.root?.members?.find(field => field.name === path);
     if (member?.type !== shared.contract.member_types.string || member.enum_ref === undefined) invalid();

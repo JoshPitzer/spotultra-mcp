@@ -13,7 +13,7 @@ const errors = requestsConfig.errors;
 const { codes } = requestsConfig.violations;
 
 function settled(violations: readonly RequestViolation[]): readonly RequestViolation[] {
-  const entries = new Map(violations.map((entry) => [JSON.stringify([entry.key, entry.path, entry.code, entry.bound, entry.actual, entry.limit]), entry]));
+  const entries = new Map(violations.map((entry) => [JSON.stringify([entry.key, entry.path, entry.code, entry.bound, entry.limit]), entry]));
   return [...entries.entries()].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(([, value]) => value);
 }
 
@@ -40,7 +40,7 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   for (const [name, value] of Object.entries(input.fixed_query ?? {})) {
     const key = address(LOCATIONS.query, name);
     const slot = known.get(key);
-    if (!slot || slot.location !== LOCATIONS.query) throw new RequestCompositionError(errors.fixed_query_invalid);
+    if (!slot) throw new RequestCompositionError(errors.fixed_query_invalid);
     if (supplied.includes(key)) violations.push({ key, path: name, code: codes.unknown_member });
     if (slot.descriptor.fixedValue !== undefined && slot.descriptor.fixedValue !== value) throw new RequestCompositionError(errors.fixed_query_invalid);
     values[key] = value;
@@ -51,7 +51,7 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     const found = readOwnDataValue(values, slot.key);
     if (slot.required && !found.present && (slot.location !== LOCATIONS.body || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
-    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits, input.stand_ins);
+    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.stand_ins);
   }
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations), violations.some((entry) => entry.code === codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   return values;

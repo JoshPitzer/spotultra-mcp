@@ -98,7 +98,7 @@ export function loadDiscriminators(
   context: ContractValidationContext,
   value: unknown,
   response: boolean,
-  budget?: NodeBudget,
+  budget: NodeBudget,
 ): readonly DiscriminatorDefinition[] {
   if (!isPlainJsonArray(value, context.limits.maxDiscriminators) || value.length === 0) {
     fail();
@@ -115,7 +115,7 @@ export function loadDiscriminators(
     if ((ownership !== OWNERSHIP.person_owned && ownership !== OWNERSHIP.derived) || (response && ownership !== OWNERSHIP.derived)) {
       fail();
     }
-    if ((ownership === OWNERSHIP.derived && !response) !== derivedRaw.present || (response && derivedRaw.present) || (ownership === OWNERSHIP.person_owned && derivedRaw.present)) {
+    if ((ownership === OWNERSHIP.derived && !response) !== derivedRaw.present) {
       fail();
     }
     const scopeRaw = readOwnDataValue(raw, KEYS.scope);
@@ -154,7 +154,7 @@ export function loadDiscriminators(
       const memberTypesRaw = readOwnDataValue(rawBranch, KEYS.member_types);
       let memberTypes: readonly DiscriminatorMemberType[] | undefined;
       if (memberTypesRaw.present) {
-        if (budget === undefined || !isPlainJsonArray(memberTypesRaw.value, context.limits.maxBranchMembers) || memberTypesRaw.value.length === 0) {
+        if (!isPlainJsonArray(memberTypesRaw.value, context.limits.maxBranchMembers) || memberTypesRaw.value.length === 0) {
           fail();
         }
         const mappings: DiscriminatorMemberType[] = [];
@@ -331,8 +331,6 @@ export function validateDiscriminatedMembers(
         }
         const { type, items } = mappings[0] as DiscriminatorMemberType;
         concreteTypes.add(items === undefined ? type : JSON.stringify(items));
-      } else if (mappings.length !== 0) {
-        fail();
       }
     }
     if (concreteTypes.size < controlsConfig.bounds.minimum_discriminated_types) {
@@ -373,7 +371,7 @@ export function validateSchema3RequestControls(
   wrappers: readonly RequiredWrapper[],
   groups: readonly MemberGroup[],
 ): void {
-  if ((discriminators.length > 0 || wrappers.length > 0 || groups.length > 0) && (body === null || body.root.type !== TYPES.object || body.members === undefined)) {fail();}
+  if ((discriminators.length > 0 || wrappers.length > 0 || groups.length > 0) && (body === null || body.root.type !== TYPES.object)) {fail();}
   if (body?.members === undefined) {return;}
   const members = body.members as readonly RequestMember[];
   validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(members, path));

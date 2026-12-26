@@ -19,7 +19,7 @@ export class CredentialInputs {
 
   sqlTokenSets(context: StepContext, presets: Map<string, { value: JsonValue; answer?: Answer }>): void {
     for (const member of context.loaded.document[KEYS.members]) {
-      const fill = context.form.sqlToken?.(member[KEYS.member]);
+      const fill = context.form.sqlToken(member[KEYS.member]);
       const address = requestAddress(member[KEYS.member]);
       if (fill?.sets === undefined || address === undefined || isArrayMember(member[KEYS.member])) continue;
       const key = ref(context.key, member[KEYS.member]);
@@ -35,7 +35,7 @@ export class CredentialInputs {
 
   sqlTokenSiblings(context: StepContext): void {
     for (const member of context.loaded.document[KEYS.members]) {
-      const fill = context.form.sqlToken?.(member[KEYS.member]);
+      const fill = context.form.sqlToken(member[KEYS.member]);
       if (fill === undefined) continue;
       const key = ref(context.key, member[KEYS.member]);
       const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
@@ -60,7 +60,7 @@ export class CredentialInputs {
 
   secretInputs(context: StepContext): void {
     const found = context.loaded.document[KEYS.members].flatMap((member) => {
-      const when = context.form.secretInput?.(member[KEYS.member]);
+      const when = context.form.secretInput(member[KEYS.member]);
       return when === undefined ? [] : [{ member: member[KEYS.member], key: ref(context.key, member[KEYS.member]), when }];
     });
     for (const entry of found) this.secrets.set(entry.key, entry.when);
@@ -89,7 +89,7 @@ export class CredentialInputs {
   }
 
   secretAnswer(form: PlanningForm, member: string, key: string, answer: Answer): void {
-    if (form.secret?.(member, answer.value ?? null) !== true) return;
+    if (form.secret(member, answer.value ?? null) !== true) return;
     formInvalid(key, requestsConfig.secrets.refused, { violations: [{ ref: key, code: requestsConfig.violations.codes.secret_refused }], ...secretGuidance() });
   }
 }

@@ -26,12 +26,12 @@ export class SelectedAccountCache {
     this.entry = undefined;
   }
 
-  invalidate(runtime: AuthenticationRuntime, selection: AccountSelection, generation: number): void {
-    if (this.matches(runtime, selectionKey(selection), generation)) this.clear();
+  invalidate(): void {
+    this.clear();
   }
 
   seed(runtime: AuthenticationRuntime, selection: AccountSelection, generation: number, account: AccountInfo): void {
-    this.entry = { runtime, selection: selectionKey(selection), generation, promise: Promise.resolve(checkAccount(account, selection)) };
+    this.entry = { runtime, selection: selectionKey(selection), generation, promise: Promise.resolve(account) };
   }
 
   resolve(runtime: AuthenticationRuntime, selection: AccountSelection, generation: number): Promise<AccountInfo> {
@@ -44,7 +44,7 @@ export class SelectedAccountCache {
     const entry: AccountEntry = { runtime, selection: key, generation, promise };
     this.entry = entry;
     void promise.catch(() => {
-      if (this.entry === entry) this.clear();
+      this.clear();
     });
     return promise;
   }

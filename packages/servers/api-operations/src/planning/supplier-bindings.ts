@@ -42,7 +42,7 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
     if (value !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value }); continue; }
     if (fromMember !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.record_member, member: fromMember }); continue; }
     if (from === undefined) {
-      if (binding[KEYS.when_absent] === absenceRules["my-workspace"]) blocked.push({ ref: task.ref, reason: task.kind, detail: interleave(texts.why_my_workspace, [binding[KEYS.input], task.ref, binding[KEYS.input]]) });
+      if (binding[KEYS.when_absent] === absenceRules["my-workspace"]) blocked.push({ ref: task.ref, detail: interleave(texts.why_my_workspace, [binding[KEYS.input], task.ref, binding[KEYS.input]]) });
       continue;
     }
     const fromRef = ref(consumerStep, from);
@@ -54,7 +54,7 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
         if (fallback !== undefined) bound.set(binding[KEYS.input], context(fallback));
         break;
       case absenceRules["my-workspace"]:
-        blocked.push({ ref: task.ref, reason: task.kind, detail: interleave(texts.why_my_workspace, [fromRef, task.ref, fromRef]) });
+        blocked.push({ ref: task.ref, detail: interleave(texts.why_my_workspace, [fromRef, task.ref, fromRef]) });
         bound.set(binding[KEYS.input], context(from));
         break;
       case absenceRules["resolve-independently"]:
@@ -66,14 +66,13 @@ export function resolveSupplierBindings(task: Deferred, inputs: ReadonlyMap<stri
   const filter = isChildList(task.source) ? undefined : task.source[KEYS.match_filter];
   if (filter !== undefined && !isChildList(task.source)) {
     const text = filterText(filter, task.source, spec?.match);
-    if (text === undefined) blocked.push({ ref: task.ref, reason: task.kind, detail: interleave(texts.blocked_unfiltered, [listLabel(task.source)]) });
+    if (text === undefined) blocked.push({ ref: task.ref, detail: interleave(texts.blocked_unfiltered, [listLabel(task.source)]) });
     else bound.set(filter[KEYS.input], { kind: bindings.value, value: text });
   }
   for (const condition of task.role === roles.selection ? setFilters(inputs.get(task.ref)) : []) {
     if (condition.filter === undefined) continue;
     if (condition.resource_step !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.context, ref: condition.resource_step });
     else if (condition.value !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.value, value: condition.value });
-    else continue;
     for (const setting of condition.filter[KEYS.with] ?? []) bound.set(setting[KEYS.input], { kind: bindings.value, value: setting[KEYS.value] });
   }
   return { bound, blocked };

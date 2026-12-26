@@ -3,7 +3,6 @@ import { fill } from "../configuration/text.js";
 import type { CliSettings } from "../configuration/types.js";
 import { quoteArgument } from "../shared/launcher.js";
 import { dataConfig } from "../data/config.js";
-import { localSystem } from "../data/system.js";
 import type { SyncFinding, SyncInspectionInput } from "../data/sync-notice.js";
 
 const settings = dataConfig.sync_folders;
@@ -21,7 +20,7 @@ function values(finding: SyncFinding, input: SyncNoticeInput, platform: string |
     data_root: finding.data_root,
     allow_flag: input.flags.allow_sync_folder,
     move_flag: input.flags.move_data,
-    ...(finding.suggested_data_home === undefined ? {} : { suggested_argument: quoteArgument(finding.suggested_data_home, (platform ?? (input.system ?? localSystem).platform) as NodeJS.Platform) }),
+    ...(finding.suggested_data_home === undefined ? {} : { suggested_argument: quoteArgument(finding.suggested_data_home, platform as NodeJS.Platform) }),
   };
 }
 

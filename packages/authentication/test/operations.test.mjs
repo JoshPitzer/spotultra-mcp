@@ -40,7 +40,7 @@ test("MsalOperationLane removes a cancelled pending operation and advances to th
   const removed = lane.run(queued.signal, async () => starts.push("cancelled"));
   const rejected = assert.rejects(removed, gatewayCode("auth_cancelled"));
   const last = lane.run(new AbortController().signal, async () => starts.push("survivor"));
-  queued.abort();
+  queued.abort(new GatewayError("auth_cancelled", "Test cancellation."));
   await rejected;
   gate.resolve("first");
   assert.equal(await first, "first");
@@ -62,7 +62,7 @@ test("MsalOperationLane rejects active cancellation immediately and retains the 
     starts.push("queued");
     return "queued";
   });
-  active.abort();
+  active.abort(new GatewayError("auth_cancelled", "Test cancellation."));
   await rejected;
   await nextTurn();
   assert.deepEqual(starts, ["first"]);

@@ -1,9 +1,8 @@
-import { matchNames } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, addressParts, interleave, isArrayMember, isUnder, shortMember, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
-import { bindings, roles, states, valueKinds } from "./codes.js";
+import { KEYS, addressParts, interleave, isArrayMember, isUnder, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { PlanInput, ProposedBinding, ReturnedField } from "./types.js";
+import type { ProposedBinding, ReturnedField } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanConditions } from "./build-conditions.js";
@@ -14,7 +13,6 @@ import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 
 const { texts } = planningConfig;
-const answered = { answered: true } as const;
 
 type HandOver = NonNullable<IdentitySource["handed_over_by"]>[number];
 
@@ -54,8 +52,8 @@ export class SourceSupply {
     return required && this.producing(context, member, required, source, acceptsList).producers.length > 0 || this.ports.graph.holds(context, source);
   }
 
-  handOver(context: StepContext, member: ValueMember, required: boolean, step: string, handOver: HandOver, stated: Partial<PlanInput> = {}): void {
-    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) }, ...stated }));
+  handOver(context: StepContext, member: ValueMember, required: boolean, step: string, handOver: HandOver): void {
+    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
     const handOverContext = handOver[KEYS.context];
     if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
   }
@@ -67,35 +65,34 @@ export class SourceSupply {
   async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
     const key = ref(context.key, member[KEYS.member]);
     const { usable, producers } = this.producing(context, member, required, source, acceptsList);
-    const override = { match: matchNames(source), ...(member[KEYS.kind] === valueKinds.identity ? { id: shortMember(source[KEYS.records], source[KEYS.identity]) } : {}) };
     if (!required && producers.length) {
       if (!member[KEYS.member].includes(planningConfig.refs.element_list_marker)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!) })));
     } else if (producers.length === 1) {
       const step = producers[0]!;
       const handOver = usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!;
       this.handOver(context, member, required, step, handOver);
-      this.ports.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override });
+      this.ports.proposals.push({ ref: key, step });
       return true;
     } else if (producers.length > 1) {
       this.ports.registry.record(baseInput(context, member, required, states.blocked));
-      this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+      this.ports.feedback.block(key, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
       return true;
     }
     const holder = await this.ports.graph.holder(context, source);
     if (holder === undefined) return false;
-    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: holder.source, role: roles.selection, held: holder.step });
+    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, source: holder.source, role: roles.selection, held: holder.step });
     this.ports.sets.select({ ref: key, step: context.key, fills, source: holder.source, list: holder.list });
     this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [] } }));
-    this.ports.proposals.push({ ref: key, step: holder.step, returns: holder.source[KEYS.identity], list: source[KEYS.collection], override });
+    this.ports.proposals.push({ ref: key, step: holder.step });
     return true;
   }
 
   async selectSet(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, where: Readonly<Record<string, JsonValue>> | undefined, fills: boolean): Promise<void> {
     const key = ref(context.key, member[KEYS.member]);
     const list = this.ports.catalog.listOf(source);
-    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
+    this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, source, role: roles.selection });
     const conditions = where === undefined ? [] : await this.ports.compiler.conditions(key, list?.[KEYS.conditions] ?? [], list, where, context.depth, false);
     this.ports.sets.select({ ref: key, step: context.key, fills, source, ...(list === undefined ? {} : { list }) });
-    this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: conditions }, ...answered }));
+    this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: conditions } }));
   }
 }

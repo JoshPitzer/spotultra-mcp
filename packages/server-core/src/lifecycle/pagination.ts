@@ -75,7 +75,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
   let failure: FailedRequest | undefined;
   const aggregate = (): Record<string, unknown> => {
     const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
-    if (!setPath(value, declaration.collectionPath, input.search?.matches ?? items)) throw new LifecycleError(errors.invalid_collection_path);
+    setPath(value, declaration.collectionPath, input.search?.matches ?? items);
     return value;
   };
   const continuation = (controls: ReturnType<typeof continuationControls>) => {
@@ -94,7 +94,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
         failure = { response };
         break;
       }
-      if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
+      if (!isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
       const page = response.body;
       const controlled = pageDeclaration(page, declaration, declared);
       const collection = pageCollection(page, collectionNames, declared);
@@ -117,7 +117,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
         }
       } else {
         for (const item of records) {
-          if (!input.whole_pages && input.limits.max_items != null && items.length >= input.limits.max_items) {
+          if (input.limits.max_items != null && items.length >= input.limits.max_items) {
             const remaining = continuationControls(page, controlled, input.limits);
             finished = remaining.uri === null && remaining.token === null;
             stopReason = stopReasons.max_items;

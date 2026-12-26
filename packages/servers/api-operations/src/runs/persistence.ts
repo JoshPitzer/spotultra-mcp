@@ -12,8 +12,6 @@ import { replay, replayKey } from "./replay.js";
 import type { RunState } from "./types.js";
 import { runProjection } from "./projection.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import "./tokens.js";
-import "./execution.js";
 import type { createRunFactory } from "./run-creation.js";
 import { createRunRestoration } from "./restoration.js";
 

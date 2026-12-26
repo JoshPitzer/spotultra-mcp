@@ -50,7 +50,7 @@ class Violations {
 }
 
 function vocabulary(name: string): readonly string[] {
-  return Object.hasOwn(vocabularies, name) ? vocabularies[name]! : [];
+  return vocabularies[name]!;
 }
 
 function scalar(value: unknown): boolean {
@@ -113,14 +113,14 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       const seen = new Set<string>();
       value.forEach((item, index) => {
         checkType(item, rest, element(path, index), out);
-        const key = JSON.stringify(item) ?? String(item);
+        const key = JSON.stringify(item);
         if (seen.has(key)) out.add(text.repeated_entry, [key, element(path, index)]);
         seen.add(key);
       });
       return;
     }
     case types.vocabulary:
-      if (typeof value !== "string" || !vocabulary(rest).includes(value)) out.add(text.unknown_value, [JSON.stringify(value) ?? String(value), path]);
+      if (typeof value !== "string" || !vocabulary(rest).includes(value)) out.add(text.unknown_value, [JSON.stringify(value), path]);
       return;
     case types.keys_of: {
       const known = vocabulary(rest);
@@ -141,8 +141,6 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
     case types.object:
       checkObject(value, rest, path, out);
       return;
-    default:
-      out.add(text.wrong_type, [type, path]);
   }
 }
 

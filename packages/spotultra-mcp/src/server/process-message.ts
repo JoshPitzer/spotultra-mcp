@@ -14,7 +14,7 @@ export function gatewayMessageProcessor(spool: Spool | undefined, gatewayTool: s
     for (const path of [carried.name, [carried.method_member]]) {
       const named = member(value, path);
       const owner = member(value, path.slice(0, path.length - 1));
-      if (typeof named !== "string" || !candidates.has(named) || owner === null || typeof owner !== "object") continue;
+      if (typeof named !== "string" || !candidates.has(named)) continue;
       candidates.delete(named);
       (owner as Record<string, unknown>)[path[path.length - 1]!] = await spool.take(named);
     }

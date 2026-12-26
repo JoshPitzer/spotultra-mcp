@@ -10,8 +10,9 @@ import test from "node:test";
 import { createOperationExecutor as assembleExecutor } from "../dist/src/execution/index.js";
 import { requestMember } from "../dist/src/sources/index.js";
 import { acquireDispatcher } from "../dist/src/execution/dispatcher.js";
-import { createCorpusExecutor, executorSettings, loadOperationCorpus } from "../dist/src/index.js";
-import { createOperationExecutor } from "../dist/src/assembly/executor.js";
+import { corpusExecutor } from "./support/corpus-executor.mjs";
+import { executorSettings, loadOperationCorpus } from "../dist/src/index.js";
+import { createOperationExecutor } from "./support/operation-executor.mjs";
 import { createDownloadWriter } from "../dist/src/storage/downloads.js";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
@@ -28,7 +29,7 @@ function executor(t, fetch, corpusBased = false, sleep) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const credentials = { acquire: async () => "token" };
   const result = corpusBased
-    ? createCorpusExecutor({ corpus, downloads_root: root, credentials, fetch, sleep })
+    ? corpusExecutor(t, { corpus, downloads_root: root, credentials, fetch, sleep })
     : createOperationExecutor({
       ...executorSettings,
       diagnostics: corpus.diagnostics,
@@ -126,8 +127,9 @@ test("last-owner close gracefully drains a real HTTP body and new owners use a f
   await once(server, "listening");
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
   const owner = acquireDispatcher();
+  const agent = owner.getDispatcher();
   t.after(() => owner.close());
-  const pending = fetch(`http://127.0.0.1:${server.address().port}/`, { dispatcher: owner.dispatcher });
+  const pending = fetch(`http://127.0.0.1:${server.address().port}/`, { dispatcher: agent });
   await received.promise;
   const reply = await pending;
   let closed = false;
@@ -136,12 +138,12 @@ test("last-owner close gracefully drains a real HTTP body and new owners use a f
   assert.equal(closed, false);
   const later = acquireDispatcher();
   t.after(() => later.close());
-  assert.notEqual(later.dispatcher, owner.dispatcher);
+  assert.notEqual(later.getDispatcher(), agent);
   finish();
   assert.equal(await reply.text(), "firstlast");
   await closing;
-  assert.equal(owner.dispatcher.closed, true);
-  assert.equal(later.dispatcher.closed, false);
+  assert.equal(agent.closed, true);
+  assert.equal(later.getDispatcher().closed, false);
 });
 
 
@@ -235,12 +237,11 @@ test("a call admitted as the previous call drains keeps close waiting", async ()
   await first;
   await setImmediate();
   assert.equal(closed, false);
-  assert.equal(owner.dispatcher.closed, false);
+  assert.equal(owner.getDispatcher().closed, false);
   secondGate.resolve();
   await second;
   await closing;
   assert.equal(await owner.run(async () => "no I/O"), "no I/O");
-  assert.throws(() => owner.getDispatcher(), { code: "ticket_store_closed" });
 });
 
 

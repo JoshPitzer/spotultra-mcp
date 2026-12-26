@@ -1,7 +1,6 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { JsonScalar, ResponseDescriptor, ResponseMember, ScalarCoercion, ScalarType } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
-import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
 import { accountScalar, addScalarBytes } from "./budget.js";
@@ -69,10 +68,6 @@ export function normalizeDescriptorScalar(
   rawValue: unknown,
   ctx: ProjectionContext,
 ): unknown {
-  if (rawValue === null && descriptor.nullable === true) {
-    addScalarBytes(ctx, NULL_JSON_BYTES);
-    return null;
-  }
   const projected = projectScalarValue(descriptor.type as ScalarType, coerced(descriptor.coercion, rawValue), ctx);
   if (descriptor.enum_ref !== undefined) {
     const enumDocument = ctx.enums.get(descriptor.enum_ref);
@@ -156,10 +151,6 @@ export function projectScalarOrNull(
   rawValue: unknown,
   ctx: ProjectionContext,
 ): unknown {
-  if (rawValue === null && isScalarLeaf(member) && (member.nullable === true || member.nullable === undefined && member.alwaysPresent !== true)) {
-    addScalarBytes(ctx, NULL_JSON_BYTES);
-    return null;
-  }
   const projected = projectScalarValue(member.type as ScalarType, coerced(member.coercion, rawValue), ctx);
   if (member.enum_ref !== undefined) {
     const enumDocument = ctx.enums.get(member.enum_ref);

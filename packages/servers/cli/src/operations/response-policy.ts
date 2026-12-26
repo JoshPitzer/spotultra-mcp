@@ -44,8 +44,8 @@ function named({ list, members }: { list: ListEntry; members: readonly Member[] 
 export async function loadResponsePolicy(corpus: OperationCorpus, checked: CheckedOperations) {
   const { operations, resolved } = checked;
   const collections = new Map<string, string>();
-  function read(binding?: ConfiguredOperation) {
-    const result = binding && resolved.get(binding.id);
+  function read(binding: ConfiguredOperation) {
+    const result = resolved.get(binding.id);
     if (!result || result.contract.responseVariants.length !== 1) invalid();
     const variant = result.contract.responseVariants[0]!;
     const members = variant.root?.members;
@@ -55,10 +55,9 @@ export async function loadResponsePolicy(corpus: OperationCorpus, checked: Check
 
   function records(binding?: ConfiguredOperation) {
     if (!binding) invalid();
-    const { variant, members, result } = read(binding);
+    const { variant, members } = read(binding);
     const layer = corpus.sources.operation(binding.id);
-    if (!isLoaded(layer) || layer.document.plane !== result.contract.plane ||
-        layer.document.spotultra_id !== result.contract.spotultraId || layer.document.lists?.length !== 1) invalid();
+    if (!isLoaded(layer) || layer.document.lists?.length !== 1) invalid();
     const list = layer.document.lists[0]!;
     const path = collectionPath(list.records);
     if (path?.length !== 1 || !word(path[0])) invalid();

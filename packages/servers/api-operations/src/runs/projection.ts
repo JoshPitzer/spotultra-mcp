@@ -81,7 +81,7 @@ function repeatedReads(run: RunView): RepeatedReads {
 
 export function multiStepGoal(run: RunView): boolean {
   const items = run.items ?? [];
-  return items.length === 1 && run.plan.set === undefined && !run.plan.sets && Object.keys(itemOutcomes(run, items[0]!)).length > 1;
+  return items.length === 1 && run.plan.set === undefined && Object.keys(itemOutcomes(run, items[0]!)).length > 1;
 }
 
 interface SingleResult {
@@ -103,6 +103,6 @@ export function runProjection(run: RunView): { questions: boolean; result?: Json
   const repeated = run.fileRun === undefined ? repeatedReads(run) : empty;
   const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
   const alone = run.plan.sets ? undefined : singleResult(run);
-  const result = run.plan.sets ? repeated.result : readsSet(run) ? repeated.result ?? alone?.result ?? nothing : alone?.result ?? repeated.result ?? nothing;
+  const result = run.plan.sets ? repeated.result : readsSet(run) ? repeated.result ?? alone?.result ?? nothing : alone?.result ?? repeated.result;
   return { questions: run.questions.length > 0, repeated, ...(result === undefined ? {} : { result }), ...(alone !== undefined && result === alone.result ? { single: alone.step } : {}) };
 }

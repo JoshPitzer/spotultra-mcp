@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadOperationCorpus, loadOperationContractJson, executorSettings } from "@spotultra/server-core";
+import { loadOperationCorpus, executorSettings } from "@spotultra/server-core";
+import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadShortcutPolicy } from "../dist/src/operations/shortcut-policy.js";
 import { corpusRoot } from "./support/corpus.mjs";
 import { errors } from "./support/config.mjs";
 
 const { catalog } = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(catalog);
+const checked = await checkOperations(catalog, []);
 const create = checked.operations.create_shortcut.workspace;
 const lookup = checked.operations.read_shortcut.workspace;
 
@@ -31,7 +32,6 @@ test("only a declared conflict choice and matching read can be used for shortcut
     [create.id, o => { o.contract.sourceDocument.shortcut.conflict_policy = "Unsupported"; }],
     [create.id, o => { o.contract.sourceDocument.shortcut.read.spotultra_id = "378"; }],
     [create.id, o => { o.contract.sourceDocument.shortcut.read.extra = true; }],
-    [create.id, o => { o.wrappers = []; }],
     [lookup.id, o => { o.contract.method = "POST"; }],
     [lookup.id, o => { o.contract.host = "other.invalid"; }],
     [lookup.id, o => { o.contract.path += "/extra"; }],
@@ -46,8 +46,8 @@ test("workspace and shortcut declarations are closed and cannot be overridden by
     const token = JSON.stringify(key) + ":";
     const duplicate = text.replace(token, token + "null," + token);
     assert.notEqual(duplicate, text);
-    assert.throws(() => load(duplicate), { code: "invalid_contract" });
+    assert.throws(() => load(duplicate), { message: "Operation contract is invalid" });
     raw[key].extra = true;
-    assert.throws(() => load(JSON.stringify(raw)), { code: "invalid_contract" });
+    assert.throws(() => load(JSON.stringify(raw)), { message: "Operation contract is invalid" });
   }
 });

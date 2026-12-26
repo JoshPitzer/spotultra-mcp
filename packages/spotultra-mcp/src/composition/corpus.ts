@@ -2,7 +2,7 @@ import { corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCo
 import type { RuntimeSettings } from "../configuration/types.js";
 import type { CorpusInspector } from "../data/corpus.js";
 
-export function gatewayCorpusPaths(settings: Pick<RuntimeSettings, "server_directory" | "instructions_files">): readonly string[] {
+function gatewayCorpusPaths(settings: Pick<RuntimeSettings, "server_directory" | "instructions_files">): readonly string[] {
   return [...new Set([...settings.server_directory.corpus, ...Object.values(settings.instructions_files.corpus)])];
 }
 

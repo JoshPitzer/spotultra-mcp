@@ -58,7 +58,6 @@ export interface ListRead {
   readonly http_status?: number;
   readonly in_kind?: readonly KinReport[];
   readonly stop?: ReadStop;
-  readonly duplicates?: number;
   readonly parents?: readonly Parent[];
   readonly beside?: JsonObject;
   readonly unreturned?: true;
@@ -164,11 +163,6 @@ export interface Excluded {
 }
 
 interface ChildReads {
-  readonly step: string;
-  readonly reads: number;
-  readonly records_read: number;
-  readonly parents_read: number;
-  readonly parents_matched: number;
   readonly records: readonly unknown[];
   readonly parents: readonly Parent[];
 }
@@ -245,7 +239,7 @@ export interface RunItem {
   readonly record?: unknown;
   readonly identity?: JsonValue;
   readonly outer?: OuterRecord;
-  readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly names: readonly string[]; readonly indices?: readonly number[] };
+  readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly indices?: readonly number[] };
   readonly batch_for?: string;
   readonly withheld?: string;
   readonly steps: Map<string, StepResult>;
@@ -289,7 +283,6 @@ export interface ReviewedStage {
   digest: string;
   nextWriteAt: number;
   reviewed: ReviewedWrite[];
-  readonly requestCounts: Map<string, number>;
   readonly approved: Map<string, ReviewedWrite>;
 }
 
@@ -297,7 +290,7 @@ export interface FileRun extends ReviewedStage {
   inventory?: { readonly scan: AsyncGenerator<LocalFile | undefined>; readonly found: Map<string, LocalFile> };
   batchEnd: number;
   totalBytes: number;
-  readonly fileSample: { step: string; file: JsonObject }[];
+  readonly fileSample: { file: JsonObject }[];
   fileSampleBytes: number;
 }
 
@@ -454,6 +447,5 @@ export type StateView<T> = { readonly [K in keyof T]: CollectionView<T[K]> };
 export type RunItemView = Omit<RunItem, "steps" | "selections" | "lookups"> & {
   readonly steps: ReadonlyMap<string, Readonly<RunItem["steps"] extends Map<string, infer V> ? V : never>>;
   readonly selections?: ReadonlyMap<string, Selection>;
-  readonly lookups?: ReadonlyMap<string, ListRead>;
 };
 export type RunView = StateView<RunState>;

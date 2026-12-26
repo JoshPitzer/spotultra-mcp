@@ -7,7 +7,7 @@ import { loadRefreshPolicy } from "../dist/src/operations/refresh-policy.js";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const workspace = guid(10), item = guid(20);
 const row = (id, requestId, status = "Completed", refreshType = "ViaApi") => ({ id, requestId, status, refreshType, startTime: "2026-01-01T00:00:00Z" });
 const old = row(5, "old");
@@ -41,7 +41,6 @@ test("each refresh role has one workspace declaration and a personal reference t
     }
     for (const change of [
       p => { delete p.from; },
-      p => { p.from.plane = "Fabric"; },
       p => { p.from.spotultra_id = binding.personal.id.split("/")[1]; },
       p => { p.from.spotultra_id = (role === "start" ? history : start).workspace.id.split("/")[1]; },
       p => { p.role = role === "history" ? "start" : "history"; },
@@ -70,7 +69,6 @@ test("the reader rejects malformed or incompatible refresh declarations on the o
     [start, p => { p.request.notify = "other"; }],
     [start, p => { p.request.full.type = "other"; }],
     [start, p => { p.daily_refresh_limit_status = 200; }],
-    [start, p => { p.not_refreshable.refused_status = p.daily_refresh_limit_status; }],
     [history, p => { p.history.id = "startTime"; }],
     [history, p => { p.history.top = 0; }],
     [history, p => { p.history.request_id = "missing"; }],

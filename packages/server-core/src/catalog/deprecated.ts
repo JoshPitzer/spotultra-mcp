@@ -1,15 +1,11 @@
 import { catalogConfig } from "./config.js";
-import { invalidMarker, markerViews, parseMarker, type MarkedEntry, type MarkerRecord, type MarkerReplacement } from "./marker.js";
+import { invalidMarker, markerViews, parseMarker, type MarkedEntry, type MarkerRecord } from "./marker.js";
 
 const { deprecated: settings } = catalogConfig;
 
 export type DeprecatedRecord = MarkerRecord;
 
 export interface DeprecatedView {
-  readonly retires_on: string | null;
-  readonly evidence: string;
-  readonly replaced_by?: readonly MarkerReplacement[];
-  readonly no_replacement?: { readonly reason: string };
   readonly message: string;
 }
 

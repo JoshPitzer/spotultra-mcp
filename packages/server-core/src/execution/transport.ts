@@ -87,7 +87,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   }
 }
 
-export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean, dispatcher: Agent | (() => Agent)) {
+export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean, dispatcher: () => Agent) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
     const matches = Object.values(input.providers).filter((provider) => admitsOrigin(provider, url.origin));
@@ -148,7 +148,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     try {
       const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
         : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
-      const sent: RequestInit & { readonly dispatcher: Agent } = { method: request.method, headers, redirect, signal: deadline, dispatcher: typeof dispatcher === "function" ? dispatcher() : dispatcher, ...content } as RequestInit & { readonly dispatcher: Agent };
+      const sent: RequestInit & { readonly dispatcher: Agent } = { method: request.method, headers, redirect, signal: deadline, dispatcher: dispatcher(), ...content } as RequestInit & { readonly dispatcher: Agent };
       response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });

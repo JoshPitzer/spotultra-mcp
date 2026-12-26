@@ -53,8 +53,8 @@ test("a record without a name is named by its first match_on value with one, els
 
 test("a record labelled by its identity member has no name whenever its list names records, also when that member is the name member", () => {
   const named = { records: "response:value[]", name: "response:value[].title", identity: "response:value[].title", match_on: [] };
-  assert.deepEqual(recordNaming({ title: 7 }, named), { name: "7", member: "response:value[].title", unnamed: true });
-  assert.deepEqual(recordNaming({ title: 7 }, { ...named, name: null }), { name: "7", member: "response:value[].title", unnamed: false });
+  assert.deepEqual(recordNaming({ title: 7 }, named, []), { name: "7", member: "response:value[].title", unnamed: true });
+  assert.deepEqual(recordNaming({ title: 7 }, { ...named, name: null }, []), { name: "7", member: "response:value[].title", unnamed: false });
 });
 
 test("a record with no name and no match_on value is named by the field the set was selected by", () => {

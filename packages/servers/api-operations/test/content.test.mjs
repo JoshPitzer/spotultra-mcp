@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
+import references from "../../../server-core/config/execution/executor/references.json" with { type: "json" };
 import { settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -16,7 +17,6 @@ import { refusedRef } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
-const references = executionConfig.references;
 const limits = settings.limits.requests;
 const tenant = "11111111-2222-4333-8444-555555555555";
 const workspaceA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -223,7 +223,7 @@ test("a plan that reads a definition and then creates an item is runnable and pr
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.deepEqual([plan.questions, plan.blocked, plan.proposed], [undefined, undefined, undefined]);
   assert.equal(plan.runnable, true);
-  assert.deepEqual((await planOf(runtime, request)).proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:definition", "g1", "response:definition"]]);
+  assert.deepEqual((await planOf(runtime, request)).proposed.map((entry) => [entry.ref, entry.step]), [["g2/body:definition", "g1"]]);
 });
 
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {

@@ -26,7 +26,7 @@ const followed = invoked.in_progress;
 export type { Runner, OwnedRunner, RunnerDependencies } from "./runner-types.js";
 
 export function createRunner(deps: RunnerDependencies): OwnedRunner {
-  const now = deps.now ?? Date.now;
+  const now = Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   const wait = deps.wait ?? defaultSleep;
   const factory = createRunFactory(deps);
@@ -35,7 +35,7 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
 
   function statusView(run: RunState, read?: unknown): JsonObject {
     if (read === undefined) updateRecordProgress(run);
-    return runView(run, deps, now(), read);
+    return runView(run, read);
   }
 
   function stopped(run: RunState): void {
@@ -56,14 +56,12 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
   const activeCalls = new Map<string, number>();
   const calls = new Set<Promise<void>>();
   let closing: Promise<void> | undefined;
-  let closed = false;
   let abortRequested = false;
   let invocationClosed = false;
   function trimIdle(): void {
     if (deps.disk) deps.store.trim((run) => !activeCalls.has(run.id) && !working.holds(run.id) && canUnload(run), unload);
   }
   async function duringCall(work: (pin: (id: string) => void) => Promise<JsonObject>): Promise<JsonObject> {
-    if (closing !== undefined) refuse(runtimeClosed);
     const call = Promise.withResolvers<void>();
     calls.add(call.promise);
     const pinned = new Set<string>();
@@ -168,9 +166,9 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
   }
   const startRequest = createStartRequestHandler(deps, { plan, fresh, startedRun, settle, carry });
   const existingRunRequest = createExistingRunHandler(deps, { now, sleep, plan, held, persist, refreshing, statusView, view, stopped, begin, proceed, carry, settle, cancel, recheck });
-  const handle = (request: JsonObject, invocation: InvocationContext | (() => Promise<InvocationContext>), signal: AbortSignal): Promise<JsonObject> => duringCall(async (pin) => {
+  const handle = (request: JsonObject, invocation: () => Promise<InvocationContext>, signal: AbortSignal): Promise<JsonObject> => duringCall(async (pin) => {
     try {
-      const context = typeof invocation === "function" ? await invocation() : invocation;
+      const context = await invocation();
       const owner = ownerKey(context);
       const runId = request[toolArguments.run_id];
       return typeof runId !== "string"
@@ -179,22 +177,16 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
     } catch (error) { return Promise.reject(error); }
   });
   return Object.freeze({
-    handle: (request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> => {
-      if (closed) { closing = undefined; closed = false; abortRequested = false; }
-      return handle(request, context, signal);
-    },
     handleWithInvocation: async (request: JsonObject, invocation: () => Promise<InvocationContext>, signal: AbortSignal): Promise<JsonObject> => {
       if (invocationClosed) refuse(runtimeClosed);
       return handle(request, invocation, signal);
     },
-    idle: () => working.idle(),
     close: (abortWorkers = true) => {
       invocationClosed = true;
       if (closing === undefined) {
         closing = (async () => {
           await Promise.all(calls);
           await working.idle().then(() => deps.disk?.releaseAll()).catch(() => undefined);
-          closed = true;
         })();
       }
       if (abortWorkers && !abortRequested) {

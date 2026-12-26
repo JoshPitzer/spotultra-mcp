@@ -47,7 +47,7 @@ export function createSilentWorkflows(input: AuthenticationInput, session: Silen
             assertSelection();
             const missing = current.accountUnavailable(error) || (error instanceof GatewayError && error.code === errors.login_required.code);
             const interaction = current.interactionRequired(error);
-            if (missing) session.invalidateAccount(current, selection, generation);
+            if (missing) session.invalidateAccount();
             if ((missing || interaction) && attempt + 1 < input.settings.silent_acquire_attempts) continue;
             if (error instanceof GatewayError) throw error;
             if (missing) throw refusal(errors.account_unavailable);
@@ -60,7 +60,7 @@ export function createSilentWorkflows(input: AuthenticationInput, session: Silen
     }, input.settings.token_timeout_ms, signal);
   }
 
-  async function inspect(scopes: readonly string[], signal?: AbortSignal): Promise<Inspection> {
+  async function inspect(scopes: readonly string[]): Promise<Inspection> {
     const identity = configuredIdentity(input);
     if (!identity) return { refused: "not_configured" };
     const selection = await readSelection(identity, input.settings.cache.metadata_max_bytes);
@@ -84,7 +84,7 @@ export function createSilentWorkflows(input: AuthenticationInput, session: Silen
           return inspectionRefusal(current, error);
         }
       });
-    }, input.settings.token_timeout_ms, signal);
+    }, input.settings.token_timeout_ms);
   }
 
   return { context, acquire, inspect };

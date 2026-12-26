@@ -1,7 +1,7 @@
 import { composeClose } from "./close.js";
 import { finishedRunRetentionMs } from "./run-retention.js";
 import { loadApiKin } from "./layers.js";
-import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createPlanningEligibility, type PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
@@ -17,14 +17,10 @@ export interface CorpusCompositionInput {
   readonly uncertain_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
-  readonly files?: OperationFileReader;
   readonly spool_root?: string;
   readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
-  readonly fetch?: typeof fetch;
-  readonly sleep?: RunnerDependencies["sleep"];
-  readonly wait?: RunnerDependencies["wait"];
   readonly wait_limit?: RunnerDependencies["waitLimit"];
 }
 
@@ -32,7 +28,6 @@ export interface CorpusComposition {
   readonly catalog: OperationCatalog;
   readonly executor: OperationExecutor;
   readonly sources: ValueSourceLayer;
-  readonly kin: KinLayer;
   readonly planning: PlanningCorpus;
   readonly runner: OwnedRunner;
   close(abortWorkers?: boolean): Promise<void>;
@@ -49,13 +44,10 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     corpus,
     downloads_root: input.downloads_root,
     ...(uncertainRoot === undefined ? {} : { uncertain_root: uncertainRoot }),
-    ...(input.files === undefined ? {} : { files: input.files }),
     ...(input.files_root === undefined ? {} : { files_root: input.files_root }),
     ...(spool === undefined ? {} : { spool }),
     credentials: input.credentials,
     ...(bindings === undefined ? {} : { bindings }),
-    ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
-    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   });
   try {
     const kin = await loadApiKin(corpus);
@@ -67,9 +59,9 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
     for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
     const acceptedReads = createAcceptedReads(catalog, planning.operation);
-    const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
+    const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
     const close = composeClose(runner.close, () => store.clear());
-    return Object.freeze({ catalog, executor, sources, kin, planning, runner, close });
+    return Object.freeze({ catalog, executor, sources, planning, runner, close });
   } catch (error) {
     await executor.close().catch(() => undefined);
     throw error;

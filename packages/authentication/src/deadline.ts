@@ -40,7 +40,7 @@ export async function bounded<T>(operation: (assertActive: () => void, deadlineS
       limit
     ]);
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(timer);
     signal?.removeEventListener(abortEvent, cancel);
   }
 }

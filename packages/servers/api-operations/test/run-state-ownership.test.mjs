@@ -224,7 +224,6 @@ test("service read boundaries stay live and hide unrelated state", () => {
   const run = fresh();
   const owner = new RunStateOwner(run);
   const catalog = owner.catalog();
-  assert.deepEqual(Reflect.ownKeys(catalog), ["plan"]);
   assert.equal(catalog.plan, run.plan);
   assert.equal(catalog.tokens, undefined);
   assert.equal("tokens" in catalog, false);

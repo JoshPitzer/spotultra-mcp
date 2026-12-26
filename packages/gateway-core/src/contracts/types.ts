@@ -35,7 +35,6 @@ export interface ResolvedUpstream {
 
 export interface UpstreamTool {
   readonly name: string;
-  readonly title?: string;
   readonly description?: string;
   readonly inputSchema: JsonObject;
   readonly outputSchema?: JsonObject;
@@ -58,7 +57,6 @@ export type ServerDescription = ServerTools | ServerTool;
 
 export interface UpstreamProvider {
   listTools(target: ResolvedUpstream, signal?: AbortSignal): Promise<readonly UpstreamTool[]>;
-  serverInfo?(target: ResolvedUpstream, signal?: AbortSignal): Promise<JsonObject | undefined>;
   serverInstructions?(target: ResolvedUpstream, signal?: AbortSignal): Promise<string | undefined>;
   callTool(target: ResolvedUpstream, tool: string, input: JsonObject, signal?: AbortSignal, definition?: UpstreamTool): Promise<JsonObject>;
   close(): Promise<void>;

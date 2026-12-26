@@ -11,7 +11,6 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 import type { PersonBinding } from "./bind-person.js";
 
 const { runtime, texts } = planningConfig;
-const answered = { answered: true } as const;
 
 interface RuntimeBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
@@ -33,7 +32,7 @@ export class RuntimeBindings {
     const chosen = runtime.client_chosen_handlers.includes(source[KEYS.handled_by]);
     if (chosen && answer !== undefined && answer.token === undefined) { this.ports.person(context, member, required, true); return; }
     if (answer !== undefined) {
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.token, token: answerToken(key, answer) }, ...answered }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.token, token: answerToken(key, answer) } }));
       return;
     }
     const producedBy = source[KEYS.produced_by];
@@ -47,10 +46,10 @@ export class RuntimeBindings {
         return;
       }
     }
-    if (runtime.implemented_handlers.includes(source[KEYS.handled_by])) { this.ports.registry.record(baseInput(context, member, required, states.runtime, { binding: { kind: bindings.runtime, handled_by: source[KEYS.handled_by] } })); return; }
+    if (runtime.implemented_handlers.includes(source[KEYS.handled_by])) { this.ports.registry.record(baseInput(context, member, required, states.runtime, { binding: { kind: bindings.runtime } })); return; }
     if (chosen) { this.ports.person(context, member, required, true); return; }
     if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); this.ports.unanswerable.add(key); return; }
     this.ports.registry.record(baseInput(context, member, required, states.blocked));
-    this.ports.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_runtime, [source[KEYS.handled_by]]));
+    this.ports.feedback.block(key, interleave(texts.blocked_runtime, [source[KEYS.handled_by]]));
   }
 }

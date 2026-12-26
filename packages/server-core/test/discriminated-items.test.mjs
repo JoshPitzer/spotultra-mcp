@@ -3,14 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
 const corpusJson = (...names) => JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
 const limits = executorSettings.limits.projection;
-const refused = (error) => error.code === "invalid_contract";
+const refused = (error) => error.message === "Operation contract is invalid";
 
 const typed = (value, items) => ({ value, members: ["values"], required: ["values"], member_types: [{ path: "values", type: "array", items }] });
 const texts = typed("Texts", { type: "string" });
@@ -26,7 +27,7 @@ function envelope(method, extra) {
 const load = (branches, member = values) => loadOperationContractJson(JSON.stringify(envelope("GET", {
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "kind", type: "string", always_present: false }, member], discriminators: [{ path: "kind", ownership: "derived", branches }] }] },
 })), executorSettings.contract);
-const project = (contract, raw, runtime = {}) => projectOperationResponse(contract, raw, { select: [] }, { limits, status: 200, contractDefaultSelection: true, ...runtime });
+const project = (contract, raw, runtime = {}) => projectOperationResponse(contract, raw, { select: [] }, { limits, status: 200, ...runtime });
 
 test("a reply is held to the elements its branch gives, and they are returned as sent", () => {
   const contract = load([texts, numbers, pairs, none]);

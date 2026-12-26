@@ -33,14 +33,13 @@ function handle(response: LifecycleResponse | undefined, from: string): unknown 
   return value.value;
 }
 
-export const readMethod = (method: string): boolean => shared.http.read_methods.includes(method);
+const readMethod = (method: string): boolean => shared.http.read_methods.includes(method);
 
 const fromResponse = (from: string): boolean => from.startsWith(RESPONSE_PREFIX) || from.startsWith(RESPONSE_HEADER_PREFIX);
 
 export function linkedValues(values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], response?: LifecycleResponse): Record<string, unknown> {
   const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const binding of bindings) {
-    if (binding.from.startsWith(LOCATION_BINDING_PREFIX)) throw new LifecycleError(errors.location_binding_requires_response);
     if (fromResponse(binding.from)) {
       result[binding.to] = handle(response, binding.from);
       continue;
@@ -77,13 +76,13 @@ function scalar(value: string, member: RequestMember): unknown {
   throw new LifecycleError(errors.invalid_location_scalar);
 }
 
-export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted?: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LifecycleRequest | null> {
+export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LifecycleRequest | null> {
   requireLinkedRead(operation.contract);
   if (operation.contract.unsupportedCredentialInputs?.length || operation.contract.conditionalCredentialInputPaths?.length) throw new LifecycleError(errors.credential_linked_read_unsupported);
   try {
     const origin = new URL(shared.http.origin_prefix + operation.contract.host).origin;
     const parsed = trackingUrl(location, limits, origin);
-    if (parsed.origin !== origin && !(accepted?.contracted === true && (operation.locationHosts ?? []).some((host) => host.test(parsed.hostname)))) return null;
+    if (parsed.origin !== origin && !(accepted.contracted === true && operation.locationHosts.some((host) => host.test(parsed.hostname)))) return null;
     const template = operation.contract.path.split(shared.paths.separator);
     const parts = parsed.pathname.split(shared.paths.separator);
     if (template.length !== parts.length) return null;
@@ -114,7 +113,7 @@ export async function composeLocation(operation: LinkedOperation, location: stri
         if (binding.from.slice(LOCATION_BINDING_PREFIX.length) !== binding.to || !Object.hasOwn(targetValues, binding.to)) return null;
         continue;
       }
-      const source = fromResponse(binding.from) ? returned(accepted?.response, binding.from) : own(values, binding.from);
+      const source = fromResponse(binding.from) ? returned(accepted.response, binding.from) : own(values, binding.from);
       if (!source.present) return null;
       const extracted = own(targetValues, binding.to);
       if (extracted.present && !sameJson(extracted.value, source.value)) return null;

@@ -79,7 +79,7 @@ function redactedIn(value: JsonValue, inside: boolean): JsonValue {
 interface TextGroups {
   readonly kept: string;
   readonly name?: string;
-  readonly value?: string;
+  readonly value: string;
 }
 
 function redactedText(text: string): string {
@@ -90,7 +90,7 @@ function redactedText(text: string): string {
   }
   return credentialText.reduce((current, pattern) => current.replace(pattern, (...found: unknown[]) => {
     const groups = found[found.length - 1] as TextGroups;
-    const kept = groups.name !== undefined && described(groups.name) || groups.value !== undefined && ordinaryValue.test(groups.value.trim());
+    const kept = groups.name !== undefined && described(groups.name) || ordinaryValue.test(groups.value.trim());
     return kept ? String(found[0]) : groups.kept + settings.redacted;
   }), text);
 }

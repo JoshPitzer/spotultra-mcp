@@ -11,8 +11,7 @@ test("consumption, eviction and close each cancel the corresponding ticket timer
     return timer;
   });
   t.mock.method(globalThis, "clearTimeout", (timer) => assert.ok(timers.delete(timer)));
-  const disposed = [];
-  const store = createTicketStore({ ttl_ms: 1000, max_entries: 1, dispose: (value) => disposed.push(value) });
+  const store = createTicketStore({ ttl_ms: 1000, max_entries: 1 });
   const owner = { tenant_id: "tenant", account_id: "account" };
   const first = store.issue("first", owner);
   assert.equal(store.consume(first, owner), "first");
@@ -20,10 +19,8 @@ test("consumption, eviction and close each cancel the corresponding ticket timer
   store.issue("second", owner);
   store.issue("third", owner);
   assert.equal(timers.size, 1);
-  assert.deepEqual(disposed, ["second"]);
   store.close();
   assert.equal(timers.size, 0);
-  assert.deepEqual(disposed, ["second", "third"]);
 });
 
 test("a store without a lifetime needs no clock or timers and still enforces ownership and capacity", (t) => {

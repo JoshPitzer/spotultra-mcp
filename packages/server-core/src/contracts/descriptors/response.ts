@@ -226,21 +226,5 @@ export function loadMemberArray(
       acceptedNames.add(name);
     }
   }
-
-  const literalKeys = new Set<string>();
-  const structuralPrefixes = new Set<string>();
-  for (const member of members) {
-    if (member.nameSemantics === LITERAL) {
-      literalKeys.add(member.name);
-      continue;
-    }
-    const segments = member.name.split(MEMBER_SEPARATOR);
-    for (let index = 1; index <= segments.length; index += 1) {
-      structuralPrefixes.add(segments.slice(0, index).join(MEMBER_SEPARATOR));
-    }
-  }
-  for (const key of literalKeys) {
-    if (structuralPrefixes.has(key)) {fail();}
-  }
   return members;
 }

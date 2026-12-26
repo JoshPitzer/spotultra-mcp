@@ -11,7 +11,6 @@ import type { PersonBinding } from "./bind-person.js";
 
 const { errors } = planningConfig;
 const reasons = errors.reasons;
-const answered = { answered: true } as const;
 
 interface OptionBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
@@ -30,6 +29,6 @@ export class OptionBindings {
     if (answer.value === undefined) formInvalid(key, reasons.value_required);
     checkValue(context, member, key, answer.value);
     checkStatedElements(context, member, key, answer.value);
-    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
+    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value } }));
   }
 }

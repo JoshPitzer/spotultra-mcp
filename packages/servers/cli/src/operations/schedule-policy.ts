@@ -16,7 +16,7 @@ function invalid(): never {
 
 function route(raw: unknown, operations: Operations, read: Columns, write: Columns) {
   if (!exact(raw, schema.route) || !word(raw.kind) || !word(raw.read) || !word(raw.write) ||
-      !read?.personal || !write?.personal || operations[raw.read as keyof Operations] !== read ||
+      operations[raw.read as keyof Operations] !== read ||
       operations[raw.write as keyof Operations] !== write) invalid();
   return Object.freeze({ kind: raw.kind, read, write });
 }
@@ -69,7 +69,6 @@ function pair(corpus: OperationCorpus, checked: CheckedOperations, read: Configu
   const base = { days: days.name, times: times.name, timezone: timezone.name };
   const weekdays = choices(days.input.items?.enum_ref, days.output.items?.enum_ref);
   if (!scheduled) {
-    if (Object.hasOwn(write.slots, slots.enabled) || Object.hasOwn(write.slots, slots.notify)) invalid();
     return { weekdays, clock, members: { ...base, enabled: undefined, notify: undefined } };
   }
   const enabled = member(slots.enabled, types.boolean);

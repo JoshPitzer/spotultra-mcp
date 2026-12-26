@@ -66,7 +66,6 @@ export function loadConcurrency(context: ContractValidationContext, obj: object,
     requireSafeControlPath(context, name);
   }
   return Object.freeze({
-    kind: CONCURRENCY.kind as EtagConcurrencyPolicy["kind"],
     read: Object.freeze({ ...identity, bindings, etag: extraction }),
     apply: Object.freeze({ location, name }) as EtagConcurrencyPolicy["apply"],
   });

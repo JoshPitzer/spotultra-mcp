@@ -4,5 +4,5 @@ import type { RegisteredCli } from "./cli-types.js";
 
 export function cliNotice(cli: RegisteredCli): string {
   const invocation = JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] });
-  return fill(config.notice, { version: cli.version, capabilities: cli.capability_summary, invocation });
+  return fill(config.notice, { invocation });
 }

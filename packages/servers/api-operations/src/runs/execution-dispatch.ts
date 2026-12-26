@@ -174,7 +174,6 @@ export class RunDispatch {
 
   release(note: string, item?: ProgressItem): void {
     for (const [key, write] of this.run.confirmed) {
-      if (item !== undefined && (write.item !== item.index || runsOnce(this.run, write.step))) continue;
       this.deps.invoker.release(write.composed);
       this.review.forgetConfirmed(key);
     }

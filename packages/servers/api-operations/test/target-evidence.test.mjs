@@ -98,8 +98,8 @@ test("confirmation evidence and digests retain their pre-extraction values and i
 test("rendered target pages preserve the same target representation and pagination", () => {
   const { run, expected } = fixture();
   run.recordRun = { targetItems: new Map([[0, run.items[0]], [1, run.items[1]], [2, run.items[2]]]) };
-  const page = runView(run, undefined, 0, { targets: true, offset: 0, limit: 2 });
+  const page = runView(run, { targets: true, offset: 0, limit: 2 });
   assert.equal(JSON.stringify(page), JSON.stringify({ run_id: run.id, total: 3, offset: 0, targets: expected.slice(0, 2).map((target, index) => ({ ...target, request_item: index })), next_offset: 2 }));
-  const last = runView(run, undefined, 0, { targets: true, offset: 2, limit: 2 });
+  const last = runView(run, { targets: true, offset: 2, limit: 2 });
   assert.equal(JSON.stringify(last), JSON.stringify({ run_id: run.id, total: 3, offset: 2, targets: [{ ...expected[2], request_item: 2 }] }));
 });

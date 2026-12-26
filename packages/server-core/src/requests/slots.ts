@@ -43,7 +43,7 @@ function descriptor(source: RequestDescriptor, enums: ReadonlyMap<number, Reques
   return { ...resolved, permitted_values: entry.choices.values, ...(entry.choices.deprecated_values === undefined ? {} : { deprecated_values: entry.choices.deprecated_values }), values_closed: entry.closed };
 }
 
-export function resolveRequestSlots(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, _raw?: Readonly<Record<string, unknown>>, fixedQuery?: Readonly<Record<string, JsonScalar>>): readonly RequestSlot[] {
+export function resolveRequestSlots(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, fixedQuery?: Readonly<Record<string, JsonScalar>>): readonly RequestSlot[] {
   const slots: RequestSlot[] = [];
   function add(location: string, members: readonly RequestMember[] | undefined): void {
     for (const member of members ?? []) {
@@ -64,7 +64,7 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
   add(LOCATIONS.query, contract.queryParameters?.members);
   add(LOCATIONS.header, contract.headerParameters?.members);
   if (contract.body) {
-    if (contract.body.root.type === memberTypes.object) add(LOCATIONS.body, contract.body.members ?? contract.body.root.members);
+    if (contract.body.root.type === memberTypes.object) add(LOCATIONS.body, contract.body.members);
     else if (safeInput(contract.body.root)) {
       const inline = contract.body.inlineBinary;
       const multipart = contract.body.inlineMultipartFile;
@@ -81,6 +81,5 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
     if (variant.pagination?.tokenBodyMember) controlled.add(address(LOCATIONS.body, variant.pagination.tokenBodyMember));
   }
   const result = slots.map((slot) => derived.has(slot.key) || controlled.has(slot.key) || slot.location === LOCATIONS.query && Object.hasOwn(fixedQuery ?? {}, slot.name) ? { ...slot, server_owned: true } : slot);
-  if (new Set(result.map((slot) => slot.key)).size !== result.length) throw new RequestCompositionError(requestsConfig.errors.slots_invalid);
   return Object.freeze(result);
 }

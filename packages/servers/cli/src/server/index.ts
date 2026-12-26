@@ -60,11 +60,10 @@ export function createCliServer(runtime: CliRuntime): McpServer {
 
 interface AuthoredServerStart {
   readonly corpus_root: string;
-  readonly user_root?: string;
   readonly uncertain_root?: string;
   readonly downloads_root?: string;
   readonly catalog_root?: string;
-  readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
+  readonly invocation: () => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly redact: (value: JsonObject) => JsonObject;
 }

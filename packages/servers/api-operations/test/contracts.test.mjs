@@ -9,17 +9,22 @@ import { join } from "node:path";
 import test from "node:test";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { contractsConfig, enumChoicesView, executionConfig, heldBody, requestDescriptorAt, requestsConfig, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
+import { enumChoicesView, executionConfig, requestDescriptorAt, requestsConfig, sourcesConfig } from "@spotultra/server-core";
+import { requiredWrapperResolves } from "../../../server-core/dist/src/contracts/controls/paths.js";
+import { descriptorsConfig } from "../../../server-core/dist/src/contracts/descriptors/config.js";
+import { validationConfig } from "../../../server-core/dist/src/contracts/validation/config.js";
+import { responsesConfig } from "../../../server-core/dist/src/responses/config.js";
+import { heldBody } from "../../../server-core/dist/src/execution/transport.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { slotsOf } from "./support/form-replies.mjs";
 
 const shape = sourcesConfig.shape;
-const checks = contractsConfig.codes.checks;
+const checks = validationConfig.codes.checks;
 const { unreadable } = executionConfig.downloads;
 const matchRefused = responsesConfig.diagnostics.match_refused;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
@@ -81,21 +86,18 @@ test("a refused contract names its file, the failing path and the reason", async
   assert.equal(reply.reason, checks.member_name_repeated);
 });
 
-test("a path reaches into the items of an array whatever the array member's name, and two readings of one path are ambiguous", () => {
+test("a path reaches into the items of an array whatever the array member's name", () => {
   const item = { type: "object", members: [{ name: "dataType", type: "string" }, { name: "value", type: "string" }] };
   const members = [
     { name: "connectionDetails.parameters", type: "array", items: item },
     { name: "principals", type: "array", items: { type: "object", members: [{ name: "type", type: "string" }] } },
     { name: "credentials.kind", type: "string" },
-    { name: "a", type: "object", members: [{ name: "b", type: "string" }] },
-    { name: "a.b", type: "string" },
   ];
   assert.equal(requestDescriptorAt(members, "connectionDetails.parameters[].dataType"), item.members[0]);
   assert.equal(requestDescriptorAt(members, "connectionDetails.parameters[]"), item);
   assert.equal(requestDescriptorAt(members, "principals[].type").name, "type");
   assert.equal(requestDescriptorAt(members, "credentials.kind").name, "credentials.kind");
   assert.equal(requestDescriptorAt(members, "connectionDetails.parameters.dataType"), null);
-  assert.equal(requestDescriptorAt(members, "a.b"), null);
 });
 
 function typedByBranch(branches) {
@@ -210,7 +212,7 @@ test("a required wrapper on a scalar requires it in each object that is present,
   assert.deepEqual(await refused({ "body:displayName": "Sales", "body:links": [link, { name: "b", target: { path: "p" } }] }), ["links[].target.itemId missing_required"]);
 });
 
-test("a required wrapper that resolves to no member, or to more than one, is still refused at load", async (t) => {
+test("a required wrapper that resolves to no member is still refused at load", async (t) => {
   const refused = async (document) => JSON.parse((await (await offlineRuntime(t, context, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
   const missing = wrapped("parent_present");
   missing.body.required_wrappers = [{ path: "payload.reference.name", when: "parent_present" }];
@@ -218,9 +220,6 @@ test("a required wrapper that resolves to no member, or to more than one, is sti
   assert.equal(reply.code, "operation_contract_invalid");
   assert.equal(reply.reason, checks.required_wrapper_unresolved);
   assert.equal(reply.path, "payload.reference.name");
-  const twice = [{ name: "a.b", type: "string" }, { name: "a", type: "object", members: [{ name: "b", type: "string" }] }];
-  assert.equal(requiredWrapperResolves(twice, "a.b"), false);
-  assert.equal(requiredWrapperResolves(twice, "a.c"), false);
 });
 
 function grouped(groups) {
@@ -723,7 +722,7 @@ test("a deprecated response member loads, reaches the agent through operation_de
   const reasonOnly = await setUp(withUsers({ reason: "Empty value." }));
   assert.equal(JSON.parse((await reasonOnly.executor.form({ plane: "fabric", id: "70" })).text).code, undefined);
 
-  const { reason_max_characters: reasonLimit, replacements_max_entries: replacementsLimit } = contractsConfig.bounds.deprecation;
+  const { reason_max_characters: reasonLimit, replacements_max_entries: replacementsLimit } = descriptorsConfig.bounds.deprecation;
   const longest = "x".repeat(reasonLimit);
   const longestAstral = "😀".repeat(reasonLimit);
   const replacing = (count) => Array.from({ length: count }, (_, index) => ({ plane: "PowerBI", spotultra_id: String(index + 1) }));

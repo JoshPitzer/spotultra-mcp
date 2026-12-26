@@ -39,7 +39,7 @@ async function fixture(t, closeError, authenticationFailure) {
   await mkdir(config.data_home);
   state = { authenticationFailure, starts: 0, used: [], forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
   hosted = undefined;
-  const application = await createApplication({ ...config, settings: { ...config.settings, direct_host: { ...config.settings.direct_host, servers: [] } } });
+  const application = await createApplication({ ...config, settings: { ...config.settings, direct_host: { ...config.settings.direct_host, servers: [] } } }, async () => config);
   t.after(() => closeError === undefined ? application.close() : assert.rejects(application.close(), (error) => error instanceof AggregateError && error.errors.includes(closeError)));
   const target = (id, kind = config.settings.upstream_transport.private_kind) => ({ definition: { id, kind, endpoint: "unbound" }, context: { item: "one" }, endpoint: "unbound", connection_key: "original" });
   return { config, application, target };
@@ -118,7 +118,7 @@ test("private selection rewrites the endpoint and expands arguments while carryi
   const scope = application.spool.scope(1, [writer.path]);
   state.call = async (selected, name, args, signal, definition) => {
     assert.equal(name, tool);
-    assert.deepEqual(selected, { definition: { ...original.definition, endpoint: ready.host.endpoint }, context: original.context, endpoint: ready.host.endpoint, connection_key: config.settings.authored_composition.connection_key.replace("{key}", original.connection_key).replace("{endpoint}", ready.host.endpoint) });
+    assert.deepEqual(selected, { definition: original.definition, context: original.context, endpoint: ready.host.endpoint, connection_key: config.settings.authored_composition.connection_key.replace("{key}", original.connection_key).replace("{endpoint}", ready.host.endpoint) });
     assert.deepEqual(args, { [member]: writer.path, other: { value: "expanded content" } });
     assert.equal(signal, undefined);
     assert.equal(definition, undefined);

@@ -27,7 +27,6 @@ export interface CredentialSensitivity {
 export interface UnsupportedCredentialInput {
   readonly path: string;
   readonly required: boolean;
-  readonly supported: false;
 }
 
 export interface RequestDescriptor {
@@ -99,7 +98,6 @@ export interface RequestBodySection {
   readonly wireFormat?: string;
   readonly mediaType?: string;
   readonly required: boolean;
-  readonly additionalPropertiesAllowed: boolean;
   readonly root: RequestDescriptor;
   readonly members?: readonly RequestMember[];
 
@@ -135,7 +133,7 @@ export interface ResponseMember {
   readonly additionalPropertiesType?: ScalarType;
   readonly name: string;
   readonly type: DescriptorType | "discriminated_scalar";
-  readonly alwaysPresent: boolean | null;
+  readonly alwaysPresent: boolean;
 
   readonly nameSemantics?: "literal";
   readonly binaryFormat: boolean;
@@ -326,7 +324,6 @@ export interface AbsentResponse {
 }
 
 export interface EtagConcurrencyPolicy {
-  readonly kind: "etag";
   readonly read: OperationIdentityReference & {
     readonly bindings: readonly SlotBinding[];
     readonly etag:
@@ -340,7 +337,6 @@ export interface EtagConcurrencyPolicy {
 
 export type LifecycleTracking =
   | {
-    readonly kind: "fabric_core_lro";
     readonly role: "status";
     readonly operation_id_header: string;
     readonly state_path: string;
@@ -349,7 +345,6 @@ export type LifecycleTracking =
     readonly failed_values: readonly string[];
   }
   | {
-    readonly kind: "fabric_core_lro";
     readonly role: "result";
     readonly transient_result_statuses: readonly number[];
     readonly result_status_aliases: Readonly<Record<string, number>>;
@@ -406,5 +401,4 @@ export interface LoadedOperationContract {
   readonly unsupportedCredentialInputs?: readonly UnsupportedCredentialInput[];
   readonly sqlTokenFields?: readonly SqlTokenField[];
   readonly conditionalCredentialInputPaths?: readonly string[];
-  readonly credentialMaterialWithheld?: readonly string[];
 }

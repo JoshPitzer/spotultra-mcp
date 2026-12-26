@@ -36,7 +36,7 @@ function unusedView(plan: Pick<Plan, "unused">): JsonObject {
 }
 
 function optionalForm(entry: Plan["optional"][number]): JsonObject {
-  const { ref: _ref, kind: _kind, match, values, meanings: _meanings, [secrets.secret_input]: _mark, [secrets.secret_inputs]: _notice, ...rest } = entry as Plan["optional"][number] & JsonObject;
+  const { ref: _ref, match, values, [secrets.secret_input]: _mark, [secrets.secret_inputs]: _notice, ...rest } = entry as Plan["optional"][number] & JsonObject;
   return {
     ...(match === undefined ? {} : { [view.match]: [...match] }),
     ...(values === undefined ? {} : { [view.values]: [...values] }),

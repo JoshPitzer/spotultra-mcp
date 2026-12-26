@@ -16,17 +16,9 @@
     "credentials": "omit"
   },
   "errors": {
-    "credential_binding_refused": {
-      "code": "upstream_credential_binding_refused",
-      "message": "Fixture credential_binding_refused"
-    },
     "private_auth_required": {
       "code": "upstream_private_auth_required",
       "message": "Fixture private_auth_required"
-    },
-    "private_cancelled": {
-      "code": "upstream_cancelled",
-      "message": "Fixture private_cancelled"
     },
     "private_auth_unavailable": {
       "code": "upstream_private_auth_unavailable",

@@ -94,16 +94,14 @@ export class PlanForms {
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
     const unary = operatorsFor(condition[KEYS.compare]).filter((word) => word === "absent" || word === "present");
     const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition[KEYS.compare], !child), ...fragmentOperators(condition)];
-    const meanings = condition[KEYS.meanings];
     const resource = condition[KEYS.resource];
     return {
       member: conditionKey(list, condition), compare: condition[KEYS.compare],
-      ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])], or_absent: true } : several.length || unary.length ? { operators: [...several, ...unary] } : {}),
-      groups: [...(condition[KEYS.compare] === compareModes.value ? ["all_of"] : []), "$or"],
+      ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])] } : { operators: [...several, ...unary] }),
       ...(condition.comparison === undefined ? {} : { comparison: condition.comparison as unknown as JsonValue }),
       ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && comparisonsCompatible(condition, other)) ? { field_operand: { field: planningConfig.where.field_path } } : {}),
-      ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),
-      ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { gap: resource[KEYS.gap], ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
+      ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view } : {}),
+      ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
     };
   }
 

@@ -80,8 +80,9 @@ export async function answered(api, operations, { set = true, preset = {}, files
     for (const asked of plan.questions) {
       const named = asked.answer_forms.one_of?.[0];
       const optional = named === undefined ? undefined : optionalEntries(plan).find((entry) => entry.ref === named || entry.ref.startsWith(`${named}.`));
+      const kind = optional === undefined ? undefined : plan.inputs.find((input) => input.ref === optional.ref)?.kind;
       const first = optional?.ref ?? named;
-      const question = first === undefined ? asked : { ref: first, kind: optional?.kind ?? "person", answer_forms: optional?.kind === "identity" ? { id: true, ...(first.includes("[]") ? { each: true } : {}) } : optional?.values !== undefined ? { values: optional.values } : { value: true } };
+      const question = first === undefined ? asked : { ref: first, kind: kind ?? "person", answer_forms: kind === "identity" ? { id: true, ...(first.includes("[]") ? { each: true } : {}) } : optional?.values !== undefined ? { values: optional.values } : { value: true } };
       if (answers[question.ref] !== undefined) continue;
       const answer = await answerFor(api, plan, question, setRef, files && !question.ref.includes("[]"), answers);
       if (answer === undefined) continue;

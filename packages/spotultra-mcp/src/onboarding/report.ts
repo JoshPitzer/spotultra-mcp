@@ -17,7 +17,7 @@ import { onboardingNotice } from "../presentation/onboarding-status.js";
 import { onboardingPending, directoryLookup } from "./collector.js";
 import type { AuthenticationReport, CorpusReport, DataReport, Install, OnboardingStatus, SignIn, StatusReport } from "../shared/status-report.js";
 
-export function onboardingStatus(configuration: ApplicationConfiguration, pending: readonly OnboardingStep[]): OnboardingStatus & JsonObject {
+function onboardingStatus(configuration: ApplicationConfiguration, pending: readonly OnboardingStep[]): OnboardingStatus & JsonObject {
   return {
     complete: pending.length === 0,
     pending: [...pending],

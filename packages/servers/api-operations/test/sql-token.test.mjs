@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { contractsConfig, executionConfig, executorSettings, loadOperationContractJson, requestsConfig } from "@spotultra/server-core";
+import { contractsConfig, executionConfig, executorSettings, requestsConfig } from "@spotultra/server-core";
+import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
@@ -9,6 +10,7 @@ import { questionOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 import { refusalFacts } from "./support/refusals.mjs";
 
+const networkFetch = globalThis.fetch;
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
 const grammar = contractsConfig.grammar;
@@ -278,7 +280,7 @@ async function wireServer(t) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const local = `http://127.0.0.1:${server.address().port}`;
-  const forward = async (url, init) => globalThis.fetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
+  const forward = async (url, init) => networkFetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
   return { received, forward };
 }
 

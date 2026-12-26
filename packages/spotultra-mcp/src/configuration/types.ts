@@ -89,7 +89,6 @@ interface ToolSettings {
 export interface InstructionPage {
   readonly name: string;
   readonly description: string;
-  readonly related: readonly string[];
   readonly content: string;
 }
 
@@ -186,7 +185,7 @@ export interface RuntimeSettings {
     readonly authorization_prefix: string;
     readonly private_token: { readonly max_chars: number; readonly pattern: string; readonly flags: string };
     readonly request: { readonly redirect: RequestRedirect; readonly credentials: RequestCredentials };
-    readonly errors: Readonly<Record<"credential_binding_refused" | "private_auth_required" | "private_cancelled" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", { readonly code: string; readonly message: string }>>;
+    readonly errors: Readonly<Record<"private_auth_required" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", { readonly code: string; readonly message: string }>>;
   };
   readonly authored_host: {
     readonly hostname: string;

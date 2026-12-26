@@ -57,7 +57,7 @@ export class RunWriteStep {
       if (approved !== undefined || sealed !== undefined) {
         if (this.invoker.uncertain(composed, this.context)) {
           this.invoker.release(composed);
-          throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision?.(composed, this.context));
+          throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision(composed, this.context));
         }
         if (this.signal.aborted) {
           this.invoker.release(composed);
@@ -107,7 +107,7 @@ export class RunWriteStep {
     if (composed === undefined) return TraversalOutcome.Stall;
     if (this.invoker.uncertain(composed, this.context)) {
       this.invoker.release(composed);
-      throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision?.(composed, this.context));
+      throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision(composed, this.context));
     }
     const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(awaited.length ? { pending_values: awaited, shown: sealedDisplay(composed.display, this.catalog.path(goal.operation), awaited) } : {}), ...(waitsOn.length ? { after: waitsOn } : {}), ...(this.catalog.preparedForm(goal.operation)?.accepted_only === true && this.trackedReads.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
     if (stage === undefined) pending.push(write);

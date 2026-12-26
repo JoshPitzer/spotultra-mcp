@@ -122,7 +122,7 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     let start = 0;
     let index = 0;
     const flush = (end: number): void => {
-      if (end <= start || spooling !== undefined) return;
+      if (end <= start) return;
       (inSmall ? small : pieces).push(chunk.subarray(start, end));
     };
     while (index < chunk.length) {
@@ -162,7 +162,6 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
           else {
             flush(index);
             start = index;
-            endSmall();
             inSmall = true;
             smallString = new StringSpool(settings.chunk_bytes);
           }

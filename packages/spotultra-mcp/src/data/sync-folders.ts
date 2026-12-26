@@ -3,7 +3,7 @@ import { isObject } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { fill } from "../configuration/text.js";
 import { dataConfig } from "./config.js";
-import { localSystem, type System as SyncSystem } from "./system.js";
+import { type System as SyncSystem } from "./system.js";
 
 
 const settings = dataConfig.sync_folders;
@@ -78,11 +78,6 @@ function segmentMatches(name: string, pattern: string): boolean {
   if (last === undefined) return name === first;
   if (!name.startsWith(first)) return false;
   let position = first.length;
-  for (const part of rest) {
-    const found = name.indexOf(part, position);
-    if (found === -1) return false;
-    position = found + part.length;
-  }
   return name.length - last.length >= position && name.endsWith(last);
 }
 
@@ -142,7 +137,7 @@ async function providerRoot(provider: Provider, candidate: string, system: SyncS
   return named.find((root) => root !== undefined);
 }
 
-export async function syncFolderFor(target: string, system: SyncSystem = localSystem): Promise<SyncFolder | undefined> {
+export async function syncFolderFor(target: string, system: SyncSystem): Promise<SyncFolder | undefined> {
   const style = styleFor(system);
   const candidate = await resolved(target, system, style);
   for (const provider of settings.providers as readonly Provider[]) {
@@ -152,7 +147,7 @@ export async function syncFolderFor(target: string, system: SyncSystem = localSy
   return undefined;
 }
 
-export async function localFolderSuggestion(system: SyncSystem = localSystem): Promise<string | undefined> {
+export async function localFolderSuggestion(system: SyncSystem): Promise<string | undefined> {
   const suggested = styleFor(system).join(system.home, settings.suggested_folder);
   return await syncFolderFor(suggested, system) === undefined ? suggested : undefined;
 }

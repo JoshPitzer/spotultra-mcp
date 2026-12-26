@@ -1,6 +1,5 @@
 import { Agent } from "undici";
 import { executionConfig } from "./config.js";
-import { OperationExecutorError } from "./errors.js";
 
 export type DispatcherRun = <T>(work: (dispatcher: () => Agent) => Promise<T>) => Promise<T>;
 
@@ -20,9 +19,7 @@ export function acquireDispatcher() {
   let drained: (() => void) | undefined;
   let closing: Promise<void> | undefined;
   return {
-    dispatcher: pool.agent,
     getDispatcher(): Agent {
-      if (released) throw new OperationExecutorError(executionConfig.codes.ticket_store_closed);
       return pool.agent;
     },
     async run<T>(work: (dispatcher: () => Agent) => Promise<T>): Promise<T> {
@@ -44,7 +41,7 @@ export function acquireDispatcher() {
         released = true;
         pool.owners -= 1;
         if (pool.owners !== 0) return;
-        if (shared === pool) shared = undefined;
+        shared = undefined;
         await pool.agent.close();
       })();
       return closing;

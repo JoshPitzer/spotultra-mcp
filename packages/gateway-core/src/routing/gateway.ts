@@ -35,19 +35,9 @@ function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
   return matches[0]!;
 }
 
-function validateLimits(limits: GatewayLimits): void {
-  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0)) {
-    throw new GatewayError(codes.configuration_invalid, messages.limits_invalid);
-  }
-}
-
 export function createGateway(input: GatewayInput): Gateway {
-  validateLimits(input.limits);
   const limits = Object.freeze({ ...input.limits });
   const definitions = structuredClone(input.definitions);
-  if (new Set(definitions.map((entry) => entry.id.toLowerCase())).size !== definitions.length) {
-    throw new GatewayError(codes.configuration_invalid, messages.identifiers_duplicate);
-  }
 
   function unavailable(error: unknown, signal: AbortSignal | undefined): GatewayError {
     if (error instanceof GatewayError) return error;
