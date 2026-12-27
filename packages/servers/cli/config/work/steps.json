@@ -1,5 +1,5 @@
 {
-  "refresh_unmatched_polls": 15,
+  "refresh_unmatched_polls": 2,
   "job_start_tolerance_ms": 120000,
   "wait_seconds": 10,
   "default_step": 1,

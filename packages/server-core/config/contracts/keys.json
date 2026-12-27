@@ -101,6 +101,7 @@
   "read": "read",
   "reads": "reads",
   "reason": "reason",
+  "poll_delay_seconds": "poll_delay_seconds",
   "recover_uncertain_write": "recover_uncertain_write",
   "recursive": "recursive",
   "refresh": "refresh",

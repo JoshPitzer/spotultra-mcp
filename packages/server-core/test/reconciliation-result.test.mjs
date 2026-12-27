@@ -121,8 +121,10 @@ const refresh = {
 loaded[5] = load(refresh.status);
 const regional = /^wabi-[a-z0-9-]+-redirect\.analysis\.windows\.net$/u;
 
-function acceptRefresh(headers, answers, calls, extra = {}) {
-  const contract = load(refresh.start);
+function acceptRefresh(headers, answers, calls, { delaySeconds, ...extra } = {}) {
+  const document = structuredClone(refresh.start);
+  if (delaySeconds !== undefined) document.response.variants[0].lifecycle.read.poll_delay_seconds = delaySeconds;
+  const contract = load(document);
   const base = services(answers, calls);
   const resolve = async (plane, id) => ({ ...(await base.resolve(plane, id)), locationHosts: [regional] });
   return reconcileAccepted({ contract, variant: contract.responseVariants[0], request: { method: "POST", url: origin + "/v1.0/myorg/groups/g/refreshes", headers: {} }, response: { status: 202, headers, body: null }, limits: lifecycleLimits, values: { "path:groupId": "g" }, retry_after_header: "retry-after", ...base, resolve, ...extra });
@@ -146,14 +148,15 @@ test("an accepted answer without its contracted Location is followed from the id
   assert.deepEqual([pending.outcome, pending.stop_reason, { ...pending.tracking.values }], [outcomes.in_progress, stopReasons.accepted_deferred, values]);
 });
 
-test("a followed answer whose contract names no wait header is read every unstated delay, unless a pending read states its own", async () => {
+test("a followed answer is read at the delay its contract states, unless a pending read states its own", async () => {
   const waits = [];
   const sleep = async (milliseconds) => { waits.push(milliseconds); };
-  const limits = { ...lifecycleLimits, min_delay_ms: 1000, default_delay_ms: 2000, unstated_delay_ms: 15000 };
+  const limits = { ...lifecycleLimits, min_delay_ms: 1000, default_delay_ms: 2000 };
   const running = (headers) => ({ status: 202, headers, body: { status: "Unknown" } });
-  const done = await acceptRefresh({ "x-ms-request-id": "r1" }, [running({}), running({ "retry-after": "40" }), { status: 200, headers: {}, body: { status: "Completed" } }], [], { limits, sleep });
+  const done = await acceptRefresh({ "x-ms-request-id": "r1" }, [running({}), running({ "retry-after": "40" }), { status: 200, headers: {}, body: { status: "Completed" } }], [], { limits, sleep, delaySeconds: 15 });
   assert.equal(done.outcome, outcomes.completed);
   assert.equal(waits.reduce((total, wait) => total + wait, 0), 15000 + 15000 + 40000, waits.join(", "));
+  for (const delaySeconds of [0, -1, 1.5, "15", null]) assert.throws(() => acceptRefresh({}, [], [], { delaySeconds }), undefined, String(delaySeconds));
 });
 
 test("a contracted Location that is on another host, in another scope or with another id than the header, or an answer without the header, leaves the job untrackable", async () => {

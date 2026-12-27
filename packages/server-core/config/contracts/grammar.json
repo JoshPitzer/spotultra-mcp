@@ -395,6 +395,7 @@
       "reads"
     ],
     "reconciliation_read": [
+      "poll_delay_seconds",
       "recover_uncertain_write",
       "plane",
       "spotultra_id",

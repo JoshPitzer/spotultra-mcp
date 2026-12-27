@@ -207,6 +207,7 @@ export interface TerminalContinuation {
 
 export type ReconciliationRead = OperationIdentityReference & {
   readonly recoverUncertainWrite?: true;
+  readonly pollDelaySeconds?: number;
   readonly completion: ReconciliationCompletion;
   readonly result?: ReconciliationResult;
   readonly initial?: string;

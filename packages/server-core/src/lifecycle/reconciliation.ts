@@ -10,7 +10,7 @@ import { lifecycleKinds, outcomes } from "./support.js";
 import { composeBound, composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
-const { errors, stopReasons } = lifecycleConfig;
+const { errors, stopReasons, timing } = lifecycleConfig;
 const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
@@ -113,8 +113,8 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     return { ...settled, response_contract_status: input.variant.status };
   }
   const retryHeader = definition.target?.retryAfterHeader ?? input.retry_after_header;
-  const unstated = definition.target !== undefined && definition.target.retryAfterHeader === undefined;
-  const limits = unstated ? { ...input.limits, default_delay_ms: input.limits.unstated_delay_ms } : input.limits;
+  const stated = "pollDelaySeconds" in definition ? definition.pollDelaySeconds : undefined;
+  const limits = stated === undefined ? input.limits : { ...input.limits, default_delay_ms: stated * timing.milliseconds_per_second };
   let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? limits.default_delay_ms : delay(input.response, limits, retryHeader));
   const tracking = (): ReconciliationTracking => ({
     plane: definition.plane,
@@ -173,7 +173,7 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     const state = returned(response, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);
     if (expected.pendingValues.some((value) => value === state.value)) {
-      delayMs = unstated ? limits.default_delay_ms : delay(response, limits, retryHeader);
+      delayMs = definition.target === undefined || definition.target.retryAfterHeader !== undefined ? delay(response, limits, retryHeader) : limits.default_delay_ms;
       if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;

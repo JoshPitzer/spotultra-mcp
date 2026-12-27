@@ -110,9 +110,10 @@ async function observe(step: StepContext, on: Target, personal: boolean, track: 
 
 async function awaitRun(step: StepContext, call: Call, on: Target, personal: boolean, track: Tracking): Promise<Ending> {
   const policy = step.environment.refreshPolicy;
+  const seconds = policy.variant(personal).poll_delay_seconds;
   let misses = 0;
   for (;;) {
-    await call.sleep(call.polling.delay());
+    await call.sleep(seconds === undefined ? call.polling.delay() : seconds * workConfig.second_ms);
     const { answer, records } = await history(call, on, personal, policy, policy.history.top);
     if (!answer.ok) return { final: endOf(answer) };
     const found = records && await observe(step, on, personal, track, records);

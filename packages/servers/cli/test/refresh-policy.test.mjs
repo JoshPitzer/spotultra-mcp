@@ -115,7 +115,7 @@ test("each start must track its own execution details and matching completion st
   }
 });
 
-async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override }) {
+async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override, sleep }) {
   const ids = personal ? ["power-bi/93", "power-bi/110", "power-bi/111"] : ["power-bi/164", "power-bi/183", "power-bi/184"];
   let reads = 0;
   const fake = tenant({
@@ -134,7 +134,7 @@ async function setup(t, { personal = false, pages, baseline = [old], header = wa
     const entry = { tool: "refresh_model", status: "running", files: [], values: {}, handle: { workspace, item, ...handle }, status_tool: "refresh_status", wait_seconds: 10 };
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "interrupted", steps: { 1: entry } });
   }
-  const { call, settle, runtime } = await server(t, fake, data);
+  const { call, settle, runtime } = await server(t, fake, data, undefined, sleep);
   if (override) runtime.environment.refreshPolicy = await loadRefreshPolicy(corpus, override);
   const first = handle ? await call("refresh_status", { subject, step: 1, run_id: "interrupted" }) : await call("refresh_model", args);
   const result = await settle(first, args);
@@ -189,6 +189,15 @@ test("ambiguous, unbounded or unknown evidence cannot trigger another refresh", 
     assert.equal(sent.length, 1);
     assert.deepEqual(result.files, []);
   }
+});
+
+test("the refresh history is read at the delay the start contract states", async t => {
+  const waits = [];
+  const { result, reads } = await setup(t, { pages: [[row(6, wanted, "Unknown")], [row(6, wanted)]], sleep: async delay => { waits.push(delay); } });
+  assert.equal(result.status, "completed");
+  assert.equal(reads, 2);
+  const seconds = checked.resolved.get(start.workspace.id).contract.recovery.read.pollDelaySeconds;
+  assert.deepEqual(waits.filter(delay => delay === seconds * work.second_ms).length, 2, waits.join(", "));
 });
 
 test("headerless polling keeps its selected run when another API refresh appears", async t => {

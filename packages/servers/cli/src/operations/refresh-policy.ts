@@ -105,7 +105,7 @@ async function resolveVariant(corpus: OperationCorpus, checked: CheckedOperation
   if (!failedValues.length || !words(all)) invalid();
   await checkRefreshDetail(corpus, provider, run.contract, [...completion.pending_values, ...completion.additional_failed_values]);
   const states = { state_path: completion.state_path, pending_values: completion.pending_values, succeeded_values: succeededValues, failed_values: failed };
-  return Object.freeze({ request_id_slot: recovery.slot, classify: (entry: unknown) => classifyOperationState(states, entry) });
+  return Object.freeze({ request_id_slot: recovery.slot, poll_delay_seconds: recovery.read.pollDelaySeconds, classify: (entry: unknown) => classifyOperationState(states, entry) });
 }
 
 export async function loadRefreshPolicy(corpus: OperationCorpus, checked: CheckedOperations) {

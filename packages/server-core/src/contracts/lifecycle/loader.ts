@@ -81,6 +81,8 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
   const recovery = readOwnDataValue(read, KEYS.recover_uncertain_write);
   if (recovery.present && (recovery.value !== true || status !== ACCEPTED_STATUS || identity.plane !== plane ||
       target?.origin !== lifecycleConfig.grammar.location_target_origins.contracted)) fail();
+  const delayRaw = readOwnDataValue(read, KEYS.poll_delay_seconds);
+  if (delayRaw.present && (!Number.isSafeInteger(delayRaw.value) || (delayRaw.value as number) < 1)) {fail();}
   const initialRaw = readOwnDataValue(read, KEYS.initial);
   const matchRaw = readOwnDataValue(read, KEYS.match);
   return Object.freeze({
@@ -91,6 +93,7 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
       ...(recovery.present ? { recoverUncertainWrite: true } : {}),
       ...(target === undefined ? {} : { target }),
       completion,
+      ...(delayRaw.present ? { pollDelaySeconds: delayRaw.value as number } : {}),
       ...(resultRaw.present ? { result: loadReconciliationResult(context, resultRaw.value) } : {}),
       ...(initialRaw.present ? { initial: loadStateAddress(context, initialRaw.value) } : {}),
       ...(matchRaw.present ? { match: loadReconciliationMatch(context, matchRaw.value) } : {}),
