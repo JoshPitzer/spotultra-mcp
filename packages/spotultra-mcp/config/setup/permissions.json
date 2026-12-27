@@ -48,6 +48,7 @@
           "DataAgent.Execute.All",
           "SemanticModel.ReadWrite.All",
           "CopyJob.ReadWrite.All",
+          "DataAgent.ReadWrite.All",
           "DataPipeline.ReadWrite.All",
           "Datamart.ReadWrite.All",
           "DevX.ReadWrite.All",
