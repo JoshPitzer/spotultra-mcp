@@ -9,7 +9,7 @@ const rules = [
   ["setup", /`setup\/windows` right after it/u],
   ["setup/rules", /`set_session_title`/u],
   ["setup/rules", /`\/rename SpotUltra Setup Assistant`/u],
-  ["setup/rules", /required setup step, not a cosmetic one/u],
+  ["setup/rules", /If the user asked to rename this chat/u],
   ["setup/windows", /outside every OneDrive or other sync folder/u],
   ["setup/windows", /`az` is `az\.cmd`/u],
   ["setup/windows", /Keep `%NAME%`-shaped text out of `az` arguments/u],

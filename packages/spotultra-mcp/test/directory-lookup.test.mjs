@@ -67,10 +67,6 @@ test("kinds that only an administrator can approve are never asked for by name",
   assert.deepEqual(signIn.settings.resources[lookup.resource], { scopes: settings.authentication.resources[lookup.resource].scopes, optional: true });
 });
 
-test("the Microsoft CLI identity is never signed in to Graph, whatever was chosen", () => {
-  assert.deepEqual(Object.keys(signInSettings(settings, "microsoft-cli", apis, ["users"]).settings.resources), required);
-});
-
 test("status reports the lookup as not enabled when it was not chosen, and says how to enable it", () => {
   const report = directoryLookup(configuration("own-app"), { optional_resources: {} });
   assert.equal(report.enabled, false);
@@ -103,14 +99,7 @@ test("only the permissions of the chosen kinds enable a lookup, whatever else Mi
   assert.deepEqual(lookupScopes(configuration("own-app", ["users", "groups"]), granted), [named("User.ReadBasic.All"), named("GroupMember.Read.All")]);
   assert.deepEqual(lookupScopes(configuration("own-app", []), granted), []);
   assert.deepEqual(lookupScopes(configuration("own-app"), granted), []);
-  assert.deepEqual(lookupScopes(configuration("microsoft-cli", ["users"]), granted), []);
   assert.deepEqual(lookupScopes(configuration("own-app", ["users"]), undefined), []);
-});
-
-test("status reports the lookup as not offered with the Microsoft CLI identity", () => {
-  const report = directoryLookup(configuration("microsoft-cli", ["users"]), { optional_resources: { [lookup.resource]: ["User.ReadBasic.All"] } });
-  assert.equal(report.enabled, false);
-  assert.equal(report.message, lookup.messages.mode_unsupported);
 });
 
 test("the setup guidance reads lookup consent with app consent, after sign-in for an existing app, with every value filled in", async () => {

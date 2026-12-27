@@ -151,7 +151,6 @@ test("logout forgets the account and refuses consent-only options, without touch
 
 test("each sign-in option keeps its own account record", () => {
   const input = authenticationInput();
-  const partition = (mode, client_id = input.client_id) => configuredIdentity({ ...input, mode, client_id }).partition;
-  assert.equal(new Set([partition("own-app"), partition("microsoft-cli"), partition("azure-cli")]).size, 3);
-  assert.equal(partition("microsoft-cli"), partition("own-app", input.settings.alternative_client_id));
+  const partition = (mode) => configuredIdentity({ ...input, mode }).partition;
+  assert.equal(new Set([partition("own-app"), partition("azure-cli")]).size, 2);
 });

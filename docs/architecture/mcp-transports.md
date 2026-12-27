@@ -62,7 +62,7 @@ Each request must retain its verified identity and authorization scope through r
 
 Server-instance ownership must follow the selected SDK's request or connection lifetime. Immutable catalogs and demonstrably caller-neutral resources may be shared; caller-bearing resources require explicit ownership and disposal. The SDK's [HTTP factory guidance](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/serving/http.md#understand-the-per-request-factory) describes request-scoped construction.
 
-Local stdio uses explicit MSAL browser login and OS-protected persistence. The selected modes are a user-owned app registration, recommended, and the Microsoft CLI client identity, explicitly selected as an alternative. Neither reuses an Azure CLI session. The user-owned app asks at sign-in only for permissions a user can consent to, by name; administrator permissions are never a condition of signing in. Normal tool requests acquire silently for the selected tenant/account and resource; they never open a browser.
+Local stdio has two sign-in modes. The default gets tokens from the user's Azure CLI session, keeps them in memory only, and refuses a token of any account other than the one locked at `auth login`. The alternative is a user-owned app registration, which uses explicit MSAL browser login and OS-protected persistence and does not use the Azure CLI session. The user-owned app asks at sign-in only for permissions a user can consent to, by name; administrator permissions are never a condition of signing in. Normal tool requests acquire silently for the selected tenant/account and resource; they never open a browser.
 
 ## Request and connection lifetime
 

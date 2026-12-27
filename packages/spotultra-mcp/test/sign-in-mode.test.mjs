@@ -45,7 +45,6 @@ test("a new installation signs in through the Azure CLI", async (t) => {
 test("a saved sign-in option is kept", async (t) => {
   assert.equal(await modeOf(t, { mode: "own-app", tenant_id: tenant, client_id: client }), "own-app");
   assert.equal(await modeOf(t, { mode: "own-app", tenant_id: tenant }), "own-app");
-  assert.equal(await modeOf(t, { mode: "microsoft-cli", tenant_id: tenant }), "microsoft-cli");
   assert.equal(await modeOf(t, { mode: "azure-cli", tenant_id: tenant }), "azure-cli");
 });
 

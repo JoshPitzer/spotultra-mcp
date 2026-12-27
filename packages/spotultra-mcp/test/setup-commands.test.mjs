@@ -93,7 +93,7 @@ test("tenant set warns when the environment overrides the saved tenant", async (
 
 test("tenant set needs --tenant, refuses sign-in options and a tenant that is not a GUID, and then leaves the profile alone", async (t) => {
   const where = await place(t, { authentication: { tenant_id: earlier } });
-  for (const args of [["tenant", "set"], ["tenant", "set", "--tenant", tenant, "--client-id", client], ["tenant", "set", "--tenant", tenant, "--auth-mode", "microsoft-cli"]]) {
+  for (const args of [["tenant", "set"], ["tenant", "set", "--tenant", tenant, "--client-id", client], ["tenant", "set", "--tenant", tenant, "--auth-mode", "azure-cli"]]) {
     const reply = await run([...args, ...where.flags], cliEnvironment(), where.directory);
     assert.equal(reply.code, 1);
     assert.equal(reply.stderr.error.code, "cli_argument_invalid");

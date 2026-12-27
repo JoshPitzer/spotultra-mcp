@@ -91,7 +91,7 @@ On Windows, follow `setup/windows`. In PowerShell, `az` is `az.cmd`, which hands
 Keep the result for `setup/sign-in-option`, which comes next whatever it is and puts it in the sign-in question:
 
 - **Permitted** (item 2 is `true`, or item 3 lists one of the roles): the user may create the app.
-- **Not permitted**: record why. The own Entra app then needs a tenant administrator to register it or to grant the Application Developer role; the Azure CLI identity works without either. Do not attempt the creation.
+- **Not permitted**: record why. The own Entra app then needs a tenant administrator to register it or to grant the Application Developer role. Do not attempt the creation.
 - **Could not be established** (a command failed or returned something unexpected): record exactly that. Do not guess.
 
 Also record whether item 4 found a compatible app, and its application ID. If it did, the own Entra app needs nothing created.

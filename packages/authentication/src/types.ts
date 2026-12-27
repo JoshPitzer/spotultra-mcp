@@ -1,6 +1,6 @@
 import type { CredentialProvider, JsonObject } from "@spotultra/gateway-core";
 
-export type AuthenticationMode = "own-app" | "microsoft-cli" | "azure-cli";
+export type AuthenticationMode = "own-app" | "azure-cli";
 
 export interface AuthenticationSettings {
   readonly authority_origin: string;

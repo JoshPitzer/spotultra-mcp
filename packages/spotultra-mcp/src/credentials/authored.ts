@@ -69,7 +69,6 @@ export function createAuthoredCredentialAdapter({ authentication, applicationAut
       },
       async granted(resource, context) {
         if (configuration.settings.sign_in_scopes.unnamed_modes.includes(configuration.authentication.mode)) return "unnamed";
-        if (configuration.sign_in.consent_scopes.length === 0) return undefined;
         if (!same(await invocation(), context)) return undefined;
         return authentication.granted(resource);
       },

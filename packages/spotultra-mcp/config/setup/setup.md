@@ -12,7 +12,7 @@ Status tracks three results as pending, listed by `{program} status` under `onbo
 | --- | --- | --- |
 | `data` | The `spotultra-data` folder is not ready. | `setup/data-folder` |
 | `sign_in` | No tenant and sign-in option are configured. | `setup/azure-cli` |
-| `account` | Sign-in is configured but no account is signed in. | `setup/sign-in` |
+| `account` | Sign-in is configured but no account is signed in. | `setup/sign-in-option` |
 
 When nothing is pending, none of these parts is needed. Do not repeat them.
 

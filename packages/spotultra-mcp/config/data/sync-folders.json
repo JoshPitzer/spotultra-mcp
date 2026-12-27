@@ -142,8 +142,8 @@
   "suggested_folder": "SpotUltra",
   "code": "data_root_in_sync_folder",
   "messages": {
-    "warning": "spotultra-data at {data_root} is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. {suggestion}",
-    "refused": "Setup did not create spotultra-data in {data_root}: it is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: {suggestion} To use this folder anyway, add {allow_flag}.",
+    "warning": "spotultra-data at {data_root} is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. {suggestion}",
+    "refused": "Setup did not create spotultra-data in {data_root}: it is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data. Choose a local folder: {suggestion} To use this folder anyway, add {allow_flag}.",
     "move_suggestion": "To move it, run {program} setup --data-home {suggested_argument} {move_flag}.",
     "move_without_suggestion": "To move it, run {program} setup --data-home <local folder> {move_flag} with a folder outside any synced folder.",
     "setup_suggestion": "for example run {program} setup --data-home {suggested_argument}.",

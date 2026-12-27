@@ -28,8 +28,8 @@ const token = (key, scopes) => ({ granted: [...scopes.map((scope) => `${named[re
 const userGranted = (key) => token(key, api(key).scopes.user);
 const entryOf = (report, key) => report.apis.find((entry) => entry.api === key);
 
-function configuration(mode = "own-app") {
-  return { settings, entry_path: cli, authentication: { mode, tenant_id: tenant, client_id: client }, lookup_kinds: lookupKinds(apis, lookup.permissions), permission_apis: apis };
+function configuration() {
+  return { settings, entry_path: cli, authentication: { mode: "own-app", tenant_id: tenant, client_id: client }, lookup_kinds: lookupKinds(apis, lookup.permissions), permission_apis: apis };
 }
 
 function authentication(answer) {
@@ -106,14 +106,6 @@ test("a known gap among unreadable answers is incomplete, so the actionable part
   assert.equal(report.state, "incomplete");
   assert.equal(entryOf(report, "fabric").reason, "interaction_required");
   assert.deepEqual(entryOf(report, "storage").required.not_granted, api("storage").scopes.user);
-});
-
-test("the Microsoft CLI identity has no own app to check and asks Microsoft nothing", async () => {
-  const unused = authentication(() => assert.fail("inspect must not run"));
-  const report = await appConsent(configuration("microsoft-cli"), unused);
-  assert.equal(report.state, "not_applicable");
-  assert.equal(report.apis, undefined);
-  assert.deepEqual(unused.asked, []);
 });
 
 test("app consent on the command line reports unverified, exits 0 and writes nothing without a configured app or sign-in", async (t) => {

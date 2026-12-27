@@ -9,7 +9,7 @@ Needed only when status lists `data` as pending.
 7. On Windows, `{program} setup` and `{program} status` list a `data_root_path_too_long` warning when the path of `spotultra-data` is long enough that SpotUltra's deepest working files would pass Windows' 260-character path limit and long paths are not enabled. Tell the user what its `message` says, with both options: choose a shorter folder, such as `C:\SpotUltra`, with the command the message gives; or enable Windows long paths, which needs administrator rights, and then continue with the folder in use. Do not change the Windows setting yourself.
 8. If the user asks whether long paths are enabled on their computer, offer to check; with their agreement run `{program} status` and report `data.windows_long_paths`: `enabled`, `disabled`, or `unknown` when Windows did not answer.
 
-Keeping the corpus current later is not part of setup: `spotultra_status` says when to check for an update, and the instructions topic `servers/rest-api/corpus-updates` covers `{program} corpus check` and `{program} corpus update`.
+Keeping the corpus current later is not part of setup: `spotultra_status` says when to check for an update, `{program} corpus check` looks for a newer version, and `{program} corpus update` installs it.
 
 A running MCP server reads the folder location and the corpus when it starts. The `spotultra_status` tool lists `restart` under `to_do` when the client must be restarted to pick them up.
 

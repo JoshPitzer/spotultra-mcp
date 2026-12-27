@@ -75,7 +75,6 @@
         "mode": {
           "enum": [
             "own-app",
-            "microsoft-cli",
             "azure-cli"
           ]
         },

@@ -33,11 +33,9 @@ export function directoryLookup(configuration: ApplicationConfiguration, signIn:
   const kinds = Object.fromEntries(Object.entries(configuration.lookup_kinds).map(([kind, scopes]) => [kind, chosen.includes(kind) && scopes.every((scope) => acceptedPermissions(configuration, scope).some((name) => held.has(name)))]));
   const enabled = Object.keys(kinds).filter((kind) => kinds[kind]);
   const shown = (names: readonly string[]): string => names.length ? names.join(settings.shown_separator) : settings.messages.nothing_granted;
-  const mode = configuration.authentication.mode;
-  const messages = { ...settings.messages, ...settings.mode_messages[mode] };
-  const message = !settings.modes.includes(mode) ? messages.mode_unsupported
-    : chosen.length === 0 ? fill(messages.not_chosen, { program })
-      : enabled.length === chosen.length ? fill(messages.enabled, { enabled: shown(enabled) })
-        : fill(messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
+  const messages = { ...settings.messages, ...settings.mode_messages[configuration.authentication.mode] };
+  const message = chosen.length === 0 ? fill(messages.not_chosen, { program })
+    : enabled.length === chosen.length ? fill(messages.enabled, { enabled: shown(enabled) })
+      : fill(messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
   return { enabled: enabled.length > 0, kinds, chosen, message } satisfies DirectoryLookup;
 }

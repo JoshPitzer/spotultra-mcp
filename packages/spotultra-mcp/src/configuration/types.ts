@@ -239,9 +239,8 @@ export interface RuntimeSettings {
     readonly permissions: string;
     readonly shown_separator: string;
     readonly scope_separator: string;
-    readonly modes: readonly AuthenticationMode[];
     readonly broader_permissions: Readonly<Partial<Record<AuthenticationMode, Readonly<Record<string, readonly string[]>>>>>;
-    readonly messages: Readonly<Record<"enabled" | "not_chosen" | "not_granted" | "nothing_granted" | "mode_unsupported", string>>;
+    readonly messages: Readonly<Record<"enabled" | "not_chosen" | "not_granted" | "nothing_granted", string>>;
     readonly mode_messages: Readonly<Partial<Record<AuthenticationMode, Readonly<Record<"not_chosen" | "not_granted", string>>>>>;
   };
   readonly help: string;
