@@ -87,7 +87,7 @@ Microsoft also offers Fabric IQ at a second address, plus per-item Warehouse and
 
 - **Register once.** One local server in Codex or Claude Code reaches Microsoft's hosted servers for Fabric, Power BI (querying, model authoring and Fabric IQ discovery), Warehouse and Lakehouse SQL, Eventhouse KQL, Activator, Data Agents, Operations Agents, Ontologies and Microsoft Learn.
 - **No setup per item.** Microsoft gives each Activator item, agent and ontology its own server address. Your assistant looks up the workspace and item IDs itself and reaches any of them, with nothing to configure.
-- **One sign-in.** You sign in once in your browser, usually through an app registration in your own tenant. That covers Fabric, Power BI, OneLake storage and SQL, plus an optional directory lookup. Your assistant client never has to handle Microsoft sign-in itself. Tokens are kept in the macOS Keychain or Windows' protected per-user storage, never in your assistant's context.
+- **One sign-in.** By default SpotUltra uses the Azure CLI sign-in on your computer, or you can sign in through an app registration in your own tenant. That covers Fabric, Power BI, OneLake storage and SQL, plus an optional directory lookup. Your assistant client never has to handle Microsoft sign-in itself. Tokens never enter your assistant's context: with the Azure CLI sign-in SpotUltra keeps them in memory, and with your own app they are kept in the macOS Keychain or Windows' protected per-user storage.
 
 ### Careful with your tenant
 

@@ -8,6 +8,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 - This build reads the operations corpus that adds item definitions. Update the MCP and corpus together and restart the client. 0.7.0 accepts that corpus, but 104 operations stop working there, among them creating a lakehouse, a warehouse or a semantic model and running an item's job.
 - Setup installs the operations corpus from the npm package `spotultra-corpus` instead of its git repository, and Git is no longer needed. Status, `corpus check` and `corpus update` report corpus versions instead of commits. `--corpus-version` replaces `--corpus-ref`, and `--corpus-repository`, `SPOTULTRA_CORPUS_REPOSITORY` and the profile's `corpus_repository` are gone.
+- The `microsoft-cli` sign-in option is removed. The options are the Azure CLI sign-in (`azure-cli`), now the default, and an Entra app of your own (`own-app`). A profile that names `microsoft-cli` is refused with `configuration_invalid`: remove `mode` from its `authentication` settings, then run `auth login`.
 
 ### Added
 
@@ -17,6 +18,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Changed
 
+- A new installation signs in through the Azure CLI by default. SpotUltra gets tokens from your `az login` session, keeps them in memory, and refuses a token of any account other than the one chosen at `auth login`. Signing out of the Azure CLI stops SpotUltra from reaching Microsoft. A saved Entra app keeps working, and the directory lookup works with both options.
+- The setup guidance walks a first-time user through the Azure CLI sign-in and lists organizations by name. Adding SpotUltra to the client and checking it in a temporary chat are part of the requested installation.
 - `setup` no longer needs a folder. A new installation gets `spotultra-data` in the `SpotUltra` folder of the home folder, and running setup again keeps the folder already in use. `--data-home` and `SPOTULTRA_DATA_HOME` still choose another place. The setup guidance no longer asks the user where the folder should live. Setup asks for a folder only when the home folder is synced to the cloud, the recorded location cannot be read, or a move has no new place.
 - All refused answers come back in one reply, `answers_refused`, with what is wrong with each and the questions still open. It replaces `answer_ref_unknown` and `answer_form_invalid`.
 - The query tool's description says what SQL, KQL and DAX each do and how to find the workspace and item IDs. It no longer tells the agent to show the person a statement that changes data and get a yes before running it.
