@@ -1,12 +1,12 @@
 import type { InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
-import { RequestCompositionError, type BodyFile } from "../../requests/index.js";
+import type { BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { shared } from "../../shared/config.js";
 import { runningDigest } from "../../shared/digest.js";
-import { ApiOperationsError } from "../../shared/errors.js";
 import { contentWriter, fillingWriter, type ContentWriter, type FillingWriter, type WrittenPiece } from "../content.js";
 import { OperationExecutorError } from "../errors.js";
 import { executorConfig } from "./config.js";
+import { changed, refuseAbsent, refuseRead } from "./file-refusals.js";
 
 const codes = executorConfig.codes;
 const files = executorConfig.files;
@@ -43,10 +43,6 @@ export type FilePreparation = Map<string, FileProgress>;
 export interface FileReview {
   readonly request: NonNullable<InvocationTarget["review"]>;
   readonly preparation: FilePreparation;
-}
-
-function changed(): never {
-  throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
 }
 
 function sameFile(left: LocalFile, right: LocalFile): boolean {
@@ -133,13 +129,9 @@ export async function held(reader: OperationFileReader, slot: string, reference:
     }
     take(progress, progress.writing.end());
   } catch (error) {
-    if (error instanceof OperationExecutorError || error instanceof RequestCompositionError || signal?.aborted) throw error;
-    if (error instanceof ApiOperationsError && error.code === shared.codes.file_changed) changed();
-    if (error instanceof ApiOperationsError) throw new OperationExecutorError(codes.file_reference_invalid, { ...error.details, slot, message: error.message });
-    throw new OperationExecutorError(codes.file_reference_invalid, { slot, message: error instanceof TypeError ? files.messages.not_text : files.messages.unreadable });
+    refuseRead(error, slot, files.messages.not_text, signal);
   }
-  const absent = progress.filling?.absent() ?? [];
-  if (absent.length) throw new OperationExecutorError(codes.file_reference_invalid, { slot, file: file.path, absent, message: files.messages.fill_absent });
+  refuseAbsent(progress.filling, slot, file);
   const blocks = progress.blocks;
   if (blocks !== undefined && progress.read % files.authentication_block_bytes !== 0) blocks.digests.push(blocks.hash.hex());
   const sha256 = progress.whole.hex();

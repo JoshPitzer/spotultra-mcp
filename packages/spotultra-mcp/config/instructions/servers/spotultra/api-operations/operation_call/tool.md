@@ -23,7 +23,7 @@ Required: `id` (except with `resume_token`); `input` when the operation has requ
 | `id` | Always. | `"GET /v1/workspaces/{}/reports"` |
 | `input` | The operation takes values. | `{"path:workspaceId":"<id>","body:displayName":"Sales"}` |
 | `from_result` | A body value is in an earlier saved response. | `{"body:definition.parts":{"result":"<result>","path":"response:definition.parts"}}` |
-| `from_file` | Text inside a body value is in a file: write the value as in `input`, with `{"file":"<path>"}` in place of that text. | `{"body:definition.parts":[{"path":"<part path>","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}` |
+| `from_file` | A body value, or part of it, is in a file: write the value as in `input`, with `{"file":"<path>"}` in place of what the file holds. | `{"body:definition.parts":[{"path":"<part path>","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}` |
 | `select` | Only some fields. | `["id","displayName"]` |
 | `max_items` | List items in this reply (default: every item). | `50` |
 | `max_bytes` | Reply size (default: no limit). | `16384` |

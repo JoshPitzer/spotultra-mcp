@@ -429,6 +429,45 @@ test("a file outside the default folder is sent by its full path, a parent folde
   assert.equal(state.sent.length, outsideReferences.length);
 });
 
+async function withSecretAttachment(root) {
+  const members = consumer.body.members.map((member) => member.name === "attachments" ? { ...member, items: { ...member.items, members: [...member.items.members, { name: "secret", type: "string", required: false, sensitivity: { kind: "credential", when: "always" } }] } } : member);
+  await writeFixtureOperation(root, "fabric/344", { ...consumer, body: { ...consumer.body, members } });
+}
+
+test("a value read from a JSON file meets the refusals of the same value written in the call: an unknown member, a value that is not allowed and a secret", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSecretAttachment);
+  const attachment = { content: "words", contentType: "InlineBase64" };
+  const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, ...from_file }, signal);
+  for (const [code, value] of [["unknown_member", { ...attachment, extra: 1 }], ["value_not_permitted", { ...attachment, contentType: "Other" }], ["secret_refused", { ...attachment, secret: "never-echoed" }]]) {
+    await write(data, "attachments.json", JSON.stringify([value]));
+    const written = await call({ "body:attachments": [value] });
+    const filed = await call({}, { from_file: { "body:attachments": { file: "attachments.json" } } });
+    assert.deepEqual(filed.violations.map((violation) => violation.code), [code]);
+    assert.deepEqual([filed.violations, filed.error, filed.guidance], [written.violations, written.error, written.guidance]);
+    assert.equal(JSON.stringify(filed).includes("never-echoed"), false);
+  }
+  assert.equal(state.sent.length, 0);
+});
+
+test("a file for a list is read as JSON with or without a byte-order mark, a reference written inside it is not followed, and one that is not JSON is refused without its content", async (t) => {
+  const { runtime, state, data } = await setup(t);
+  const call = (value) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: { "body:attachments": value } }, signal);
+  const list = [{ content: "words", contentType: "InlineBase64" }];
+  await write(data, "marked.json", `\ufeff${JSON.stringify(list)}`);
+  await write(data, "element.json", JSON.stringify(list[0]));
+  for (const value of [{ file: "marked.json" }, [{ file: "element.json" }]]) assert.equal((await call(value)).error, undefined);
+  assert.deepEqual(state.sent.map((entry) => entry.body.attachments), [list, list]);
+  await write(data, "nested.json", JSON.stringify([{ content: { file: "element.json" }, contentType: "InlineBase64" }]));
+  assert.deepEqual((await call({ file: "nested.json" })).violations.map((violation) => [violation.path, violation.code]), [["attachments[0].content", "wrong_type"]]);
+  for (const content of ["", "private words", '[{"content":"private words"', Buffer.from([0x22, 0xff, 0x22])]) {
+    await writeFile(join(data, "broken.json"), content);
+    const reply = await call({ file: "broken.json" });
+    assert.deepEqual([reply.error?.code, reply.message ?? reply.error?.message], ["file_reference_invalid", executionConfig.files.messages.not_json]);
+    assert.equal(JSON.stringify(reply).includes("private"), false);
+  }
+  assert.equal(state.sent.length, 2);
+});
+
 test("a plan answer takes a file for a body input the person writes, and the confirmation shows it by path, size and SHA-256", async (t) => {
   const { runtime, state, data } = await planned(t);
   await write(data, "notebooks/big.ipynb", notebook);

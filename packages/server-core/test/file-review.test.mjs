@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { fileValues, spoolValues } from "../dist/src/execution/executor/files.js";
+import { shared } from "../dist/src/shared/config.js";
+import { ApiOperationsError } from "../dist/src/shared/errors.js";
 import files from "../config/execution/files.json" with { type: "json" };
 import sql from "../config/requests/sql-token.json" with { type: "json" };
 
@@ -72,6 +74,19 @@ test("review refuses changed identity, excess bytes, missing final bytes, final 
     if (change === "abort") controller.abort(new Error("cancelled"));
     await assert.rejects(resolve(parts(input), review), change === "budget" ? { code: "operation_timeout_or_cancelled" } : change === "abort" ? /cancelled/u : { code: "file_changed" });
   }
+});
+
+test("a file for a list is read at the revision it was found at, takes fill values before it is parsed, and is refused when it changed or lacks a text to fill", async () => {
+  const listed = { ...operation, contract: { body: { members: [{ name: "list", type: "array", required: true, items: { type: "integer" } }] } } };
+  const input = reader(Buffer.from("[1, SECOND]"), [6]);
+  const read = (fill) => fileValues(parts(input), listed, { "body:list": { file: "fixture.txt", fill } }, {});
+  const result = await read({ SECOND: "2" });
+  assert.deepEqual(result.values, { "body:list": [1, 2] });
+  assert.deepEqual([result.held.size, result.shown.size], [0, 0]);
+  assert.deepEqual(input.reads.map(({ revision }) => revision), ["one"]);
+  await assert.rejects(read({ SECOND: "2", THIRD: "3" }), (error) => error.details.message === files.messages.fill_absent && error.details.absent.join() === "THIRD");
+  input.chunks = async function* () { throw new ApiOperationsError(shared.codes.file_changed, "changed"); };
+  await assert.rejects(read({ SECOND: "2" }), { code: "file_changed" });
 });
 
 function spooled(bytes, chunks) {

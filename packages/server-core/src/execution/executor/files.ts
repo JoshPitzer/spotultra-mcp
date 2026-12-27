@@ -3,13 +3,14 @@ import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
 import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
-import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
+import { ADDRESS_ROOT, BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex, randomHex } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
 import { isObject } from "../../shared/json.js";
 import { executorConfig } from "./config.js";
 import { held, type FileReview, type HeldFile } from "./file-review.js";
+import { jsonValue } from "./json-file.js";
 import { OperationExecutorError } from "../errors.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ExecutorParts } from "./parts.js";
@@ -48,6 +49,14 @@ interface Place {
   readonly address: string;
   readonly siblings: Readonly<Record<string, unknown>>;
   readonly top: boolean;
+}
+
+function takesJson(operation: ResolvedOperation, place: Place): boolean {
+  const body = operation.contract.body;
+  if (!body) return false;
+  const members = body.members ?? [{ ...body.root, name: ADDRESS_ROOT, required: body.required }];
+  const descriptor = requestDescriptorAt(members, place.address.slice(BODY_PREFIX.length));
+  return descriptor !== null && files.json_types.includes(descriptor.type);
 }
 
 function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
@@ -119,6 +128,7 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     if (expected !== undefined && path === expected.path && (file.location !== expected.location || file.path !== expected.path || file.bytes !== expected.bytes)) {
       throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
     }
+    if (takesJson(operation, place)) return jsonValue(parts.input.files, place.slot, file, fill);
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
     const limit = largest(operation, place);
     if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
@@ -139,12 +149,15 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   return output;
 }
 
+function holds(value: unknown, matches: (entry: unknown) => boolean): boolean {
+  if (matches(value)) return true;
+  if (Array.isArray(value)) return value.some((entry) => holds(entry, matches));
+  return isObject(value) && Object.values(value).some((entry) => holds(entry, matches));
+}
+
 export function holdsSpooled(parts: ExecutorParts, value: unknown): boolean {
   const spool = parts.input.spool;
-  if (spool === undefined) return false;
-  if (spool.spooled(value)) return true;
-  if (Array.isArray(value)) return value.some((entry) => holdsSpooled(parts, entry));
-  return isObject(value) && Object.values(value).some((entry) => holdsSpooled(parts, entry));
+  return spool !== undefined && holds(value, (entry) => spool.spooled(entry));
 }
 
 export async function releaseSpooled(parts: ExecutorParts, held: HeldFiles): Promise<void> {
@@ -192,9 +205,8 @@ export async function fileValues(parts: ExecutorParts, operation: ResolvedOperat
   for (const [slot, value] of Object.entries(given)) {
     if (!slot.startsWith(BODY_PREFIX)) refuse(slot, files.messages.not_body);
     if (Object.hasOwn(supplied, slot)) refuse(slot, files.messages.slot_twice);
-    const before = found.held.size;
+    if (!holds(value, (entry) => reference(entry) !== undefined)) refuse(slot, files.messages.form);
     found.values[slot] = await filled(parts, operation, value, { slot, address: slot, siblings: { ...supplied, ...given }, top: true }, found, review);
-    if (found.held.size === before) refuse(slot, files.messages.form);
   }
   return found;
 }
