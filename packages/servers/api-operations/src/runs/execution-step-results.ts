@@ -40,6 +40,7 @@ export class RunStepResults {
       ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }),
       ...(outcome.body === undefined ? {} : { body: outcome.body }),
       ...(outcome.headers === undefined ? {} : { headers: outcome.headers }),
+      ...(outcome.located === undefined ? {} : { located: outcome.located }),
       ...(outcome.result === undefined || carried ? {} : { result: outcome.result }),
       ...(outcome.error === undefined ? {} : { error: outcome.error }),
       ...(outcome.continuation === undefined ? {} : { continuation: outcome.continuation }),

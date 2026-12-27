@@ -103,6 +103,7 @@ export class RunBatches {
                 for (const result of item.steps.values()) {
                   delete result.body;
                   delete result.headers;
+                  delete result.located;
                 }
               }
             }
@@ -207,6 +208,7 @@ export class RunBatches {
     for (const result of item.steps.values()) {
       delete result.body;
       delete result.headers;
+      delete result.located;
       delete result.records;
       delete result.lists;
       if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) {

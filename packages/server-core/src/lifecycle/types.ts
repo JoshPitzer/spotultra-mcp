@@ -102,6 +102,7 @@ export interface ReconciliationTracking {
   readonly completion: ReconciliationCompletion;
   readonly retry_after_ms: number;
   readonly values?: Readonly<Record<string, unknown>>;
+  readonly located?: Readonly<Record<string, unknown>>;
   readonly identity?: unknown;
   readonly identity_at?: string;
   readonly reference?: string;
@@ -127,6 +128,7 @@ export interface LifecycleResult {
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
   readonly lost_tracking?: ReconciliationTracking;
+  readonly located?: Readonly<Record<string, unknown>>;
   readonly next_read?: NextRead;
   readonly next_request?: NextRead;
   readonly failed_page?: FailedRequest;

@@ -1,18 +1,16 @@
 import { inputReference, bindings, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunTokenState, RunItemView } from "./state.js";
-import { stepSourceKey, listedIn, planStep } from "./run-facts.js";
+import { stepSourceKey, listedIn } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, memberName, pattern, returnedValue, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, returnedValue, shared, slotKeyOf, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { RecordToken, Selection, StepResult } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
-const { codes, limits, texts } = runsConfig;
+const { codes, texts } = runsConfig;
 const { addresses } = sourcesConfig;
-const placeholder = pattern(limits.placeholder);
 const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
-const pathSeparator = shared.paths.separator;
 
 export function chosen(token: RecordToken): Selection {
   return { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
@@ -92,36 +90,21 @@ export class RunTokens {
     const { section, path } = addressParts(returns);
     let value: unknown;
     if (section === addresses.response_section) value = handedValue(result.body, path);
-    else value = this.headerValue(result.headers, path, planStep(this.run, input.step)?.operation ?? "", input.member);
+    else value = this.headerValue(result, path, input.member);
     if (value !== undefined && value !== null) return value;
     if (value === null && !input.required) return undefined;
     const incomplete = listAddress(path) && (result.list_complete === false || Object.values(result.lists ?? {}).some((list) => !list.complete));
     throw new RunStop(stops.handed_value_missing, interleave(incomplete ? texts.handed_list_incomplete : texts.handed_value_missing, [input.ref, producer]));
   }
 
-  headerValue(headers: StepResult["headers"], name: string, operation: string, memberAddress: string): unknown {
-    const value = headerValue(headers, name);
-    return name.toLowerCase() === shared.http.headers.location ? this.locationValue(value, operation, memberAddress) : value;
+  headerValue(result: StepResult | undefined, name: string, memberAddress: string): unknown {
+    return name.toLowerCase() === shared.http.headers.location ? this.locatedValue(result?.located, memberAddress) : headerValue(result?.headers, name);
   }
 
-  locationValue(location: string | undefined, operation: string, memberAddress: string): unknown {
-    if (location === undefined) return undefined;
-    const consumer = this.deps.corpus.operation(operation);
-    if (consumer === undefined) return undefined;
-    let pathname: string;
-    try { pathname = new URL(location, limits.location_base).pathname; } catch { return undefined; }
-    const templateSegments = consumer.path.split(pathSeparator).filter((segment) => segment.length > 0);
-    const actual = pathname.split(pathSeparator).filter((segment) => segment.length > 0);
-    if (actual.length < templateSegments.length) return undefined;
-    const tail = actual.slice(actual.length - templateSegments.length);
-    const wanted = memberName(memberAddress);
-    let captured: string | undefined;
-    for (const [index, segment] of templateSegments.entries()) {
-      const name = placeholder.exec(segment)?.[1];
-      if (name === undefined) { if (segment !== tail[index]) return undefined; continue; }
-      if (name === wanted) captured = decodeURIComponent(tail[index]!);
-    }
-    return captured;
+  private locatedValue(located: StepResult["located"], memberAddress: string): unknown {
+    if (located === undefined) return undefined;
+    const slot = slotKeyOf(memberAddress, new Set(Object.keys(located)));
+    return slot === undefined ? undefined : located[slot];
   }
 
   handleTokens(item: RunItemView, goal: PlanStep): void {
@@ -139,7 +122,7 @@ export class RunTokens {
     for (const followUp of this.run.plan.follow_ups) {
       if (followUp.step !== goal.key) continue;
       for (const binding of followUp.result_context) {
-        const value = returnedValue(result.body, binding[KEYS.from_producer], (name) => this.headerValue(result.headers, name, followUp.result_operation, binding[KEYS.input]));
+        const value = returnedValue(result.body, binding[KEYS.from_producer], (name) => this.headerValue(result, name, binding[KEYS.input]));
         if (value === undefined || value === null) continue;
         tokens[inputReference(followUp.result_operation, binding[KEYS.input])] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }

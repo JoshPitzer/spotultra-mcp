@@ -67,7 +67,7 @@ export class RunTrackedReads {
     const entries: MemberValue[] = [];
     for (const binding of state[KEYS.context]) {
       const from = binding[KEYS.from_producer];
-      const value = isReturnedAddress(from) ? returnedValue(result?.body, from, (name) => this.tokens.headerValue(result?.headers, name, state[KEYS.operation], binding[KEYS.input])) : sent.find((entry) => entry.member === from)?.value;
+      const value = isReturnedAddress(from) ? returnedValue(result?.body, from, (name) => this.tokens.headerValue(result, name, binding[KEYS.input])) : sent.find((entry) => entry.member === from)?.value;
       if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state[KEYS.operation]]));
       entries.push({ member: binding[KEYS.input], value });
     }
