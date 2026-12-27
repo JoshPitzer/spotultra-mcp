@@ -51,7 +51,7 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
 }
 
 function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
-  const { response, contract: _contract, tracking, lost_tracking: lost, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
+  const { response, contract: _contract, tracking, lost_tracking: lost, located: _located, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
   const entry = plan.operation.entry;
   return { plane: entry.provider, id: entry.reference_id, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...nextOf(next, results.result_read), ...nextOf(step, results.next_request), ...statusReadOf(tracking, results.status_read.text), ...statusReadOf(lost, results.status_read.lost_text) };
 }

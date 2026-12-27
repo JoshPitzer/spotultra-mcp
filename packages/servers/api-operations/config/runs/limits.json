@@ -44,7 +44,6 @@
     "query_separator": "&",
     "query_assignment": "="
   },
-  "location_base": "https://localhost",
   "message_end": {
     "source": "[.\\s]+$",
     "flags": "u"

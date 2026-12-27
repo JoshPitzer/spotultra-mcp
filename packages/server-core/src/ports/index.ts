@@ -241,6 +241,7 @@ export interface InvocationOutcome {
   readonly http_status?: number;
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly located?: Readonly<Record<string, unknown>>;
   readonly complete?: boolean;
   readonly retry_after_ms?: number;
   readonly result?: Readonly<Record<string, unknown>>;

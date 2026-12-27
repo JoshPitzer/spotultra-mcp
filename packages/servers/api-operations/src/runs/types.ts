@@ -180,6 +180,7 @@ export interface StepResult {
   http_status?: number;
   body?: unknown;
   headers?: Readonly<Record<string, string>>;
+  located?: Readonly<Record<string, unknown>>;
   result?: Readonly<Record<string, unknown>>;
   error?: Readonly<Record<string, unknown>>;
   continuation?: InvocationContinuation;

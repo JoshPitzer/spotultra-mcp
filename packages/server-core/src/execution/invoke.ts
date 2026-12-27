@@ -117,6 +117,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     return {
       status: outcome, sent: true, http_status: result.response.status, body, headers: result.response.headers, complete: result.complete,
       ...(result.retry_after_ms === undefined ? {} : { retry_after_ms: result.retry_after_ms }),
+      ...(result.located === undefined ? {} : { located: result.located }),
       ...(document === undefined ? {} : { result: document }),
       ...(continuation === undefined ? {} : { continuation }),
       ...(readStop === undefined ? {} : { read_stop: readStop }),
