@@ -203,7 +203,7 @@ test("a long Fabric item list is validated through its last ID before one bulk w
     "path:workspaceId": guid(1), "body:targetFolderId": guid(2), "body:items": ids,
   } });
   const invalid = await send(items.with(-1, "invalid-id"));
-  assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format" }]);
+  assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format", expected: "uuid" }]);
   assert.equal(writes.length, 0);
   const sent = await send(items);
   assert.equal(sent.http_status, 200, JSON.stringify(sent.error));

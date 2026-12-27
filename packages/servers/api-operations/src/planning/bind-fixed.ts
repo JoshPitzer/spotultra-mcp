@@ -1,6 +1,6 @@
 import { aloneView, inputReason, inputLabel, takesEachElement } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, fixedValueRefusal, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -38,7 +38,8 @@ export class FixedBindings {
     const fixedValue = source[KEYS.fixed_value];
     const meanings = member[KEYS.meanings];
     if (fixedValue !== undefined) {
-      if (answer !== undefined) formInvalid(key, reasons.not_answerable);
+      const says = answer === undefined ? undefined : fixedValueRefusal(fixedValue, answer.value);
+      if (says !== undefined) formInvalid(key, says);
       this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: fixedValue } }));
       return;
     }

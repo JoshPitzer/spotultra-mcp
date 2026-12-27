@@ -9,6 +9,7 @@ import { resolveCredentials, validateCredentialInputs } from "./credential-resol
 import { validateMemberGroups, validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
 import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";
+import { composeRefused } from "./refusal.js";
 import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
 import { serializeXml } from "./xml.js";
 
@@ -92,7 +93,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (!present && !bodyContract.required) {
     const absent: RequestViolation[] = [];
     validateMemberGroups(input.contract, undefined, absent);
-    if (absent.length) throw new RequestCompositionError(errors.compose_refused, absent);
+    if (absent.length) throw composeRefused(absent);
     return { preview: null };
   }
   const previewBody = bodyContract.root.type === memberTypes.object ? preview : rootBody;
@@ -104,7 +105,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   validateWrappers(input.contract, wireBody, violations);
   validateMemberGroups(input.contract, wireBody, violations);
   validateRootMinProperties(bodyContract, slots, wireBody, violations);
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
+  if (violations.length) throw composeRefused(violations);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = serializeBody(wireBody, bodyContract.wireFormat, input.contract.transport);
   const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);

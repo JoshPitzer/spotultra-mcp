@@ -8,7 +8,7 @@ import { RequestCompositionError, type RequestEnum, type RequestSlot, type Resol
 const { credential_modes: credentialModes, ownership, sensitivity } = contractsConfig.grammar;
 const memberTypes = shared.contract.member_types;
 
-function safeInput(descriptor: RequestDescriptor): boolean {
+export function safeInput(descriptor: RequestDescriptor): boolean {
   if ((descriptor as RequestMember).credentialInput !== undefined) return true;
   if (descriptor.sensitivity?.when === sensitivity.when.always) return false;
   if (descriptor.type === memberTypes.array && descriptor.items !== undefined) return safeInput(descriptor.items);
@@ -80,6 +80,15 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
     if (variant.pagination?.tokenQueryParameter) controlled.add(address(LOCATIONS.query, variant.pagination.tokenQueryParameter));
     if (variant.pagination?.tokenBodyMember) controlled.add(address(LOCATIONS.body, variant.pagination.tokenBodyMember));
   }
-  const result = slots.map((slot) => derived.has(slot.key) || controlled.has(slot.key) || slot.location === LOCATIONS.query && Object.hasOwn(fixedQuery ?? {}, slot.name) ? { ...slot, server_owned: true } : slot);
+  const fixed = new Map(Object.entries(fixedQuery ?? {}).map(([name, value]) => [address(LOCATIONS.query, name), value]));
+  for (const [key, value] of fixed) {
+    const slot = slots.find((candidate) => candidate.key === key);
+    if (!slot || slot.descriptor.fixedValue !== undefined && slot.descriptor.fixedValue !== value) throw new RequestCompositionError(requestsConfig.errors.fixed_query_invalid);
+  }
+  const result = slots.map((slot) => {
+    const fixedValue = fixed.get(slot.key);
+    if (fixedValue !== undefined) return { ...slot, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
+    return derived.has(slot.key) || controlled.has(slot.key) ? { ...slot, server_owned: true } : slot;
+  });
   return Object.freeze(result);
 }

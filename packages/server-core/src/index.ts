@@ -22,7 +22,7 @@ export { ownerKey } from "./execution/tickets.js";
 export { refusedStatus } from "./execution/uncertain.js";
 export type * from "./ports/index.js";
 export { requestsConfig } from "./requests/config.js";
-export { acceptedValues, credentialAccepted, deprecationView, enumChoices, enumChoicesView, enumRefs, holdsPlaceholder, readCorpusEnum, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, validateValue, type RequestViolation, type SecretInput, type ResolvedDescriptor, type SensitiveInputBindings, type CorpusEnum, type EnumChoices } from "./requests/index.js";
+export { acceptedValues, credentialAccepted, deprecationView, enumChoices, enumChoicesView, enumRefs, fixedValueRefusal, fixedValues, holdsPlaceholder, readCorpusEnum, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, validateValue, type RequestViolation, type SecretInput, type ResolvedDescriptor, type SensitiveInputBindings, type CorpusEnum, type EnumChoices } from "./requests/index.js";
 export type { GroupRule, MemberDeprecation } from "./contracts/index.js";
 export { addressValue, addressValues, allMet, listAddress, valueAt, valuesAt, type PathTest } from "./shared/addresses.js";
 export { shared } from "./shared/config.js";

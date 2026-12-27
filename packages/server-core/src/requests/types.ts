@@ -1,5 +1,6 @@
 import type { JsonScalar, LoadedOperationContract, MemberDeprecation, RequestDescriptor } from "../contracts/index.js";
 import type { EnumChoices, EnumDeprecation } from "./enums.js";
+import type { JsonValue } from "../shared/json.js";
 import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
 
 export interface RequestEnum {
@@ -61,6 +62,10 @@ export interface RequestViolation {
   readonly bound?: string;
   readonly actual?: number;
   readonly limit?: number;
+  readonly says?: string;
+  readonly expected?: JsonValue;
+  readonly expected_list?: number;
+  readonly guarded?: true;
   readonly members?: readonly string[];
 }
 

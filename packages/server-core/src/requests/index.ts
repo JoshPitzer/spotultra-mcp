@@ -1,5 +1,6 @@
 export { composeRequest } from "./compose.js";
 export { resolveRequestSlots } from "./slots.js";
+export { fixedValueRefusal, fixedValues } from "./fixed-values.js";
 export { validateValue } from "./validation.js";
 export { credentialAccepted, credentialRefused, secretGiven } from "./credential-resolution.js";
 export { secretGuidance, secretInputMark, secretInputs, secretInputsNotice, type SecretInput } from "./credential-notices.js";

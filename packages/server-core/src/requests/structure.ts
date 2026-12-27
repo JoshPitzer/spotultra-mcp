@@ -3,6 +3,7 @@ import { dataKeys, place } from "./json.js";
 import { MEMBER_SEPARATOR, indexPath, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
+import { unknownMember, violationOf } from "./refusal.js";
 import type { RequestViolation, ResolvedDescriptor, ResolvedMember } from "./types.js";
 
 const codes = requestsConfig.violations.codes;
@@ -36,10 +37,10 @@ export function validateUnknownMembers(value: object, members: readonly Resolved
   }
   for (const name of dataKeys(value)) {
     const branch = branches.get(name);
-    if (!branch) { violations.push({ key, path: memberPath(path, name), code: codes.unknown_member }); continue; }
+    if (!branch) { violations.push(unknownMember(key, memberPath(path, name), members.map((member) => member.name))); continue; }
     if (members.some((member) => member.name === name)) continue;
     const nested = readOwnDataValue(value, name).value;
-    if (!isPlainJsonObject(nested)) { violations.push({ key, path: memberPath(path, name), code: codes.wrong_type }); continue; }
+    if (!isPlainJsonObject(nested)) { violations.push(violationOf({ type: memberTypes.object as ResolvedDescriptor["type"] }, key, memberPath(path, name), codes.wrong_type)); continue; }
     validateUnknownMembers(nested, branch, key, memberPath(path, name), violations);
   }
 }

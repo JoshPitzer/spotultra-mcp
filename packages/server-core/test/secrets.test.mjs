@@ -64,11 +64,11 @@ test("a secret input takes no value at all: an empty one is refused the same way
 });
 
 test("a member the contract does not declare is still unknown, beside a secret one or inside the same object", () => {
-  for (const [values, key, path] of [[{ "query:signatures": SECRET }, "query:signatures", "$root"], [{ "body:options": { mode: "fast", passkey: SECRET } }, "body:options", "options.passkey"], [{ "body:entries": [{ secret: SECRET }] }, "body:entries", "entries[0].secret"]]) {
+  for (const [values, key, path, taken] of [[{ "query:signatures": SECRET }, "query:signatures", "$root", ["query:label", "body:name", "body:options", "body:entries", "body:source"]], [{ "body:options": { mode: "fast", passkey: SECRET } }, "body:options", "options.passkey", ["mode"]], [{ "body:entries": [{ secret: SECRET }] }, "body:entries", "entries[0].secret", ["label"]]]) {
     const error = refusal(values);
     assert.equal(error?.code, errors.compose_refused, key);
-    assert.deepEqual(error.violations, [{ key, path, code: codes.unknown_member }], key);
-    assert.equal(error.details, undefined);
+    assert.deepEqual(error.violations, [{ key, path, code: codes.unknown_member, expected_list: 1 }], key);
+    assert.deepEqual(error.details, { expected_lists: { 1: taken } });
   }
 });
 

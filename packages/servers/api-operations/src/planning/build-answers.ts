@@ -1,6 +1,6 @@
 import { inputLabel, isExternalGap, takesFile } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, isUnder, requestAddress, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, fixedValueRefusal, isObject, isUnder, requestAddress, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceApplies, choiceRules, choiceStatuses, ownerships, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { branchConflict, fileAnswer, formInvalid, offeredMembers } from "./request.js";
@@ -94,7 +94,19 @@ export class PlanAnswers {
     return found;
   }
 
+  private async settleFixed(context: StepContext): Promise<void> {
+    for (const [member, fixed] of context.form.fixed_values) {
+      const key = ref(context.key, member);
+      const answer = this.answer(key);
+      if (answer === undefined) continue;
+      const says = fixedValueRefusal(fixed, answer.raw ?? answer.value);
+      if (says !== undefined) await this.feedback.attempt(() => formInvalid(key, says));
+      this.drop(key);
+    }
+  }
+
   async read(context: StepContext): Promise<void> {
+    await this.settleFixed(context);
     const lists = this.writtenMembers(context);
     const prefix = ref(context.key, "");
     const members = new Map(context.loaded.document[KEYS.members].map((member) => [prefix + member[KEYS.member], member]));

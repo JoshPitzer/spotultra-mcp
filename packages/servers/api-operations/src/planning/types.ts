@@ -439,6 +439,7 @@ export interface TakenValue {
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
+  readonly fixed_values: ReadonlyMap<string, JsonValue>;
   readonly required_groups: readonly RequiredGroup[];
   readonly member_groups: readonly MemberGroup[];
   need(member: string): MemberNeed | undefined;

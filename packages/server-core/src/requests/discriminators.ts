@@ -3,7 +3,10 @@ import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideSco
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
+import { fixedValueRefusal } from "./fixed-values.js";
 import { dotted, place } from "./json.js";
+import { bodyViolation, unknownMember, violationOf } from "./refusal.js";
+import { safeInput } from "./slots.js";
 import type { ComposeRequestInput, RequestEnum, RequestViolation } from "./types.js";
 import { formatHolds } from "./validation.js";
 
@@ -58,38 +61,50 @@ function outsideScope(contract: LoadedOperationContract, definition: Discriminat
   }
 }
 
-function unlistedPermitted(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown): boolean {
-  const members = contract.body?.members;
-  const enumRef = members === undefined ? undefined : requestDescriptorAt(members, definition.path)?.enum_ref;
-  const document = enumRef === undefined ? undefined : enums.get(enumRef);
+function selectorEnum(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition): RequestEnum | undefined {
+  const enumRef = requestDescriptorAt(contract.body?.members ?? [], definition.path)?.enum_ref;
+  return enumRef === undefined ? undefined : enums.get(enumRef);
+}
+
+function offered(contract: LoadedOperationContract, members: readonly string[]): readonly string[] {
+  return members.filter((member) => {
+    const descriptor = requestDescriptorAt(contract.body?.members ?? [], member);
+    return descriptor === null || safeInput(descriptor);
+  });
+}
+
+function unlistedPermitted(document: RequestEnum | undefined, selected: unknown): boolean {
   return document !== undefined && (document.closed === false || document.values.some((value) => value === selected));
 }
 
 const NO_MEMBERS: Pick<DiscriminatorBranch, "members" | "required" | "memberTypes"> = Object.freeze({ members: Object.freeze([]), required: Object.freeze([]) });
 
-function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown, read: (path: string) => { present: boolean; value: unknown }, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
+function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown, read: (path: string) => { present: boolean; value: unknown }, named: (path: string) => string, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
   const key = address(LOCATIONS.body, definition.path);
   const listed = definition.branches.find((entry) => entry.value === selected);
-  if (!listed && !unlistedPermitted(contract, enums, definition, selected)) { violations.push({ key, path: definition.path, code: codes.value_not_permitted }); return; }
+  const document = selectorEnum(contract, enums, definition);
+  if (!listed && !unlistedPermitted(document, selected)) {
+    violations.push({ key, path: definition.path, code: codes.value_not_permitted, expected: [...new Set([...document?.choices.values ?? [], ...definition.branches.map((entry) => entry.value)])] });
+    return;
+  }
   const branch = listed ?? NO_MEMBERS;
-  for (const member of branch.required) if (!read(member).present) violations.push({ key: address(LOCATIONS.body, member), path: member, code: codes.missing_required });
+  for (const member of branch.required) if (!read(member).present) violations.push(bodyViolation(contract, address(LOCATIONS.body, member), member, codes.missing_required));
   const active = new Set(branch.members);
+  const taken = offered(contract, branch.members).map(named);
   for (const other of definition.branches) {
     if (other === branch) continue;
-    for (const member of other.members) if (!active.has(member) && read(member).present) violations.push({ key: address(LOCATIONS.body, member), path: member, code: codes.unknown_member });
+    for (const member of other.members) if (!active.has(member) && read(member).present) violations.push(unknownMember(address(LOCATIONS.body, member), member, taken));
   }
   for (const member of branch.memberTypes ?? []) {
     const found = read(member.path);
     if (!found.present) continue;
     const matches = member.type === memberTypes.integer ? typeof found.value === "number" && Number.isSafeInteger(found.value) : member.type === memberTypes.number ? typeof found.value === "number" && Number.isFinite(found.value) : typeof found.value === member.type;
-    if (!matches) violations.push({ key: address(LOCATIONS.body, member.path), path: member.path, code: codes.wrong_type });
+    const described = { ...requestDescriptorAt(contract.body?.members ?? [], member.path), type: member.type, ...(member.format === undefined ? {} : { format: member.format }) };
+    if (!matches) violations.push(violationOf(described, address(LOCATIONS.body, member.path), member.path, codes.wrong_type));
     else if (member.format !== undefined) {
       const standIn = typeof found.value === "string" ? standIns?.get(found.value) : undefined;
       const valid = formatHolds(found.value, member.format, standIn);
-      if (!valid) violations.push({
-        key: address(LOCATIONS.body, member.path), path: member.path,
-        code: valid === undefined ? codes.spooled_unavailable : codes.constraint_violated, bound: bounds.format,
-      });
+      if (!valid) violations.push(violationOf(described, address(LOCATIONS.body, member.path), member.path, valid === undefined ? codes.spooled_unavailable : codes.constraint_violated, bounds.format));
     }
   }
 }
@@ -121,14 +136,13 @@ function discriminatorRequired(contract: LoadedOperationContract, definition: Di
   return containerRequired(contract, parentOf(definition.path));
 }
 
-export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, supplied: ReadonlySet<string>, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
+export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
   const definitions = contract.requestDiscriminators ?? [];
   const scoped = slotRead(values);
   const read: ScopeRead = (path) => readOwnDataValue(values, address(LOCATIONS.body, path));
   for (const definition of definitions) {
     const key = address(LOCATIONS.body, definition.path);
     if (!known.has(key)) continue;
-    if (definition.ownership === ownership.derived && supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
     if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
     if (definition.ownership === ownership.derived) {
       if (!parentPresent(definition.path, values)) continue;
@@ -136,10 +150,10 @@ export function deriveDirectDiscriminators(contract: LoadedOperationContract, en
     }
     const found = readOwnDataValue(values, key);
     if (!found.present) {
-      if (parentPresent(definition.path, values) || discriminatorRequired(contract, definition)) violations.push({ key, path: definition.path, code: codes.missing_required });
+      if (parentPresent(definition.path, values) || discriminatorRequired(contract, definition)) violations.push(bodyViolation(contract, key, definition.path, codes.missing_required));
       continue;
     }
-    branchValues(contract, enums, definition, found.value, read, violations, standIns);
+    branchValues(contract, enums, definition, found.value, read, (path) => address(LOCATIONS.body, path), violations, standIns);
   }
 }
 
@@ -152,21 +166,26 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
     const parentPath = definition.path.includes(MEMBER_SEPARATOR) ? definition.path.slice(0, definition.path.lastIndexOf(MEMBER_SEPARATOR)) : "";
     const found = contexts(body, definition.path);
     if (!found.length) {
-      if (discriminatorRequired(contract, definition) && discriminatorApplies(definitions, definition, (path) => dotted(body, path))) violations.push({ key, path: definition.path, code: codes.missing_required });
+      if (discriminatorRequired(contract, definition) && discriminatorApplies(definitions, definition, (path) => dotted(body, path))) violations.push(bodyViolation(contract, key, definition.path, codes.missing_required));
       continue;
     }
     for (const { container, elements } of found) {
       const read: ScopeRead = (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? dotted(container, path.slice(parentPath.length + MEMBER_SEPARATOR.length)) : dotted(body, path);
       const scoped = contextRead(body, elements, dotted);
       let selected = readOwnDataValue(container, leaf);
-      if (definition.ownership === ownership.derived && selected.present) { violations.push({ key, path: definition.path, code: codes.unknown_member }); continue; }
+      if (definition.derivedValue !== undefined && selected.present) {
+        const says = fixedValueRefusal(definition.derivedValue, selected.value);
+        if (says !== undefined) { violations.push({ key, path: definition.path, code: codes.fixed_value, says }); continue; }
+        delete container[leaf];
+        selected = readOwnDataValue(container, leaf);
+      }
       if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
       if (definition.ownership === ownership.derived) {
         place(container, leaf, definition.derivedValue);
         selected = { present: true, value: definition.derivedValue };
       }
-      if (!selected.present) { violations.push({ key, path: definition.path, code: codes.missing_required }); continue; }
-      branchValues(contract, enums, definition, selected.value, read, violations, standIns);
+      if (!selected.present) { violations.push(bodyViolation(contract, key, definition.path, codes.missing_required)); continue; }
+      branchValues(contract, enums, definition, selected.value, read, (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? path.slice(parentPath.length + MEMBER_SEPARATOR.length) : path, violations, standIns);
     }
   }
 }
@@ -190,10 +209,10 @@ export function validateWrappers(contract: LoadedOperationContract, body: unknow
     const key = address(LOCATIONS.body, wrapper.path);
     const parents = containers(body, wrapper.path);
     if (!parents.length) {
-      if (wrapper.when === wrapperWhen.always) violations.push({ key, path: wrapper.path, code: codes.missing_required });
+      if (wrapper.when === wrapperWhen.always) violations.push(bodyViolation(contract, key, wrapper.path, codes.missing_required));
       continue;
     }
     const { array, name: leaf } = arrayPart(wrapper.path.split(MEMBER_SEPARATOR).at(-1)!);
-    if (parents.some((parent) => { const found = readOwnDataValue(parent, leaf); return !found.present || array && !Array.isArray(found.value); })) violations.push({ key, path: wrapper.path, code: codes.missing_required });
+    if (parents.some((parent) => { const found = readOwnDataValue(parent, leaf); return !found.present || array && !Array.isArray(found.value); })) violations.push(bodyViolation(contract, key, wrapper.path, codes.missing_required));
   }
 }
