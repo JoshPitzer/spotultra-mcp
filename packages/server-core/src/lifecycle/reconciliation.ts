@@ -113,7 +113,9 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     return { ...settled, response_contract_status: input.variant.status };
   }
   const retryHeader = definition.target?.retryAfterHeader ?? input.retry_after_header;
-  let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? input.limits.default_delay_ms : delay(input.response, input.limits, retryHeader));
+  const unstated = definition.target !== undefined && definition.target.retryAfterHeader === undefined;
+  const limits = unstated ? { ...input.limits, default_delay_ms: input.limits.unstated_delay_ms } : input.limits;
+  let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? limits.default_delay_ms : delay(input.response, limits, retryHeader));
   const tracking = (): ReconciliationTracking => ({
     plane: definition.plane,
     id: definition.spotultraId,
@@ -158,7 +160,7 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     const variant = selected.operation.contract.responseVariants.find((candidate) => candidate.status === response.status);
     if (variant === undefined) return pending(stopReasons.poll_refused, { failed_poll: { response } });
     if (followsItself(selected.operation.contract, variant.lifecycle)) {
-      delayMs = delay(response, input.limits, retryHeader);
+      delayMs = delay(response, limits, retryHeader);
       if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;
@@ -171,7 +173,7 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     const state = returned(response, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);
     if (expected.pendingValues.some((value) => value === state.value)) {
-      delayMs = definition.target === undefined || definition.target.retryAfterHeader !== undefined ? delay(response, input.limits, retryHeader) : input.limits.default_delay_ms;
+      delayMs = unstated ? limits.default_delay_ms : delay(response, limits, retryHeader);
       if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;

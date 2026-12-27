@@ -146,6 +146,16 @@ test("an accepted answer without its contracted Location is followed from the id
   assert.deepEqual([pending.outcome, pending.stop_reason, { ...pending.tracking.values }], [outcomes.in_progress, stopReasons.accepted_deferred, values]);
 });
 
+test("a followed answer whose contract names no wait header is read every unstated delay, unless a pending read states its own", async () => {
+  const waits = [];
+  const sleep = async (milliseconds) => { waits.push(milliseconds); };
+  const limits = { ...lifecycleLimits, min_delay_ms: 1000, default_delay_ms: 2000, unstated_delay_ms: 15000 };
+  const running = (headers) => ({ status: 202, headers, body: { status: "Unknown" } });
+  const done = await acceptRefresh({ "x-ms-request-id": "r1" }, [running({}), running({ "retry-after": "40" }), { status: 200, headers: {}, body: { status: "Completed" } }], [], { limits, sleep });
+  assert.equal(done.outcome, outcomes.completed);
+  assert.equal(waits.reduce((total, wait) => total + wait, 0), 15000 + 15000 + 40000, waits.join(", "));
+});
+
 test("a contracted Location that is on another host, in another scope or with another id than the header, or an answer without the header, leaves the job untrackable", async () => {
   for (const headers of [{}, { location: "https://example.com/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/h/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r2" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1" }]) {
     const calls = [];
