@@ -19,7 +19,7 @@ async function send(api, id, input, wait) {
 }
 
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
-  const answers = [{ "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { requestid: "not-declared" }];
+  const answers = [{ requestid: "eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { "x-request-id": "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
   const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" }, false);
   if (refreshTracked) assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
@@ -27,7 +27,7 @@ test("an accepted answer shows the headers its contract declares, through the re
   const plain = await send(api, "power-bi/111", { "path:datasetId": datasets[1].id });
   assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", refreshTracked ? "accepted_handle_missing" : "accepted_untrackable"]);
   assert.equal(plain.response.headers, undefined);
-  assert.deepEqual(plain.response.headers_not_sent, ["location", "x-ms-request-id"]);
+  assert.deepEqual(plain.response.headers_not_sent, ["location", "requestid", "x-ms-request-id"]);
   assert.equal(JSON.stringify(plain).includes("not-declared"), false);
 });
 
@@ -73,8 +73,8 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.deepEqual(done.counts.records, { accepted: 2 });
   assert.match(items[0].notes[0], /The operation that reads what this one starts is power-bi\/110 \(Datasets_GetRefreshHistory\), on the same path\./u);
   assert.deepEqual(items.map((entry) => entry.accepted), [
-    [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location"] }],
-    [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["x-ms-request-id"] }],
+    [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location", "requestid"] }],
+    [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["requestid", "x-ms-request-id"] }],
   ]);
 });
 

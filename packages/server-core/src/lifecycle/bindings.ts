@@ -81,6 +81,13 @@ export interface LocatedRead {
   readonly located: Readonly<Record<string, unknown>>;
 }
 
+export async function composeBound(operation: LinkedOperation, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], compose: LinkedComposer, response: LifecycleResponse): Promise<LocatedRead | null> {
+  try {
+    const located = linkedValues(values, bindings, response);
+    return { request: await compose(operation, located), located };
+  } catch { return null; }
+}
+
 export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LocatedRead | null> {
   requireLinkedRead(operation.contract);
   if (operation.contract.unsupportedCredentialInputs?.length || operation.contract.conditionalCredentialInputPaths?.length) throw new LifecycleError(errors.credential_linked_read_unsupported);

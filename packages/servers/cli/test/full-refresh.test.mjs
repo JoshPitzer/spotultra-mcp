@@ -5,6 +5,8 @@ import { bodyOf, dataFolder, guid, json, project, projectAnswers, readJson, serv
 
 const workspace = guid(10);
 const model = guid(20);
+const plainRun = guid(61);
+const fullRun = guid(62);
 const entry = (id, status, requestId, refreshType = "ViaApi") => ({ id, status, requestId, refreshType, startTime: "2026-01-01T10:00:00Z" });
 const full = (tables) => ({ type: "Full", applyRefreshPolicy: false, objects: tables.map((table) => ({ table })) });
 
@@ -20,8 +22,8 @@ function refreshing({ personal = false, plain = "Completed", whole = "Completed"
       [ids.history]: () => json(bodyOf(ids.history, 200, { value: [...runs].reverse() })),
       [ids.start]: (request) => {
         const enhanced = request.body?.type !== undefined;
-        runs.push(enhanced ? entry(7, whole, "req-full", "ViaEnhancedApi") : { ...entry(6, plain, "req-plain"), ...(exception === undefined ? {} : { serviceExceptionJson: exception }) });
-        return json(undefined, 202, { "x-ms-request-id": enhanced ? "req-full" : "req-plain" });
+        runs.push(enhanced ? entry(7, whole, fullRun, "ViaEnhancedApi") : { ...entry(6, plain, plainRun), ...(exception === undefined ? {} : { serviceExceptionJson: exception }) });
+        return json(undefined, 202, { requestid: enhanced ? fullRun : plainRun });
       },
     },
   };
@@ -39,10 +41,10 @@ for (const personal of [false, true]) {
     assert.equal(done.status, "completed", JSON.stringify(done));
     assert.deepEqual(done.values, { status: "Completed", full_tables: ["Sales", "Order Lines"] });
     assert.deepEqual(fake.of(setup.ids.start).map((made) => made.body), [{ notifyOption: "NoNotification" }, full(["Sales", "Order Lines"])]);
-    assert.equal(done.handle.request_id, "req-plain");
+    assert.equal(done.handle.request_id, plainRun);
     assert.equal(done.handle.full_after, 6);
-    assert.equal(done.handle.full_request_id, "req-full");
-    for (const [id, requestId] of [[6, "req-plain"], [7, "req-full"]]) {
+    assert.equal(done.handle.full_request_id, fullRun);
+    for (const [id, requestId] of [[6, plainRun], [7, fullRun]]) {
       const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", `${id}.json`));
       assert.deepEqual(run.answer, { status: "Completed", id, requestId, error: null, error_code: null });
     }
@@ -81,7 +83,7 @@ for (const [carried, exception, code] of exceptions) {
     const done = await settle(await call("refresh_model", args), args);
     assert.deepEqual(done.values, { status: "Failed" });
     const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
-    assert.deepEqual(run.answer, { status: "Failed", id: 6, requestId: "req-plain", error: exception, error_code: code });
+    assert.deepEqual(run.answer, { status: "Failed", id: 6, requestId: plainRun, error: exception, error_code: code });
   });
 }
 
@@ -123,10 +125,10 @@ for (const tables of ["Sales", ["Sales", ""], [3]]) {
 }
 
 test("a refresh step interrupted after its own refresh completed starts the full refresh it never sent, and one interrupted after sending it is settled from the history", async (t) => {
-  for (const [handle, sentBefore] of [[{ workspace, item: model, full_tables: ["Sales"], last_refresh_id: 5, request_id: "req-plain" }, 0], [{ workspace, item: model, full_tables: ["Sales"], last_refresh_id: 5, request_id: "req-plain", full_after: 6, full_request_id: "req-full" }, 1]]) {
+  for (const [handle, sentBefore] of [[{ workspace, item: model, full_tables: ["Sales"], last_refresh_id: 5, request_id: plainRun }, 0], [{ workspace, item: model, full_tables: ["Sales"], last_refresh_id: 5, request_id: plainRun, full_after: 6, full_request_id: fullRun }, 1]]) {
     const setup = refreshing();
-    setup.runs.push(entry(6, "Completed", "req-plain"));
-    if (sentBefore) setup.runs.push(entry(7, "Completed", "req-full", "ViaEnhancedApi"));
+    setup.runs.push(entry(6, "Completed", plainRun));
+    if (sentBefore) setup.runs.push(entry(7, "Completed", fullRun, "ViaEnhancedApi"));
     const fake = tenant(setup.routes);
     const data = await dataFolder(t);
     const subject = project();

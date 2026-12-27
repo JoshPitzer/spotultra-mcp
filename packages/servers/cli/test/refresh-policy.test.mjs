@@ -11,6 +11,7 @@ const checked = await checkOperations(corpus.catalog, []);
 const workspace = guid(10), item = guid(20);
 const row = (id, requestId, status = "Completed", refreshType = "ViaApi") => ({ id, requestId, status, refreshType, startTime: "2026-01-01T00:00:00Z" });
 const old = row(5, "old");
+const wanted = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 const { read_model: model, start_refresh: start, refresh_history: history } = checked.operations;
 const invalid = { code: errors.refresh_policy_invalid.code };
@@ -114,7 +115,7 @@ test("each start must track its own execution details and matching completion st
   }
 });
 
-async function setup(t, { personal = false, pages, baseline = [old], header = "wanted", reported = true, handle, full = false, override }) {
+async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override }) {
   const ids = personal ? ["power-bi/93", "power-bi/110", "power-bi/111"] : ["power-bi/164", "power-bi/183", "power-bi/184"];
   let reads = 0;
   const fake = tenant({
@@ -124,7 +125,7 @@ async function setup(t, { personal = false, pages, baseline = [old], header = "w
       const rows = request.query.$top === "1" ? baseline : pages[Math.min(reads++, pages.length - 1)];
       return json(bodyOf(ids[1], 200, { value: rows }));
     },
-    [ids[2]]: () => json(undefined, 202, header ? { "x-ms-request-id": header } : {}),
+    [ids[2]]: () => json(undefined, 202, header ? { requestid: header } : {}),
   });
   const data = await dataFolder(t);
   const subject = project();
@@ -143,7 +144,7 @@ async function setup(t, { personal = false, pages, baseline = [old], header = "w
 for (const personal of [true, false]) {
   test("request ID takes priority over every newer entry until the actual refresh appears, personal=" + personal, async t => {
     const other = row(6, "other");
-    const { result, sent, reads } = await setup(t, { personal, pages: [[other], [row(7, "WANTED", "Unknown"), other], [row(7, "wanted", "Failed"), other]], full: true });
+    const { result, sent, reads } = await setup(t, { personal, pages: [[other], [row(7, wanted.toUpperCase(), "Unknown"), other], [row(7, wanted, "Failed"), other]], full: true });
     assert.equal(result.status, "completed");
     assert.equal(result.values.status, "Failed");
     assert.equal(sent.length, 1);
@@ -160,6 +161,13 @@ for (const personal of [true, false]) {
   });
 }
 
+test("a start whose reply names no usable refresh falls back to the one new API entry", async t => {
+  const { result } = await setup(t, { header: "not-an-id", pages: [[row(6, "via-api"), old]] });
+  assert.equal(result.status, "completed");
+  assert.equal(result.handle.request_id, null);
+  assert.equal(result.handle.matched_id, 6);
+});
+
 test("an unmatched request times out without attaching an unrelated result or starting a full refresh", async t => {
   const { result, sent, reads } = await setup(t, { pages: [[row(6, "other")]], full: true });
   assert.equal(result.status, "uncertain");
@@ -170,11 +178,11 @@ test("an unmatched request times out without attaching an unrelated result or st
 
 test("ambiguous, unbounded or unknown evidence cannot trigger another refresh", async t => {
   for (const options of [
-    { pages: [[row(7, "wanted"), row(6, "wanted")]] },
+    { pages: [[row(7, wanted), row(6, wanted)]] },
     { header: null, pages: [[row(7, "b"), row(6, "a"), old]] },
     { header: null, pages: [[row(11, "b"), ...[10,9,8,7].map(id => row(id, "s", "Completed", "Scheduled"))]] },
     { header: null, reported: false, pages: [[old]] },
-    { pages: [[row(6, "wanted", "FutureState")]] },
+    { pages: [[row(6, wanted, "FutureState")]] },
   ]) {
     const { result, sent } = await setup(t, { ...options, full: true });
     assert.equal(result.status, "uncertain", JSON.stringify(result));
@@ -191,8 +199,8 @@ test("headerless polling keeps its selected run when another API refresh appears
 
 test("a restart cannot convert another request into a full-table write or adopt the wrong enhanced result", async t => {
   for (const handle of [
-    { last_refresh_id: 5, request_id: "wanted", full_tables: ["Sales"] },
-    { last_refresh_id: 5, request_id: "before", full_after: 6, full_request_id: "wanted", full_tables: ["Sales"] },
+    { last_refresh_id: 5, request_id: wanted, full_tables: ["Sales"] },
+    { last_refresh_id: 5, request_id: "before", full_after: 6, full_request_id: wanted, full_tables: ["Sales"] },
     { last_refresh_id: 5, matched_id: 6, full_tables: ["Sales"] },
   ]) {
     const { result, sent } = await setup(t, { handle, pages: [[row(7, "other")]] });

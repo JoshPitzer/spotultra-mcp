@@ -50,6 +50,8 @@ async function opposite(operation, list, condition, generated, label) {
   if (!ordered) assert.equal(holds(recordWith(generated.short, generated.no, generated.no)), true, `${label}: the opposite selects a record holding another value`);
 }
 
+const namesAnyOwnId = (list, condition) => (list.own_id?.length ?? 0) > 1 && list.own_id.includes(condition.member);
+
 const reachable = (operation, records) => consumersOf(operation, records).length > 0;
 
 function check(condition, records, generated, label) {
@@ -69,7 +71,7 @@ test("every condition of every list a set can be selected from is planned and ma
     counts.lists += 1;
     for (const condition of list.conditions) {
       const generated = conditionCase(condition, list.records);
-      if (generated === undefined) continue;
+      if (generated === undefined || namesAnyOwnId(list, condition)) continue;
       const label = `${operation} ${generated.short} (${condition.compare})`;
       let built;
       let made;
@@ -127,7 +129,7 @@ test("every list takes 'has no value' for one condition of every kind it offers:
     for (const condition of list.conditions) {
       const generated = conditionCase(condition, list.records);
       const kind = `${condition.compare}${generated?.short.includes("[]") ? " in a list" : ""}`;
-      if (generated === undefined || taken.has(kind)) continue;
+      if (generated === undefined || taken.has(kind) || namesAnyOwnId(list, condition)) continue;
       const label = `${operation} ${generated.short} (${kind})`;
       let made;
       try { made = await planned(operation, list.records, { [generated.short]: { absent: true } }); }

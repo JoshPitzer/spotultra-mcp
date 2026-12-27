@@ -7,7 +7,7 @@ import { failureCode, LifecycleError } from "./errors.js";
 import { header } from "./headers.js";
 import { sameJson } from "../shared/json.js";
 import { lifecycleKinds, outcomes } from "./support.js";
-import { composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
+import { composeBound, composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -45,9 +45,9 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
     if (definition.target !== undefined) {
       const location = header(input.response, definition.target.header);
       const scoped = definition.target.origin === contracted;
-      const found = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
+      const found = location === undefined ? scoped ? await composeBound(operation, input.values, definition.bindings, input.compose, input.response) : null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
       if (found === null && scoped) throw new LifecycleError(errors.accepted_handle_missing);
-      if (found !== null) selected.push({ definition, operation, ...found });
+      if (found !== null) selected.push({ definition, operation, ...found, ...(scoped ? { values: found.located } : {}) });
       continue;
     }
     const values = linkedValues(input.values, definition.bindings, input.response);

@@ -13,6 +13,8 @@ import { refreshable } from "./model-refreshability.js";
 import { errorCode } from "./codes.js";
 import { endOf } from "./ends.js";
 
+const { status_read: statusRead } = operationsConfig;
+
 interface RefreshHandle {
   readonly last_refresh_id?: JsonValue;
   readonly empty_history?: boolean;
@@ -140,12 +142,13 @@ function finished(policy: RefreshPolicy, entry: JsonObject, tables: readonly str
 
 async function begin(call: Call, on: Target, personal: boolean, policy: RefreshPolicy, values: Readonly<Record<string, unknown>>, reported = true): Promise<Begun> {
   const start = operationFor(call.operations.start_refresh, personal);
-  const answer = await write(call, start, slotValues(start, { ...on, ...values }));
-  if (!answer.ok && !reported && answer.document.http_status === policy.not_refreshable.refused_status) return { final: completed({ status: policy.not_refreshable.status }) };
-  if (!answer.ok) return { final: answer.document.http_status === policy.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
-  const response = answer.document.response;
-  const headers = isObject(response) ? response.headers : undefined;
-  const id = isObject(headers) ? headers[policy.variant(personal).header] : undefined;
+  const answer = await write(call, start, slotValues(start, { ...on, ...values }), undefined, true);
+  const accepted = answer.ok || answer.in_progress;
+  if (!accepted && !reported && answer.document.http_status === policy.not_refreshable.refused_status) return { final: completed({ status: policy.not_refreshable.status }) };
+  if (!accepted) return { final: answer.document.http_status === policy.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
+  const status = answer.document[statusRead.member];
+  const inputs = isObject(status) ? status[statusRead.input] : undefined;
+  const id = isObject(inputs) ? inputs[policy.variant(personal).request_id_slot] : undefined;
   return { requestId: typeof id === "string" && id.trim() ? id : null };
 }
 

@@ -9,6 +9,10 @@
     "failed": "failed",
     "download_files": "files"
   },
+  "status_read": {
+    "member": "status_read",
+    "input": "input"
+  },
   "arguments": {
     "time": "time",
     "times": "times",

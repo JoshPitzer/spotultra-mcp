@@ -23,13 +23,13 @@ const isRefresh = (id) => contractOf(id).refresh !== undefined;
 const isStart = (call) => call.startsWith("POST") && startPath.test(call);
 const isStatusRead = (call) => instancePath.test(call) || refreshPath.test(call);
 
-function presetOf(producer) {
-  return isRefresh(producer) ? { "g1/body:type": { value: "Full" } } : named[producer] ?? {};
+function presetsOf(producer) {
+  return isRefresh(producer) ? [{ "g1/body:type": { value: "Full" } }, { "g1/body:notifyOption": { value: "NoNotification" } }, {}] : [named[producer] ?? {}];
 }
 
 function refreshStart(path, body, id) {
   const enhanced = Object.keys(JSON.parse(body ?? "{}")).some((name) => name !== "notifyOption");
-  return json(undefined, 202, enhanced ? { location: `https://${redirectHost}${path}/${id}`, "x-ms-request-id": id } : {});
+  return json(undefined, 202, { requestid: id, ...(enhanced ? { location: `https://${redirectHost}${path}/${id}`, "x-ms-request-id": id } : {}) });
 }
 
 function jobBody([, itemId, id], status) {
@@ -79,14 +79,14 @@ function requestOf(id, values) {
 
 test("the run a job or refresh start began is handed to the next step once it has ended, for every start and next step the corpus links by the Location header", async (t) => {
   assert.ok(new Set(runs.map((entry) => entry.producer)).size >= 11, JSON.stringify(runs));
-  for (const { producer, consumer, member } of runs) {
+  for (const { producer, consumer, member, preset } of runs.flatMap((entry) => presetsOf(entry.producer).map((preset) => ({ ...entry, preset })))) {
     const calls = [];
     const api = await corpusRuntime(t, jobService(calls));
-    const { goal, answers, plan } = await answered(api, [producer, consumer], { set: false, preset: presetOf(producer) });
+    const { goal, answers, plan } = await answered(api, [producer, consumer], { set: false, preset });
     assert.equal(plan.runnable, true, `${producer} ${consumer}: ${JSON.stringify(plan.questions)}`);
     calls.length = 0;
     const done = await confirmed(api, { goal, answers });
-    const pair = `${producer} then ${consumer}`;
+    const pair = `${producer} ${JSON.stringify(preset)} then ${consumer}`;
     assert.equal(done.status, "completed", `${pair}: ${JSON.stringify(done.error)}`);
     const ended = calls.findIndex(isStatusRead);
     assert.deepEqual(calls.slice(ended + 1), [requestOf(consumer, { [member.slice(member.indexOf(":") + 1)]: instance(1) })], `${pair}: ${calls.join(", ")}`);
@@ -155,12 +155,33 @@ test("a start whose address names no single run ends with the start and sends no
   assert.equal(calls.filter((call) => call.startsWith("POST")).length, 1);
 });
 
-test("a plain refresh, whose reply names no refresh, hands nothing over and sends no next step", async (t) => {
+test("a plain refresh that failed hands nothing over and one interrupted while followed hands over its own ID when continued", async (t) => {
+  const pair = ["power-bi/184", "power-bi/186"];
+  const failedCalls = [];
+  const failing = await corpusRuntime(t, jobService(failedCalls, { status: () => "Failed" }));
+  const request = await answered(failing, pair, { set: false });
+  const ended = await confirmed(failing, { goal: request.goal, answers: request.answers });
+  assert.equal(ended.status, "failed", JSON.stringify(ended.error));
+  assert.equal(failedCalls.filter(isStatusRead).length, 1, failedCalls.join(", "));
+
+  const calls = [];
+  let lost = false;
+  const api = await corpusRuntime(t, jobService(calls, { answer(path, init) { if (init.method === "GET" && refreshPath.test(path) && !lost) { lost = true; throw new TypeError("fetch failed"); } return undefined; } }));
+  const { goal, answers } = await answered(api, pair, { set: false });
+  const paused = await confirmed(api, { goal, answers });
+  assert.equal(paused.status, "paused", JSON.stringify(paused.error));
+  const done = await settledRun(api, { run_id: paused.run_id, continue: true }, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
+  assert.equal(calls.at(-1), requestOf("power-bi/186", { refreshId: instance(1) }));
+  assert.equal(calls.filter(isStart).length, 1);
+});
+
+test("a refresh whose reply names no refresh hands nothing over and sends no next step", async (t) => {
   const refreshes = runs.filter((entry) => isRefresh(entry.producer));
   assert.ok(refreshes.length > 0, JSON.stringify(runs));
   for (const { producer, consumer } of refreshes) {
     const calls = [];
-    const api = await corpusRuntime(t, jobService(calls));
+    const api = await corpusRuntime(t, jobService(calls, { answer: (_path, init) => init.method === "POST" ? json(undefined, 202) : undefined }));
     const { goal, answers } = await answered(api, [producer, consumer], { set: false });
     const ended = await confirmed(api, { goal, answers });
     assert.equal(ended.status, "stopped", JSON.stringify(ended));

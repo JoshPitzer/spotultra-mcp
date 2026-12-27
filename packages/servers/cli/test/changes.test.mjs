@@ -216,8 +216,8 @@ test("refresh_model reads the model, and for a model reported refreshable record
   const fake = tenant({
     "fabric/113": group,
     "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "Sales model", isRefreshable: true })),
-    "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: started ? [entry(6, "Completed", "req-9"), entry(5, "Completed", "old")] : [entry(5, "Completed", "old")] })),
-    "power-bi/184": () => { started = true; return json(undefined, 202, { "x-ms-request-id": "req-9" }); },
+    "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: started ? [entry(6, "Completed", guid(61)), entry(5, "Completed", "old")] : [entry(5, "Completed", "old")] })),
+    "power-bi/184": () => { started = true; return json(undefined, 202, { requestid: guid(61) }); },
   });
   const { call, settle, data } = await server(t, fake);
   const subject = project();
@@ -226,9 +226,9 @@ test("refresh_model reads the model, and for a model reported refreshable record
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.deepEqual(done.values, { status: "Completed" });
   assert.equal(done.handle.last_refresh_id, 5);
-  assert.equal(done.handle.request_id, "req-9");
+  assert.equal(done.handle.request_id, guid(61));
   const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
-  assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: "req-9", error: null, error_code: null });
+  assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: guid(61), error: null, error_code: null });
   assert.equal(fake.of("power-bi/164").length, 1);
   assert.equal(fake.of("power-bi/184").length, 1);
 });
@@ -263,8 +263,8 @@ for (const personal of [false, true]) {
     const fake = tenant({
       "fabric/113": group,
       [ids.read]: unrefreshable,
-      [ids.history]: () => json(bodyOf(ids.history, 200, { value: started ? [entry(9, "Completed", "framing", "DirectLakeFraming"), entry(8, "Completed", "req-dl", "ViaApi")] : [] })),
-      [ids.start]: () => { started = true; return json(undefined, 202, { "x-ms-request-id": "req-dl" }); },
+      [ids.history]: () => json(bodyOf(ids.history, 200, { value: started ? [entry(9, "Completed", "framing", "DirectLakeFraming"), entry(8, "Completed", guid(62), "ViaApi")] : [] })),
+      [ids.start]: () => { started = true; return json(undefined, 202, { requestid: guid(62) }); },
     });
     const { call, settle, data } = await server(t, fake);
     const subject = project();
@@ -273,9 +273,9 @@ for (const personal of [false, true]) {
     assert.equal(done.status, "completed", JSON.stringify(done));
     assert.deepEqual(done.values, { status: "Completed" });
     assert.equal(done.handle.last_refresh_id, null);
-    assert.equal(done.handle.request_id, "req-dl");
+    assert.equal(done.handle.request_id, guid(62));
     const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "8.json"));
-    assert.deepEqual(run.answer, { status: "Completed", id: 8, requestId: "req-dl", error: null, error_code: null });
+    assert.deepEqual(run.answer, { status: "Completed", id: 8, requestId: guid(62), error: null, error_code: null });
     assert.deepEqual(fake.of(ids.start).map((made) => made.body), [{ notifyOption: "NoNotification" }]);
   });
 }
