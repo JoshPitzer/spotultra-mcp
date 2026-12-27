@@ -824,7 +824,7 @@
           },
           "from_file": {
             "type": "object",
-            "description": "{\"from_file\":{\"body:content\":{\"file\":\"report.json\"}}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each string to read, at any depth. A file always becomes a string. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you; otherwise its UTF-8 text is sent as is. The path is the file's full path, or its path inside the default folder files_to_send.",
+            "description": "{\"from_file\":{\"body:definition.parts\":[{\"path\":\"<part path>\",\"payload\":{\"file\":\"<path>\"},\"payloadType\":\"InlineBase64\"}]}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each string to read, at any depth. A file always becomes a string. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you; otherwise its UTF-8 text is sent as is. The path is the file's full path, or its path inside the default folder files_to_send.",
             "additionalProperties": {}
           },
           "retry_confirmation": {
