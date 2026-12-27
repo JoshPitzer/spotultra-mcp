@@ -4,7 +4,7 @@ import { corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mj
 import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations } from "./support/generate.mjs";
 import { itemRows, settledRun } from "./support/runs.mjs";
-import { answerBody, fakeService } from "./support/service.mjs";
+import { answerBody, fakeService, routeFor } from "./support/service.mjs";
 
 const runs = liveOperations.flatMap((consumer) => readCorpusJson(consumer, "operation-contract", "operation-contract-value-source.json").members.flatMap((entry) =>
   (entry.source?.handed_over_by ?? []).filter((handed) => handed.returns === "header:Location" && (handed.unbound ?? []).length === 0).map((handed) => ({ producer: handed.operation, consumer, member: entry.member }))));
@@ -13,8 +13,24 @@ const followed = contractOf("fabric/368");
 const instance = (index) => `ffffffff-0000-4000-8000-00000000000${index}`;
 const instancePath = /\/items\/([^/]+)\/jobs\/instances\/([^/]+)$/u;
 const typedPath = /\/([^/]+)\/jobs\/[^/]+\/instances\/([^/]+)$/u;
+const refreshPath = /\/refreshes\/([^/]+)$/u;
+const startPath = /\/(?:instances|refreshes)$/u;
+const redirectHost = "wabi-us-east2-b-primary-redirect.analysis.windows.net";
 const tables = { data: [{ name: "orders", type: "Managed", location: "abfss://orders", format: "delta" }] };
 const named = { "fabric/420": { "g1/body:executionData.tableName": { id: "orders" } } };
+
+const isRefresh = (id) => contractOf(id).refresh !== undefined;
+const isStart = (call) => call.startsWith("POST") && startPath.test(call);
+const isStatusRead = (call) => instancePath.test(call) || refreshPath.test(call);
+
+function presetOf(producer) {
+  return isRefresh(producer) ? { "g1/body:type": { value: "Full" } } : named[producer] ?? {};
+}
+
+function refreshStart(path, body, id) {
+  const enhanced = Object.keys(JSON.parse(body ?? "{}")).some((name) => name !== "notifyOption");
+  return json(undefined, 202, enhanced ? { location: `https://${redirectHost}${path}/${id}`, "x-ms-request-id": id } : {});
+}
 
 function jobBody([, itemId, id], status) {
   return { ...answerBody(followed, 200), id, itemId, status };
@@ -22,7 +38,6 @@ function jobBody([, itemId, id], status) {
 
 function jobService(calls, { status = () => "Completed", read = () => undefined, answer = () => undefined } = {}) {
   const service = fakeService();
-  const cancelled = new Set();
   let started = 0;
   return async (url, init) => {
     const path = new URL(url).pathname;
@@ -34,17 +49,19 @@ function jobService(calls, { status = () => "Completed", read = () => undefined,
       started += 1;
       return json(undefined, 202, { location: `https://${followed.host}/${version}/${workspaces}/${workspace}/items/${item}/jobs/instances/${instance(started)}`, "retry-after": "1" });
     }
-    if (init.method === "POST" && path.endsWith("/cancel")) {
-      cancelled.add(path.split("/").at(-2));
-      return json(undefined, 202, { location: `https://${followed.host}${path.slice(0, path.lastIndexOf("/"))}`, "retry-after": "1" });
+    if (init.method === "POST" && path.endsWith("/refreshes")) {
+      started += 1;
+      return refreshStart(path, init.body, instance(started));
     }
+    const refresh = init.method === "GET" ? refreshPath.exec(path) : null;
+    if (refresh !== null) return json({ ...answerBody(routeFor(init.method, url).contract, 200), status: status(refresh[1]) }, 200, { requestid: guid(8) });
     const job = init.method === "GET" ? instancePath.exec(path) : null;
     const typed = init.method === "GET" ? typedPath.exec(path) : null;
     if (typed !== null) return json(jobBody(typed, "Completed"));
     if (init.method === "GET" && path.endsWith("/tables")) return json(tables);
     if (job === null) return service(url, init);
     read(job[2]);
-    return json(jobBody(job, cancelled.has(job[2]) ? "Cancelled" : status(job[2])));
+    return json(jobBody(job, status(job[2])));
   };
 }
 
@@ -60,20 +77,20 @@ function requestOf(id, values) {
   return `${contract.method} ${contract.path.replace(/\{([^}]+)\}/gu, (_whole, name) => values[name] ?? guid(1))}`;
 }
 
-test("the run a job start began is handed to the next step once the job has ended, for every start and next step the corpus links by the Location header", async (t) => {
+test("the run a job or refresh start began is handed to the next step once it has ended, for every start and next step the corpus links by the Location header", async (t) => {
   assert.ok(new Set(runs.map((entry) => entry.producer)).size >= 11, JSON.stringify(runs));
   for (const { producer, consumer, member } of runs) {
     const calls = [];
     const api = await corpusRuntime(t, jobService(calls));
-    const { goal, answers, plan } = await answered(api, [producer, consumer], { set: false, preset: named[producer] ?? {} });
+    const { goal, answers, plan } = await answered(api, [producer, consumer], { set: false, preset: presetOf(producer) });
     assert.equal(plan.runnable, true, `${producer} ${consumer}: ${JSON.stringify(plan.questions)}`);
     calls.length = 0;
     const done = await confirmed(api, { goal, answers });
     const pair = `${producer} then ${consumer}`;
     assert.equal(done.status, "completed", `${pair}: ${JSON.stringify(done.error)}`);
-    const ended = calls.findIndex((call) => instancePath.test(call));
-    assert.equal(calls[ended + 1], requestOf(consumer, { [member.slice(member.indexOf(":") + 1)]: instance(1) }), `${pair}: ${calls.join(", ")}`);
-    assert.equal(calls.filter((call) => call.startsWith("POST") && call.endsWith("/instances")).length, 1, pair);
+    const ended = calls.findIndex(isStatusRead);
+    assert.deepEqual(calls.slice(ended + 1), [requestOf(consumer, { [member.slice(member.indexOf(":") + 1)]: instance(1) })], `${pair}: ${calls.join(", ")}`);
+    assert.equal(calls.filter(isStart).length, 1, pair);
   }
 });
 
@@ -136,4 +153,19 @@ test("a start whose address names no single run ends with the start and sends no
   await confirmed(api, { goal, answers });
   assert.equal(calls.some((call) => instancePath.test(call)), false, calls.join(", "));
   assert.equal(calls.filter((call) => call.startsWith("POST")).length, 1);
+});
+
+test("a plain refresh, whose reply names no refresh, hands nothing over and sends no next step", async (t) => {
+  const refreshes = runs.filter((entry) => isRefresh(entry.producer));
+  assert.ok(refreshes.length > 0, JSON.stringify(runs));
+  for (const { producer, consumer } of refreshes) {
+    const calls = [];
+    const api = await corpusRuntime(t, jobService(calls));
+    const { goal, answers } = await answered(api, [producer, consumer], { set: false });
+    const ended = await confirmed(api, { goal, answers });
+    assert.equal(ended.status, "stopped", JSON.stringify(ended));
+    assert.equal(ended.error.code, "steps_after_accepted");
+    assert.equal(calls.some(isStatusRead), false, calls.join(", "));
+    assert.equal(calls.filter(isStart).length, 1);
+  }
 });
