@@ -4,6 +4,26 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Breaking
+
+- This build reads the operations corpus that states how often a refresh is checked. Update the MCP and corpus together and restart the client. 0.8.0 accepts that corpus, but starting a Power BI refresh and reading its details stop working there.
+
+### Added
+
+- A plan can start a job or a Power BI refresh and use it in its next step, such as running a notebook and then reading its result, or refreshing a semantic model and then showing the details of that refresh. The plan ran the job and then stopped with `handed_value_missing`. It works for a refresh started without settings, and after following the job was interrupted and continued.
+- `from_file` can fill an input that takes a list, object, number or true/false: the file is read as JSON. A file that is not JSON is refused without showing its content.
+
+### Changed
+
+- A Power BI refresh started without settings is followed to its end, as other refreshes are. A single call waits for it unless `wait_for_completion` is `false`, and the reply then names the refresh's ID.
+- A refresh is checked every 15 seconds instead of every 2, unless the service states a wait. The CLI's `refresh_model` checks at the same pace.
+- An input whose value SpotUltra fixes is accepted when the caller gives that same value. Any other value is refused before sending, with the correct one.
+- A refused request says for each input what it takes: its type, limit or format, its allowed values, or the inputs the operation takes.
+
+### Fixed
+
+- `refresh_model` finds its own refresh by the ID from the start's reply. For a full refresh it had only the history to go by.
+
 ## 0.8.0 — 2026-12-26
 
 This release lets an assistant finish a multi-step job in far fewer turns. In a test on 26 December 2026, an assistant created a workspace with a warehouse, a Spark job, a notebook, a pipeline and a report, loaded ten tables and checked the result. Compared with 0.7.0, it took about 20 turns instead of 61, used 78% fewer tokens in total and finished in 30% less time, with every result correct in both. These are averages of five runs, against three on 0.7.0.

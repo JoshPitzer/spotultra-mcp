@@ -237,9 +237,9 @@ For a Fabric long-running operation, the installed [lifecycle policy](architectu
 
 The linked read is found in one of two ways:
 - through the `Location` header;
-- composed from bindings, which take values from the request, from a member of the accepted body (`response:id`) or from a response header (`response_header:x-ms-request-id`).
+- composed from bindings, which take values from the request, from a member of the accepted body (`response:id`) or from a response header (`response_header:requestid`).
 
-A `Location` whose target says `origin` `contracted` only states the read's path: its scope and identifier must agree with the bindings, its host must be the read's own or match the provider's `location_hosts`, and the read is sent to the contracted host. When the bound value is missing, empty or disagrees, the request is reported `accepted_untrackable` with `stop_reason` `accepted_handle_missing`, and nothing more is sent.
+A `Location` whose target says `origin` `contracted` only states the read's path: its scope and identifier must agree with the bindings, its host must be the read's own or match the provider's `location_hosts`, and the read is sent to the contracted host. A reply without that `Location` is followed from the bindings alone, as for a Power BI refresh started without settings. When the bound value is missing, empty or disagrees, the request is reported `accepted_untrackable` with `stop_reason` `accepted_handle_missing`, and nothing more is sent.
 
 A status read whose own `202` declares that it follows itself is still running at that answer, whether it is the linked read or is called directly. Its state is read from the body only on the other answers; a state the contract does not name leaves the outcome `in_progress` (`poll_response_invalid`).
 
@@ -255,7 +255,7 @@ A `terminal` answer may declare a `continuation` (`header`, `to`). When the serv
 
 When the contract names a separate result read and the status read reports success, the outcome is `succeeded_result_pending` with `result_read` (`id`, `input`, `instruction`), which `operation_call` takes as given. A run counts that step as ended and lists the result read under `follow_ups`.
 
-A full wait follows the same operation in the original call while its status is pending, pausing between status reads. It returns the service’s outcome and fetches the result when declared. Cancellation or a tracking failure can end the wait earlier. A status read that follows itself, called on its own with `operation_call`, answers after its own read with `in_progress`, `checked_once` and a resume token; it is followed to the end only when `wait_for_completion` is `true`. A planned run follows it as it follows every step. A later page that Microsoft throttles is waited for as long as it asks and read again, however many times. A reply that is still `in_progress` (with `wait_for_completion: false`, or after a single check) carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.
+A full wait follows the same operation in the original call while its status is pending, pausing between status reads for as long as the service asks, otherwise for the `poll_delay_seconds` its contract states, or 2 seconds. It returns the service’s outcome and fetches the result when declared. Cancellation or a tracking failure can end the wait earlier. A status read that follows itself, called on its own with `operation_call`, answers after its own read with `in_progress`, `checked_once` and a resume token; it is followed to the end only when `wait_for_completion` is `true`. A planned run follows it as it follows every step. A later page that Microsoft throttles is waited for as long as it asks and read again, however many times. A reply that is still `in_progress` (with `wait_for_completion: false`, or after a single check) carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.
 
 `wait_for_completion: false` means do not wait, on every path:
 
