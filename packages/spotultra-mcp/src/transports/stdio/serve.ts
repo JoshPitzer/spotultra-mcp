@@ -1,6 +1,6 @@
 import { gatewayMessageProcessor } from "../../server/process-message.js";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { serveStdio, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
 import { sweepSpool } from "../../data/spool-directory.js";
@@ -31,7 +31,7 @@ export function identifyClient(server: McpServer, application: Pick<Application,
   return server;
 }
 
-export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
+export function serveApplication(configuration: ApplicationConfiguration, application: Application) {
   const settings = configuration.settings;
   const spool = application.spool;
   if (spool !== undefined) void sweepSpool(spool.folder).catch(() => undefined);
@@ -58,5 +58,4 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
   const shutdown = (): void => { void close(); };
   for (const signal of stdioConfig.signals.shutdown) process.once(signal as NodeJS.Signals, shutdown);
   process.stdin.once(stdioConfig.signals.input_end, shutdown);
-  return { close };
 }

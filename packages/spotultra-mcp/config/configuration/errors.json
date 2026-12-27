@@ -14,7 +14,6 @@
   "resources_undeclared": { "code": "package_invalid", "message": "Application metadata is missing its resource declarations." },
   "topics_repeated": { "code": "package_invalid", "message": "Instruction topics must be unique." },
   "topic_without_parent": { "code": "package_invalid", "message": "An instruction topic has no parent topic." },
-  "related_unknown": { "code": "package_invalid", "message": "An instruction topic names an unknown related topic." },
   "platform_unsupported": { "code": "platform_unsupported", "message": "This platform has no configured protected-storage layout." },
   "storage_unavailable": { "code": "storage_unavailable", "message": "The platform user-data directory is unavailable." },
   "tool_schema_invalid": { "code": "schema_invalid", "message": "The gateway tool schema is invalid." },

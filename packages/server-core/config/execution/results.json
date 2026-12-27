@@ -11,7 +11,6 @@
   "result_read": {
     "member": "result_read",
     "id": "id",
-    "operation_sha256": "operation_sha256",
     "input": "input",
     "instruction": "instruction",
     "text": "The operation succeeded and its result is fetched by a separate read. Call operation_call with id and input exactly as given here."
@@ -28,7 +27,6 @@
   "next_request": {
     "member": "next_request",
     "id": "id",
-    "operation_sha256": "operation_sha256",
     "input": "input",
     "instruction": "instruction",
     "text": "This request succeeded, but the action is not complete: the service returned a continuation. Nothing more was sent. To continue, compose and send the same operation again with its original input and the values in input here added, and repeat while a next_request is returned. Each such request changes data."

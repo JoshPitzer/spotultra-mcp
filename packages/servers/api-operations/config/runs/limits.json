@@ -5,11 +5,7 @@
   "max_tokens": 20000,
   "random_bytes": 16,
   "review_recheck_ms": 900000,
-  "read_limits": {
-    "max_pages": null,
-    "max_items": null,
-    "max_response_bytes": null
-  },
+  "read_limits": {},
   "offset_page_size": 1000,
   "record_batch": {
     "review_preview_bytes": 8192,
@@ -42,6 +38,11 @@
   "placeholder": {
     "source": "^\\{([^{}]+)\\}$",
     "flags": "u"
+  },
+  "url": {
+    "query_start": "?",
+    "query_separator": "&",
+    "query_assignment": "="
   },
   "location_base": "https://localhost",
   "message_end": {

@@ -38,14 +38,12 @@ export function createStartRequestHandler(deps: RunnerDependencies, { plan, fres
     if (Array.isArray(selecting)) {
       const stated = selecting.filter((path): path is string => typeof path === "string");
       const returned = new Set<string>();
-      let known = true;
       for (const step of computed.plan.steps) {
         if (step.role !== roles.goal) continue;
         const selectable = (await deps.corpus.form(step.operation)).selectable;
-        if (selectable === undefined) known = false;
-        else for (const path of selectable) returned.add(path);
+        for (const path of selectable) returned.add(path);
       }
-      const unknown = known ? resolveSelect([...returned], stated).unknown : [];
+      const unknown = resolveSelect([...returned], stated).unknown;
       if (unknown.length) {
         throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator)]), { [replyMembers.reply]: returnedFields([...returned]) });
       }

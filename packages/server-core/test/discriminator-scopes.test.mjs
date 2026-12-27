@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
 
 const limits = executorSettings.limits.projection;
 const checks = JSON.parse(readFileSync(new URL("../config/contracts/codes.json", import.meta.url), "utf8")).checks;
-const refused = (error) => error.code === "invalid_contract";
+const refused = (error) => error.message === "Operation contract is invalid";
 const refusedBy = (check) => (error) => refused(error) && error.reason === checks[check];
 const branch = (value, branchMembers = []) => ({ value, members: branchMembers, required: [] });
 const text = (name) => ({ name, type: "string", always_present: false });
@@ -17,7 +18,7 @@ const envelope = (operation, method, extra) => ({
 const shaped = (memberList, discriminators) => loadOperationContractJson(JSON.stringify(envelope("Things_Get", "GET", {
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: memberList, discriminators }] },
 })), executorSettings.contract);
-const projectWith = (contract, raw, runtime = {}) => projectOperationResponse(contract, raw, { select: [] }, { limits, status: 200, contractDefaultSelection: true, ...runtime });
+const projectWith = (contract, raw, runtime = {}) => projectOperationResponse(contract, raw, { select: [] }, { limits, status: 200, ...runtime });
 
 const members = [{ name: "type", type: "string", always_present: true }, text("properties.mode"), text("properties.format")];
 const formats = [branch("Avro"), branch("Json")];

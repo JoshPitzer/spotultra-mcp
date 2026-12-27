@@ -32,7 +32,7 @@ async function selectionError(application) {
 
 test("an unconfigured corpus root fails only on selection and leaves other upstreams available", async (t) => {
   const { directory, unconfigured } = await configured(t);
-  const application = await createApplication(unconfigured);
+  const application = await createApplication(unconfigured, async () => unconfigured);
   t.after(() => application.close());
   assert.equal((await selectionError(application)).code, "corpus_root_unconfigured");
   assert.deepEqual(await readdir(directory), ["spotultra-data"]);
@@ -40,7 +40,7 @@ test("an unconfigured corpus root fails only on selection and leaves other upstr
 
 test("an explicit corpus root that does not exist fails on selection by name and is not replaced by the installed corpus", async (t) => {
   const { directory, unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus"), corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus"), corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   const error = await selectionError(application);
   assert.ok(error.code === "corpus_root_missing" && error.message.includes(join(directory, "unavailable-corpus")) && error.message.includes("--corpus-root"), JSON.stringify(error));
@@ -50,17 +50,17 @@ test("an explicit corpus root that does not exist fails on selection by name and
 test("an installed corpus that is not there yet fails on selection with the instruction to run setup", async (t) => {
   const { unconfigured } = await configured(t);
   assert.equal(unconfigured.corpus_source, "installed");
-  const application = await createApplication({ ...unconfigured, corpus_root: join(unconfigured.data_home, "_operations") });
+  const application = await createApplication({ ...unconfigured, corpus_root: join(unconfigured.data_home, "_operations") }, async () => unconfigured);
   t.after(() => application.close());
   const error = await selectionError(application);
-  assert.ok(error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.corpus_repository), JSON.stringify(error));
+  assert.ok(error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.settings.corpus.package), JSON.stringify(error));
 });
 
 test("a corpus folder without an index fails selection without affecting other upstreams", async (t) => {
   const { unconfigured } = await configured(t);
   const empty = await realpath(await mkdtemp(join(tmpdir(), "spotultra-empty-corpus-")));
   t.after(() => rm(empty, { recursive: true, force: true }));
-  const application = await createApplication({ ...unconfigured, corpus_root: empty, corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: empty, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   assert.equal((await selectionError(application)).code, "authored_server_unavailable");
 });
@@ -76,7 +76,7 @@ async function assertNotOffered(application, id) {
 
 test("an offered authored server is hosted and called by its own id, and a hidden one is not offered", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
@@ -86,7 +86,7 @@ test("an offered authored server is hosted and called by its own id, and a hidde
 
 test("operations returns api-operations' operation search first page, and the CLI server is not offered", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   const found = await application.gateway.operations({ method: "GET", path: "/v1.0/myorg/groups/{}/datasets/{}/refreshes" });
   assert.equal(found.kind, "operation_search");
@@ -99,7 +99,7 @@ test("operations returns api-operations' operation search first page, and the CL
 
 test("the gateway holds operation_search to its published seven-position list: a list of 8 or 6, a key-value object and a number in the list are refused before the server, and a valid list is searched", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   const valid = ["list", "workspace", "whole", null, "tenant", null, "tenant admin"];
   for (const dimensions of [[...valid, "extra"], valid.slice(0, 6), { action: "list", resource: "workspace" }, ["list", 5, "whole", null, "tenant", null, "tenant admin"]]) {
@@ -114,7 +114,7 @@ test("the gateway holds operation_search to its published seven-position list: a
 
 test("a server turned off in the profile is left out, and the other authored server stays available", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } }, async () => unconfigured);
   t.after(() => application.close());
   await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ server_id: apiId, tool: "operation_search", arguments: { dimensions: ["list", "refresh", "refresh history", "semantic model", "workspace", null, "user"] } });
@@ -122,7 +122,7 @@ test("a server turned off in the profile is left out, and the other authored ser
 });
 
 async function searchToolOf(t, configuration, application) {
-  const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch });
+  const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch, exposed_tools: application.exposed_tools, status: application.status });
   const client = new Client({ name: "authored-search-schema", version: "0.0.0" });
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -134,7 +134,7 @@ async function searchToolOf(t, configuration, application) {
 
 test("composition gives spotultra_search the dimensions schema and the compaction of the hosted server's declared search tool, and the corpus is not needed for them", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication(unconfigured);
+  const application = await createApplication(unconfigured, async () => unconfigured);
   t.after(() => application.close());
   const declared = apiOperationsServer.search_tool;
   const owned = apiOperationsServer.searchSchema().properties[declared.dimensions_argument];
@@ -148,7 +148,7 @@ test("composition gives spotultra_search the dimensions schema and the compactio
 
 test("live search of spotultra/api-operations answers from its own MCP definitions: its identity instructions, the tools.json descriptions and the schemas it advertises", async (t) => {
   const { unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   const { search, client } = await searchToolOf(t, unconfigured, application);
   const ask = async (input) => JSON.parse((await client.callTool({ name: search.name, arguments: { mode: "servers", source: "live", server_id: apiId, ...input } }, { toolDefinition: search })).content[0].text);

@@ -8,7 +8,6 @@ type LongPathState = keyof typeof settings.states;
 
 interface LongPathInput {
   readonly data_root: string;
-  readonly system?: System;
 }
 
 export interface LongPathFinding {
@@ -18,7 +17,7 @@ export interface LongPathFinding {
   readonly state: Exclude<LongPathState, "enabled">;
 }
 
-export function dataRootThreshold(): number {
+function dataRootThreshold(): number {
   return settings.windows_path_characters - settings.separator_characters - settings.deepest_relative_characters - settings.margin_characters;
 }
 
@@ -35,7 +34,7 @@ export function longPathRisk(dataRoot: string, state: LongPathState | undefined)
 }
 
 export async function findLongPathRisk(input: LongPathInput): Promise<LongPathFinding | undefined> {
-  const system = input.system ?? localSystem;
+  const system = localSystem;
   if (system.platform !== settings.platform || input.data_root.length <= dataRootThreshold()) return undefined;
   return longPathRisk(input.data_root, await windowsLongPaths(system));
 }

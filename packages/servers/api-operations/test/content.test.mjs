@@ -6,16 +6,17 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
+import references from "../../../server-core/config/execution/executor/references.json" with { type: "json" };
 import { settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusedRef } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
-const references = executionConfig.references;
 const limits = settings.limits.requests;
 const tenant = "11111111-2222-4333-8444-555555555555";
 const workspaceA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -222,7 +223,7 @@ test("a plan that reads a definition and then creates an item is runnable and pr
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.deepEqual([plan.questions, plan.blocked, plan.proposed], [undefined, undefined, undefined]);
   assert.equal(plan.runnable, true);
-  assert.deepEqual((await planOf(runtime, request)).proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:definition", "g1", "response:definition"]]);
+  assert.deepEqual((await planOf(runtime, request)).proposed.map((entry) => [entry.ref, entry.step]), [["g2/body:definition", "g1"]]);
 });
 
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {
@@ -290,9 +291,9 @@ test("a stated value that the input's contract cannot take is refused when the p
   const { runtime, request } = await planned(t);
   const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { value: "Finance" } } };
   const refused = await operationHandlers.operation_plan(runtime, wrong, signal).then((reply) => reply, (error) => error);
-  assert.equal(refused.code ?? refused.error?.code, "answer_form_invalid");
-  assert.equal(refused.details.ref, "g2/path_parameters:workspaceId");
-  assert.match(refused.message, /^the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
+  assert.equal(refused.code ?? refused.error?.code, "answers_refused");
+  assert.equal(refusedRef(refused), "g2/path_parameters:workspaceId");
+  assert.match(refused.message, /: the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
   const fine = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(fine.runnable, true);
 });
@@ -471,13 +472,13 @@ test("a plan answer takes a file for a body input the person writes, and the con
   assert.equal(formOf(asked, "g1/path_parameters:workspaceId").file, undefined);
   const { "g1/body:definition.parts[].path": _path, "g1/body:definition.parts[].payloadType": _type, "g1/body:definition.parts[].payload": _payload, ...rest } = request.answers;
   const blankFile = { ...rest, "g1/body:definition.parts": { each: [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: " " } }] } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answer_form_invalid" && /the answer's text is empty/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answers_refused" && /the answer's text is empty/u.test(error.message));
 });
 
 test("several values given to an input that takes one are refused with that reason", async (t) => {
   const { runtime } = await planned(t);
   const request = { goal: { operations: ["fabric/344"] }, answers: { "g1/body:displayName": { value: ["Big", "Bigger"] } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code === "answer_form_invalid" && /is not of the type the input takes \(string\)/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code === "answers_refused" && /is not of the type the input takes \(string\)/u.test(error.message));
   const typed = { goal: request.goal, answers: { "g1/body:definition.parts[].payloadType": { value: { any_of: ["InlineBase64"] } } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answer_form_invalid" && /takes one value, not a list or an object/u.test(error.message));
+  await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answers_refused" && /takes one value, not a list or an object/u.test(error.message));
 });

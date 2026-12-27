@@ -106,11 +106,11 @@ test("a job tracked by a separate state read is polled on the producer's own res
 });
 
 test("a handed-over identity is used on the producer's own workspace in the dependent write", async () => {
-  const { start, call } = setup(listHandlers({ "fabric/23": () => completed({ id: "it-new" }), "fabric/24": () => completed(null) }));
+  const { invoker, start, call } = setup(listHandlers({ "fabric/23": () => completed({ id: "it-new" }), "fabric/24": () => completed(null) }));
   const first = await start(goal(["fabric/23", "fabric/24"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/body:displayName": { value: "Lab" } });
-  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(writeRows(second).map((entry) => [entry.operation, entry.body]), [["fabric/24", { "path:workspaceId": "ws-abc", "path:itemId": "it-new" }]]);
+  const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/24").map((entry) => entry.values), [{ "path:workspaceId": "ws-abc", "path:itemId": "it-new" }]);
 });
 
 test("an accepted producer run on its own ends completed with the write stated as accepted, names where its result is fetched and hands back a token for it", async () => {

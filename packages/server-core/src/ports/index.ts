@@ -20,7 +20,6 @@ export interface OperationEntry {
   readonly fixed_query?: Readonly<Record<string, string | number | boolean>>;
   readonly effect: "read" | "write";
   readonly execution_identity: string;
-  readonly summary?: string;
 }
 
 interface OperationCatalogSource {
@@ -28,10 +27,12 @@ interface OperationCatalogSource {
   readText(relativePath: string, maxBytes: number): Promise<string>;
 }
 
+export type GrantedScopes = readonly string[] | "unnamed";
+
 export interface OperationCredentialSource {
   acquire(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
   acquireApplication?(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
-  granted?(resource: string, context: InvocationContext): Promise<readonly string[] | undefined>;
+  granted?(resource: string, context: InvocationContext): Promise<GrantedScopes | undefined>;
   optional?(resource: string): Promise<readonly string[] | undefined>;
 }
 
@@ -63,7 +64,6 @@ export interface DownloadRequest {
   readonly number: string;
   readonly folder?: string;
   readonly filenames: readonly string[];
-  readonly owner_only?: boolean;
   readonly media_type: string;
 }
 
@@ -163,6 +163,7 @@ export interface OperationExecutorInput {
   readonly refusalValues?: (operation: string) => readonly unknown[];
   readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly refusals?: (operation: string, values: unknown) => Readonly<Record<string, unknown>> | undefined;
+  readonly misplaced?: (operation: string, contract: LoadedOperationContract, values: unknown) => Readonly<Record<string, unknown>> | undefined;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: Sleep;
@@ -266,7 +267,7 @@ export interface OperationInvoker {
   compose(target: InvocationTarget): Promise<ComposeAttempt>;
   send(composed: ComposedInvocation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
   resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
-  uncertainDecision?(composed: ComposedInvocation, context: InvocationContext): Readonly<Record<string, string>> | undefined;
+  uncertainDecision(composed: ComposedInvocation, context: InvocationContext): Readonly<Record<string, string>> | undefined;
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
   files(named: FileSet): AsyncGenerator<LocalFile | undefined>;

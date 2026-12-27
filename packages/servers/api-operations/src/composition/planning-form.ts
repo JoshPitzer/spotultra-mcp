@@ -1,13 +1,18 @@
-import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
-import { mapAllowedValue, type ChoiceScope, type DeclaredScope, type Fitted, type PlanningForm, type ValueViolation } from "../planning/index.js";
+import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, runParameters, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
+import { mapAllowedValue, type ChoiceScope, type DeclaredScope, type Fitted, type PlanningForm, type TakenValue, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
+import { bodyAddress } from "../planning/input-facts.js";
+import { memberNeeds } from "./member-needs.js";
+import { unindexed } from "../runs/values.js";
 
 const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
 
 const accepts: readonly string[] = [contractsConfig.grammar.lifecycle_kinds.accepted_untrackable];
 const byteFormats: readonly string[] = executionConfig.files.base64.formats;
 const credentialModes = contractsConfig.grammar.credential_modes;
+
+const typedCodes: readonly string[] = [requestsConfig.violations.codes.wrong_type, requestsConfig.violations.codes.missing_required];
 
 interface FormSlot {
   readonly key?: unknown;
@@ -32,14 +37,17 @@ function described(descriptor: ResolvedDescriptor | undefined, path: readonly st
 }
 
 function flattenedLeaf(descriptor: ResolvedDescriptor | undefined, path: readonly string[]): ResolvedDescriptor | undefined {
+  const marker = sourcesConfig.addresses.array_marker;
   let current = descriptor;
   let index = 0;
   while (index < path.length) {
-    if (path[index] === sourcesConfig.addresses.array_marker) { current = current?.items; index += 1; continue; }
+    if (path[index] === marker) { current = current?.items; index += 1; continue; }
     let next: ResolvedDescriptor | undefined;
     for (let end = path.length; end > index && next === undefined; end -= 1) {
-      const name = path.slice(index, end).join(sourcesConfig.addresses.member_separator);
-      next = current?.members?.find((member) => member.name === name);
+      const stated = path.slice(index, end).join(sourcesConfig.addresses.member_separator);
+      const many = stated.endsWith(marker);
+      const found = current?.members?.find((member) => member.name === (many ? stated.slice(0, -marker.length) : stated));
+      next = many ? found?.items : found;
       if (next !== undefined) index = end;
     }
     if (next === undefined) return undefined;
@@ -57,11 +65,22 @@ function expected(descriptor: ResolvedDescriptor, violation: RequestViolation): 
   if (violation.bound !== undefined) return bounds[violation.bound] === undefined ? undefined : String(bounds[violation.bound]);
   if (descriptor.permitted_values !== undefined && violation.code === requestsConfig.violations.codes.value_not_permitted) return descriptor.permitted_values.map(String).join(planningConfig.texts.list_separator);
   if (violation.code === requestsConfig.violations.codes.credential_refused) return requestsConfig.credentials.refused;
-  return violation.code === requestsConfig.violations.codes.wrong_type ? descriptor.type : undefined;
+  return typedCodes.includes(violation.code) ? descriptor.type : undefined;
 }
 
-function bodyAddress(path: string): string {
-  return planningConfig.refs.body_section + sourcesConfig.addresses.separator + path;
+function placed(descriptor: ResolvedDescriptor, at: string): ResolvedDescriptor | undefined {
+  const marker = sourcesConfig.addresses.array_marker;
+  const separator = sourcesConfig.addresses.member_separator;
+  return leafOf(descriptor, unindexed(at).split(marker).join(separator + marker + separator).split(separator).filter((segment) => segment.length > 0));
+}
+
+function viewed(root: ResolvedDescriptor, member: string, found: readonly RequestViolation[]): readonly ValueViolation[] {
+  return found.map((violation) => {
+    const at = violation.path.slice(member.length);
+    const descriptor = placed(root, at);
+    const stated = descriptor === undefined ? undefined : expected(descriptor, violation);
+    return { code: violation.code, ...(violation.bound === undefined ? {} : { bound: violation.bound }), ...(at.length ? { at } : {}), ...(stated === undefined ? {} : { expected: stated }) };
+  });
 }
 
 function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<PlanningForm, "scopeDepth" | "scope" | "declaredScope"> {
@@ -104,7 +123,6 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
   const leafAt = (at: SlotAt): ResolvedDescriptor | undefined => at === undefined ? undefined : leafOf(at.slot?.descriptor, at.within);
   const descriptorOf = (name: string): ResolvedDescriptor | undefined => describedAt(slotOf(name));
   const leafDescriptorOf = (name: string): ResolvedDescriptor | undefined => leafAt(slotOf(name));
-  const viewed = (descriptor: ResolvedDescriptor, found: readonly RequestViolation[]): readonly ValueViolation[] => found.map((violation) => { const stated = expected(descriptor, violation); return { code: violation.code, ...(violation.bound === undefined ? {} : { bound: violation.bound }), ...(stated === undefined ? {} : { expected: stated }) }; });
   const violations = (member: string, value: JsonValue): readonly ValueViolation[] => {
     const found = contractViolations(member, value);
     if (!holdsPlaceholder(value) || found.some((violation) => violation.code === requestsConfig.violations.codes.credential_refused)) return found;
@@ -123,9 +141,9 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const descriptor = inList ? undefined : describedAt(at);
     if (key === undefined || descriptor === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
+    validateValue(value, descriptor, key, member, found);
     if (!found.length && descriptor.credential_input !== undefined && !credentialValueAccepted(descriptor, value)) found.push({ key, path: member, code: requestsConfig.violations.codes.credential_refused });
-    return viewed(descriptor, found);
+    return viewed(descriptor, member, found);
   };
   const itemViolations = (member: string, value: JsonValue): readonly ValueViolation[] => {
     const at = slotOf(member);
@@ -133,8 +151,8 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const items = describedAt(at)?.items;
     if (key === undefined || items === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, items, key, member, found, executorSettings.limits.requests);
-    return viewed(items, found);
+    validateValue(value, items, key, member, found);
+    return viewed(items, member, found);
   };
   const elementViolations = (member: string, value: JsonValue): readonly ValueViolation[] => {
     const at = slotOf(member);
@@ -142,8 +160,8 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const descriptor = (at?.within ?? []).filter((segment) => isArrayMember(segment)).length === 1 ? describedAt(at) : undefined;
     if (key === undefined || descriptor === undefined) return [];
     const found: RequestViolation[] = [];
-    validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
-    return viewed(descriptor, found);
+    validateValue(value, descriptor, key, member, found);
+    return viewed(descriptor, member, found);
   };
   const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
   const groups = [
@@ -152,12 +170,14 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
     ...(isObject(document) && isObject(document.body_min_properties) ? [{ address: bodyAddress(""), always: true }] : []),
   ];
+  const memberGroups = (contract?.memberGroups ?? []).map((group) => ({ addresses: group.members.map(bodyAddress), choose: group.choose }));
   const longText = (name: string): boolean => {
     const descriptor = descriptorOf(name);
     const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
     return descriptor !== undefined && descriptor.type === shared.contract.member_types.string && descriptor.permitted_values === undefined && compositionConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
   };
-  const takesArray = (name: string): boolean => descriptorOf(name)?.type === shared.contract.member_types.array;
+  const takesArray = (name: string): boolean => leafDescriptorOf(name)?.type === shared.contract.member_types.array;
+  const taken = (name: string): TakenValue | undefined => leafDescriptorOf(name);
   const fileBytes = (name: string): boolean => {
     const descriptor = descriptorOf(name);
     return descriptor?.format !== undefined && byteFormats.includes(descriptor.format) && descriptor.credential_input === undefined && descriptor.input_transport === undefined;
@@ -204,6 +224,8 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
     const at = requestAddress(name);
     return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
   };
+  const run = contract === undefined ? undefined : runParameters(contract.sourceDocument);
+  const runAnswers = run === undefined ? {} : { run_parameters: { ...run, forms: Object.fromEntries(Object.entries(run.forms).map(([jobType, form]) => [jobType, { [planningConfig.answers.modes.value]: form }])) } };
   const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, itemViolations, elementViolations, secret, secretInput, longText, takesArray, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
+  return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, member_groups: memberGroups, need: memberNeeds(contract), violations, itemViolations, elementViolations, secret, secretInput, longText, takesArray, taken, fileBytes, fit, accepted_only, ...runAnswers, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
 }

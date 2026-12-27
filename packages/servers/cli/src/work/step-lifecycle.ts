@@ -55,13 +55,12 @@ export interface ToolWork {
 
 export interface ToolDefinition {
   readonly key: string;
-  readonly name: string;
   readonly status_tool?: string;
 }
 
 export class StepFailure extends Error {
   constructor(readonly final: Final) {
-    super(final.error?.message);
+    super();
   }
 }
 
@@ -78,7 +77,6 @@ export function uncertain(error: StepError, values: JsonObject = {}): Final {
 }
 
 function errorOf(error: unknown): StepError {
-  if (error instanceof StepFailure && error.final.error !== undefined) return error.final.error;
   if (error instanceof ApiOperationsError) return { code: error.code, message: error.message };
   return stepError(errors.unavailable);
 }
@@ -115,7 +113,7 @@ export function context(environment: Environment, subject: Subject | undefined, 
 
 export async function settleEntry(step: StepContext, final: Final): Promise<void> {
   await amend(step, (entry) => ({
-    tool: step.tool, status: final.status, files: [...step.files], values: final.values ?? {}, handle: step.handle(),
+    tool: step.tool, status: final.status, files: [...step.files], values: final.values, handle: step.handle(),
     ...(final.error === undefined ? {} : { error: final.error }),
     ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
   }));

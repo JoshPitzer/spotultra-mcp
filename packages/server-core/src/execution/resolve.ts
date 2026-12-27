@@ -57,7 +57,7 @@ export function createOperationResolver(input: Pick<OperationExecutorInput, "pro
       const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
       const loaded = readCorpusEnum(document, number);
       if (loaded === undefined) throw new OperationExecutorError(codes.enum_invalid);
-      enums.set(number, { id: number, type: loaded.type, values: acceptedValues(loaded), closed: loaded.closed, choices: enumChoices(loaded) });
+      enums.set(number, { type: loaded.type, values: acceptedValues(loaded), closed: loaded.closed, choices: enumChoices(loaded) });
     }));
     return Object.freeze({ entry, contract, enums, provider: policy, ...(longRunning ? { longRunning } : {}) });
   }

@@ -18,24 +18,32 @@ export function descriptorFor(form, member) {
   if (slot === undefined) return undefined;
   let descriptor = slot.descriptor;
   let many = false;
-  for (const segment of path.slice(slot.name.length).split(".").filter(Boolean)) {
-    if (segment === "[]") { descriptor = descriptor?.items; many = true; continue; }
-    const array = segment.endsWith("[]");
-    const name = array ? segment.slice(0, -2) : segment;
-    descriptor = descriptor?.members?.find((candidate) => candidate.name === name);
-    if (array) { descriptor = descriptor?.items; many = true; }
+  let rest = path.slice(slot.name.length);
+  while (rest.length > 0 && descriptor !== undefined) {
+    if (rest.startsWith("[]")) { descriptor = descriptor.items; many = true; rest = rest.slice(2); continue; }
+    rest = rest.replace(/^\./u, "");
+    const found = (descriptor.members ?? []).filter((candidate) => rest === candidate.name || rest.startsWith(`${candidate.name}.`) || rest.startsWith(`${candidate.name}[]`)).sort((left, right) => right.name.length - left.name.length)[0];
+    descriptor = found;
+    rest = rest.slice(found?.name.length ?? 0);
   }
   if (path.slice(slot.name.length).startsWith("[]")) many = true;
   return descriptor === undefined ? undefined : { descriptor, many };
 }
 
-async function answerFor(api, plan, question, setRef) {
+export function listed(form, member) {
+  const found = descriptorFor(form, member);
+  const levels = member.split("[].").length - 1;
+  return found === undefined ? undefined : { ...found, array: found.descriptor.type === "array", nest: (value) => Array.from({ length: levels }).reduce((inner) => [inner], value) };
+}
+
+async function answerFor(api, plan, question, setRef, files, answers) {
   const forms_ = question.answer_forms;
   const step = stepEntries(plan).find((candidate) => candidate.step === question.ref.slice(0, question.ref.indexOf("/")));
   const member = question.ref.slice(question.ref.indexOf("/") + 1);
   if (forms_.one_of !== undefined) return undefined;
   if (question.kind === "choice") {
-    const branch = forms_.branch[0];
+    const prefix = question.ref.slice(0, question.ref.indexOf("/") + 1);
+    const branch = forms_.branch.find(({ members = [] }) => members.some((entry) => Object.hasOwn(answers, prefix + entry))) ?? forms_.branch[0];
     const value = branch.name ?? branch.value;
     return { branch: value };
   }
@@ -44,17 +52,23 @@ async function answerFor(api, plan, question, setRef) {
     if (forms_.each === true && forms_.set === undefined) return { each: [{ id: guid(1) }] };
     return { id: guid(1) };
   }
-  if (forms_.values !== undefined) return { value: forms_.each_element ? [forms_.values[0]] : forms_.values[0] };
+  if (forms_.values !== undefined) {
+    const found = step === undefined ? undefined : listed(await formOf(api, step.operation), member);
+    return { value: found === undefined ? forms_.values[0] : found.nest(found.array ? [forms_.values[0]] : forms_.values[0]) };
+  }
+  if (forms_.accepts !== undefined) return { value: guid(9) };
+  if (forms_.file !== undefined && files) return { file: "sent.txt" };
   if (forms_.value === true || forms_.match !== undefined) {
     const found = step === undefined ? undefined : descriptorFor(await formOf(api, step.operation), member);
+    const besideSet = setRef?.includes("[].") === true && question.ref.startsWith(setRef.slice(0, setRef.lastIndexOf("[].") + 3));
     const one = found === undefined ? guid(9) : sample(found.descriptor, member.split(".").at(-1));
-    const value = found?.many && !member.includes("[].") && !Array.isArray(one) ? [one] : found?.many && member.includes("[]") ? [one] : one;
+    const value = found?.many && !member.includes("[].") && !Array.isArray(one) ? [one] : found?.many && member.includes("[]") && !besideSet ? listed(await formOf(api, step.operation), member).nest(one) : one;
     return { value };
   }
   return undefined;
 }
 
-export async function answered(api, operations, { set = true, preset = {} } = {}) {
+export async function answered(api, operations, { set = true, preset = {}, files = false } = {}) {
   const goal = { operations };
   const answers = { ...preset };
   let plan = await planOf(api, { goal, answers });
@@ -64,11 +78,13 @@ export async function answered(api, operations, { set = true, preset = {} } = {}
     if (set && setRef === undefined) setRef = [...plan.questions].reverse().find((question) => question.kind === "identity" && question.answer_forms.set !== undefined && question.ref.startsWith(`g${operations.length}/`))?.ref;
     let added = 0;
     for (const asked of plan.questions) {
-      const first = asked.answer_forms.one_of?.[0];
-      const optional = first === undefined ? undefined : optionalEntries(plan).find((entry) => entry.ref === first);
-      const question = first === undefined ? asked : { ref: first, kind: optional?.kind ?? "person", answer_forms: optional?.kind === "identity" ? { id: true, ...(first.includes("[]") ? { each: true } : {}) } : optional?.values !== undefined ? { values: optional.values } : { value: true } };
+      const named = asked.answer_forms.one_of?.[0];
+      const optional = named === undefined ? undefined : optionalEntries(plan).find((entry) => entry.ref === named || entry.ref.startsWith(`${named}.`));
+      const kind = optional === undefined ? undefined : plan.inputs.find((input) => input.ref === optional.ref)?.kind;
+      const first = optional?.ref ?? named;
+      const question = first === undefined ? asked : { ref: first, kind: kind ?? "person", answer_forms: kind === "identity" ? { id: true, ...(first.includes("[]") ? { each: true } : {}) } : optional?.values !== undefined ? { values: optional.values } : { value: true } };
       if (answers[question.ref] !== undefined) continue;
-      const answer = await answerFor(api, plan, question, setRef);
+      const answer = await answerFor(api, plan, question, setRef, files && !question.ref.includes("[]"), answers);
       if (answer === undefined) continue;
       answers[question.ref] = answer;
       added += 1;

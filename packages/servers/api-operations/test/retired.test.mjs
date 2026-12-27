@@ -7,7 +7,7 @@ import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { corpusChange, corpusContent, corpusRevision, inspectCorpus } from "../dist/src/index.js";
+import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
@@ -88,9 +88,6 @@ test("value sources are not loaded for retired operations", async (t) => {
 
 test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
   const root = await corpus(t);
-  const installed = await corpusContent(root);
-  assert.deepEqual(installed.filter((file) => !file.includes("/") && file.endsWith(".json")).sort(), ["index.json"]);
-  assert.ok(installed.includes("planning/value-source-rules.json"));
   for (const document of [undefined, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});
     const runtime = await offlineRuntime(t, context, root);

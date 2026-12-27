@@ -42,7 +42,7 @@ const loaded = { 2: load(documents.status), 3: load(documents.file) };
 
 function services(answers, calls) {
   return {
-    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `power-bi/${id}` }),
+    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `power-bi/${id}`, locationHosts: [] }),
     compose: async (operation, values) => ({ method: operation.contract.method, url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => encodeURIComponent(values[`path:${name}`])), headers: {} }),
     dispatch: async (request) => { calls.push(`${request.method} ${new URL(request.url).pathname}`); return answers.shift(); },
     sleep: async () => {},
@@ -76,7 +76,7 @@ test("an accepted job is followed by its status read with the id from the accept
   const result = await accept(load(documents.start()), { id: "j/1", status: "NotStarted" }, answers, calls);
   assert.deepEqual(calls, ["GET /v1.0/myorg/groups/g/jobs/j%2F1", "GET /v1.0/myorg/groups/g/jobs/j%2F1"]);
   assert.deepEqual([result.outcome, result.stop_reason, result.operation_complete, result.result_complete], [outcomes.succeeded_result_pending, stopReasons.succeeded, true, false]);
-  assert.deepEqual(plain(result.next_read), { reference: "power-bi/3", digest: "digest-3", values: { "path:groupId": "g", "path:jobId": "j/1" } });
+  assert.deepEqual(plain(result.next_read), { reference: "power-bi/3", values: { "path:groupId": "g", "path:jobId": "j/1" } });
 });
 
 test("a deferred job keeps the status read's values in its tracking, so a resumed success still names the result read", async () => {

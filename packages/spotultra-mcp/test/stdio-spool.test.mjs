@@ -286,7 +286,7 @@ async function gatedGateway(t) {
       rest = rest.slice(at + 1);
     }
   });
-  const server = createGatewayServer(configuration, gateway, { ...callServices(spool), dimensions_schema: apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument], compactSearch: apiOperationsServer.compactSearch });
+  const server = createGatewayServer(configuration, gateway, { ...callServices(spool), dimensions_schema: apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument], compactSearch: apiOperationsServer.compactSearch, instructions: configuration.instructions, exposed_tools: [], status: async () => ({}) });
   await server.connect(new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool)));
   t.after(() => server.close());
   const until = (condition) => new Promise((resolve) => { const check = () => condition() ? resolve() : setImmediate(check); check(); });

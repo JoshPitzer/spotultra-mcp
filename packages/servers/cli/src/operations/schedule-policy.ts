@@ -7,7 +7,6 @@ import type { Columns, ConfiguredOperation, Operations } from "./table.js";
 import { exact, word } from "./validation.js";
 
 const schema = operationsConfig.scheduleSchema;
-const clock = pattern(schema.time);
 const types = shared.contract.member_types;
 const slots = { ...operationsConfig.arguments, ...schema.fields };
 
@@ -17,7 +16,7 @@ function invalid(): never {
 
 function route(raw: unknown, operations: Operations, read: Columns, write: Columns) {
   if (!exact(raw, schema.route) || !word(raw.kind) || !word(raw.read) || !word(raw.write) ||
-      !read?.personal || !write?.personal || operations[raw.read as keyof Operations] !== read ||
+      operations[raw.read as keyof Operations] !== read ||
       operations[raw.write as keyof Operations] !== write) invalid();
   return Object.freeze({ kind: raw.kind, read, write });
 }
@@ -65,17 +64,17 @@ function pair(corpus: OperationCorpus, checked: CheckedOperations, read: Configu
   const times = member(slots.times, types.array);
   const timezone = member(slots.timezone, types.string);
   const form = (slot: string) => source.document.members.find(m => m.member === requestMember(write.slots[slot]!))?.form?.named;
-  if (form(slots.times) !== schema.time_form || form(slots.timezone) !== schema.timezone_form) invalid();
+  const clock = times.input.items?.pattern;
+  if (clock === undefined || form(slots.timezone) !== schema.timezone_form) invalid();
   const base = { days: days.name, times: times.name, timezone: timezone.name };
   const weekdays = choices(days.input.items?.enum_ref, days.output.items?.enum_ref);
   if (!scheduled) {
-    if (Object.hasOwn(write.slots, slots.enabled) || Object.hasOwn(write.slots, slots.notify)) invalid();
-    return { weekdays, members: { ...base, enabled: undefined, notify: undefined } };
+    return { weekdays, clock, members: { ...base, enabled: undefined, notify: undefined } };
   }
   const enabled = member(slots.enabled, types.boolean);
   const notification = member(slots.notify, types.string);
   if (!choices(notification.input.enum_ref, notification.output.enum_ref).includes(notify)) invalid();
-  return { weekdays, members: { ...base, enabled: enabled.name, notify: notification.name } };
+  return { weekdays, clock, members: { ...base, enabled: enabled.name, notify: notification.name } };
 }
 
 export async function loadSchedulePolicy(corpus: OperationCorpus, checked: CheckedOperations) {
@@ -84,7 +83,7 @@ export async function loadSchedulePolicy(corpus: OperationCorpus, checked: Check
   catch { invalid(); }
   if (!exact(raw, schema.root) || !exact(raw.defaults, schema.defaults)) invalid();
   const { time, days, enabled, notify } = raw.defaults;
-  if (typeof time !== "string" || !clock.test(time) || !Array.isArray(days) || !days.length ||
+  if (typeof time !== "string" || !Array.isArray(days) || !days.length ||
       !days.every(word) || new Set(days).size !== days.length || enabled !== true || !word(notify)) invalid();
   const ops = checked.operations;
   const refreshable = route(raw.refreshable, ops, ops.read_schedule, ops.set_schedule);
@@ -92,8 +91,9 @@ export async function loadSchedulePolicy(corpus: OperationCorpus, checked: Check
   if (refreshable.kind === not_refreshable.kind || !ops.read_model.personal) invalid();
   const standard = pair(corpus, checked, refreshable.read.workspace, refreshable.write.workspace, ops.read_model.workspace, true, notify);
   const { weekdays, members } = standard;
+  const clock = pattern({ source: standard.clock, flags: schema.time_flags });
   const supported = sharedConfig.tools.find(tool => tool.key === schema.tool)?.input_schema.properties.days?.items.enum;
-  if (!supported || supported.length !== weekdays.length || !supported.every(day => weekdays.includes(day)) ||
+  if (!clock.test(time) || !supported || supported.length !== weekdays.length || !supported.every(day => weekdays.includes(day)) ||
       !word(members.enabled) || !word(members.notify) || !days.every(day => weekdays.includes(day))) invalid();
   for (const [choice, scheduled] of [[refreshable, true], [not_refreshable, false]] as const) {
     for (const personal of [false, true]) {
@@ -101,7 +101,7 @@ export async function loadSchedulePolicy(corpus: OperationCorpus, checked: Check
       const read = personal ? choice.read.personal : choice.read.workspace;
       const write = personal ? choice.write.personal : choice.write.workspace;
       const variant = pair(corpus, checked, read!, write!, personal ? ops.read_model.personal : ops.read_model.workspace, scheduled, notify);
-      if (variant.weekdays.length !== weekdays.length || variant.weekdays.some(day => !weekdays.includes(day)) ||
+      if (variant.clock !== standard.clock || variant.weekdays.length !== weekdays.length || variant.weekdays.some(day => !weekdays.includes(day)) ||
           Object.entries(variant.members).some(([key, value]) => value !== undefined && members[key as keyof typeof members] !== value)) invalid();
     }
   }

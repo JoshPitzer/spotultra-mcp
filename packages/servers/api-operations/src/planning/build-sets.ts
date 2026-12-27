@@ -1,6 +1,6 @@
 import { ref } from "./step-context.js";
 import { defaultWaits, fillSteps, inputParts, poolFor } from "./references.js";
-import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -10,6 +10,7 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { levelsOf } from "./build-facts.js";
+import { nesting } from "./element-answers.js";
 import type { PlannedSet } from "./build-types.js";
 
 const { errors, refs, texts } = planningConfig;
@@ -201,7 +202,7 @@ export class PlanSets {
     }
     const used = new Set(this._groups.flatMap((group) => group.flatMap((set) => [set.ref, set.source_ref ?? set.ref, ...(this._collections.get(set.ref) ?? [])])));
     for (const selection of this._selected) {
-      if (!used.has(selection.ref)) this.feedback.block(selection.ref, states.set, texts.selection_consumer_missing);
+      if (!used.has(selection.ref)) this.feedback.block(selection.ref, texts.selection_consumer_missing);
     }
     for (const step of this.graph.steps.values()) {
       if (step.role !== roles.lookup) continue;
@@ -218,7 +219,6 @@ export class PlanSets {
       const input = this.registry.byRef.get(step.serves!);
       if (input?.binding?.kind !== bindings.select || !this._listInputs.has(input.ref)) continue;
       const end = input.member.lastIndexOf(refs.array_marker);
-      if (end < 0) continue;
       const row = input.member.slice(0, end + refs.array_marker.length);
       if (!this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) {
         this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
@@ -256,7 +256,7 @@ export class PlanSets {
     if (selection) return selection.fills ? 1 : 0;
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.value: case bindings.elements: case bindings.defaulted: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
+      case bindings.value: case bindings.elements: case bindings.defaulted: return nesting(binding.value);
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.registry.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
         const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;
@@ -275,7 +275,7 @@ export class PlanSets {
       if (!levels.length) continue;
       const depth = this.arrayDepth(input);
       const unfilled = levels.find((list, level) => level >= depth && !this.registry.inputs.some((other) => other.step === input.step && other !== input && other.member.startsWith(list) && this.arrayDepth(other) > level && levelsOf(other.member, marker) > level));
-      if (unfilled !== undefined) this.feedback.block(input.ref, input.kind, interleave(texts.blocked_unplaceable, [unfilled]));
+      if (unfilled !== undefined) this.feedback.block(input.ref, interleave(texts.blocked_unplaceable, [unfilled]));
     }
   }
 }

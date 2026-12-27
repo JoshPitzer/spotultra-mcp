@@ -72,7 +72,7 @@ function setup(shape, etag, answer, lifecycle = limits) {
   const sent = [];
   const dispatch = async (request) => { sent.push(request); return answer; };
   const operation = operations.get(shape.write.id);
-  const prepare = (headers = {}) => preconditionRequest({ lifecycle }, resolver, operation, { method: shape.write.method, url: origin + shape.write.path, headers, body: "{}" }, values, {}, dispatch);
+  const prepare = (headers = {}) => preconditionRequest({ lifecycle }, resolver, operation, { method: shape.write.method, url: origin + shape.write.path, headers, body: "{}" }, values, dispatch);
   return { operation, sent, prepare };
 }
 
@@ -134,7 +134,7 @@ for (const shape of shapes) {
 test("a write without a precondition sends no read and its reply carries no precondition member", async () => {
   const sent = [];
   const operation = resolved(contract("40", "PUT", "/v1/workspaces/{workspaceId}/policy"));
-  const prepared = await preconditionRequest({ lifecycle: limits }, { load: async () => operation, providerForPlane: (plane) => plane }, operation, { method: "PUT", url: origin, headers: {} }, values, {}, async (request) => { sent.push(request); });
+  const prepared = await preconditionRequest({ lifecycle: limits }, { load: async () => operation, providerForPlane: (plane) => plane }, operation, { method: "PUT", url: origin, headers: {} }, values, async (request) => { sent.push(request); });
   assert.equal(prepared.precondition, undefined);
   assert.deepEqual(sent, []);
   assert.equal(Object.hasOwn(evidence({ operation, policy: {}, linked: {} }, { response: { status: 200, headers: {}, body: null } }), names.member), false);

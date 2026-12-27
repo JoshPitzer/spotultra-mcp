@@ -1,4 +1,4 @@
-import { contractsConfig, digestHex, sameJson, shared, type LoadedOperationContract, type OperationCorpus } from "@spotultra/server-core";
+import { digestHex, sameJson, shared, type LoadedOperationContract, type OperationCorpus } from "@spotultra/server-core";
 import settings from "../../config/tools/queries.json" with { type: "json" };
 import { errors, refuse } from "../shared/errors.js";
 import type { CheckedOperations } from "./bindings.js";
@@ -22,7 +22,7 @@ function collection(members: ResponseFields, itemType: string) {
 
 function fields(checked: CheckedOperations, binding: ConfiguredOperation) {
   const contract = checked.resolved.get(binding.id)?.contract;
-  if (!contract || contract.method !== shared.http.methods.post || contract.effect !== contractsConfig.grammar.read_effect ||
+  if (!contract || contract.method !== shared.http.methods.post ||
       contract.responseVariants.length !== 1) invalid();
   const input = (slot: string | undefined) => contract.body?.members?.find(m => bodyPrefix + m.name === slot);
   const queries = input(binding.slots.queries);
@@ -53,10 +53,8 @@ export async function loadQueryPolicy(corpus: OperationCorpus, checked: CheckedO
     shape[name] = query;
   }
   const { workspace, personal } = checked.operations.execute_queries;
-  if (!workspace || !personal || workspace.id === personal.id) invalid();
+  if (!personal) invalid();
   const request = fields(checked, workspace);
   if (!sameJson(request, fields(checked, personal))) invalid();
   return Object.freeze({ ...request, include_nulls: raw.include_nulls, shape: Object.freeze(shape) });
 }
-
-export type QueryPolicy = Awaited<ReturnType<typeof loadQueryPolicy>>;

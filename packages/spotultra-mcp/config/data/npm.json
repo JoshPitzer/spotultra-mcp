@@ -1,0 +1,10 @@
+{
+  "view": ["view", "{package}@{version}", "version", "--json"],
+  "install": ["install", "{package}@{version}", "--prefix=.", "--no-save", "--no-package-lock", "--ignore-scripts", "--no-audit", "--no-fund"],
+  "common": ["--global=false", "--loglevel=error", "--no-update-notifier"],
+  "installed_directory": "node_modules",
+  "manifest": "package.json",
+  "version_pattern": { "source": "^[0-9A-Za-z][0-9A-Za-z.+-]*$", "flags": "u" },
+  "error_code_pattern": { "source": "^npm (?:error|ERR!) code (\\S+)$", "flags": "mu" },
+  "error_text_pattern": { "source": "^npm (?:error|ERR!) (?!code )(?:\\S+ )??(.*\\S.*)$", "flags": "mu" }
+}

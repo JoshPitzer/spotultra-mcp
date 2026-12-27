@@ -3,7 +3,6 @@ import type { EnumChoices, EnumDeprecation } from "./enums.js";
 import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
 
 export interface RequestEnum {
-  readonly id: number;
   readonly type: string;
   readonly values: readonly JsonScalar[];
   readonly closed: boolean;
@@ -52,7 +51,7 @@ export interface StandIn {
 export interface RequestLimits {
   readonly max_value_depth: number;
   readonly max_slots: number;
-  readonly display_max_text_bytes?: number;
+  readonly display_max_text_bytes: number;
 }
 
 export interface RequestViolation {
@@ -87,7 +86,6 @@ export interface SensitiveInputBindings {
 
 export interface ComposeRequestInput {
   readonly contract: LoadedOperationContract;
-  readonly raw?: Readonly<Record<string, unknown>>;
   readonly values: unknown;
   readonly enums: ReadonlyMap<number, RequestEnum>;
   readonly limits: RequestLimits;

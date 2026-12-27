@@ -1,5 +1,5 @@
 import type { ListsCapability } from "./state.js";
-import { addressParts, canonicalJson, KEYS, executionConfig, interleave, isIdentitySource, headerValue, isLoaded, isObject, lifecycleConfig, memberName, queryMember, recordMemberPath, repeatedContinuation, returnedValue, sourcesConfig, type InvocationOutcome, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
+import { addressParts, canonicalJson, KEYS, executionConfig, interleave, isIdentitySource, headerValue, isLoaded, isObject, lifecycleConfig, memberName, queryMember, recordMemberPath, repeatedContinuation, returnedValue, sourcesConfig, type InvocationOutcome, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
 import { recordOrigin } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { pagingModes } from "./codes.js";
@@ -213,7 +213,7 @@ export class RunLists {
     const skip = paging[KEYS.skip];
     if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
       const size = paging[KEYS.page_size] ?? limits.offset_page_size;
-      const zeroRefused = ((await this.catalog.form(operation)).violations?.(skip, 0) ?? []).length > 0;
+      const zeroRefused = (await this.catalog.form(operation)).violations(skip, 0).length > 0;
       const key = readKey(operation, records, values);
       const saved = executionTracksRecordSelection(this.run) ? this.run.offsetReads ??= new Map() : undefined;
       const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
@@ -247,7 +247,7 @@ export class RunLists {
     let ended: ReadStop | undefined;
     for (;;) {
       found.add(outcome.body);
-      pages += outcome.pages ?? outcome.read_stop?.pages ?? 1;
+      pages += outcome.pages ?? 1;
       const token = continued === undefined ? undefined : returned(outcome, continued.address);
       if (!filled(token) || outcome.status !== invoked.completed) break;
       if (repeatedContinuation(seen, String(token))) { ended = { reason: lifecycleErrors.repeated_pagination_continuation, pages, throttled: false }; break; }

@@ -25,7 +25,7 @@ export function linkedServices(input: OperationExecutorInput, resolver: Operatio
     const provider = resolver.providerForPlane(plane);
     const operation = await resolver.load(provider, id);
     loaded.set(operationKey(plane, id), operation);
-    return { contract: operation.contract, digest: operation.entry.contract_sha256, reference: operationKey(provider, id), locationHosts: (operation.provider?.location_hosts ?? []).map(pattern) };
+    return { contract: operation.contract, digest: operation.entry.contract_sha256, reference: operationKey(provider, id), locationHosts: (operation.provider.location_hosts ?? []).map(pattern) };
   }
   function compose(operation: LinkedOperation, values: Readonly<Record<string, unknown>>): LifecycleRequest {
     const resolved = loaded.get(operationKey(operation.contract.plane, operation.contract.spotultraId));
@@ -44,18 +44,16 @@ interface PreparedRequest {
   readonly precondition?: AppliedPrecondition;
 }
 
-export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<PreparedRequest> {
-  const reference = operation.contract.concurrency?.read;
-  const expected = reference ? linked[operationKey(resolver.providerForPlane(reference.plane), reference.spotultraId)] : undefined;
+export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<PreparedRequest> {
   const error_codes = (response: LifecycleResponse) => serviceErrorCodes(response, input.limits.json_max_depth, input.diagnostics);
-  const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, error_codes, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}), ...(expected ? { expected_read_digest: expected } : {}) });
+  const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, error_codes, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}) });
   const { applied, absent } = result;
   if (absent !== undefined) return { request: result.request, precondition: { applied: false, http_status: absent.status, error_code: absent.errorCode, plane: resolver.providerForPlane(absent.plane), id: absent.spotultraId } };
   if (applied === undefined) return { request: result.request };
   return { request: result.request, precondition: { applied: true, etag: applied.etag, plane: resolver.providerForPlane(applied.plane), id: applied.spotultraId } };
 }
 
-export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly search?: PageSearch; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
+export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly search?: PageSearch; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> }): Promise<LifecycleResult> {
   const status = response.status;
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
@@ -79,7 +77,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   const token = continuation === undefined ? undefined : header(response, continuation.header);
   if (continuation !== undefined && token) {
     const scope = Object.fromEntries(Object.entries(values).filter(([slot]) => slot.startsWith(pathPrefix)));
-    const next = { reference: operationKey(operation.entry.provider, operation.entry.reference_id), digest: operation.entry.contract_sha256, values: { ...scope, [continuation.to]: token } };
+    const next = { reference: operationKey(operation.entry.provider, operation.entry.reference_id), values: { ...scope, [continuation.to]: token } };
     return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.continuation_pending as LifecycleResult["outcome"], stop_reason: lifecycleConfig.stopReasons.continuation_returned, follow_up_requests: 0, retry_safe: false, response_contract_status: status, next_request: next };
   }
   if (variant.pagination) return followPagination({

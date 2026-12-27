@@ -7,7 +7,7 @@ import test from "node:test";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { writeFixtureOperation, writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
 import { inspectCorpus } from "../dist/src/index.js";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { rowsOf } from "./support/plan-groups.mjs";

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { contractsConfig, executionConfig, executorSettings, loadOperationContractJson, requestsConfig } from "@spotultra/server-core";
+import { contractsConfig, executionConfig, executorSettings, requestsConfig } from "@spotultra/server-core";
+import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { questionOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusalFacts } from "./support/refusals.mjs";
 
+const networkFetch = globalThis.fetch;
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
 const grammar = contractsConfig.grammar;
@@ -277,7 +280,7 @@ async function wireServer(t) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const local = `http://127.0.0.1:${server.address().port}`;
-  const forward = async (url, init) => globalThis.fetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
+  const forward = async (url, init) => networkFetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
   return { received, forward };
 }
 
@@ -359,8 +362,8 @@ test("item 1: the plan fixes the settings the fill declares and refuses a differ
   assert.equal(questionOf(asked, "g1/body:credentialDetails.credentialType"), undefined);
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
   const refused = await refusal(operationHandlers.operation_plan(runtime, { goal, answers: { ...fill, "g1/body:credentialDetails.credentialType": { value: "Basic" } } }));
-  assert.equal(refused?.code, "answer_form_invalid");
-  assert.deepEqual(refused.details.violations.map((violation) => violation.code), ["sql_token_condition"]);
+  assert.equal(refused?.code, "answers_refused");
+  assert.deepEqual(refusalFacts(refused).violations.map((violation) => violation.code), ["sql_token_condition"]);
 });
 
 test("item 2: a paginated export identity must give username with the fill, a Power BI report identity must not", async (t) => {
@@ -412,8 +415,8 @@ test("item 3: a plan refuses a typed value in a declared field inside a list, wi
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
   for (const element of [{ username: "user@example.com", identityBlob: { value: SQL } }, { username: "user@example.com", "identityBlob.value": SQL }]) {
     const refused = await refusal(plan(element));
-    assert.equal(refused?.code, "answer_form_invalid", JSON.stringify(element));
-    assert.deepEqual(refused.details.violations.map((violation) => violation.code), ["credential_refused"]);
+    assert.equal(refused?.code, "answers_refused", JSON.stringify(element));
+    assert.deepEqual(refusalFacts(refused).violations.map((violation) => violation.code), ["credential_refused"]);
     assert.ok(refused.message.includes(sqlToken.refused), refused.message);
     assert.equal(refused.message.includes(SQL), false);
     assert.equal(refused.message.includes("U0lHTkFUVVJFLVNRTA"), false);
@@ -461,11 +464,11 @@ test("the plan refuses a fill whose list element misses a member the declaration
     [`g1/body:${list}`]: { each: [element] },
   } });
   const unnamed = await refusal(plan("paginatedReportConfiguration.identities", { identityBlob: { value: marker } }));
-  assert.equal(unnamed?.code, "answer_form_invalid");
-  assert.deepEqual(unnamed.details.violations, [{ ref: "g1/body:paginatedReportConfiguration.identities[].username", code: "sql_token_condition" }]);
+  assert.equal(unnamed?.code, "answers_refused");
+  assert.deepEqual(refusalFacts(unnamed).violations, [{ ref: "g1/body:paginatedReportConfiguration.identities[].username", code: "sql_token_condition" }]);
   const named = await refusal(plan("powerBIReportConfiguration.identities", { username: "user@example.com", identityBlob: { value: marker } }));
-  assert.equal(named?.code, "answer_form_invalid");
-  assert.deepEqual(named.details.violations, [{ ref: "g1/body:powerBIReportConfiguration.identities[].username", code: "sql_token_condition" }]);
+  assert.equal(named?.code, "answers_refused");
+  assert.deepEqual(refusalFacts(named).violations, [{ ref: "g1/body:powerBIReportConfiguration.identities[].username", code: "sql_token_condition" }]);
   assert.equal(await refusal(plan("paginatedReportConfiguration.identities", { username: "user@example.com", identityBlob: { value: marker } })), undefined);
   assert.equal(await refusal(plan("powerBIReportConfiguration.identities", { identityBlob: { value: marker } })), undefined);
   assert.equal(await refusal(plan("paginatedReportConfiguration.identities", { username: "user@example.com" })), undefined);
@@ -484,8 +487,8 @@ test("item 6: a plan refuses the placeholder text in an ordinary field, a field 
   ];
   for (const [operation, key, answer, at] of cases) {
     const refused = await refusal(plan(operation, key, answer(P)));
-    assert.equal(refused?.code, "answer_form_invalid", at);
-    assert.deepEqual(refused.details.violations, [{ ref: at, code: "sql_token_placeholder" }], at);
+    assert.equal(refused?.code, "answers_refused", at);
+    assert.deepEqual(refusalFacts(refused).violations, [{ ref: at, code: "sql_token_placeholder" }], at);
     assert.ok(refused.message.includes(sqlToken.placeholder_refused), refused.message);
     assert.equal(JSON.stringify({ message: refused.message, details: refused.details }).includes(P), false, at);
     assert.equal(await refusal(plan(operation, key, answer(operation === "power-bi/127" ? "token" : "user@example.com"))), undefined, at);
@@ -509,11 +512,11 @@ test("item 6: a plan that would otherwise run is refused when an ordinary field 
   const runnable = await operationHandlers.operation_plan(runtime, { goal, answers: answers("en-US") });
   assert.equal(runnable.runnable, true, JSON.stringify(runnable.questions));
   const refused = await refusal(operationHandlers.operation_plan(runtime, { goal, answers: answers(P) }));
-  assert.equal(refused?.code, "answer_form_invalid");
-  assert.deepEqual(refused.details.violations, [{ ref: "g1/body:paginatedReportConfiguration.locale", code: "sql_token_placeholder" }]);
+  assert.equal(refused?.code, "answers_refused");
+  assert.deepEqual(refusalFacts(refused).violations, [{ ref: "g1/body:paginatedReportConfiguration.locale", code: "sql_token_placeholder" }]);
   assert.equal(JSON.stringify({ message: refused.message, details: refused.details }).includes(P), false);
   const run = await refusal(settledRun(runtime, { goal, answers: answers(P)}, signal));
-  assert.equal(run?.code, "answer_form_invalid", JSON.stringify(run));
+  assert.equal(run?.code, "answers_refused", JSON.stringify(run));
   assert.equal(JSON.stringify(run).includes(P), false);
   assert.deepEqual(received.filter((entry) => entry.method !== "GET"), []);
 });

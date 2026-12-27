@@ -121,7 +121,7 @@ test("snapshots preserve full questions and optional fields while presentation t
   assert.deepEqual(records[0], expectedRecord(run, {
     start_token: "start", stopped_at: 90, stop: run.stop, questions: run.questions, result: { value: 7 }, picks: run.picks, on_failure: "skip",
   }));
-  const shown = runView(run, deps, 100);
+  const shown = runView(run);
   assert.equal(JSON.stringify(shown).includes("private"), false);
   assert.equal(shown.candidates.choice.rows.length, runsConfig.limits.candidate_preview_size);
   assert.equal(records[0].questions[0].facts.candidates.length, candidates.length);
@@ -166,7 +166,7 @@ test("snapshot result selection preserves completed, confirmation, discarded, re
     configure(run);
     await persistence.persist(run);
     assert.deepEqual(records[0], expectedRecord(run, result === undefined ? {} : { result }));
-    assert.deepEqual(runView(run, deps, 100).result, result);
+    assert.deepEqual(runView(run).result, result);
   });
 });
 

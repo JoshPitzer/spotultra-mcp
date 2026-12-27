@@ -1,5 +1,5 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatedScalars, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
+import { discriminatedPaths, loadDiscriminators, validateDiscriminatedMembers, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
 import { loadNullableContainers } from "../controls/nullability.js";
 import { responseDescriptorAt } from "../controls/paths.js";
 import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "../descriptors/metadata.js";
@@ -92,7 +92,7 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
   const paginationRaw = readOwnDataValue(obj, KEYS.pagination);
   let pagination: PaginationDeclaration | undefined;
   if (paginationRaw.present) {
-    if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !(method === METHODS.post && explicitRead)) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
+    if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !explicitRead) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
       fail();
     }
     const loadedPagination = loadPagination(context, paginationRaw.value, method);
@@ -117,7 +117,7 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
     if (
       !isPlainJsonObject(resultCollectionRaw.value) ||
       pagination !== undefined ||
-      (method !== METHODS.get && !(method === METHODS.post && explicitRead)) ||
+      (method !== METHODS.get && !explicitRead) ||
       lifecycle.kind !== LIFECYCLE.terminal ||
       root?.type !== TYPES.object
     ) {
@@ -143,8 +143,8 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
     }
     discriminators = loadDiscriminators(context, discriminatorsRaw.value, true, budget);
     validateDiscriminatorDescriptors(discriminators, (path) => responseDescriptorAt(root, path));
-    validateDiscriminatedScalars(discriminatedScalarPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
-  } else if (root !== null && discriminatedScalarPaths(root).length > 0) {
+    validateDiscriminatedMembers(discriminatedPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
+  } else if (root !== null && discriminatedPaths(root).length > 0) {
     fail();
   }
 

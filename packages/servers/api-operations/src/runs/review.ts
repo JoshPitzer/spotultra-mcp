@@ -103,12 +103,12 @@ export class RunReview {
       offset += item.batch?.records.length ?? 1;
     }
     for (const entry of this.run.withheld) evidence.update(Buffer.from(canonicalJson(entry)));
-    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, progress: new RecordProgress() };
+    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), digest: "", evidence: evidence.hex(), targetItems, progress: new RecordProgress() };
   }
 
   confirm(pending: readonly PendingWrite[]): void {
     const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
-    const bound = [pending.map((write) => [write.step, write.item, write.composed.sha256, write.composed.review_sha256 ?? null, write.accepted_only ?? false, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
+    const bound = [pending.map((write) => [write.step, write.item, write.composed.sha256, write.composed.review_sha256 ?? null, write.accepted_only ?? false, write.after ?? null, ...(write.pending_values === undefined ? [] : [write.pending_values])]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
     this.issue(bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
   }
 
@@ -143,7 +143,7 @@ export class RunReview {
   }
 
   changedReview(step: string, item: RunItemView): RunStop {
-    if (this.run.recordRun === undefined) return this.changedFile(step, item);
+    if (this.run.fileRun !== undefined) return this.changedFile(step, item);
     const operation = planStep(this.run, step)?.operation ?? "";
     return new RunStop(stops.compose_refused, interleave(texts.record_review_changed, [operation, item.name]), undefined, undefined, { operation, record: item.name });
   }
@@ -155,9 +155,8 @@ export class RunReview {
   }
 
   reviewWrite(write: PendingWrite, item: RunItemView, records: boolean): ReviewedWrite {
-    const display = write.composed.display;
+    const display = write.shown ?? write.composed.display;
     const files = filesIn(display.body);
-    if (!records && write.composed.review_sha256 === undefined) throw this.changedFile(write.step, item);
     if (!records && write.step === this.run.plan.set?.step && !files.some((file) => file.file === item.identity && file.bytes === (item.record as { readonly bytes: number }).bytes)) {
       throw this.changedFile(write.step, item);
     }
@@ -169,7 +168,7 @@ export class RunReview {
     };
     return {
       step: write.step, item: write.item, sha256: write.composed.sha256, review_sha256: write.composed.review_sha256 ?? write.composed.sha256,
-      request, files, ...(records ? { targetProof: this.requestTargetProof(write.step, item) } : {}), ...(write.after === undefined ? {} : { after: write.after }), ...(write.accepted_only === undefined ? {} : { accepted_only: write.accepted_only }),
+      request, files, ...(write.pending_values === undefined ? {} : { pending_values: write.pending_values }), ...(records ? { targetProof: this.requestTargetProof(write.step, item) } : {}), ...(write.after === undefined ? {} : { after: write.after }), ...(write.accepted_only === undefined ? {} : { accepted_only: write.accepted_only }),
     };
   }
 
@@ -177,15 +176,14 @@ export class RunReview {
     const stage = this.owned(view);
     stage.reviewed.push(write);
     stage.approved.set(key, write);
-    stage.requestCounts.set(write.step, (stage.requestCounts.get(write.step) ?? 0) + 1);
-    stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, write.accepted_only ?? false, ...(write.targetProof === undefined ? [] : [write.targetProof])]));
+    stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, write.accepted_only ?? false, ...(write.targetProof === undefined ? [] : [write.targetProof]), ...(write.pending_values === undefined ? [] : [write.pending_values])]));
     const files = this.run.fileRun;
     if (files === undefined) return;
     const max = limits.file_batch.confirmation_files_bytes;
     for (const file of write.files) {
       if (files.fileSampleBytes >= max) break;
       files.fileSampleBytes += Buffer.byteLength(JSON.stringify(file)) + 1;
-      if (files.fileSampleBytes < max) files.fileSample.push({ step: write.step, file });
+      if (files.fileSampleBytes < max) files.fileSample.push({ file });
     }
   }
 }

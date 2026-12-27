@@ -29,7 +29,7 @@ export class PlanInputRelations {
   private readonly _handOverContexts: HandOverContextRelation[] = [];
   private readonly _producerContexts: ProducerContextRelation[] = [];
 
-  constructor(private readonly registry: Pick<PlanInputRegistry, "byRef" | "replace">, private readonly graph: Pick<PlanGraph, "steps">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "resolveSameAs" | "sameAsCandidates">, private readonly feedback: Pick<PlanFeedback, "questions" | "removeAt">, private readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[]) {}
+  constructor(private readonly registry: Pick<PlanInputRegistry, "byRef" | "replace">, private readonly graph: Pick<PlanGraph, "steps">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "resolveSameAs" | "sameAsCandidates">, private readonly feedback: Pick<PlanFeedback, "attempt" | "questions" | "removeAt">, private readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[]) {}
 
   deferSameAs(entry: SameAsRelation): void { this._sameAs.push(entry); }
   deferFromRecord(entry: FromRecordRelation): void { this._fromRecord.push(entry); }
@@ -38,15 +38,15 @@ export class PlanInputRelations {
   deferHandOverContext(entry: HandOverContextRelation): void { this._handOverContexts.push(entry); }
   deferProducerContext(entry: ProducerContextRelation): void { this._producerContexts.push(entry); }
 
-  finishBeforeSets(): void {
+  async finishBeforeSets(): Promise<void> {
     this.finishProducerContexts();
     this.finishHandOverContexts();
-    this.finishSameAs();
-    this.finishRecordMembers();
+    for (const entry of this._sameAs) await this.feedback.attempt(() => this.finishSameAs(entry));
+    for (const entry of this._recordMembers) await this.feedback.attempt(() => this.finishRecordMember(entry));
   }
 
-  finishAfterSets(): void {
-    this.finishFromRecord();
+  async finishAfterSets(): Promise<void> {
+    for (const entry of this._fromRecord) await this.feedback.attempt(() => this.finishFromRecord(entry));
     this.finishQualifiers();
   }
 
@@ -92,42 +92,36 @@ export class PlanInputRelations {
     }
   }
 
-  private finishSameAs(): void {
-    for (const entry of this._sameAs) {
-      const target = this.registry.byRef.get(entry.target);
-      const source = this.sets.identitySources.get(entry.ref)!;
-      if (this.registry.byRef.get(this.sets.resolveSameAs(entry.ref))?.binding?.kind === bindings.same_as) formInvalid(entry.ref, texts.selection_dependency_cycle);
-      checkSameAsTarget(entry.ref, target, this.sets.compatible(source, this.sets.identitySources.get(entry.target)), () => this.sets.sameAsCandidates(entry.ref, source));
-    }
+  private finishSameAs(entry: SameAsRelation): void {
+    const target = this.registry.byRef.get(entry.target);
+    const source = this.sets.identitySources.get(entry.ref)!;
+    if (this.registry.byRef.get(this.sets.resolveSameAs(entry.ref))?.binding?.kind === bindings.same_as) formInvalid(entry.ref, texts.selection_dependency_cycle);
+    checkSameAsTarget(entry.ref, entry.target, target, this.sets.compatible(source, this.sets.identitySources.get(entry.target)), () => this.sets.sameAsCandidates(entry.ref, source));
   }
 
-  private finishRecordMembers(): void {
-    for (const entry of this._recordMembers) {
-      const source = this.sets.identitySources.get(entry.ref)!;
-      const anchor = this.registry.byRef.get(entry.anchor);
-      const anchorSource = this.sets.identitySources.get(entry.anchor);
-      const names = anchor !== undefined && anchor.ref !== entry.ref && anchorSource !== undefined && !this.sets.holdsList(anchor.ref) && (anchor.binding?.kind === bindings.select || anchor.state === states.unresolved);
-      const members = names ? recordMembersFor(anchorSource, entry.listOf(anchorSource), source) : [];
-      const full = names ? members.find((candidate) => shortMember(anchorSource[KEYS.records], candidate) === entry.member) : undefined;
-      if (!names || full === undefined) formInvalid(entry.ref, reasons.record_member_target, offeredMembers(names ? members.map((candidate) => shortMember(anchorSource[KEYS.records], candidate)) : []));
-      const input = this.registry.byRef.get(entry.ref)!;
-      this.registry.replace({ ...input, binding: { kind: bindings.same_record, anchor: entry.anchor, record_member: full } });
-    }
+  private finishRecordMember(entry: RecordMemberRelation): void {
+    const source = this.sets.identitySources.get(entry.ref)!;
+    const anchor = this.registry.byRef.get(entry.anchor);
+    const anchorSource = this.sets.identitySources.get(entry.anchor);
+    const names = anchor !== undefined && anchor.ref !== entry.ref && anchorSource !== undefined && !this.sets.holdsList(anchor.ref) && (anchor.binding?.kind === bindings.select || anchor.state === states.unresolved);
+    const members = names ? recordMembersFor(anchorSource, entry.listOf(anchorSource), source) : [];
+    const full = names ? members.find((candidate) => shortMember(anchorSource[KEYS.records], candidate) === entry.member) : undefined;
+    if (!names || full === undefined) formInvalid(entry.ref, reasons.record_member_target, offeredMembers(names ? members.map((candidate) => shortMember(anchorSource[KEYS.records], candidate)) : []), entry.anchor);
+    const input = this.registry.byRef.get(entry.ref)!;
+    this.registry.replace({ ...input, binding: { kind: bindings.same_record, anchor: entry.anchor, record_member: full } });
   }
 
-  private finishFromRecord(): void {
-    for (const entry of this._fromRecord) {
-      const group = this.sets.groupOf(entry.step);
-      const set = group.find((candidate) => candidate.ref === entry.set || candidate.source_ref === entry.set);
-      const step = this.graph.steps.get(entry.step);
-      const members = set === undefined ? [] : selectionRecordMembers(set);
-      const full = set === undefined ? undefined : members.find((candidate) => selectionShortMember(set, candidate) === entry.member);
-      if (set === undefined || step?.repeat !== group.at(-1)?.ref || full === undefined) {
-        formInvalid(entry.ref, reasons.from_record_target, offeredMembers(set === undefined ? [] : members.map((candidate) => selectionShortMember(set, candidate))));
-      }
-      const input = this.registry.byRef.get(entry.ref)!;
-      this.registry.replace({ ...input, binding: { kind: bindings.from_record, set: entry.set, member: full } });
+  private finishFromRecord(entry: FromRecordRelation): void {
+    const group = this.sets.groupOf(entry.step);
+    const set = group.find((candidate) => candidate.ref === entry.set || candidate.source_ref === entry.set);
+    const step = this.graph.steps.get(entry.step);
+    const members = set === undefined ? [] : selectionRecordMembers(set);
+    const full = set === undefined ? undefined : members.find((candidate) => selectionShortMember(set, candidate) === entry.member);
+    if (set === undefined || step?.repeat !== group.at(-1)?.ref || full === undefined) {
+      formInvalid(entry.ref, reasons.from_record_target, offeredMembers(set === undefined ? [] : members.map((candidate) => selectionShortMember(set, candidate))), entry.set);
     }
+    const input = this.registry.byRef.get(entry.ref)!;
+    this.registry.replace({ ...input, binding: { kind: bindings.from_record, set: entry.set, member: full } });
   }
 
   private finishQualifiers(): void {

@@ -57,9 +57,9 @@ export interface LongRunningPolicy {
 
 export interface LinkedOperation {
   readonly contract: LoadedOperationContract;
-  readonly digest?: string;
-  readonly reference?: string;
-  readonly locationHosts?: readonly RegExp[];
+  readonly digest: string;
+  readonly reference: string;
+  readonly locationHosts: readonly RegExp[];
 }
 
 export interface ResponseIntake {
@@ -92,7 +92,6 @@ export interface LifecycleInput extends LifecycleServices {
   readonly response: LifecycleResponse;
   readonly limits: LifecycleLimits;
   readonly search?: PageSearch;
-  readonly whole_pages?: boolean;
 }
 
 export interface ReconciliationTracking {
@@ -136,7 +135,6 @@ export interface LifecycleResult {
 
 export interface NextRead {
   readonly reference: string;
-  readonly digest?: string;
   readonly values: Readonly<Record<string, unknown>>;
 }
 
@@ -158,7 +156,6 @@ export interface ReconciliationInput extends LifecycleInput {
 
 export interface ConcurrencyInput extends LifecycleServices {
   readonly limits: LifecycleLimits;
-  readonly expected_read_digest?: string;
   readonly contract: LoadedOperationContract;
   readonly request: LifecycleRequest;
   readonly values: Readonly<Record<string, unknown>>;

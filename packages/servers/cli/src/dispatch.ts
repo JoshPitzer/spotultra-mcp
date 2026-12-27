@@ -11,7 +11,7 @@ function argumentsOf(entry: Entry): JsonObject {
   return Object.fromEntries(Object.entries(entry.handle).filter(([key]) => argumentNames.includes(key)));
 }
 
-export function createWorkDispatcher(tools: readonly ToolDefinition[], toolHandlers: Readonly<Record<string, ToolHandlers>>, runtime: { readonly environment: Environment; readonly run?: <T>(work: () => Promise<T>) => Promise<T> }): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
+export function createWorkDispatcher(tools: readonly ToolDefinition[], toolHandlers: Readonly<Record<string, ToolHandlers>>, runtime: { readonly environment: Environment; readonly run: <T>(work: () => Promise<T>) => Promise<T> }): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
   const works = new Map<string, ToolWork>(Object.entries(toolHandlers));
   const keys = new Set(tools.map((tool) => tool.key));
   const started = tools.filter((tool) => tool.status_tool !== undefined);
@@ -32,5 +32,5 @@ export function createWorkDispatcher(tools: readonly ToolDefinition[], toolHandl
     }
     return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf, signal);
   };
-  return (key, request, signal) => runtime.run === undefined ? dispatch(key, request, signal) : runtime.run(() => dispatch(key, request, signal));
+  return (key, request, signal) => runtime.run(() => dispatch(key, request, signal));
 }

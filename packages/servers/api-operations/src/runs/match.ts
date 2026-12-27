@@ -39,7 +39,7 @@ function identityOf(source: Keyed, read: (member: string) => unknown): JsonValue
 
 function segmentsFrom(path: string, from: number): readonly string[] | undefined {
   const segments = path.split(shared.paths.separator).filter((segment) => segment !== "");
-  return from < 0 || segments.length <= from ? undefined : segments.slice(from);
+  return segments.length <= from ? undefined : segments.slice(from);
 }
 
 function urlPath(value: unknown, part: UrlIdentityPart): string | null {
@@ -111,7 +111,7 @@ interface RecordNaming {
   readonly unnamed: boolean;
 }
 
-export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[] = []): RecordNaming {
+export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[]): RecordNaming {
   const nameMember = source[KEYS.name];
   const members = [...(nameMember === null ? [] : [nameMember]), ...(source[KEYS.match_on] ?? []), ...selectedBy];
   const unnamed = (member: string): boolean => nameMember !== null && member !== nameMember;
@@ -262,7 +262,6 @@ export function carried(record: unknown, records: string, condition: SetConditio
 
 function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
   if (condition.tests !== undefined) return testsMet(condition);
-  if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
   const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);
   if (condition.compare === compareModes.value && condition.resource_step === undefined) return (value) => equalValue(value, condition.value) || typeof condition.value === "string" && sameScalar(value, condition.value);

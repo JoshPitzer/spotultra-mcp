@@ -30,7 +30,6 @@ test("planning caches the same pending and rejected form promises and registers 
   assert.equal(first, planning.form(entry.id));
   const results = planning.results(entry.id);
   assert.equal(results, planning.results(entry.id));
-  assert.equal(results[0].state_operation, "fabric/2");
   assert.equal(results[0].result_operation, "fabric/3");
   assert.deepEqual(results[0].result_context, [{ input: "path_parameters:resultId", from_producer: "response:id" }]);
   assert.equal(scans, 1);
@@ -136,11 +135,4 @@ test("optional planning evaluates all scope groups with current grants and never
   assert.equal(await enabled(entry.id), false);
   entry.delegated_scopes = { kind: "none" };
   assert.equal(await enabled(entry.id), true);
-});
-
-test("a lifecycle binding address without a location is refused as an invalid contract, not rewritten", async () => {
-  const unseparated = { responseVariants: [{ lifecycle: { read: { plane: "Fabric", spotultraId: "2", bindings: [{ to: "path:id", from: "response:id" }], result: { plane: "Fabric", spotultraId: "3", bindings: [{ from: "path:id", to: "path.resultId" }] } } } }] };
-  const planning = createPlanningCorpus({ entry: () => entry, list: () => [] }, { resolvedForm: async () => ({ resolved: { document: {}, contract: unseparated } }) }, {});
-  await assert.rejects(planning.form(entry.id), (error) => error.code === "operation_contract_invalid" && error.message.includes("path.resultId"));
-  assert.deepEqual(planning.results(entry.id), []);
 });

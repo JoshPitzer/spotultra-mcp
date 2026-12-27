@@ -8,7 +8,6 @@ import references from "../../../config/execution/executor/references.json" with
 export const executorConfig = {
   arguments: {
     condition: argumentNames.condition,
-    digest: argumentNames.digest,
     from_file: argumentNames.from_file,
     from_result: argumentNames.from_result,
     lro_operation_id: argumentNames.lro_operation_id,

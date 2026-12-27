@@ -5,6 +5,7 @@ import test from "node:test";
 import { join } from "node:path";
 import { temporary } from "./corpus-fixture.mjs";
 import { localSystem } from "../dist/data/system.js";
+import { onSystem } from "./support/local-system.mjs";
 import { localFolderSuggestion, syncFolderFor } from "../dist/data/sync-folders.js";
 import { findSyncFolder, syncFolderAllowed } from "../dist/data/sync-notice.js";
 
@@ -95,25 +96,25 @@ test("the suggested local folder is in the home folder unless that is synced too
 
 test("the refusal and the warning are machine-readable and suggest a quoted local path", async () => {
   const system = windows({ home: "C:\\Users\\First Last", environment: { OneDrive: "C:\\Users\\First Last\\OneDrive" } });
-  const notice = { data_root: "C:\\Users\\First Last\\OneDrive\\Documents\\spotultra-data", program: "node cli.mjs", flags, system };
-  const finding = await findSyncFolder(notice);
+  const notice = { data_root: "C:\\Users\\First Last\\OneDrive\\Documents\\spotultra-data", program: "node cli.mjs", flags };
+  const finding = await onSystem(system, () => findSyncFolder(notice));
   const suggested = `C:\\Users\\First Last\\${syncSettings.suggested_folder}`;
   assert.deepEqual(finding, { provider: "OneDrive", sync_root: "C:\\Users\\First Last\\OneDrive", data_root: notice.data_root, suggested_data_home: suggested });
-  const refusal = syncFolderRefusal(finding, notice);
+  const refusal = syncFolderRefusal(finding, notice, system.platform);
   assert.equal(refusal.code, syncSettings.code);
   assert.deepEqual(refusal.details, { provider: "OneDrive", sync_root: finding.sync_root, data_root: notice.data_root, suggested_data_home: suggested });
   assert.match(refusal.message, new RegExp(`setup --data-home "${suggested.replaceAll("\\", "\\\\")}"`));
   assert.ok(refusal.message.includes(flags.allow_sync_folder));
-  const warning = syncFolderWarning(finding, notice);
+  const warning = syncFolderWarning(finding, notice, system.platform);
   assert.equal(warning.code, syncSettings.code);
   assert.ok(warning.message.includes(flags.move_data));
   assert.ok(!warning.message.includes("npx"));
-  assert.equal(await findSyncFolder({ ...notice, data_root: `${suggested}\\spotultra-data` }), undefined);
+  assert.equal(await onSystem(system, () => findSyncFolder({ ...notice, data_root: `${suggested}\\spotultra-data` })), undefined);
 });
 
 test("the shipped policy refuses a sync folder unless the user allows it", () => {
   assert.equal(syncFolderAllowed(true), true);
-  assert.equal(syncFolderAllowed(false), syncSettings.policy === "warn");
+  assert.equal(syncFolderAllowed(false), false);
 });
 
 test("the shared local adapter preserves the text byte limit and missing-file fallback", async (t) => {

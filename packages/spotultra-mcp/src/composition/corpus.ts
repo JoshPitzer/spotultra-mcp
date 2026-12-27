@@ -1,12 +1,13 @@
-import { corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus } from "@spotultra/server-api-operations";
-import type { RuntimeSettings } from "../configuration/types.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { corpusChange, corpusRevision, inspectCorpus } from "@spotultra/server-api-operations";
+import { configurationConfig } from "../configuration/config.js";
 import type { CorpusInspector } from "../data/corpus.js";
 
-export function gatewayCorpusPaths(settings: Pick<RuntimeSettings, "server_directory" | "instructions_files">): readonly string[] {
-  return [...new Set([...settings.server_directory.corpus, ...Object.values(settings.instructions_files.corpus)])];
-}
+const encoding = configurationConfig.files.text_encoding as BufferEncoding;
 
-export function corpusInspector(settings: Pick<RuntimeSettings, "server_directory" | "instructions_files">): CorpusInspector {
-  const own = gatewayCorpusPaths(settings);
-  return Object.freeze({ index_file: corpusIndexFile(), content: async (root: string) => [...new Set([...await corpusContent(root), ...own])], inspect: inspectCorpus, revision: corpusRevision, change: corpusChange });
-}
+export const corpusInspector: CorpusInspector = Object.freeze({
+  inspect: inspectCorpus,
+  revision: (root: string) => corpusRevision((path) => readFile(join(root, path), encoding)),
+  change: corpusChange,
+});

@@ -7,7 +7,7 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../presentation/diagnostics.js";
 import { createSpool, type Spool } from "../data/spool.js";
-import { corpusAvailable, corpusCommit } from "../data/corpus.js";
+import { corpusAvailable, corpusVersion } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { dataLocationState } from "../data/status.js";
 import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
@@ -39,7 +39,6 @@ const abortEvent = contractsConfig.platform.events.abort;
 
 export interface Application {
   readonly gateway: Gateway;
-  readonly authentication: Authentication;
   readonly instructions: string;
   readonly dimensions_schema: JsonObject;
   readonly exposed_tools: readonly ExposedTool[];
@@ -72,7 +71,7 @@ async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   finally { if (abort) signal.removeEventListener(abortEvent, abort); }
 }
 
-export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration> = async () => configuration): Promise<Application> {
+export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration>): Promise<Application> {
   const authentication = createLocalAuthentication(configuration);
   const applicationAuthentication = createApplicationAuthentication({ settings: configuration.settings.authentication,
     ...(configuration.application_authentication === undefined ? {} : { configuration: configuration.application_authentication }) });
@@ -100,7 +99,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const status = await createOperationalStatus({
     initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
     reload, authenticate: createLocalAuthentication,
-    corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector(configuration.settings) },
+    corpus: { available: corpusAvailable, version: corpusVersion, inspector: corpusInspector },
   });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   let search: SearchParts | undefined;
@@ -225,7 +224,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       return closing;
     };
     const identify = (client: string | undefined): void => { clientName = client; };
-    return { gateway, authentication, instructions, dimensions_schema: dimensionsSchema, exposed_tools: exposedTools, compactSearch, ...(spool === undefined ? {} : { spool }), status, identify, close };
+    return { gateway, instructions, dimensions_schema: dimensionsSchema, exposed_tools: exposedTools, compactSearch, ...(spool === undefined ? {} : { spool }), status, identify, close };
   } catch (error) {
     await upstream.close();
     throw error;

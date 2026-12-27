@@ -8,7 +8,7 @@ import type { ComposeRequestInput, RequestEnum, RequestViolation } from "./types
 import { formatHolds } from "./validation.js";
 
 const { codes, bounds } = requestsConfig.violations;
-const { ownership, required_wrapper_when: wrapperWhen } = contractsConfig.grammar;
+const { ownership, required_wrapper_when: wrapperWhen, member_group_choose: groupChoose } = contractsConfig.grammar;
 const memberTypes = shared.contract.member_types;
 
 interface Context {
@@ -178,7 +178,7 @@ export function validateMemberGroups(contract: LoadedOperationContract, body: un
     const atRoot = !group.members[0]!.includes(MEMBER_SEPARATOR);
     for (const parent of parents.length === 0 && atRoot && !isPlainJsonObject(body) ? [Object.create(null) as Record<string, unknown>] : parents) {
       const present = leaves.filter(({ leaf }) => readOwnDataValue(parent, leaf).present);
-      if (present.length === 1) continue;
+      if (present.length === 1 || present.length === 0 && group.choose === groupChoose.at_most_one) continue;
       const code = present.length === 0 ? codes.member_group_missing : codes.members_exclusive;
       for (const { member } of present.length === 0 ? leaves : present) violations.push({ key: address(LOCATIONS.body, member), path: member, code, members: group.members });
     }

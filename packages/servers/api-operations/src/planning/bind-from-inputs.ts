@@ -13,6 +13,7 @@ const { errors } = planningConfig;
 interface FromInputsBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "inputs" | "record">;
   readonly answers: Pick<PlanAnswers, "answer">;
+  readonly unanswerable: Set<string>;
 }
 
 export class FromInputsBindings {
@@ -24,7 +25,7 @@ export class FromInputsBindings {
     const source = member[KEYS.source] as FromInputsSource;
     const row = rowOf(member[KEYS.member]);
     const filled = row === undefined || this.ports.registry.inputs.some((input) => input.step === context.key && input.member !== member[KEYS.member] && isUnder(input.member, row) && input.binding !== undefined && input.state !== states.left_out);
-    if (!filled) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
+    if (!filled) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); this.ports.unanswerable.add(key); return; }
     this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.joined, parts: partRefs(context.key, source[KEYS.parts]), separator: source[KEYS.separator] } }));
   }
 }

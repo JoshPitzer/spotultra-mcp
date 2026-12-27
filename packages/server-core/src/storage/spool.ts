@@ -49,7 +49,6 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     files, spooled, sha256, claim, expand, text,
     async boundedText(token: string, limit: number): Promise<string | undefined> {
       const expected = sha256(token);
-      if (expected === undefined) return refuse(missing);
       const file = await files.find(token);
       if (file.bytes > limit) return undefined;
       const bytes = Buffer.alloc(file.bytes);

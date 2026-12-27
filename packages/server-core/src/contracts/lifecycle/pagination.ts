@@ -45,8 +45,7 @@ export function loadPagination(context: ContractValidationContext, obj: object, 
       tokenTransform !== PAGINATION.token_transform ||
       method !== METHODS.get ||
       token === undefined ||
-      query === undefined ||
-      body !== undefined
+      query === undefined
     )
   ) {
     fail();

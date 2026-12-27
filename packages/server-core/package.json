@@ -7,8 +7,7 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
-    },
-    "./package.json": "./package.json"
+    }
   },
   "dependencies": {
     "stream-json": "3.9.0",

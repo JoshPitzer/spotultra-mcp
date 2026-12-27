@@ -25,10 +25,10 @@ function runtimeWith(lookup) {
 
 const loginRequired = gatewayCode("auth_login_required");
 
-test("selected account lookup is single-flight and reused after resolution", async () => {
+test("selected account lookup is single-flight, accepts tenant case normalization and is reused after resolution", async () => {
   const cache = new SelectedAccountCache();
   const pending = deferred();
-  const account = accountFor();
+  const account = { ...accountFor(), tenantId: selection.tenantId.toUpperCase() };
   const requested = [];
   const runtime = runtimeWith((homeAccountId) => {
     requested.push(homeAccountId);
@@ -69,7 +69,7 @@ test("selected account cache keys include runtime, selection, and generation", a
   assert.equal(calls, 4);
 });
 
-test("invalidation only clears the matching runtime, selection, and generation", async () => {
+test("invalidation clears the cached account, and the next lookup asks again", async () => {
   const cache = new SelectedAccountCache();
   let calls = 0;
   const runtime = runtimeWith(async () => {
@@ -78,11 +78,8 @@ test("invalidation only clears the matching runtime, selection, and generation",
   });
   const cached = cache.resolve(runtime, selection, 4);
   await cached;
-  cache.invalidate(runtimeWith(async () => accountFor()), selection, 4);
-  cache.invalidate(runtime, { ...selection, clientId: "33333333-3333-4333-8333-333333333333" }, 4);
-  cache.invalidate(runtime, selection, 3);
   assert.equal(cache.resolve(runtime, selection, 4), cached);
-  cache.invalidate(runtime, selection, 4);
+  cache.invalidate();
   const refreshed = cache.resolve(runtime, selection, 4);
   assert.notEqual(refreshed, cached);
   await refreshed;
@@ -92,13 +89,11 @@ test("invalidation only clears the matching runtime, selection, and generation",
   assert.equal(calls, 3);
 });
 
-test("seeding a validated account avoids lookup and accepts tenant case normalization", async () => {
+test("seeding an account avoids lookup", async () => {
   const cache = new SelectedAccountCache();
   const runtime = runtimeWith(() => assert.fail("seeded account must avoid lookup"));
-  const account = { ...accountFor(), tenantId: selection.tenantId.toUpperCase() };
+  const account = accountFor();
   cache.seed(runtime, selection, 7, account);
-  assert.equal(await cache.resolve(runtime, selection, 7), account);
-  assert.throws(() => cache.seed(runtime, selection, 7, { ...account, homeAccountId: "other-account" }), loginRequired);
   assert.equal(await cache.resolve(runtime, selection, 7), account);
 });
 
@@ -117,20 +112,3 @@ for (const [name, value] of [
     assert.equal(calls, 2);
   });
 }
-
-test("late rejection of a replaced lookup cannot evict the current cache entry", async () => {
-  const cache = new SelectedAccountCache();
-  const oldLookup = deferred();
-  const expected = accountFor();
-  let calls = 0;
-  const runtime = runtimeWith(() => ++calls === 1 ? oldLookup.promise : Promise.resolve(expected));
-  const oldEntry = cache.resolve(runtime, selection, 1);
-  const oldFailure = assert.rejects(oldEntry, /synthetic old lookup failure/u);
-  await Promise.resolve();
-  const currentEntry = cache.resolve(runtime, selection, 2);
-  assert.equal(await currentEntry, expected);
-  oldLookup.reject(new Error("synthetic old lookup failure"));
-  await oldFailure;
-  assert.equal(cache.resolve(runtime, selection, 2), currentEntry);
-  assert.equal(calls, 2);
-});

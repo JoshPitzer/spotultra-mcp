@@ -21,7 +21,7 @@ function pathShape(path: string): string {
   return folded(path).replace(pathParameter, search.path_parameter_blank);
 }
 
-export function filterCatalog(entries: readonly CatalogEntry[], filters: CatalogFilters = {}): readonly CatalogEntry[] {
+export function filterCatalog(entries: readonly CatalogEntry[], filters: CatalogFilters): readonly CatalogEntry[] {
   return entries.filter((entry) => (filters.provider === undefined || nameKey(entry.provider) === nameKey(filters.provider))
     && (filters.domain === undefined || nameKey(entry.domain) === nameKey(filters.domain))
     && (filters.area === undefined || nameKey(entry.area) === nameKey(filters.area))

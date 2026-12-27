@@ -4,6 +4,7 @@ import { planningConfig } from "./config.js";
 const { words } = planningConfig;
 const separators = pattern(words.separators);
 const whitespace = pattern(words.whitespace);
+const listDelimiters = pattern(words.list_delimiters);
 const boundaries = words.word_boundaries.map(pattern);
 
 export function normalized(value: string): string {
@@ -52,16 +53,12 @@ export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], me
   const text = typeof word === "string" ? word : JSON.stringify(word);
   const spoken = normalized(text);
   const names = (candidate: JsonValue): readonly string[] => meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [];
-  const ending = (candidate: JsonValue): boolean => splitWords(text).endsWith(words.word_joiner + splitWords(String(candidate)));
-  const longest = allowed.reduce<number>((length, candidate) => ending(candidate) ? Math.max(length, splitWords(String(candidate)).length) : length, 0);
   const steps: ((candidate: JsonValue) => boolean)[] = [
     (candidate) => names(candidate).some((name) => normalized(name) === spoken),
     (candidate) => names(candidate).some((name) => compact(name) === compact(text)),
     (candidate) => normalized(String(candidate)) === spoken,
     (candidate) => compact(String(candidate)) === compact(text),
     (candidate) => splitWords(String(candidate)) === splitWords(text),
-    (candidate) => ending(candidate) && splitWords(String(candidate)).length === longest,
-    (candidate) => lastWord(String(candidate)) === spoken,
   ];
   let several: readonly JsonValue[] = [];
   for (const step of steps) {
@@ -70,6 +67,12 @@ export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], me
     if (found.length > 1 && several.length === 0) several = found;
   }
   return several;
+}
+
+function sharesEnd(word: JsonValue, candidate: JsonValue): boolean {
+  const text = splitWords(String(word));
+  const spelled = splitWords(String(candidate));
+  return text.endsWith(words.word_joiner + spelled) || lastWord(String(candidate)) === text;
 }
 
 export function mapAllowedValue(word: JsonValue, allowed: readonly JsonValue[], meanings?: ValueNames): JsonValue | undefined {
@@ -83,7 +86,10 @@ export function namesOf(meanings: ValueNames): Record<string, string[]> {
 
 export function likelyValues(given: readonly JsonValue[], allowed: readonly JsonValue[], meanings?: ValueNames): JsonValue[] {
   const { min_word_length: least, max_distance_share: share } = planningConfig.limits.clarify;
-  const texts = given.filter((entry) => typeof entry === "string" || typeof entry === "number").map(String);
+  const whole = given.filter((entry) => typeof entry === "string" || typeof entry === "number").map(String);
+  const parts = whole.flatMap((text) => text.split(listDelimiters)).filter((part) => !whole.includes(part) && !blank(part));
+  const fits = (entry: JsonValue): readonly JsonValue[] => fittingValues(entry, allowed, meanings);
+  const texts = [...whole, ...parts.filter((part) => fits(part).length === 0)];
   const heard = new Set(texts.flatMap(wordsOf).filter((word) => word.length >= least));
   const spellings = (candidate: JsonValue): string[] => [String(candidate), ...(meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [])];
   const near = (candidate: JsonValue): boolean => texts.some((text) => spellings(candidate).some((spelling) => {
@@ -91,6 +97,6 @@ export function likelyValues(given: readonly JsonValue[], allowed: readonly Json
     return most > 0 && distance(compact(text), compact(spelling), most) <= most;
   }));
   const shares = (candidate: JsonValue): boolean => spellings(candidate).some((spelling) => wordsOf(spelling).some((word) => word.length >= least && heard.has(word)));
-  const fitting = new Set(given.flatMap((entry) => fittingValues(entry, allowed, meanings)));
-  return allowed.filter((candidate) => fitting.has(candidate) || near(candidate) || shares(candidate));
+  const fitting = new Set([...given, ...parts].flatMap(fits));
+  return allowed.filter((candidate) => fitting.has(candidate) || texts.some((text) => sharesEnd(text, candidate)) || near(candidate) || shares(candidate));
 }

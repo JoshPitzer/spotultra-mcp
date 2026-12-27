@@ -26,7 +26,7 @@ export interface MarkerRecord {
   readonly no_replacement?: { readonly reason: string };
 }
 
-export interface MarkerReplacement {
+interface MarkerReplacement {
   readonly id: string;
   readonly operation: string;
   readonly method: string;

@@ -19,12 +19,15 @@ export interface DataLayoutSettings {
 
 export interface DataMessages {
   readonly home_required: string;
+  readonly location_required: string;
+  readonly location_reasons: Readonly<Record<"home_synced" | "record_invalid" | "no_target", string>>;
   readonly not_directory: string;
   readonly broken_link: string;
   readonly failed: string;
   readonly reasons: Readonly<Record<string, string>>;
   readonly record_invalid: string;
   readonly recorded_source: string;
+  readonly default_source: string;
   readonly status: Readonly<Record<Exclude<DataState, "record_invalid">, string>>;
 }
 

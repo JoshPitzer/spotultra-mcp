@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
 import { confirmedRun, settledRunner, writeRows } from "./support/runs.mjs";
@@ -27,7 +28,6 @@ test("an input whose records an earlier goal read already selected is filled fro
   assert.equal(selection.held, "g1");
   assert.ok(selection.after.includes("g1"));
   assert.ok(!result.steps.some((entry) => entry.operation === "fabric/2"));
-  assert.deepEqual(result.proposed.map((entry) => [entry.ref, entry.step]), [["g2/path_parameters:itemId", "g1"]]);
 });
 
 test("an input listed before the input its held records depend on is still filled from the earlier read", async () => {
@@ -76,7 +76,7 @@ test("records are not taken from an earlier read whose operation has more than o
   assert.ok(result.questions.some((question) => question.ref === "g2/path_parameters:itemId"));
 });
 
-test("with a one-time write in between, the first confirmation already shows the held records and the later write is confirmed with the value it returned", async (t) => {
+test("with a one-time write in between, one confirmation shows the held records with both writes, and the later write is sent with the value the first returned", async (t) => {
   const tagged = { operations: ["fabric/98", "fabric/95", "fabric/96"] };
   const given = {
     "g1/path_parameters:workspaceId": { set: "all" },
@@ -98,12 +98,9 @@ test("with a one-time write in between, the first confirmation already shows the
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const first = await runner.handle({ goal: tagged, answers: given}, context, signal);
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(writeRows(first).map((write) => write.operation), ["fabric/95"]);
+  assert.deepEqual(writeRows(first).map((write) => write.operation), ["fabric/95", "fabric/96"]);
   assert.equal(first.confirmation.sets.find((set) => set.ref === "g3/path_parameters:itemId").count, 1);
-  const second = await runner.handle({ run_id: first.run_id, confirm: first.confirmation.digest }, context, signal);
-  assert.equal(second.status, "needs_confirmation");
-  assert.deepEqual(writeRows(second).map((write) => write.operation), ["fabric/96"]);
-  const done = await runner.handle({ run_id: second.run_id, confirm: second.confirmation.digest }, context, signal);
+  const done = await runner.handle({ run_id: first.run_id, confirm: first.confirmation.digest }, context, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/96").map((call) => [call.values["path:itemId"], call.values["body:tags"]]), [["w-silver", ["tag-new"]]]);
 });

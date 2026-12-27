@@ -44,7 +44,6 @@ function readSlots(next: () => string | undefined, inputs: readonly string[]): M
 }
 
 export function parseBindings(text: string): Record<keyof typeof capabilities, Mapping> {
-  if (typeof text !== "string") invalid();
   const lines = text.split(schema.line_break);
   if (lines.at(-1) === "") lines.pop();
   let position = 0;
@@ -58,7 +57,6 @@ export function parseBindings(text: string): Record<keyof typeof capabilities, M
     const workspace = readId(next(), schema.workspace, ids);
     const personal = "personal" in spec && spec.personal ? readId(next(), schema.personal, ids) : undefined;
     const slots = readSlots(next, spec.inputs);
-    if (personal && (!slots || !Object.hasOwn(slots, operationsConfig.arguments.workspace))) invalid();
     rows[role] = { workspace, ...(personal ? { personal } : {}), ...(slots ? { slots } : {}) };
     if (lines[position] === "") {
       while (lines[position] === "") position += 1;

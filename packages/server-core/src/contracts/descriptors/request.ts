@@ -33,7 +33,6 @@ export function loadRequestDescriptorNode(
   }
   validateDescriptorMetadata(context, obj);
   const type = readRequestDescriptorType(obj);
-  if (type === TYPES.dynamic_scalar) {fail();}
   const sensitivity = loadSensitivity(obj, "request", type, inheritedAlways);
   const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
   const metadata = requestMetadata(context, obj);

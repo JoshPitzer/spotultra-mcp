@@ -3,7 +3,7 @@ import type { JsonScalar, LoadedOperationContract, ResponseDescriptor, ResponseM
 import type { NormalizedResponseMatch, ProjectionLimits } from "./types.js";
 import { deepFreeze, ownEnumerableDataKeys, readRequestValue } from "./json.js";
 import { validProjectionLimits } from "./budget.js";
-import { SCALAR_TYPES, hasLoaderProvenance, isPlainJsonObject, responseDescriptorAt, utf8Bytes } from "../contracts/index.js";
+import { SCALAR_TYPES, isPlainJsonObject, responseDescriptorAt, utf8Bytes } from "../contracts/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
@@ -26,8 +26,6 @@ const matchInput = responsesConfig.projection.match_input;
 
 const MATCH_INPUT_KEYS: readonly string[] = Object.values(matchInput);
 
-export const NORMALIZED_MATCHES = new WeakSet<object>();
-
 interface ResponseMatchRefusal {
   readonly refused: string;
 }
@@ -39,9 +37,9 @@ function matchFormat(value: string | number | boolean, descriptor: ResponseDescr
   const names = shared.formats.names;
   if (format === undefined || format === names.unconstrained_string) {return true;}
   if (descriptor.type === memberTypes.integer) {
-    return typeof value === "number" && (format === names.int32 ? value >= shared.formats.int32.minimum && value <= shared.formats.int32.maximum : format === names.int64 && Number.isSafeInteger(value));
+    return typeof value === "number" && (format === names.int32 ? value >= shared.formats.int32.minimum && value <= shared.formats.int32.maximum : format === names.int64);
   }
-  if (descriptor.type === memberTypes.number) {return typeof value === "number" && format === names.double && Number.isFinite(value);}
+  if (descriptor.type === memberTypes.number) {return typeof value === "number" && format === names.double;}
   if (typeof value !== "string") {return false;}
   if (format === names.uuid) {return formatPatterns.uuid.test(value);}
   if (format === names.date) {
@@ -63,11 +61,10 @@ function pathsOrIndexesOverlap(left: string, right: string): boolean {
 export function normalizeResponseMatch(
   contract: LoadedOperationContract,
   input: unknown,
-  enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }> = new Map(),
-  limits?: ProjectionLimits,
+  enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>,
+  limits: ProjectionLimits,
 ): NormalizedResponseMatch | ResponseMatchRefusal {
   if (!validProjectionLimits(limits)) {return refused.internal;}
-  if (!hasLoaderProvenance(contract)) {return refused.internal;}
   if (contract.method !== shared.http.methods.get) {return refused.method;}
   if (!isPlainJsonObject(input)) {return refused.shape;}
   let keys: readonly string[];
@@ -86,8 +83,7 @@ export function normalizeResponseMatch(
   const leafPath = logicalPath.slice(arrayAt + ARRAY_SUFFIX.length).replace(LEADING_MEMBER_SEPARATOR, "");
   if (collectionPath.length === 0 || leafPath.length === 0) {return refused.shape;}
   const variants = contract.responseVariants;
-  if (variants.length === 0) {return refused.internal;}
-  let normalized: Omit<NormalizedResponseMatch, "path" | "equals" | "collectionPath" | "leafPath" | "rootArray"> | null = null;
+  let normalized: Omit<NormalizedResponseMatch, "equals" | "collectionPath" | "leafPath" | "rootArray"> | null = null;
   for (const variant of variants) {
     if (
       variant.root === null ||
@@ -101,7 +97,7 @@ export function normalizeResponseMatch(
     const rootArray = collectionPath === ADDRESS_ROOT;
     const collection = rootArray ? variant.root : responseDescriptorAt(variant.root, collectionPath);
     const leaf = responseDescriptorAt(variant.root, logicalPath);
-    if (collection?.type !== memberTypes.array || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined) {return refused.path;}
+    if (collection?.type !== memberTypes.array || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.aliases !== undefined || leaf.coercion !== undefined) {return refused.path;}
     if (!scalarMatches(leaf.type, equals) || !matchFormat(equals as string | number | boolean, leaf)) {return refused.value;}
     const enumValues = leaf.enum_ref === undefined ? undefined : enums.get(leaf.enum_ref)?.values;
     if (leaf.enum_ref !== undefined && (enumValues === undefined || !enumValues.some((candidate) => candidate === equals))) {return refused.value;}
@@ -117,7 +113,6 @@ export function normalizeResponseMatch(
     normalized = candidate;
   }
   if (normalized === null) {return refused.internal;}
-  const result = deepFreeze({ path, equals: equals as string | number | boolean, collectionPath, leafPath, rootArray: collectionPath === ADDRESS_ROOT, ...normalized });
-  NORMALIZED_MATCHES.add(result);
+  const result = deepFreeze({ equals: equals as string | number | boolean, collectionPath, leafPath, rootArray: collectionPath === ADDRESS_ROOT, ...normalized });
   return result;
 }

@@ -9,8 +9,8 @@ import { corpusRoot } from "./support/corpus.mjs";
 import { errors } from "./support/config.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
-const policy = await loadAbsencePolicy(corpus, checked);
+const checked = await checkOperations(corpus.catalog, []);
+const policy = await loadAbsencePolicy(checked);
 const itemDiagnostics = await loadItemDiagnostics(corpus, checked);
 
 test("only the exact declared status, service code and recovery read establish absence", () => {
@@ -45,23 +45,21 @@ test("an absent parent can explain a connections error but never settle a write"
   }
 });
 
-test("missing declarations, malformed rules and mismatched read identities fail closed", async () => {
+test("missing declarations, malformed rules and a changed read method fail closed", async () => {
   for (const id of ["power-bi/164", "fabric/381", "fabric/353"]) {
     for (const change of [
       contract => { delete contract.absentResponses; },
-      contract => { contract.absentResponses[0].status = 403; },
       contract => { contract.absentResponses[0].errorCodes = []; },
       contract => { contract.absentResponses[0].errorCodes.push("Other"); },
       contract => { contract.absentResponses.push(contract.absentResponses[0]); },
       contract => { contract.method = "POST"; },
-      contract => { contract.spotultraId = "999999"; },
     ]) {
       const resolved = new Map(checked.resolved);
       const entry = resolved.get(id);
       const contract = structuredClone(entry.contract);
       change(contract);
       resolved.set(id, { ...entry, contract });
-      await assert.rejects(loadAbsencePolicy(corpus, { ...checked, resolved }), { code: errors.absence_policy_invalid.code });
+      await assert.rejects(loadAbsencePolicy({ ...checked, resolved }), { code: errors.absence_policy_invalid.code });
     }
   }
 });

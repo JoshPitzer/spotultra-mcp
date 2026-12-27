@@ -13,6 +13,7 @@ function resumedRun(resume, { onFailure, settle } = {}) {
       resume: async (continuation) => { events.push(["resume", continuation.composed.item, continuation.composed.step]); return resume(continuation); },
       release: (composed) => events.push(["release", composed.item, composed.step]),
     },
+    acceptedReads: { readOnPath: () => undefined, readOfRecord: () => undefined, readAt: () => undefined },
     disk: { progress: async (_id, line) => {
       events.push(["settle", line.item, line.step, line.result.outcome]);
       assert.equal(items[line.item].steps.get(line.step).outcome, line.result.outcome);
@@ -123,7 +124,7 @@ function freshRun(effect, invoke, { onFailure, approved = true, sent = false, be
     slots: async () => { await beforeSlots?.(); return []; }, lists: () => [],
   }, {
     memberValues: () => [], verifyReusedScopes: () => {}, takenRecords: () => {},
-    unlistedTarget: () => events.push(["target"]), targetOrigin: () => { events.push(["origin"]); },
+    rehearse: async () => {}, unlistedTarget: () => events.push(["target"]), targetOrigin: () => { events.push(["origin"]); },
   }, {}, { lookedUp: async (goal, item) => { await beforeLookup?.(goal, item); return true; } }, {
     compose: async () => { events.push(["compose"]); return composed; },
     read: async () => { events.push(["read"]); return invoke(); },

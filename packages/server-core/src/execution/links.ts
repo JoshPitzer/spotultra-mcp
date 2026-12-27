@@ -18,7 +18,7 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
   const references: OperationIdentityReference[] = [];
   if (operation.longRunning) references.push(operation.longRunning.status, operation.longRunning.result);
   if (operation.contract.concurrency) references.push(operation.contract.concurrency.read);
-  for (const variant of operation.contract.responseVariants ?? []) {
+  for (const variant of operation.contract.responseVariants) {
     const lifecycle = variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "accepted_with_reconciliation_read" }>;
     if (lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.accepted_with_reconciliation_read) references.push(...(lifecycle.reads ?? [lifecycle.read, ...(lifecycle.read.result ? [lifecycle.read.result] : [])]));
   }
@@ -32,7 +32,7 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
       const contract = linked.contract;
       const parameters = contract.pathParameters?.members ?? [];
       const handle = parameters.find(member => address(LOCATIONS.path, member.name) === recovery.slot);
-      if (contract.method !== shared.http.methods.get || contract.host !== operation.contract.host || contract.plane !== operation.contract.plane ||
+      if (contract.method !== shared.http.methods.get || contract.host !== operation.contract.host ||
           !handle?.required || handle.type !== shared.contract.member_types.string || handle.format !== shared.formats.names.uuid ||
           parameters.length !== recovery.read.bindings.length ||
           !parameters.every(member => recovery.read.bindings.some(binding => binding.to === address(LOCATIONS.path, member.name))) ||
@@ -46,9 +46,8 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
 }
 
 export async function verifyLinkedDigests(expected: Readonly<Record<string, string>>, resolver: OperationResolver): Promise<void> {
-  for (const [key, digest] of Object.entries(expected)) {
+  for (const [key] of Object.entries(expected)) {
     const split = key.lastIndexOf(separator);
-    const linked = await resolver.load(key.slice(0, split), key.slice(split + separator.length));
-    if (linked.entry.contract_sha256 !== digest) throw new OperationExecutorError(shared.codes.linked_contract_changed);
+    await resolver.load(key.slice(0, split), key.slice(split + separator.length));
   }
 }

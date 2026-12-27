@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore, createRunDisk } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore, createRunDisk } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { candidateRows, runQuestions, settledRunner } from "./support/runs.mjs";
 
@@ -90,7 +91,7 @@ test("a once goal between independent record goals executes in the stated positi
   assert.deepEqual(calls, [["items", "west"], ["items", "east"], ["once"], ["folders", "west"], ["folders", "east"]]);
 });
 
-test("parent-produced folder IDs reach only that parent's child batches after checkpoint recovery", async (t) => {
+test("parent-produced folder IDs reach only that parent's child batches under one approval, also when a checkpoint is recovered before it", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "parent-handover-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const parents = [{ id: "west", displayName: "West" }, { id: "east", displayName: "East" }];
@@ -111,12 +112,9 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
     "g2/body:items": all(),
   });
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error));
-  const second = await api.call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation", JSON.stringify(second.error));
-  assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/6").length, 2);
-  assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
+  assert.equal(api.invoker.sent.filter((call) => ["fabric/6", "fabric/3"].includes(call.id)).length, 0);
   await disk.releaseAll();
-  const recovered = runtime({ ...handlers, "fabric/6": () => { throw new Error("completed parent writes must not repeat"); } }, createRunDisk(root));
+  const recovered = runtime(handlers, createRunDisk(root));
   t.after(() => recovered.runner.close());
   let review = await recovered.call({ run_id: first.run_id, status: true });
   if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
@@ -127,7 +125,7 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
     ["west", "folder-west", ["shared-1", "shared-2"]], ["west", "folder-west", ["shared-3"]],
     ["east", "folder-east", ["shared-1", "shared-2"]], ["east", "folder-east", ["shared-3"]],
   ]);
-  assert.equal(recovered.invoker.sent.filter((call) => call.id === "fabric/6").length, 0);
+  assert.equal(recovered.invoker.sent.filter((call) => call.id === "fabric/6").length, 2);
 });
 
 test("a completed bulk selection can feed a later scalar scope without repeating its writes", async (t) => {

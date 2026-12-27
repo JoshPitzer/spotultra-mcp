@@ -29,7 +29,7 @@ export function createApplicationProvider({ settings, clients, discovery, hosted
     if (entry === undefined) throw refusal(failures.no_factory);
     const deadline = AbortSignal.any([AbortSignal.timeout(settings.upstream_limits.connect_timeout_ms), ...(signal ? [signal] : [])]);
     const ready = await waiting(start(entry), deadline);
-    return { definition: { ...target.definition, endpoint: ready.host.endpoint }, context: target.context, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
+    return { definition: { ...target.definition }, context: target.context, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
   async function rediscovered<T>(target: ResolvedUpstream, run: () => Promise<T>): Promise<T> {
@@ -52,7 +52,6 @@ export function createApplicationProvider({ settings, clients, discovery, hosted
 
   return {
     async listTools(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].listTools(await selectedTarget(target, signal), signal)); },
-    async serverInfo(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].serverInfo?.(await selectedTarget(target, signal), signal)); },
     async serverInstructions(target, signal) { return rediscovered(target, async () => clients[target.definition.kind].serverInstructions?.(await selectedTarget(target, signal), signal)); },
     async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => clients[target.definition.kind].callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
     async close() {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { serverInstructions } from "../dist/server/instructions.js";
+import { offlineInstructions } from "./support/offline-instructions.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const runtime = JSON.parse(await readFile(join(packageRoot, "config", "runtime.json"), "utf8"));
@@ -31,7 +31,7 @@ async function folders(t) {
   await writeFile(join(powerbi, "server.md"), "# powerbi");
   await writeFile(join(powerbi, "ExecuteQuery", "tool.md"), "# execute");
   await writeFile(join(powerbi, "ExecuteQuery", "daxQueries.md"), "# dax");
-  return serverInstructions({ settings: { instructions_files: files }, package_root: join(root, "package"), corpus_root: join(root, "corpus") });
+  return offlineInstructions({ settings: { instructions_files: files }, package_root: join(root, "package"), corpus_root: join(root, "corpus") });
 }
 
 test("a server_id alone returns that server's server.md, with the tool.md of its only tool", async (t) => {
@@ -64,7 +64,7 @@ test("an unknown tool is refused with the server's tools", async (t) => {
 test("an unknown server_id is refused with the servers", async (t) => {
   const call = await folders(t);
   for (const server_id of ["microsoft/nope", "spotultra/../api-operations", undefined]) {
-    await assert.rejects(call(server_id === undefined ? {} : { server_id }), (error) => error.code === "server_unknown" && JSON.stringify(error.details.servers) === JSON.stringify([own, "microsoft/powerbi"]));
+    await assert.rejects(call(server_id === undefined ? { tool: "operation_run" } : { server_id }), (error) => error.code === "server_unknown" && JSON.stringify(error.details.servers) === JSON.stringify([own, "microsoft/powerbi"]));
   }
 });
 
@@ -96,7 +96,7 @@ test("the shipped dimensions page tabulates the dimension names in order, with t
 });
 
 test("the shipped operation_plan lists instructions define every condition form api-operations names in a reply, and the tool page leaves them out", async () => {
-  const formNames = Object.values(JSON.parse(await readFile(new URL("../../servers/api-operations/config/planning/refs.json", import.meta.url), "utf8")).condition_forms);
+  const formNames = ["expressions", "absent", "several_values", "fragment", "bounds", "child_list"];
   const page = await readFile(join(shipped, "operation_plan", "lists" + files.extension), "utf8");
   const tool = await readFile(join(shipped, "operation_plan", files.tool_file + files.extension), "utf8");
   assert.equal(tool.includes("### "), false);

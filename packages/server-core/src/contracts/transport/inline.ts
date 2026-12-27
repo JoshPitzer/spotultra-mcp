@@ -32,13 +32,12 @@ export function loadInlineBinary(
   raw: unknown,
   root: RequestDescriptor,
   required: boolean,
-  membersPresent: boolean,
   effectiveWrite: boolean,
 ): NonNullable<RequestBodySection["inlineBinary"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.inline_binary);
   if (
-    !required || membersPresent || !effectiveWrite ||
+    !required || !effectiveWrite ||
     (root.type !== TYPES.string && root.type !== TYPES.binary) || root.format !== shared.formats.names.binary ||
     requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
     requireString(raw, KEYS.input_encoding) !== BASE64
@@ -57,13 +56,12 @@ export function loadInlineMultipartFile(
   raw: unknown,
   root: RequestDescriptor,
   required: boolean,
-  membersPresent: boolean,
   effectiveWrite: boolean,
 ): NonNullable<RequestBodySection["inlineMultipartFile"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.inline_multipart_file);
   if (
-    !required || membersPresent || !effectiveWrite ||
+    !required || !effectiveWrite ||
     root.type !== TYPES.string || root.format !== shared.formats.names.binary ||
     requireString(raw, KEYS.part_name) !== PART_NAME ||
     requireString(raw, KEYS.content_type) !== OCTET_STREAM ||

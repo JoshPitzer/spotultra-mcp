@@ -1,5 +1,7 @@
 import type { CredentialProvider, JsonObject } from "@spotultra/gateway-core";
 
+export type AuthenticationMode = "own-app" | "azure-cli";
+
 export interface AuthenticationSettings {
   readonly authority_origin: string;
   readonly alternative_client_id: string;
@@ -14,6 +16,12 @@ export interface AuthenticationSettings {
     readonly metadata_max_bytes: number;
   };
   readonly browser: Readonly<Record<string, { readonly command: string; readonly arguments: readonly string[] }>>;
+  readonly azure_cli: {
+    readonly commands: Readonly<Record<string, readonly (readonly string[])[]>> & { readonly default: readonly (readonly string[])[] };
+    readonly max_output_bytes: number;
+    readonly refresh_margin_ms: number;
+    readonly missing_messages: readonly string[];
+  };
   readonly token_timeout_ms: number;
   readonly silent_acquire_attempts: number;
   readonly application: { readonly credential_max_bytes: number };
@@ -27,7 +35,7 @@ export interface AuthenticationInput {
   readonly home: string;
   readonly tenant_id?: string;
   readonly client_id?: string;
-  readonly mode: "own-app" | "microsoft-cli";
+  readonly mode: AuthenticationMode;
   readonly settings: AuthenticationSettings;
   readonly consent_scopes?: readonly string[];
 }
@@ -39,12 +47,12 @@ export interface LoginOptions {
 
 export interface Authentication extends CredentialProvider {
   context(signal?: AbortSignal): Promise<AuthenticationContext>;
-  login(options?: LoginOptions): Promise<JsonObject>;
+  login(options: LoginOptions): Promise<JsonObject>;
   status(): Promise<JsonObject>;
   logout(): Promise<JsonObject>;
   granted(resource: string): readonly string[] | undefined;
   optional(): Promise<Readonly<Record<string, readonly string[]>>>;
-  inspect(scopes: readonly string[], signal?: AbortSignal): Promise<Inspection>;
+  inspect(scopes: readonly string[]): Promise<Inspection>;
 }
 
 export type MicrosoftFailure = {

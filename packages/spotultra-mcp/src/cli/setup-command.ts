@@ -7,8 +7,8 @@ import { registeredLauncher } from "../data/cli-registration.js";
 import { dataConfig } from "../data/config.js";
 import { setupCorpus } from "../data/corpus.js";
 import { relocate } from "../presentation/relocation.js";
-import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
-import { dataSourceLabel } from "../data/status.js";
+import { setupDataDirectory } from "../data/setup.js";
+import { setupLocation } from "../data/setup-location.js";
 import { findLongPathRisk } from "../data/long-paths.js";
 import { localSystem } from "../data/system.js";
 import { findSyncFolder, syncFolderAllowed } from "../data/sync-notice.js";
@@ -28,17 +28,16 @@ interface SetupOutcome {
 
 export async function setupCommand(configuration: ApplicationConfiguration, arguments_: Arguments, program: string): Promise<SetupOutcome> {
   const settings = configuration.settings;
-  const source = dataSourceLabel(configuration);
-  if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages, program);
+  const location = await setupLocation(configuration, arguments_.relocation, program);
   privateJsonEncoding();
   const launcher = programFor(configuration);
-  const notice = { data_root: configuration.data_home, program: launcher, flags: settings.cli.flags };
+  const notice = { data_root: location.root, program: launcher, flags: settings.cli.flags };
   const finding = await findSyncFolder(notice);
   if (finding !== undefined && !syncFolderAllowed(arguments_.allow_sync_folder)) throw syncFolderRefusal(finding, notice, localSystem.platform);
   const cli = await registeredLauncher(configuration);
   const relocation = await relocate({
     from: await recordedDataRoot(configuration),
-    to: configuration.data_home,
+    to: location.root,
     record: configuration.data_location_path,
     program: launcher,
     choice: arguments_.relocation,
@@ -48,8 +47,8 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
     ...(cli === undefined ? {} : { cli }),
   });
   const reply = await setupDataDirectory({
-    root: configuration.data_home,
-    source,
+    root: location.root,
+    source: location.chosen_with,
     settings: settings.data,
     messages: settings.data_messages,
     servers: Object.keys(settings.authored_servers),
@@ -61,15 +60,13 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
   const corpus = await setupCorpus({
     data_root: reply.data_root,
     directory: settings.data.corpus_directory,
-    ...(configuration.corpus_repository === undefined ? {} : { repository: configuration.corpus_repository }),
-    repository_explicit: configuration.corpus_repository_explicit,
-    ...(configuration.corpus_ref === undefined ? {} : { ref: configuration.corpus_ref }),
+    ...(configuration.corpus_version === undefined ? {} : { version: configuration.corpus_version }),
     update: arguments_.update_corpus,
     program: launcher,
     settings: settings.corpus,
-    inspector: corpusInspector(configuration.settings),
+    inspector: corpusInspector,
   }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
-  const complete = corpus.error === undefined && [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
+  const complete = [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
   return {
     complete,
     reply: {
@@ -77,7 +74,7 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
       servers: [...reply.servers],
       setup_complete: complete,
       setup_state: complete ? dataConfig.corpus.setup_states.complete : dataConfig.corpus.setup_states.partial,
-      source,
+      source: location.source,
       recorded_in: configuration.data_location_path,
       ...(relocation.moved === undefined ? {} : { moved: relocation.moved }),
       ...(relocation.previous_data_root === undefined ? {} : { previous_data_root: relocation.previous_data_root }),

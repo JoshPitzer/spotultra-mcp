@@ -11,14 +11,14 @@ interface OperationalStatusOptions {
   readonly authenticate: (configuration: ApplicationConfiguration) => Authentication;
   readonly corpus: {
     readonly available: (configuration: ApplicationConfiguration) => Promise<boolean>;
-    readonly commit: (configuration: ApplicationConfiguration) => Promise<string | null>;
+    readonly version: (configuration: ApplicationConfiguration) => Promise<string | null>;
     readonly inspector: CorpusInspector;
   };
 }
 
 export async function createOperationalStatus(options: OperationalStatusOptions): Promise<() => Promise<JsonObject>> {
   async function restartKey(configuration: ApplicationConfiguration, signIn: JsonObject): Promise<string> {
-    return JSON.stringify([configuration.authentication, configuration.data_home ?? null, configuration.corpus_root ?? null, await options.corpus.available(configuration), await options.corpus.commit(configuration), signIn.account_selected ?? null, signIn.account ?? null]);
+    return JSON.stringify([configuration.authentication, configuration.data_home ?? null, configuration.corpus_root ?? null, await options.corpus.available(configuration), await options.corpus.version(configuration), signIn.account_selected ?? null, signIn.account ?? null]);
   }
 
   const startedWith = await restartKey(options.initial.configuration, options.initial.authentication);

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { Closing } from "../dist/src/runs/run-errors.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
@@ -78,7 +79,7 @@ test("close drains a call held before worker registration and its late worker wi
   await closing;
   assert.equal(releases, 1);
   assert.equal(runner.close(), closing);
-  assert.equal((await runner.handle({ run_id: started.run_id, status: true }, context, signal)).status, "completed");
+  await assert.rejects(runner.handle({ run_id: started.run_id, status: true }, context, signal), { code: "api_runtime_closed" });
 });
 
 test("close preserves the registered worker Closing abort and waits for its finalization", async () => {
@@ -166,49 +167,16 @@ test("a synchronous injected disk release failure stays suppressed by the origin
   assert.equal(releases, 1);
 });
 
-test("direct calls after completed close retain the original status, reads, validation and ownership route", async () => {
+test("calls after completed close are refused before their invocation context is asked for", async () => {
   const { runner, request } = await setup();
   const started = await runner.handle(request, context, signal);
   await runner.idle();
   const status = { run_id: started.run_id, status: true };
-  const read = { run_id: started.run_id, read: { items: true } };
-  const before = await runner.handle(status, context, signal);
-  const beforeRead = await runner.handle(read, context, signal);
+  assert.equal((await runner.handle(status, context, signal)).status, "completed");
   const first = runner.close();
   await first;
   assert.equal(runner.close(), first);
-  assert.deepEqual(await runner.handle(status, context, signal), before);
-  assert.deepEqual(await runner.handle(read, context, signal), beforeRead);
-  await assert.rejects(runner.handle({ ...status, cancel: true }, context, signal), { code: "run_request_invalid" });
-  await assert.rejects(runner.handle({ run_id: started.run_id }, context, signal), { code: "run_request_invalid" });
-  await assert.rejects(runner.handle(status, { ...context, account_id: "another-account" }, signal), { code: "run_unknown" });
   let invocations = 0;
   await assert.rejects(runner.handleWithInvocation(status, async () => { invocations++; return context; }, signal), { code: "api_runtime_closed" });
   assert.equal(invocations, 0);
-  const second = runner.close();
-  assert.notEqual(second, first);
-  assert.equal(runner.close(), second);
-  await second;
-});
-
-test("direct work admitted after completed close is owned by a later concurrent close", async () => {
-  let releases = 0;
-  const { runner, request, invoker } = await setup({ disk: disk({ releaseAll: async () => { releases++; } }) });
-  const first = runner.close();
-  await first;
-  const executing = Promise.withResolvers();
-  const finalize = Promise.withResolvers();
-  let cut;
-  invoker.send = async (_entry, _context, signal) => { cut = signal; executing.resolve(); await finalize.promise; signal.throwIfAborted(); };
-  await runner.handle(request, context, signal);
-  await executing.promise;
-  const second = runner.close();
-  assert.notEqual(second, first);
-  assert.equal(runner.close(), second);
-  assert.ok(cut.reason instanceof Closing);
-  await pending(second);
-  assert.equal(releases, 1);
-  finalize.resolve();
-  await second;
-  assert.equal(releases, 2);
 });

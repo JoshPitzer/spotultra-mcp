@@ -7,7 +7,7 @@ import test from "node:test";
 import { catalogConfig } from "@spotultra/server-core";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { writeFixtureOperation, writeCorpusFile as write, writeDimensionLabels } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
 

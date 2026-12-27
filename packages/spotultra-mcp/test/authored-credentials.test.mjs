@@ -6,7 +6,7 @@ import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { cliServer } from "@spotultra/server-cli";
 import { createAuthoredCredentialAdapter } from "../dist/credentials/authored.js";
 import { authoredInput } from "../dist/composition/authored.js";
-import { serverDataPaths } from "../dist/data/setup.js";
+import { availableDataPaths } from "../dist/data/setup.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const failures = settings.authored_composition.errors;
@@ -24,7 +24,7 @@ function setup() {
     entry_path: "/program/cli.mjs",
     authentication: { directory_lookup: ["users"] },
     lookup_kinds: { users: ["User.ReadBasic.All"], groups: ["GroupMember.Read.All"] },
-    sign_in: { consent_scopes: ["consent"], settings: { resources: { [directory]: {} } } },
+    sign_in: { settings: { resources: { [directory]: {} } } },
   };
   const authentication = {
     async context(signal) { calls.push(["context", signal]); return identity; },
@@ -139,12 +139,8 @@ test("an absent application context still attempts acquisition and translates it
   assert.deepEqual(calls.map(([name]) => name), ["context", "application-context", "application"]);
 });
 
-test("grants are unavailable without consent or with another account or tenant", async () => {
-  const { credentials, configuration, authentication, calls } = setup();
-  configuration.sign_in.consent_scopes = [];
-  assert.equal(await credentials.granted(resource, identity), undefined);
-  assert.deepEqual(calls, []);
-  configuration.sign_in.consent_scopes = ["consent"];
+test("grants are unavailable with another account or tenant", async () => {
+  const { credentials, authentication, calls } = setup();
   for (const field of ["account_id", "tenant_id"]) {
     authentication.context = async () => { calls.push(["context"]); return { ...identity, [field]: "different" }; };
     assert.equal(await credentials.granted(resource, identity), undefined);
@@ -189,7 +185,7 @@ test("error translation stays at the existing boundaries for grants, optional sc
 
 test("composition passes compatible adapter interfaces to both authored server packages", async () => {
   const { adapter } = setup();
-  const paths = serverDataPaths(process.cwd(), "server", settings.data);
+  const paths = await availableDataPaths(process.cwd(), "server", settings.data);
   const upstreamTools = { call: async () => ({}) };
   for (const server of [apiOperationsServer, cliServer]) {
     const credentials = adapter.credentialsFor(server);

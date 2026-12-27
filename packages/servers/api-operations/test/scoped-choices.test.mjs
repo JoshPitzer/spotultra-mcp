@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -13,6 +13,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { settledRun } from "./support/runs.mjs";
 import { formOf, inputEntries, optionalEntries, rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -245,10 +246,10 @@ test("under the on-premises branch the scoped choice asks for none of its member
   const pending = await run({ ...request });
   assert.equal((await run({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "completed");
   assert.deepEqual(sent, [{ connectivityType: "OnPremisesGateway", gatewayId: "g-1", credentialDetails: { credentials: { credentialType: "Basic", values: gateway[credential("values")] } } }]);
-  assert.equal((await refusal(plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", ...gateway })))).code, "answer_branch_conflict");
+  assert.ok(refusedAs("g1/body:credentialDetails.credentials.username", "the answers choose more than one branch where only one may be chosen")(await refusal(plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", ...gateway })))));
   const choice = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
   choice.answers[`g1/choice:body:${credentials}`] = { branch: "Basic" };
-  assert.equal((await refusal(plan(choice))).code, "answer_ref_unknown");
+  assert.ok(refusedAs("g1/choice:body:credentialDetails.credentials", "no input in this plan has this ref")(await refusal(plan(choice))));
 });
 
 test("a scoped choice waits while the enclosing discriminator is not chosen", async (t) => {
@@ -276,14 +277,14 @@ test("a schedule's occurrence choice applies only under the Monthly type, where 
   const outside = await plan(goal("fabric/72", daily));
   assert.deepEqual([outside.questions, outside.runnable], [undefined, true]);
   assert.deepEqual(states(await build(goal("fabric/72", daily)), [occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]), notChosen([occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]));
-  assert.equal((await refusal(plan(goal("fabric/72", { ...daily, [occurrence("dayOfMonth")]: 3 })))).code, "answer_branch_conflict");
-  assert.equal((await refusal(plan(goal("fabric/72", { ...daily, [occurrence("occurrenceType")]: "DayOfMonth" })))).code, "answer_branch_conflict");
+  assert.ok(refusedAs("g1/body:configuration.occurrence.dayOfMonth", "the answers choose more than one branch where only one may be chosen")(await refusal(plan(goal("fabric/72", { ...daily, [occurrence("dayOfMonth")]: 3 })))));
+  assert.ok(refusedAs("g1/body:configuration.occurrence.occurrenceType", "the answers choose more than one branch where only one may be chosen")(await refusal(plan(goal("fabric/72", { ...daily, [occurrence("occurrenceType")]: "DayOfMonth" })))));
   assert.deepEqual(asked(await plan(goal("fabric/72", { ...start, "configuration.type": "Cron" }))), ["g1/body:configuration.interval"]);
   assert.deepEqual(asked(await plan(goal("fabric/72", start))), ["g1/choice:body:configuration"]);
   assert.equal(states(await build(goal("fabric/72", start)), [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
 });
 
-test("inputs leaves out the members of a decided choice's other branches, and optional lists a choice not yet open once, with its branches, every member that opens it and the notice for the secrets it opens", async (t) => {
+test("inputs leaves out the members of a decided choice's other branches, and optional lists a choice not yet open once, with its branches and every member that opens it", async (t) => {
   const { plan, build } = await setup(t);
   const members = credentialType.branches.flatMap((branch) => branch.members);
   const open = await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }));
@@ -300,7 +301,7 @@ test("inputs leaves out the members of a decided choice's other branches, and op
   assert.deepEqual(rowsOf(shown.branch).map((row) => row.branch), credentialType.branches.map((branch) => branch.value));
   assert.deepEqual([shown.members, shown.opened_by], [members.map((name) => `g1/body:${name}`), `g1/body:${credential("credentialType")}`]);
   assert.deepEqual(optionalType[reply.secret_inputs], notice);
-  assert.deepEqual(unopened(await build(goal("fabric/78", { connectivityType: "ShareableCloud" }))), [{ ref: `g1/choice:body:${credentials}`, kind: "choice", selected_by: `body:${credential("credentialType")}`, [reply.secret_inputs]: notice, branches: credentialType.branches.map((branch) => branch.value), members: members.map((name) => `body:${name}`) }]);
+  assert.deepEqual(unopened(await build(goal("fabric/78", { connectivityType: "ShareableCloud" }))), [{ ref: `g1/choice:body:${credentials}`, kind: "choice", selected_by: `body:${credential("credentialType")}`, branches: credentialType.branches.map((branch) => branch.value), members: members.map((name) => `body:${name}`) }]);
   const branched = goal("fabric/78", { connectivityType: "ShareableCloud" });
   branched.answers[`g1/choice:body:${credentials}`] = { branch: "Basic" };
   assert.deepEqual(asked(await plan(branched)), [`g1/body:${credential("username")}`]);

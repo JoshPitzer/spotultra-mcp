@@ -30,6 +30,11 @@ export function memberForms({ ask, answer_forms }: Question): MemberForms {
   return { ask, answer_forms };
 }
 
+export function groupRefs(question: Question): readonly string[] {
+  const listed = question.answer_forms.one_of;
+  return Array.isArray(listed) ? listed.map(String) : [];
+}
+
 export function choiceMembers(question: Question): readonly string[] {
   const branches = question.answer_forms.branch;
   return question.kind !== questionKinds.choice || !Array.isArray(branches) ? [] : branches.flatMap(branchMembers);

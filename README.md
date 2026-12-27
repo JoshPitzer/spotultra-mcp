@@ -87,11 +87,11 @@ Microsoft also offers Fabric IQ at a second address, plus per-item Warehouse and
 
 - **Register once.** One local server in Codex or Claude Code reaches Microsoft's hosted servers for Fabric, Power BI (querying, model authoring and Fabric IQ discovery), Warehouse and Lakehouse SQL, Eventhouse KQL, Activator, Data Agents, Operations Agents, Ontologies and Microsoft Learn.
 - **No setup per item.** Microsoft gives each Activator item, agent and ontology its own server address. Your assistant looks up the workspace and item IDs itself and reaches any of them, with nothing to configure.
-- **One sign-in.** You sign in once in your browser, usually through an app registration in your own tenant. That covers Fabric, Power BI, OneLake storage and SQL, plus an optional directory lookup. Your assistant client never has to handle Microsoft sign-in itself. Tokens are kept in the macOS Keychain or Windows' protected per-user storage, never in your assistant's context.
+- **One sign-in.** By default SpotUltra uses the Azure CLI sign-in on your computer, or you can sign in through an app registration in your own tenant. That covers Fabric, Power BI, OneLake storage and SQL, plus an optional directory lookup. Your assistant client never has to handle Microsoft sign-in itself. Tokens never enter your assistant's context: with the Azure CLI sign-in SpotUltra keeps them in memory, and with your own app they are kept in the macOS Keychain or Windows' protected per-user storage.
 
 ### Careful with your tenant
 
-- Before anything changes, a planned job stops with one confirmation that lists every write and its target by name. It runs only after you agree.
+- Before anything changes, a planned job stops with one confirmation that lists every write and its target by name. An ID that does not exist yet is shown by the step that will return it. The job runs only after you agree, and asks again only for a write whose target has to be looked up after an earlier write.
 - A single change is prepared as an exact request for you to review, then sent once.
 - If a change's outcome is unclear, SpotUltra won't send the same request again unless you explicitly agree to the repeat.
 - Large content, such as a report or notebook definition, moves from one operation to the next without passing through the chat.
@@ -125,7 +125,7 @@ Microsoft also offers Fabric IQ at a second address, plus per-item Warehouse and
 | --- | --- | --- |
 | **SpotUltra MCP** | Signs in to Microsoft and runs your assistant's work in Fabric, Power BI and OneLake: discovery, queries, changes, plans and bulk runs. | npm `spotultra-mcp` |
 | **[SpotUltra CLI](https://github.com/JoshPitzer/spotultra-cli)** | Builds Power BI semantic models and interactive reports from a business requirement and its source documentation, and deploys them through the MCP. | PyPI `spotultra` |
-| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's guides, templates and rules. | Installed by the MCP |
+| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's guides, templates and rules. | npm `spotultra-corpus`, installed by the MCP |
 
 The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses the MCP, and both work from the same `spotultra-data` folder on your computer.
 
@@ -133,19 +133,19 @@ The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses 
 
 1. Go to [Try SpotUltra](https://www.spotultra.com/try-now/) and copy the installation request.
 2. Paste it into Codex or Claude Code.
-3. Your assistant checks prerequisites, installs SpotUltra MCP and CLI, and walks you through each choice: where your data folder goes, which Microsoft account and organization to use, and the browser sign-in. It then checks that the connection works.
+3. Your assistant checks prerequisites, installs SpotUltra MCP and CLI, and sets up your data folder, and walks you through each choice: which Microsoft account and organization to use, and the browser sign-in. It then checks that the connection works.
 
 **You'll need:**
 
 - Codex or Claude Code on macOS or Windows, allowed to run commands and local MCP servers.
 - A Microsoft work or school account with access to Fabric or Power BI. Your organization may need an administrator to approve the sign-in app's permissions, and Power BI's MCP servers need their tenant setting turned on.
-- Node.js 26, npm 11 and Git. Your assistant checks for these and, with your approval, installs any that are missing.
+- Node.js 26 and npm 11. Your assistant checks for these and, with your approval, installs any that are missing.
 
 **Already installed?** Ask your assistant to call `spotultra_status`. It reports whether SpotUltra is ready and, if not, exactly what's left to do. To update, return to [Try SpotUltra](https://www.spotultra.com/try-now/) and ask your assistant to update your existing installation.
 
 ## Your data
 
-You choose where SpotUltra keeps its `spotultra-data` folder. It holds the operations corpus, the results your assistant downloads, files you want to send to Microsoft services, and the CLI's catalog. Requests go to Microsoft services. Tool replies can contain your tenant's data, and your assistant client's own settings decide how its model handles them. The [privacy policy](https://github.com/JoshPitzer/spotultra-mcp/blob/main/PRIVACY.md) has the details.
+SpotUltra keeps its files in one local folder in your home folder: `~/SpotUltra/spotultra-data` on macOS or `%USERPROFILE%\SpotUltra\spotultra-data` on Windows. Tell your assistant if you want it somewhere else. It holds the operations corpus, the results your assistant downloads, files you want to send to Microsoft services, and the CLI's catalog. Requests go to Microsoft services. Tool replies can contain your tenant's data, and your assistant client's own settings decide how its model handles them. The [privacy policy](https://github.com/JoshPitzer/spotultra-mcp/blob/main/PRIVACY.md) has the details.
 
 ## Documentation
 

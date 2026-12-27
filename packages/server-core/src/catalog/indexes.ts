@@ -1,4 +1,3 @@
-import type { JsonObject } from "../shared/json.js";
 import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { catalogConfig } from "./config.js";

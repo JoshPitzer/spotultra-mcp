@@ -38,7 +38,7 @@ async function writeAll(handle: FileHandle, bytes: Uint8Array): Promise<void> {
 }
 
 async function stream(path: string, request: DownloadRequest, signal?: AbortSignal): Promise<{ readonly sha256: string; readonly bytes: number }> {
-  const handle = await open(path, exclusive, request.owner_only ? constants.S_IRUSR | constants.S_IWUSR : undefined);
+  const handle = await open(path, exclusive);
   const digest = runningDigest();
   let bytes = 0;
   try {

@@ -1,11 +1,15 @@
 {
   "documents": {
     "operation": "operation-contract-value-source",
-    "rules": "operation-contract-value-source-rules"
+    "rules": "operation-contract-value-source-rules",
+    "definition": "item-definition",
+    "described_part": "item-definition-part"
   },
   "root_shapes": {
     "operation": "document",
-    "rules": "rules"
+    "rules": "rules",
+    "definition": "item_definition",
+    "described_part": "item_described_part"
   },
   "type_separator": ":",
   "minimum_items": 2,
@@ -57,6 +61,18 @@
     },
     "url_scheme": {
       "source": "^[a-z][a-z0-9+.-]*$",
+      "flags": "u"
+    },
+    "part_path": {
+      "source": "^(?!.*(?:^|/)\\.{0,2}(?:/|$))(?:[^{}]|\\{[^{}/]+\\})+$",
+      "flags": "u"
+    },
+    "root_type": {
+      "source": "^array$",
+      "flags": "u"
+    },
+    "case": {
+      "source": "^(?:create|update)$",
       "flags": "u"
     },
     "non_empty": {
@@ -200,6 +216,10 @@
       "required": {
         "input": "pattern:request_address",
         "handed_over_by": "list:object:content_hand_over"
+      },
+      "optional": {
+        "definition_ref": "positive",
+        "replaces": "constant:true"
       }
     },
     "content_hand_over": {
@@ -261,6 +281,7 @@
       },
       "optional": {
         "reason": "text",
+        "alone": "distinct:scalar",
         "meanings": "map:list:text",
         "if_omitted": "object:if_omitted"
       },
@@ -1163,6 +1184,73 @@
         "unit": "text",
         "semantics": "text",
         "precision": "text"
+      }
+    },
+    "item_definition": {
+      "required": {
+        "document": "text",
+        "id": "integer",
+        "parts": "list:object:item_part"
+      },
+      "optional": {
+        "note": "text",
+        "on_create": "text",
+        "on_update": "text",
+        "placeholders": "list:object:item_placeholder"
+      }
+    },
+    "item_part": {
+      "required": {
+        "path": "pattern:part_path"
+      },
+      "optional": {
+        "required": "boolean",
+        "required_on": "pattern:case",
+        "described": "boolean",
+        "for_file_name_in": "text",
+        "formats": "distinct:text",
+        "note": "text",
+        "on_create": "text",
+        "on_update": "text"
+      }
+    },
+    "item_placeholder": {
+      "required": {
+        "name": "text"
+      },
+      "optional": {
+        "pattern": "text",
+        "refused_extensions": "distinct:text",
+        "note": "text"
+      }
+    },
+    "item_described_part": {
+      "required": {
+        "document": "text",
+        "id": "integer",
+        "members": "list:object:item_member"
+      },
+      "optional": {
+        "type": "pattern:root_type",
+        "note": "text",
+        "on_create": "text",
+        "on_update": "text"
+      }
+    },
+    "item_member": {
+      "required": {
+        "name": "text",
+        "type": "text"
+      },
+      "optional": {
+        "required": "boolean",
+        "required_on": "pattern:case",
+        "items": "text",
+        "values": "distinct:scalar",
+        "note": "text",
+        "on_create": "text",
+        "on_update": "text",
+        "members": "list:object:item_member"
       }
     }
   }

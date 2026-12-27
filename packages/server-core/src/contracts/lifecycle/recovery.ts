@@ -6,12 +6,12 @@ import { fail } from "../validation/errors.js";
 
 const pathPrefix = locationPrefix(LOCATIONS.path);
 
-export function compileRecovery(variants: readonly ResponseVariant[], paths: RequestSection | null, method: OperationMethod, explicitRead: boolean): LoadedOperationContract["recovery"] {
+export function compileRecovery(variants: readonly ResponseVariant[], paths: RequestSection | null, method: OperationMethod): LoadedOperationContract["recovery"] {
   for (const { status, lifecycle, headers } of variants) {
     if (!("read" in lifecycle) || lifecycle.reads) continue;
     const read = lifecycle.read;
     if (!read.recoverUncertainWrite) continue;
-    if (explicitRead || shared.http.read_methods.includes(method) || !read.target || read.initial || read.match || read.result ||
+    if (shared.http.read_methods.includes(method) || read.initial || read.match ||
         !read.completion.path.startsWith(RESPONSE_PREFIX)) fail();
     const scope = paths?.members ?? [];
     const handle = read.bindings.find(binding => binding.from.startsWith(RESPONSE_HEADER_PREFIX));

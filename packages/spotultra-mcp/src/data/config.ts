@@ -1,7 +1,7 @@
 import corpus from "../../config/data/corpus.json" with { type: "json" };
 import diagnostics from "../../config/data/diagnostics.json" with { type: "json" };
 import errors from "../../config/data/errors.json" with { type: "json" };
-import git from "../../config/data/git.json" with { type: "json" };
+import npm from "../../config/data/npm.json" with { type: "json" };
 import longPaths from "../../config/data/long-paths.json" with { type: "json" };
 import processSettings from "../../config/data/process.json" with { type: "json" };
 import setup from "../../config/data/setup.json" with { type: "json" };
@@ -13,4 +13,4 @@ import system from "../../config/data/system.json" with { type: "json" };
 import tenant from "../../config/data/tenant.json" with { type: "json" };
 import userAccess from "../../config/data/user-access.json" with { type: "json" };
 
-export const dataConfig = { corpus, diagnostics, errors, git, long_paths: longPaths, process: processSettings, relocation, setup, spool, status, sync_folders: syncFolders, system, tenant, user_access: userAccess };
+export const dataConfig = { corpus, diagnostics, errors, long_paths: longPaths, npm, process: processSettings, relocation, setup, spool, status, sync_folders: syncFolders, system, tenant, user_access: userAccess };

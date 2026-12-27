@@ -13,7 +13,6 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 
 const { errors } = planningConfig;
 const reasons = errors.reasons;
-const answered = { answered: true } as const;
 
 export type PersonOptions = PersonPrompt & Partial<LookupAdvice>;
 
@@ -42,7 +41,7 @@ export class PersonBindings {
     if (answer !== undefined) {
       if (answer.from_record !== undefined) {
         this.ports.relations.deferFromRecord({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
-        this.ports.registry.record(baseInput(context, member, required, states.from_record, { binding: { kind: bindings.from_record, set: answer.from_record.set, member: answer.from_record.member }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.from_record, { binding: { kind: bindings.from_record, set: answer.from_record.set, member: answer.from_record.member } }));
         return;
       }
       if (answer.set !== undefined) {
@@ -50,17 +49,17 @@ export class PersonBindings {
         if (selectedSet(named) || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
         const chosen = { ref: key, step: context.key, fills: false };
         this.ports.sets.select(chosen);
-        this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named } }));
         return;
       }
       if (answer.files !== undefined) {
         if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, files: this.ports.filled(key) ?? answer.files.map(({ path }) => ({ path })) }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, files: this.ports.filled(key) ?? answer.files.map(({ path }) => ({ path })) } }));
         return;
       }
       if (answer.file !== undefined) {
         if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, ...this.ports.filled(key)?.[0] ?? { path: answer.file.path } }, ...answered }));
+        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, ...this.ports.filled(key)?.[0] ?? { path: answer.file.path } } }));
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -68,7 +67,7 @@ export class PersonBindings {
       checkStated(context, member, key, answer.value, stated, exact, options.remedy);
       checkStatedElements(context, member, key, answer.value, options.remedy);
       checkEncoded(member, key, answer.value, (other) => this.ports.answers.answer(ref(context.key, other))?.value);
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, options) }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...uncheckedInput(member, options) }));
       return;
     }
     if (member[KEYS.qualifies] !== undefined) this.ports.relations.deferQualifier({ ref: key, context, member, prompt: options });

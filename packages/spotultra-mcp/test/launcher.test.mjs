@@ -18,19 +18,19 @@ const node = settings.onboarding.server.command;
 const withCommand = (command) => ({ ...settings, onboarding: { ...settings.onboarding, server: { ...settings.onboarding.server, command } } });
 
 const cases = [
-  ["darwin", "/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} /usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
-  ["darwin", "/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} '/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
-  ["darwin", "/Users/Pat O'Neil/lib/cli.mjs", `${node} '/Users/Pat O'\\''Neil/lib/cli.mjs'`],
-  ["linux", "/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} /home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
-  ["linux", "/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs", `${node} '/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
-  ["win32", "C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `${node} C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs`],
-  ["win32", "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `${node} "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs"`],
-  ["win32", "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs", `${node} "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs"`],
+  ["darwin", "/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `/usr/local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
+  ["darwin", "/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs", `'/Users/First Last/.npm-global/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
+  ["darwin", "/Users/Pat O'Neil/lib/cli.mjs", `'/Users/Pat O'\\''Neil/lib/cli.mjs'`],
+  ["linux", "/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs", `/home/first/.local/lib/node_modules/spotultra-mcp/dist/cli.mjs`],
+  ["linux", "/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs", `'/home/first last/lib/node_modules/spotultra-mcp/dist/cli.mjs'`],
+  ["win32", "C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `C:\\Users\\First\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs`],
+  ["win32", "C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs", `"C:\\Users\\First Last\\AppData\\Roaming\\npm\\node_modules\\spotultra-mcp\\dist\\cli.mjs"`],
+  ["win32", "C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs", `"C:\\Program Files (x86)\\spotultra-mcp\\dist\\cli.mjs"`],
 ];
 
 for (const [platform, entry, expected] of cases) {
-  test(`the ${platform} launcher for ${entry} is ${expected}`, () => {
-    assert.equal(launcherFor(settings, entry, platform), expected);
+  test(`the ${platform} argument for ${entry} is ${expected}`, () => {
+    assert.equal(quoteArgument(entry, platform), expected);
   });
 }
 
@@ -110,7 +110,7 @@ test("the app check pipe printed from an install path with spaces runs as printe
 });
 
 const spaced = join(fileURLToPath(packageRoot), "First Last's data");
-const configuration = { settings, entry_path: "/opt/cli.mjs", data_home: spaced, corpus_repository: settings.corpus.repository };
+const configuration = { settings, entry_path: "/opt/cli.mjs", data_home: spaced };
 
 test("the data home in a printed setup command is quoted for the shell", () => {
   assert.notEqual(quoteArgument(spaced), spaced);
@@ -120,11 +120,11 @@ test("the data home in a printed setup command is quoted for the shell", () => {
   assert.ok(status.next_step.includes(`folder ${spaced} no longer exists`), status.next_step);
 });
 
-test("a data home without spaces and the placeholder for a missing one print as before", () => {
+test("a data home without spaces prints unquoted, and a missing one is left for setup to choose", () => {
   const plain = { ...configuration, data_home: "/opt/spotultra" };
   assert.ok(corpusInstallStep(plain, "spotultra-mcp").includes("setup --data-home /opt/spotultra "));
-  const unset = { ...configuration, data_home: undefined, corpus_repository: undefined };
-  assert.ok(corpusInstallStep(unset, "spotultra-mcp").includes(`setup --data-home ${settings.corpus.messages.placeholder_data_home} `));
+  const unset = { ...configuration, data_home: undefined };
+  assert.match(corpusInstallStep(unset, "spotultra-mcp"), /spotultra-mcp setup sets it up/u);
 });
 
 test("a quoted path reaches the program as one unchanged argument", async () => {

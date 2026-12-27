@@ -15,10 +15,14 @@ function field(context: ContractValidationContext, value: unknown): string {
   return name;
 }
 
-function validateRun(context: ContractValidationContext, job: Record<string, unknown>): void {
+type InputResolver = (address: string) => boolean;
+
+function validateRun(context: ContractValidationContext, job: Record<string, unknown>, resolves: InputResolver): void {
   requireClosedKeys(job, CLOSED_KEYS.job_run);
-  const { job_types, execution } = job;
-  if (!isPlainJsonObject(job_types) || !isPlainJsonObject(execution)) fail();
+  const { job_types, inputs, execution } = job;
+  if (!isPlainJsonObject(job_types) || !isPlainJsonObject(inputs) || !isPlainJsonObject(execution)) fail();
+  requireClosedKeys(inputs, CLOSED_KEYS.job_inputs);
+  if (!Object.values(inputs).every((input) => typeof input === "string" && resolves(input))) fail();
   requireClosedKeys(execution, CLOSED_KEYS.job_execution);
   field(context, execution.parameters);
   if (field(context, execution.type) === field(context, execution.value)) fail();
@@ -36,13 +40,13 @@ function validateRun(context: ContractValidationContext, job: Record<string, unk
   }
 }
 
-export function validateJob(context: ContractValidationContext, document: Readonly<Record<string, unknown>>, method: OperationMethod): void {
+export function validateJob(context: ContractValidationContext, document: Readonly<Record<string, unknown>>, method: OperationMethod, resolves: InputResolver): void {
   const job = document[KEYS.job];
   if (job === undefined) return;
   if (!isPlainJsonObject(job) || document[KEYS.refresh] !== undefined || document[KEYS.lifecycle_tracking] !== undefined) fail();
   if (job.role === roles.run) {
     if (method !== shared.http.methods.post) fail();
-    validateRun(context, job);
+    validateRun(context, job, resolves);
     return;
   }
   if (method !== shared.http.methods.get) fail();

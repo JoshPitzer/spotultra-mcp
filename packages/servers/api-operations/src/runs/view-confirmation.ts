@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, fileFills, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, fileFills, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -8,10 +8,12 @@ import { filesIn } from "./file-evidence.js";
 import { linkedOrigin, listedIn, poolMembers, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
+import { pendingReference } from "./sealed-request.js";
 import { excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
 import type { PendingWrite, ReviewedWrite, Selection } from "./types.js";
 
-const { limits, members, texts } = runsConfig;
+const { codes, limits, members, texts } = runsConfig;
+const { outcomes } = codes;
 const effects = catalogConfig.effects;
 const sections = members.sections;
 const columns = members.tables;
@@ -36,16 +38,22 @@ function acceptedOutside(run: RunView): JsonObject {
   return shown.length ? { accepted_outside_list: json(shown), ...(shown.length < accepted.length ? { accepted_outside_list_count: accepted.length } : {}) } : {};
 }
 
-function filledBy(run: RunView, steps: ReadonlySet<string>): JsonObject {
+function awaitedReads(run: RunView): string[] {
+  const items = [...run.once === undefined ? [] : [run.once], ...run.items ?? []];
+  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && items.some((item) => item.steps.get(step.key)?.outcome === outcomes.awaiting_confirmation)).map((step) => step.key);
+}
+
+function filledBy(run: RunView, writes: ReadonlySet<string>): JsonObject {
+  const steps = new Set([...writes, ...awaitedReads(run)]);
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
     if (!steps.has(input.step)) return [];
-    return (binding?.kind === bindings.hand_over ? [{ step: binding.step }] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
+    return (binding?.kind === bindings.hand_over ? [binding] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
   });
   return tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref, [keys.ref, sections.text]);
 }
 
-function filledRow(run: RunView, input: PlanInput, { step, text }: { readonly step: string; readonly text?: string }): JsonObject[] {
+function filledRow(run: RunView, input: PlanInput, { step, returns, text }: { readonly step: string; readonly returns: string; readonly text?: string }): JsonObject[] {
   const items = run.items ?? [];
   const holder = runsOnce(run, step) ? run.once : items.length === 1 ? items[0] : undefined;
   const entry = holder?.steps.get(step)?.returned?.find((candidate) => candidate.ref === input.ref && candidate.text === text);
@@ -55,7 +63,8 @@ function filledRow(run: RunView, input: PlanInput, { step, text }: { readonly st
     const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
     return scalar && String(value).length <= limits.max_given_length ? [{ ref: other.ref, value }] : [];
   });
-  return entry === undefined ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry.value, returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
+  const awaited = holder?.steps.get(step)?.outcome === outcomes.awaiting_confirmation;
+  return entry === undefined && !awaited ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry?.value ?? pendingReference({ member: input.member, step, returns }), returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
 }
 
 function setGroups(run: RunView, selection: Selection, items: readonly RunItemView[], targets: Targets): JsonObject {
@@ -71,7 +80,7 @@ function setGroups(run: RunView, selection: Selection, items: readonly RunItemVi
     }
   }
   const seen = capped([...groups.values()]).map(({ targets, ...group }) => ({ ...group, [sections.targets]: targets }));
-  return { group_count: groups.size, groups: run.recordRun === undefined ? seen : bytePage(seen, pageBytes(run)) };
+  return { group_count: groups.size, groups: bytePage(seen, pageBytes(run)) };
 }
 
 function callerScope(run: RunView, set = run.plan.set): JsonObject {
@@ -184,9 +193,10 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
     ...startsWorkView(reviewed.filter((write) => write.accepted_only === true).map((write) => write.step)),
     ...(files.length ? { [sections.files]: files } : {}),
     set: { count, records_read: count, bytes: run.fileRun!.totalBytes,
-      ...(runsOnce(run, reviewed[0]!.step) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
+      ...(reviewed.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
     },
     ...filledBy(run, steps),
+    ...readAsView(run.plan.inputs),
     ...uncheckedView(run.plan.inputs),
     ...defaultedInputs(run, steps),
     ...skipView(confirmation.skip_digest),
@@ -230,6 +240,7 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     ...filledBy(run, new Set(byStep.keys())),
     ...tableOf(sections.converted, capped(run.conversions).map((entry) => ({ [keys.ref]: entry.ref, [keys.read]: entry.read, [keys.sent]: entry.sent })), columns.converted, keys.ref),
     ...lookedUp(run, new Set(byStep.keys())),
+    ...readAsView(run.plan.inputs),
     ...uncheckedView(run.plan.inputs),
     ...defaultedInputs(run, new Set(byStep.keys())),
     ...(run.plan.sets ? { sets: run.plan.sets.map((group) => {

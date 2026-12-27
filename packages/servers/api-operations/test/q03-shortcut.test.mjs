@@ -12,6 +12,7 @@ import { createRunFactory } from "../dist/src/runs/run-creation.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 import { compactItems } from "../dist/src/server/compact.js";
+import { refusedRef } from "./support/refusals.mjs";
 
 const crmWorkspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const erpWorkspace = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -330,7 +331,7 @@ test("in a list of shortcuts, each element whose target is a table of the tables
   const partRow = inputRow(await planOf(runtime, partlyRequest), "body:createShortcutRequests[].path");
   assert.equal(partRow.state, "defaulted");
   assert.deepEqual([partRow.binding.value, partRow.binding.lookups.map((lookup) => lookup.at)], [[null, "Files"], [[0]]]);
-  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: ["Tables/dbo", null] } } }, signal), (error) => error.code === "answer_form_invalid" && error.message.includes("[[0]]"));
+  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: ["Tables/dbo", null] } } }, signal), (error) => error.code === "answers_refused" && error.message.includes("[[0]]"));
   const calls = [];
   const tables = service(calls);
   const listed = async (address, init) => new URL(String(address)).pathname.endsWith("/unity-catalog/tables") ? json({ tables: ["customer", "orders"].map((name) => ({ name, catalog_name: erpLakehouse, schema_name: "dbo", table_type: "EXTERNAL", storage_location: `https://onelake.dfs.fabric.microsoft.com/${erpWorkspace}/${erpLakehouse}/Tables/dbo/${name}` })) }) : tables(address, init);
@@ -693,13 +694,13 @@ test("question 03 with the target named alone takes a Files folder whose last se
 test("an unknown ref is refused naming it, with the valid refs and the forms they take", async (t) => {
   const runtime = await corpusRuntime(t, service([]));
   const refused = await operationHandlers.operation_plan(runtime, { goal, answers: { "g1/nope": { value: "x" } } }, signal).then(() => undefined, (error) => error);
-  assert.equal(refused?.code, "answer_ref_unknown");
-  assert.equal(refused.details.ref, "g1/nope");
+  assert.equal(refused?.code, "answers_refused");
+  assert.equal(refusedRef(refused), "g1/nope");
   const reply = refused.details.reply;
-  assert.ok(rowsOf(reply.valid_refs).some((entry) => entry.ref === "g1/path_parameters:workspaceId"));
+  assert.ok(rowsOf(reply.questions).some((entry) => entry.ref === "g1/path_parameters:workspaceId"));
   assert.deepEqual(formOf(reply, "g1/path_parameters:workspaceId").match, ["displayName"]);
   assert.equal(reply.named_records, undefined);
-  assert.equal(apiOperationsErrorResult(refused).error.ref, "g1/nope");
+  assert.equal(refusedRef(apiOperationsErrorResult(refused).error), "g1/nope");
   assert.deepEqual(apiOperationsErrorResult(refused).valid_refs, reply.valid_refs);
 });
 

@@ -113,7 +113,7 @@ export class Execution {
       const token = this.run.tokens.get(input.binding.token) ?? this.deps.store.resolve(input.binding.token, this.run.owner);
       const list = this.catalog.listEntry(source[KEYS.operation], source[KEYS.records]);
       if (token !== undefined && token.kind === tokenKinds.record) {
-        const selection = this.run.recheckTargets && input.binding?.kind === bindings.select ? this.run.selections.get(input.binding.step) : undefined;
+        const selection = this.run.recheckTargets ? this.run.selections.get(input.binding.step) : undefined;
         this.run.picked.set(input.ref, { selection: selection ?? chosen(token), source, ...(list === undefined ? {} : { list }) });
       }
     }

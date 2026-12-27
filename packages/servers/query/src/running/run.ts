@@ -31,7 +31,7 @@ interface RunResult {
 
 type Values = Readonly<Record<string, string>>;
 
-async function lookedUp(dependencies: OperationDependencies, { operation, input, returns }: Lookup, given: Values, context: InvocationContext, signal?: AbortSignal): Promise<Values> {
+async function lookedUp(dependencies: OperationDependencies, { operation, input, returns }: Lookup, given: Values, context: InvocationContext, signal: AbortSignal): Promise<Values> {
   let reply;
   try { reply = await callOperation(dependencies, { operation, input: fill(input, given), context, signal }); }
   catch (error) { throw queryError(errors.lookup_failed, [reasonOf(error)]); }
@@ -56,7 +56,7 @@ function unread(dependencies: OperationDependencies, error: unknown, effect: str
   return queryError(errors.result_unread, [reasonOf(error)], {}, beside);
 }
 
-async function answered(dependencies: OperationDependencies, { operation }: OperationRoute, input: JsonObject, approval: string | undefined, context: InvocationContext, signal?: AbortSignal): Promise<Answer> {
+async function answered(dependencies: OperationDependencies, { operation }: OperationRoute, input: JsonObject, approval: string | undefined, context: InvocationContext, signal: AbortSignal): Promise<Answer> {
   const { effect } = operation;
   let reply;
   try { reply = await callOperation(dependencies, { operation, input, approval, context, signal }); }
@@ -65,7 +65,7 @@ async function answered(dependencies: OperationDependencies, { operation }: Oper
   throw repeatError(reply.code, reply.document) ?? failureError(reply.failure, effect, retryChoice(reply.document));
 }
 
-export async function runStatement(dependencies: RunDependencies, request: RunRequest, context: InvocationContext, signal?: AbortSignal): Promise<RunResult> {
+export async function runStatement(dependencies: RunDependencies, request: RunRequest, context: InvocationContext, signal: AbortSignal): Promise<RunResult> {
   const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language);
   const { query, retry_confirmation: approval } = request;
   const given = Object.fromEntries(Object.entries(request).filter(([name]) => languagesConfig.given.includes(name)));

@@ -1,4 +1,4 @@
-Only for the own Entra app. With the alternative Microsoft CLI identity, directory lookup is unsupported; skip this page.
+Only for the own Entra app.
 
 For a new setup, use people lookup (`users`) by default. Do not ask a separate people-lookup question or announce it here; for a new app, `setup/entra-app/ask-permission` mentions it once among the app's facts. Normal Microsoft consent and tenant policy still apply. Preserve an explicit choice to disable lookup or exclude a kind.
 

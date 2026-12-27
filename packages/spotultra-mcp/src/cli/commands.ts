@@ -53,7 +53,7 @@ async function runAppCheck(runtime: CommandRuntime, arguments_: Arguments, progr
 
 export async function runtimeCommand(entry: string, runtime: CommandRuntime, arguments_: Arguments, program: string): Promise<CommandResult | undefined> {
   const { root, files, settings } = runtime;
-  if (arguments_.command === "help") return { output: fill(settings.help, { program, corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default, state_home_default: defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable }) };
+  if (arguments_.command === "help") return { output: fill(settings.help, { program, corpus_package: settings.corpus.package, state_home_default: defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable }) };
   else if (arguments_.command === "onboarding") return { output: await loadSetupGuidance(entry, arguments_.section) };
   else if (arguments_.command === "app_requirements") return jsonResult(appRequirements(await loadSetupPermissions(root, files), await loadPublishedPermissions(root, files)));
   else if (arguments_.command === "app_check") return runAppCheck(runtime, arguments_, program);
@@ -67,7 +67,7 @@ async function runSetup(configuration: ApplicationConfiguration, arguments_: Arg
 
 async function runCorpusMaintenance(configuration: ApplicationConfiguration, command: Arguments["command"]): Promise<CommandResult> {
   const maintain = command === "corpus_check" ? checkCorpus : updateCorpus;
-  const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector(configuration.settings) });
+  const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });
   return jsonResult(reply, reply.error !== undefined || reply.state === corpusStates.not_installed || reply.state === corpusStates.not_managed);
 }
 
@@ -101,7 +101,7 @@ async function runAuthentication(configuration: ApplicationConfiguration, argume
   const authentication = createLocalAuthentication(configuration);
   let reply;
   if (arguments_.command === "login") reply = await runLoginCommand(configuration, authentication, arguments_);
-  else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector(configuration.settings));
+  else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
   else reply = await authentication.logout();
   return jsonResult(reply);
 }

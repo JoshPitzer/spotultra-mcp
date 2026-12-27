@@ -3,6 +3,7 @@ import type { ComposedInvocation } from "@spotultra/server-core";
 import { executionConfig } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { ended } from "./codes.js";
+import { runsOnce } from "./run-facts.js";
 import { clearStage, clearFileStage } from "./stage.js";
 import type { RunStop } from "./run-errors.js";
 import type { RunState, Confirmation } from "./types.js";
@@ -44,21 +45,17 @@ export class RunLifecycle {
     this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
     if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = statuses.needs_answer; }
     else this.run.status = pausing.includes(error.reason) ? statuses.paused : statuses.stopped;
-    if (this.run.status === statuses.stopped && this.run.fileRun !== undefined) {
+    if (this.run.status !== statuses.stopped) return;
+    if (this.run.fileRun !== undefined) {
       clearFileStage(this.run.fileRun);
       delete this.run.fileRun.inventory;
-      release(texts.not_sent);
     }
-    if (this.run.status === statuses.stopped && this.run.recordRun !== undefined) {
-      clearStage(this.run.recordRun);
-      release(texts.not_sent);
-    }
-    if (this.run.status === statuses.stopped) {
-      delete this.run.nestedSelection;
-      delete this.run.childMatches;
-      delete this.run.recordConditions;
-      delete this.run.offsetReads;
-    }
+    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+    release(texts.not_sent);
+    delete this.run.nestedSelection;
+    delete this.run.childMatches;
+    delete this.run.recordConditions;
+    delete this.run.offsetReads;
   }
 
   cancel(release: Release): void {
@@ -140,6 +137,7 @@ export class RunLifecycle {
       const stage = (this.run.fileRun ?? this.run.recordRun)!;
       stage.phase = phases.send;
       stage.cursor = 0;
+      stage.onceDone = !stage.reviewed.some((write) => runsOnce(this.run, write.step));
       stage.reviewed = [];
       if (this.run.fileRun !== undefined) {
         this.run.fileRun.batchEnd = 0;

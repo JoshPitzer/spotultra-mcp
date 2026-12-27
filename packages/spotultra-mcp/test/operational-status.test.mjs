@@ -12,7 +12,7 @@ function fixture() {
   const configuration = { settings, entry_path: "/cli.mjs", authentication: { mode: "own-app" }, data_home: "/data", corpus_root: "/corpus" };
   const signIn = { account_selected: true, account: { username: "one@example.invalid" } };
   const report = { onboarding: { pending: [] }, authentication: signIn, sign_in: configuration.authentication, data: { state: "ready" }, install: { corpus_root: "/corpus" }, corpus: {}, directory_lookup: {} };
-  const state = { current: configuration, signIn, available: true, commit: "abc", calls: [] };
+  const state = { current: configuration, signIn, available: true, version: "abc", calls: [] };
   const authentication = {};
   const inspector = {};
   observe = async (current, auth, corpus) => {
@@ -28,7 +28,7 @@ function fixture() {
     authenticate: (current) => { assert.equal(current, state.current); state.calls.push("authenticate"); return authentication; },
     corpus: {
       available: async (current) => { assert.equal(current, state.current); state.calls.push("available"); return state.available; },
-      commit: async (current) => { assert.equal(current, state.current); state.calls.push("commit"); return state.commit; },
+      version: async (current) => { assert.equal(current, state.current); state.calls.push("version"); return state.version; },
       inspector,
     },
   };
@@ -38,10 +38,10 @@ function fixture() {
 test("startup snapshots only the supplied observation and live status reloads before reporting and comparing", async () => {
   const { configuration, report, state, options } = fixture();
   const status = await createOperationalStatus(options);
-  assert.deepEqual(state.calls, ["available", "commit"]);
+  assert.deepEqual(state.calls, ["available", "version"]);
   state.calls.length = 0;
   assert.deepEqual(await status(), operationalStatus(configuration, report, false));
-  assert.deepEqual(state.calls, ["reload", "authenticate", "report", "available", "commit"]);
+  assert.deepEqual(state.calls, ["reload", "authenticate", "report", "available", "version"]);
 });
 
 test("each restart tuple member changes status while unrelated configuration and account fields do not", async () => {
@@ -50,7 +50,7 @@ test("each restart tuple member changes status while unrelated configuration and
     (state) => { state.current = { ...state.current, data_home: "/other" }; },
     (state) => { state.current = { ...state.current, corpus_root: "/other" }; },
     (state) => { state.available = false; },
-    (state) => { state.commit = "def"; },
+    (state) => { state.version = "def"; },
     (state) => { state.signIn = { ...state.signIn, account_selected: false }; },
     (state) => { state.signIn = { ...state.signIn, account: { username: "two@example.invalid" } }; },
   ];
@@ -92,8 +92,8 @@ test("configuration fields read before corpus awaits and account fields read aft
     signIn.account_selected = false;
     return true;
   };
-  options.corpus.commit = async () => {
-    configuration.corpus_root = "/after-commit";
+  options.corpus.version = async () => {
+    configuration.corpus_root = "/after-version";
     signIn.account = { username: "after@example.invalid" };
     return "abc";
   };
@@ -106,8 +106,8 @@ test("configuration fields read before corpus awaits and account fields read aft
     state.signIn.account_selected = false;
     return true;
   };
-  options.corpus.commit = async () => {
-    state.current.corpus_root = "/live-after-commit";
+  options.corpus.version = async () => {
+    state.current.corpus_root = "/live-after-version";
     state.signIn.account = { username: "after@example.invalid" };
     return "abc";
   };
@@ -115,12 +115,12 @@ test("configuration fields read before corpus awaits and account fields read aft
   state.current = { ...configuration, authentication: { mode: "mutated-during-await" }, data_home: "/data", corpus_root: "/corpus" };
   state.signIn = { account_selected: false, account: { username: "after@example.invalid" } };
   options.corpus.available = async () => true;
-  options.corpus.commit = async () => "abc";
+  options.corpus.version = async () => "abc";
   assert.equal((await status()).restart_required, false);
 });
 
 test("live reload, report and corpus failures propagate", async () => {
-  for (const stage of ["reload", "report", "available", "commit"]) {
+  for (const stage of ["reload", "report", "available", "version"]) {
     const { options } = fixture();
     const status = await createOperationalStatus(options);
     const failure = new Error(stage);

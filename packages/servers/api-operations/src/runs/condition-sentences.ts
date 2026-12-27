@@ -14,7 +14,7 @@ function conditionRecord(context: SentenceContext, condition: SetCondition): str
   const selection = condition.resource_step === undefined ? undefined : context.selections?.get(condition.resource_step);
   const name = selection?.names[0];
   const id = selection?.identities[0];
-  if (name === undefined && (id === undefined || id === null)) return JSON.stringify(condition.match ?? condition.value ?? null);
+  if (name === undefined && (id === undefined || id === null)) return JSON.stringify(condition.match ?? null);
   if (id === undefined || id === null || String(id) === name) return name ?? String(id);
   return interleave(texts.named_with_id, [name === undefined || name.length === 0 ? texts.unnamed : name, String(id)]);
 }
@@ -85,8 +85,8 @@ export function conditionSays(context: SentenceContext, records: string, conditi
   return interleave(parts, [subject(member), JSON.stringify(condition.value ?? null) + (condition.mapped_from === undefined ? "" : interleave(says.mapped_from, [JSON.stringify(condition.mapped_from)]))]);
 }
 
-function readAs(context: SentenceContext, records: string | undefined, where: readonly SetCondition[]): readonly string[] {
-  return records === undefined ? [] : where.map((condition) => conditionSays(context, records, condition));
+function readAs(context: SentenceContext, records: string, where: readonly SetCondition[]): readonly string[] {
+  return where.map((condition) => conditionSays(context, records, condition));
 }
 
 export type ReadAs = readonly (readonly [string, readonly string[]])[];

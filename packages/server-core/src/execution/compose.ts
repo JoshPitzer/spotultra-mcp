@@ -29,6 +29,8 @@ export function requireOperationDigest(request: Record<string, unknown>, operati
 export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string, held?: ReadonlyMap<string, BodyFile>): ComposedOperationRequest {
   const refused = input.refusals?.(operation.entry.id, values);
   if (refused !== undefined) throw new OperationExecutorError(codes.value_refused_by_service, refused);
+  const misplaced = input.misplaced?.(operation.entry.id, operation.contract, values);
+  if (misplaced !== undefined) throw new OperationExecutorError(codes.input_misplaced, misplaced);
   const encoded = encodedTexts(input.encodings?.(operation.entry.id), values);
   const shown = encoded.size === 0 ? shownAs : new Map([...encoded, ...shownAs ?? []]);
   let last: { readonly file: BodyFile; readonly text: string | undefined } | undefined;
@@ -38,7 +40,7 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
   };
   const standIns = new Map([...held ?? []].flatMap(([token, file]) => file.characters === undefined ? [] : [[token, { characters: file.characters, placeholders: file.placeholders ?? 0, sha256: file.sha256, text: () => text(file) }] as const]));
   const composed = composeRequest({
-    contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
+    contract: operation.contract, values, enums: operation.enums, limits: input.limits.requests,
     ...(shown === undefined ? {} : { shown_as: shown }),
     ...(standIns.size === 0 ? {} : { stand_ins: standIns }),
     ...(reviewKey === undefined ? {} : { review_key: reviewKey }),

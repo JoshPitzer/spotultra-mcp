@@ -20,8 +20,8 @@ export interface ReadRequest extends ViewRequest {
 }
 
 export interface QueryCapability {
-  run(request: QueryRequest, context: InvocationContext, signal?: AbortSignal): Promise<JsonObject>;
-  read(request: ReadRequest, context: InvocationContext, signal?: AbortSignal): Promise<JsonObject>;
+  run(request: QueryRequest, context: InvocationContext, signal: AbortSignal): Promise<JsonObject>;
+  read(request: ReadRequest, context: InvocationContext, signal: AbortSignal): Promise<JsonObject>;
   close(): Promise<void>;
 }
 
@@ -35,8 +35,8 @@ export async function createQueryCapability(input: QueryCapabilityInput): Promis
   const pending = new Set<Promise<unknown>>();
   const dependencies = { ...operations, tools, writes, languages, results };
 
-  function held<T>(work: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const started = work(AbortSignal.any([closing.signal, ...(signal === undefined ? [] : [signal])]));
+  function held<T>(work: (signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> {
+    const started = work(AbortSignal.any([closing.signal, signal]));
     const release = (): void => { pending.delete(started); };
     pending.add(started);
     started.then(release, release);
@@ -52,11 +52,11 @@ export async function createQueryCapability(input: QueryCapabilityInput): Promis
   }
 
   return Object.freeze({
-    run: (request: QueryRequest, context: InvocationContext, signal?: AbortSignal) => held(async (active) => {
+    run: (request: QueryRequest, context: InvocationContext, signal: AbortSignal) => held(async (active) => {
       const { saved, beside } = await runStatement(dependencies, request, context, active);
       return shown(saved, request, beside, active);
     }, signal),
-    read: (request: ReadRequest, context: InvocationContext, signal?: AbortSignal) => held(async (active) => viewResult(results, results.find(request.result, context) ?? refuse(errors.result_unknown), request, active), signal),
+    read: (request: ReadRequest, context: InvocationContext, signal: AbortSignal) => held(async (active) => viewResult(results, results.find(request.result, context) ?? refuse(errors.result_unknown), request, active), signal),
     async close() {
       closing.abort();
       await Promise.allSettled([...pending]);

@@ -18,7 +18,7 @@ import { loadTransport } from "../transport/operation.js";
 import { loadNotFoundDiagnostic } from "./diagnostics.js";
 import { validSelector } from "../schema/selector.js";
 import { freezeSourceDocument } from "./source.js";
-import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
+import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestMember, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
 import { compileResponseVariantPaths } from "../response/paths.js";
 import { ARRAY_SUFFIX, LOCATIONS, address, memberPrefix } from "../../shared/addresses.js";
@@ -135,7 +135,7 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
       fail();
     }
   }
-  const { selectablePaths, credentialMaterialWithheld } = compileResponseVariantPaths(responseVariants);
+  const { selectablePaths } = compileResponseVariantPaths(responseVariants);
 
   const requestCredentialPaths = compileRequestCredentialPaths(
     pathParameters,
@@ -205,14 +205,17 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     concurrency,
   );
 
-  const recovery = compileRecovery(responseVariants, pathParameters, method, explicitRead);
+  const recovery = compileRecovery(responseVariants, pathParameters, method);
   const sourceDocument = freezeSourceDocument(context, input);
   const selector = sourceDocument[KEYS.selector];
   if (selector !== undefined && !validSelector(selector)) fail();
   const notFoundDiagnostic = loadNotFoundDiagnostic(context, sourceDocument[KEYS.diagnostics], method);
   validateWorkspace(context, sourceDocument[KEYS.workspace], method, responseVariants);
   validateShortcut(sourceDocument[KEYS.shortcut], plane, spotultraId, method);
-  validateJob(context, sourceDocument, method);
+  const inputs: Readonly<Record<string, readonly RequestMember[] | undefined>> = {
+    [LOCATIONS.path]: pathParameters?.members, [LOCATIONS.query]: queryParameters?.members, [LOCATIONS.header]: headerParameters?.members, [LOCATIONS.body]: body?.members,
+  };
+  validateJob(context, sourceDocument, method, (input) => Object.entries(inputs).some(([location, members]) => members?.some((member) => address(location, member.name) === input) === true));
   validateRefresh(context, sourceDocument[KEYS.refresh], plane, spotultraId, method);
   const lifecycleTracking = loadLifecycleTracking(context, sourceDocument[KEYS.lifecycle_tracking], plane, method, responseVariants);
   const transport = loadTransport(sourceDocument.transport, { body, pathParameters, queryParameters, headerParameters, responseVariants });
@@ -245,6 +248,5 @@ export function loadOperationContractUnsafe(context: ContractValidationContext, 
     ...(requestCredentialPaths.unsupported.length === 0 ? {} : { unsupportedCredentialInputs: requestCredentialPaths.unsupported }),
     ...(sqlTokenFields.length === 0 ? {} : { sqlTokenFields }),
     ...(requestCredentialPaths.conditional.length === 0 ? {} : { conditionalCredentialInputPaths: requestCredentialPaths.conditional }),
-    ...(credentialMaterialWithheld.length === 0 ? {} : { credentialMaterialWithheld }),
   });
 }

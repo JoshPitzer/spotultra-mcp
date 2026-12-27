@@ -18,7 +18,6 @@ import type { Answer, Binding, DefaultWhen, PlanInput, PlanningCorpus, SelectSpe
 const { errors, refs } = planningConfig;
 const reasons = errors.reasons;
 const unset: readonly string[] = [states.left_out, states.not_chosen];
-const answered = { answered: true } as const;
 
 type Position = readonly number[];
 
@@ -94,7 +93,7 @@ export class DefaultBindings {
     const when = rule[KEYS.when];
     const sibling = when === undefined ? undefined : this.ports.registry.byRef.get(ref(context.key, when[KEYS.member]));
     if (when !== undefined && (sibling?.binding === undefined || sibling.state === states.unresolved)) {
-      if (given !== undefined) formInvalid(key, interleave(reasons.default_pending, [ref(context.key, when[KEYS.member]), when[KEYS.resolved_by]]));
+      if (given !== undefined) formInvalid(key, interleave(reasons.default_pending, [ref(context.key, when[KEYS.member]), when[KEYS.resolved_by]]), {}, ref(context.key, when[KEYS.member]));
       return { bound: false, ...(sibling !== undefined && unset.includes(sibling.state) ? {} : { form: this.pendingForm(context, rule) }) };
     }
     const fitting = this.fitting(context, member, rule, sibling);
@@ -111,11 +110,11 @@ export class DefaultBindings {
     }
     const perElement = defaultInputs(rule[KEYS.record][KEYS.identity_from], rule[KEYS.parts]).some(isArrayMember);
     const lookups = filled.map((at) => ({ step: perElement ? elementStep(key, at) : key, at }));
-    const task = { serves: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup };
+    const task = { serves: key, consumer: context.key, depth: context.depth, source, role: roles.lookup };
     if (perElement) for (const lookup of lookups) this.ports.graph.defer({ ...task, ref: lookup.step, at: lookup.at });
     else this.ports.graph.defer({ ...task, ref: key });
     const binding: Binding = { kind: bindings.defaulted, value: given?.value ?? skeleton(fitting.all), lookups, identity_from: ref(context.key, rule[KEYS.record][KEYS.identity_from]), parts: partRefs(context.key, rule[KEYS.parts]), separator: rule[KEYS.separator], ...(fitting.when === undefined ? {} : { when: fitting.when }) };
-    this.ports.registry.record(baseInput(context, member, required, states.defaulted, { binding, fallback: personQuestion(context, member), ...(given === undefined ? {} : answered), ...(stated.length ? uncheckedInput(member, {}) : {}) }));
+    this.ports.registry.record(baseInput(context, member, required, states.defaulted, { binding, fallback: personQuestion(context, member), ...(stated.length ? uncheckedInput(member, {}) : {}) }));
     return { bound: true };
   }
 

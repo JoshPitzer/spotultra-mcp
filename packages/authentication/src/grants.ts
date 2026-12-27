@@ -29,7 +29,7 @@ function isGrants(value: unknown): value is GrantsRecord {
 export async function readGrants(identity: AuthenticationIdentity, selection: AccountSelection, maxBytes: number): Promise<OptionalGrants> {
   try {
     const info = await lstat(identity.grantsPath);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > maxBytes) return {};
+    if (!info.isFile() || info.size > maxBytes) return {};
     const value: unknown = JSON.parse((await readFile(identity.grantsPath)).toString(files.encoding as BufferEncoding));
     return isGrants(value) && value.selection === selectionKey(selection) ? value.resources : {};
   } catch (error) {

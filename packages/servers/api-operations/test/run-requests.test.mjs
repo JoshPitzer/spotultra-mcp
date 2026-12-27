@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;

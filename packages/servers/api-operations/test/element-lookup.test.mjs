@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsRuntime } from "../dist/src/runtime.js";
+import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 import { candidateRows, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, stepEntries } from "./support/plan-groups.mjs";
+import { refusedAs, refusedRef } from "./support/refusals.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -314,15 +315,15 @@ test("an element answered in neither form, a match on a member without a lookup,
   const { plan } = await setup(t);
   for (const entry of [{ id: "customer" }, { match: { name: "customer" }, value: "Files/raw" }, { match: {} }]) {
     const refused = await refusal(plan(links([named("lake")], { each: [entry] })));
-    assert.equal(refused?.code, errors.form_invalid.code, JSON.stringify(entry));
+    assert.equal(refused?.code, errors.answers_refused.code, JSON.stringify(entry));
     assert.match(refused.message, new RegExp(errors.reasons.element_forms.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
   }
   const unlooked = await refusal(plan(rulesOf([{ name: { match: { name: "x" } }, columns: [{ tablePath: "Files/x" }] }])));
-  assert.equal(unlooked?.code, errors.form_invalid.code);
+  assert.equal(unlooked?.code, errors.answers_refused.code);
   assert.ok(unlooked.message.includes(errors.reasons.match_no_lookup));
   const { plan: offPlan } = await setup(t, []);
   const off = await refusal(offPlan(grants(["User", "Group"], { each: [named("Kelly Jones"), { value: finance }] })));
-  assert.equal(off?.code, errors.form_invalid.code);
+  assert.equal(off?.code, errors.answers_refused.code);
   assert.ok(off.message.includes(texts.gap_lookup_off[2].slice(0, 40)));
 });
 
@@ -344,7 +345,7 @@ test("an answer at a matched element's own step ref replaces that element's matc
   const stated = await internal({ ...request, answers: { ...request.answers, "g1/body:requests[].path/each:0": { value: "Files/x" } } });
   assert.deepEqual(input(stated, "g1/body:requests[].path").binding, { kind: "value", value: ["Files/x", "Files/raw"] });
   const stray = await refusal(plan({ ...request, answers: { ...request.answers, "g1/body:requests[].path/each:0": { set: "all" } } }));
-  assert.equal(stray?.code, errors.form_invalid.code);
+  assert.ok(refusedAs("g1/body:requests[].path/each:0", "each element of this input is answered with value")(stray));
 });
 
 const paged = (itemIds, paths) => ({ ...links(itemIds, paths), goal: { operations: ["fabric/69"] } });
@@ -426,11 +427,11 @@ test("a written-list element that leaves out a looked-up leaf is not taken for a
 test("a later element whose kind is not stated, or has no list, is refused", async (t) => {
   const { plan } = await setup(t);
   const unknown = await refusal(plan(grants(["User"], { each: [named("Kelly Jones"), named("Finance")] })));
-  assert.equal(unknown?.code, errors.form_invalid.code);
+  assert.equal(unknown?.code, errors.answers_refused.code);
   assert.ok(unknown.message.includes(errors.reasons.lookup_kind_first));
-  assert.equal(unknown.details.ref, "g1/body:principals[].id/each:1");
+  assert.equal(refusedRef(unknown), "g1/body:principals[].id/each:1");
   const unlisted = await refusal(plan(grants(["User", "ServicePrincipal"], { each: [named("Kelly Jones"), named("Finance")] })));
-  assert.equal(unlisted?.code, errors.form_invalid.code);
+  assert.equal(unlisted?.code, errors.answers_refused.code);
   assert.ok(unlisted.message.includes(errors.reasons.lookup_no_list[0] + "ServicePrincipal"));
 });
 

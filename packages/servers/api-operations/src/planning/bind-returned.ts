@@ -9,11 +9,10 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { SourceSupply } from "./source-supply.js";
-import type { PlanInputRegistry } from "./build-state.js";
+import type { PlanFeedback, PlanInputRegistry } from "./build-state.js";
 
-const { errors, refs, texts } = planningConfig;
+const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
-const answered = { answered: true } as const;
 
 interface ReturnedBindingsContext {
   readonly corpus: Pick<PlanningCorpus, "form">;
@@ -21,6 +20,7 @@ interface ReturnedBindingsContext {
   readonly graph: Pick<PlanGraph, "earlierGoals" | "steps">;
   readonly sets: Pick<PlanSets, "registerIdentity">;
   readonly answers: Pick<PlanAnswers, "given">;
+  readonly feedback: Pick<PlanFeedback, "attempt">;
   readonly supply: Pick<SourceSupply, "handOver" | "returnedBy">;
 }
 
@@ -33,9 +33,11 @@ export class ReturnedBindings {
     for (const [key, answer] of Object.entries(this.ports.answers.given)) {
       const uses = answer.files ?? (answer.file === undefined ? [] : [answer.file]);
       if (!key.startsWith(ref(context.key, "")) || !uses.some((use) => use.fill !== undefined)) continue;
-      const files: FileUse[] = [];
-      for (const { path, fill } of uses) files.push({ path, ...(fill === undefined ? {} : { fill: await this.fills(context, key, fill) }) });
-      this.prepared.set(key, files);
+      await this.ports.feedback.attempt(async () => {
+        const files: FileUse[] = [];
+        for (const { path, fill } of uses) files.push({ path, ...(fill === undefined ? {} : { fill: await this.fills(context, key, fill) }) });
+        this.prepared.set(key, files);
+      });
     }
   }
 
@@ -49,9 +51,9 @@ export class ReturnedBindings {
     if (isIdentitySource(source)) this.ports.sets.registerIdentity(key, source);
     this.earlier(context, key, field);
     const declared = isIdentitySource(source) ? this.ports.supply.returnedBy(source, field) : undefined;
-    if (declared !== undefined) { this.ports.supply.handOver(context, member, required, field.step, declared, answered); return; }
+    if (declared !== undefined) { this.ports.supply.handOver(context, member, required, field.step, declared); return; }
     const { step, returns } = await this.resolved(context, key, field);
-    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns }, ...answered }));
+    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns } }));
   }
 
   private async fills(context: StepContext, key: string, fill: Readonly<Record<string, ReturnedField>>): Promise<Record<string, FileFill>> {
@@ -67,9 +69,9 @@ export class ReturnedBindings {
 
   private async resolved(context: StepContext, key: string, field: ReturnedField): Promise<FileFill> {
     this.earlier(context, key, field);
-    const selectable = (await this.ports.corpus.form(this.ports.graph.steps.get(field.step)!.operation)).selectable ?? [];
+    const selectable = (await this.ports.corpus.form(this.ports.graph.steps.get(field.step)!.operation)).selectable;
     const [returns, ...others] = resolveSelect(selectable, [field.member]).paths;
-    if (returns === undefined || others.length) formInvalid(key, interleave(reasons.returned_member, [field.member, field.step]), { [refs.replies.reply]: returnedFields(selectable) });
+    if (returns === undefined || others.length) formInvalid(key, interleave(reasons.returned_member, [field.member, field.step]), returnedFields(selectable));
     return { step: field.step, returns };
   }
 }

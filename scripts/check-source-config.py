@@ -1,5 +1,3 @@
-"""Static source/configuration parsing only; this does not run application code or tests."""
-
 import ast
 import json
 import tomllib

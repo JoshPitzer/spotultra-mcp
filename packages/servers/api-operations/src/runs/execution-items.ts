@@ -54,7 +54,7 @@ export class RunItems {
         items.push({
           index: items.length, name: owner === undefined ? name : this.ownedName(fills, name, owner),
           ...(owner === undefined ? {} : { outer: owner }),
-          batch: { records: chosen.map((index) => selection.records[index]), identities: chosen.map((index) => selection.identities[index]!), names, indices: chosen.map((index) => indices?.[index] ?? index) },
+          batch: { records: chosen.map((index) => selection.records[index]), identities: chosen.map((index) => selection.identities[index]!), indices: chosen.map((index) => indices?.[index] ?? index) },
           batch_for: fills, steps: new Map(),
         });
       }

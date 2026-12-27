@@ -3,7 +3,6 @@
     "result_invalid": "upstream_result_invalid",
     "catalog_too_large": "upstream_catalog_too_large",
     "catalog_cycle": "upstream_catalog_cycle",
-    "tool_definition_required": "upstream_tool_definition_required",
     "interaction_required": "upstream_interaction_required"
   },
   "messages": {
@@ -14,7 +13,6 @@
     "catalog_items": "The upstream tool catalog exceeded its configured item limit.",
     "catalog_cycle": "The upstream tool catalog repeated a pagination cursor.",
     "catalog_pages": "The upstream tool catalog exceeded its configured page limit.",
-    "tool_definition_required": "A freshly described tool definition is required before calling an upstream tool.",
     "interaction_required": "The upstream tool requires an additional interaction that this gateway pass does not support. The tool call was not replayed."
   }
 }

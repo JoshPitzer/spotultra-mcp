@@ -10,12 +10,13 @@ const hooks = new Map();
 const counted = new Map();
 const hook = (key, run, after = 1) => hooks.set(key, { at: (counted.get(key) ?? 0) + after, run });
 const { default: realDefault, ...realNamed } = real;
+const originals = { stat: real.stat, readdir: real.readdir };
 const watched = Object.fromEntries(["stat", "readdir"].map((name) => [name, async (path, ...rest) => {
   const at = String(path);
   try {
     const code = failures.get(`${name} ${at}`) ?? failures.get(at);
     if (code !== undefined) throw Object.assign(new Error(`${code}: refused by the test fixture`), { code });
-    return await real[name](path, ...rest);
+    return await originals[name](path, ...rest);
   } finally {
     for (const key of [`${name} ${at}`, at]) {
       const count = (counted.get(key) ?? 0) + 1;
@@ -28,8 +29,9 @@ const watched = Object.fromEntries(["stat", "readdir"].map((name) => [name, asyn
   }
 }]));
 mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ...realNamed, ...watched } });
-const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
-const { createFileReader, sourcesConfig } = await import("@spotultra/server-core");
+const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
+const { sourcesConfig } = await import("@spotultra/server-core");
+const { createFileReader } = await import("../../../server-core/dist/src/storage/local.js");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 
 const shape = sourcesConfig.shape;

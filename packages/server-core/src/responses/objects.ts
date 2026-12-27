@@ -1,7 +1,7 @@
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import { isPlainJsonObject } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
-import { discriminatedScalarType } from "./discriminators.js";
+import { branchType } from "./discriminators.js";
 import { readMemberWithAliases } from "./members.js";
 import { ContractViolation, projectAtPath } from "./errors.js";
 import { branchNeeded, credentialWithheld } from "./selection.js";
@@ -43,7 +43,7 @@ export function projectDeclaredObject(
       continue;
     }
     if (raw.kind === "absent") {
-      if (member.type === memberTypes.discriminated_scalar && discriminatedScalarType(rawValue, member, context) === undefined) {
+      if (member.type === memberTypes.discriminated_scalar && branchType(rawValue, member, context) === undefined) {
         continue;
       }
       if (member.alwaysPresent === true) {
@@ -53,7 +53,7 @@ export function projectDeclaredObject(
     }
     const projected = projectAtPath(memberPrefix, () => projectMember(memberPrefix, member, raw.value, rawValue, context));
     if (!credentialWithheld(memberPrefix, context.withheld)) {
-      emitMember(output, member, memberPrefix, projected);
+      emitMember(output, member, projected);
     }
   }
   return output;

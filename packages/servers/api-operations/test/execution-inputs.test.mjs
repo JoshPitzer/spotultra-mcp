@@ -44,7 +44,7 @@ for (const outcome of [undefined, "awaiting_confirmation"]) {
     await made.resolver.rehearse(made.steps.slice(0, 2), [made.item], made.pending);
     assert.deepEqual(made.composed.map(({ values }) => values), [{ "body:copy": "placeholder:body:copy", "body:missing": "placeholder:body:missing" }]);
     assert.deepEqual(made.released, [{ id: "g2" }]);
-    assert.throws(() => made.resolver.resolveBinding(copy, copy.binding, made.item), (error) => error instanceof Waiting && error.step === "producer");
+    assert.throws(() => made.resolver.resolveBinding(copy, copy.binding, made.item), (error) => error instanceof Waiting);
     assert.deepEqual(made.resolver.memberValues("g2", { ...made.item, conditionValues: new Map([["alias", "real"]]) }), [{ member: "body:copy", value: "real" }]);
   });
 }

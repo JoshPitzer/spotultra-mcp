@@ -7,9 +7,7 @@ import type { ApplicationAuthenticationConfiguration, ApplicationAuthenticationC
 const { errors, patterns } = applicationConfig;
 const authority = authenticationConfig.authority;
 const uuid = new RegExp(authenticationConfig.patterns.uuid.source, authenticationConfig.patterns.uuid.flags);
-const environmentName = new RegExp(patterns.environment_name.source, patterns.environment_name.flags);
 const controlCharacters = new RegExp(patterns.control_characters.source, patterns.control_characters.flags);
-const thumbprint = new RegExp(patterns.thumbprint.source, patterns.thumbprint.flags);
 
 export interface ApplicationIdentity extends ApplicationAuthenticationContext {
   readonly authority: string;
@@ -23,18 +21,11 @@ export function applicationIdentity(input: ApplicationAuthenticationInput): Appl
   const configuration = input.configuration;
   if (configuration === undefined) return undefined;
   if (!uuid.test(configuration.tenant_id) || !uuid.test(configuration.client_id)) invalid();
-  const secret = configuration.client_secret_env !== undefined;
   const certificate = configuration.certificate !== undefined;
-  if (secret === certificate) invalid();
-  if (secret && !environmentName.test(configuration.client_secret_env!)) invalid();
   if (certificate) {
     const value = configuration.certificate!;
-    if (!isAbsolute(value.private_key_file) || controlCharacters.test(value.private_key_file)
-      || !thumbprint.test(value.thumbprint_sha256)
-      || value.passphrase_env !== undefined && !environmentName.test(value.passphrase_env)) invalid();
+    if (!isAbsolute(value.private_key_file) || controlCharacters.test(value.private_key_file)) invalid();
   }
-  const maximum = input.settings.application?.credential_max_bytes;
-  if (!Number.isSafeInteger(maximum) || maximum === undefined || maximum < 1) invalid();
   let origin: URL;
   try { origin = new URL(input.settings.authority_origin); }
   catch { invalid(); }

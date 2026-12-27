@@ -40,7 +40,7 @@ function tableList(result: SavedResult): JsonObject {
   } };
 }
 
-export async function viewResult(store: Pick<ResultStore, "scan">, result: SavedResult, request: ViewRequest, signal?: AbortSignal): Promise<JsonObject> {
+export async function viewResult(store: Pick<ResultStore, "scan">, result: SavedResult, request: ViewRequest, signal: AbortSignal): Promise<JsonObject> {
   const table = chosen(result, request);
   if (table === undefined) return { [reply.columns]: [], [reply.rows]: [] };
   const shown = request.select?.flatMap((name) => positions(table, name)) ?? table.columns.map((_name, index) => index);

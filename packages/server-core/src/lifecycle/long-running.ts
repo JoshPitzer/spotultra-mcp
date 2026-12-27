@@ -121,7 +121,7 @@ export async function pollLongRunningOperation(input: LongRunningInput): Promise
     const resultVariant = input.contract.responseVariants.find((variant) => variant.status === expected);
     const schemaStatus = (observed: number): number => input.policy.result_status_aliases[String(observed)] === expected ? expected : observed;
     const download = (observed: number): boolean => schemaStatus(observed) === expected && isBinaryRoot(resultVariant?.root);
-    const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && (resultVariant.root !== null || resultVariant.lifecycle.kind === lifecycleKinds.terminal);
+    const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && resultVariant.root !== null;
     try {
       active(input.signal);
       const url = operationUrl(input, id, true);
@@ -131,7 +131,7 @@ export async function pollLongRunningOperation(input: LongRunningInput): Promise
     const observed = response.status;
     if (schemaStatus(observed) !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? outcomes.succeeded_result_pending : outcomes.succeeded_result_unavailable, stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });
     if (resultVariant === undefined || resultVariant.lifecycle.kind !== lifecycleKinds.terminal) return result(outcomes.succeeded_result_unavailable, stopReasons.result_contract_unavailable, true, false, { result_status: observed, retry_after_ms: 0 });
-    if (resultVariant.root !== null && !isBinaryRoot(resultVariant.root) && (response.body === null || response.body === undefined)) return result(outcomes.succeeded_result_unavailable, stopReasons.result_response_invalid, true, false, { result_status: observed, retry_after_ms: 0 });
+    if (!isBinaryRoot(resultVariant.root) && (response.body === null || response.body === undefined)) return result(outcomes.succeeded_result_unavailable, stopReasons.result_response_invalid, true, false, { result_status: observed, retry_after_ms: 0 });
     return result(outcomes.completed, stopReasons.succeeded, true, true, { response_contract_status: expected, result_status: observed, retry_after_ms: 0 });
   }
 }

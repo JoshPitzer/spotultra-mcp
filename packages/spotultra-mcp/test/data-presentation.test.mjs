@@ -100,7 +100,7 @@ test("diagnostic storage is factual while its adapter preserves the home-require
   await assert.rejects(createDiagnosticStore(configuration).save({}), (error) => {
     assert.ok(error instanceof GatewayError);
     assert.equal(error.code, "data_home_required");
-    assert.equal(error.message, "Choose where spotultra-data lives: run node cli.mjs setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run node cli.mjs setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.");
+    assert.equal(error.message, "spotultra-data is not set up. Run node cli.mjs setup, which creates it in its default place in the home folder and remembers it for later launches. To choose another place, add --data-home <path>: setup creates spotultra-data inside <path>, or uses <path> itself when it is already named spotultra-data.");
     return true;
   });
   const root = await temporary(t, "diagnostic-storage-");
@@ -121,14 +121,10 @@ test("complete data status, notices and platform guidance match the committed pr
     } else if (fixture.kind === "location_warning") {
       assert.deepEqual(dataLocationWarning(configuration), fixture.expected);
     } else {
-      const input = { data_root: fixture.finding.data_root, program: "node cli.mjs", flags: settings.cli.flags, system: { platform: fixture.platform } };
+      const input = { data_root: fixture.finding.data_root, program: "node cli.mjs", flags: settings.cli.flags };
       if (fixture.kind === "sync") {
-        assert.deepEqual(syncFolderWarning(fixture.finding, input), fixture.expected);
-        const explicit = { ...input, system: { get platform() { throw new Error("explicit platform must avoid the system fallback"); } } };
-        assert.deepEqual(syncFolderWarning(fixture.finding, explicit, fixture.platform), fixture.expected);
-        const explicitRefusal = syncFolderRefusal(fixture.finding, explicit, fixture.platform);
-        assert.deepEqual({ code: explicitRefusal.code, message: explicitRefusal.message, details: explicitRefusal.details }, fixture.refusal);
-        const refusal = syncFolderRefusal(fixture.finding, input);
+        assert.deepEqual(syncFolderWarning(fixture.finding, input, fixture.platform), fixture.expected);
+        const refusal = syncFolderRefusal(fixture.finding, input, fixture.platform);
         assert.deepEqual({ code: refusal.code, message: refusal.message, details: refusal.details }, fixture.refusal);
       } else {
         assert.deepEqual(longPathWarning(fixture.finding, input), fixture.expected);

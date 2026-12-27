@@ -31,10 +31,8 @@ export type ShapeTypeName = "text" | "boolean" | "integer" | "positive" | "sever
 
 export interface Paging {
   readonly by: PagingMode;
-  readonly uri?: string;
   readonly token?: string;
   readonly token_query_parameter?: string;
-  readonly token_body_member?: string;
   readonly top?: string;
   readonly skip?: string;
   readonly page_size?: number;
@@ -64,16 +62,12 @@ export interface JobState {
   readonly basis?: string;
 }
 
-type UnboundReason = "producer-path-differs" | "not-in-path";
-
 export interface HandOver {
   readonly operation: string;
   readonly returns: string;
   readonly state?: JobState;
   readonly context?: readonly StateBinding[];
-  readonly unbound?: readonly { readonly input: string; readonly why: UnboundReason }[];
-  readonly basis?: string;
-  readonly reason?: string;
+  readonly unbound?: readonly {}[];
 }
 
 interface HeldRecords {
@@ -82,8 +76,6 @@ interface HeldRecords {
   readonly identity: string;
   readonly name?: string | null;
   readonly context?: readonly StateBinding[];
-  readonly basis?: string;
-  readonly reason?: string;
 }
 
 interface ContextBindingMembers {
@@ -101,7 +93,6 @@ type ContextBinding = ContextBindingMembers & ({ readonly from_match?: undefined
 interface SelectBy {
   readonly member: string;
   readonly enum_ref: number;
-  readonly filter: string;
 }
 
 interface RecordMatch {
@@ -115,7 +106,6 @@ export interface MatchFilter {
   readonly after: string;
   readonly escape: readonly { readonly text: string; readonly as: string }[];
   readonly join: string;
-  readonly basis: string;
 }
 
 export interface Lookup {
@@ -123,11 +113,11 @@ export interface Lookup {
   readonly sources: Readonly<Record<string, IdentitySource>>;
 }
 
-export interface SourceLookup {
+interface SourceLookup {
   readonly source: IdentitySource;
 }
 
-export interface AnyOfLookup {
+interface AnyOfLookup {
   readonly any_of: readonly IdentitySource[];
 }
 
@@ -151,7 +141,7 @@ export interface FromInputsSource {
   readonly separator: string;
 }
 
-export interface LiteralPart {
+interface LiteralPart {
   readonly literal: string;
 }
 
@@ -183,11 +173,9 @@ export interface IdentitySource {
   readonly context?: readonly ContextBinding[];
   readonly select_by?: readonly SelectBy[];
   readonly match?: readonly RecordMatch[];
-  readonly scope_limitation?: string;
   readonly match_filter?: MatchFilter;
   readonly composed?: ComposedIdentity;
   readonly identity_part?: IdentityPart;
-  readonly basis?: string;
 }
 
 interface ComposedIdentity {
@@ -197,7 +185,6 @@ interface ComposedIdentity {
 
 interface GapResource {
   readonly gap: string;
-  readonly basis: string;
   readonly lookup?: Lookup;
 }
 
@@ -224,11 +211,8 @@ export interface SameRecordSource {
 }
 
 export interface ManyInput {
-  readonly element: string;
   readonly fill: ManyFill;
   readonly max_items?: number;
-  readonly max_items_basis?: string;
-  readonly max_items_evidence?: string;
   readonly max_items_shared_with?: readonly string[];
 }
 
@@ -247,7 +231,6 @@ export interface RecordRules {
 interface SignInName {
   readonly for: string;
   readonly operations: readonly string[];
-  readonly basis: string;
 }
 
 export interface ContentCarry {
@@ -272,27 +255,19 @@ interface PersonForm {
   readonly named?: string;
 }
 
-export interface OmittedValue {
+interface OmittedValue {
   readonly value: JsonValue;
-  readonly basis: string;
-  readonly evidence: string;
 }
 
-export interface OmittedFrom {
+interface OmittedFrom {
   readonly from: string;
-  readonly basis: string;
-  readonly evidence: string;
 }
 
-export interface OmittedEffect {
+interface OmittedEffect {
   readonly effect: string;
-  readonly basis: string;
-  readonly evidence: string;
 }
 
-export interface OmissionUndocumented {
-  readonly documented: false;
-  readonly basis: string;
+interface OmissionUndocumented {
 }
 
 export type Omission = OmittedValue | OmittedFrom | OmittedEffect | OmissionUndocumented;
@@ -302,8 +277,6 @@ export interface ValueMember {
   readonly required: boolean;
   readonly kind: ValueKind;
   readonly source?: IdentitySource | FixedSource | RuntimeSource | SameRecordSource | FromInputsSource;
-  readonly basis: string;
-  readonly reason?: string;
   readonly many?: ManyInput;
   readonly records?: RecordRules;
   readonly accepts?: readonly Accepts[];
@@ -315,6 +288,7 @@ export interface ValueMember {
   readonly lookup?: Lookup | SourceLookup | AnyOfLookup;
   readonly default?: PersonDefault;
   readonly sign_in_name?: SignInName;
+  readonly alone?: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly if_omitted?: Omission;
 }
@@ -344,7 +318,6 @@ export interface ChildCoverage {
   readonly complete_below?: number;
   readonly retained_from?: string;
   readonly complete: boolean;
-  readonly basis: string;
 }
 
 export interface ChildList {
@@ -368,16 +341,6 @@ export interface ListCondition {
   readonly filter?: ConditionFilter;
   readonly lookup?: SourceLookup;
   readonly basis?: string;
-  readonly reason?: string;
-}
-
-interface ListReach {
-  readonly input: string;
-  readonly default: JsonValue;
-  readonly default_basis: string;
-  readonly whole_list: string;
-  readonly evidence: string;
-  readonly basis: string;
 }
 
 export interface ListEntry {
@@ -387,7 +350,6 @@ export interface ListEntry {
   readonly paging: Paging;
   readonly show: readonly string[];
   readonly conditions: readonly ListCondition[];
-  readonly reach?: readonly ListReach[];
   readonly key?: readonly string[] | null;
   readonly own_id?: readonly string[];
   readonly name?: string | null;
@@ -395,7 +357,7 @@ export interface ListEntry {
   readonly restates?: readonly RestatedInput[];
 }
 
-export interface RestatedInput {
+interface RestatedInput {
   readonly member: string;
   readonly input: string;
 }
@@ -418,8 +380,6 @@ export interface Choice {
   readonly applies: ChoiceApplies;
   readonly selected_by: "presence" | { readonly member: string; readonly ownership: BranchOwnership };
   readonly branches: readonly ChoiceBranch[];
-  readonly basis: string;
-  readonly reason?: string;
   readonly scope?: ChoiceScopeRule;
 }
 
@@ -446,13 +406,14 @@ interface ServiceRefusal {
 
 interface ContentEntry {
   readonly input: string;
+  readonly definition_ref?: number;
+  readonly replaces?: true;
   readonly handed_over_by: readonly { readonly operation: string; readonly returns: string; readonly carries?: readonly ContentCarry[] }[];
 }
 
 export interface ValueSourceFailure {
   readonly invalidInKind?: boolean;
   readonly id: string;
-  readonly file: string;
   readonly problem: string;
 }
 

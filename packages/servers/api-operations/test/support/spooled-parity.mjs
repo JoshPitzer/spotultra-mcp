@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { executorSettings, validateValue } from "@spotultra/server-core";
+import { validateValue } from "@spotultra/server-core";
 import { contractOf, liveOperations } from "./generate.mjs";
 
 const classified = JSON.parse(readFileSync(new URL("../fixtures/spooled-parity.json", import.meta.url), "utf8"));
-const limits = executorSettings.limits.requests;
 const unavailable = "spooled_check_unavailable";
 
 export function registerSpooledParityTests({ ceiling }) {
@@ -29,7 +28,7 @@ export function registerSpooledParityTests({ ceiling }) {
     const violations = [];
     const token = "f".repeat(32);
     const standIn = { characters: value.length, placeholders: 0, sha256: createHash("sha256").update(value).digest("hex"), text: () => Buffer.byteLength(value) <= ceiling ? value : undefined };
-    validateValue(spooled ? token : value, descriptor, "body:text", "text", violations, limits, spooled ? new Map([[token, standIn]]) : undefined);
+    validateValue(spooled ? token : value, descriptor, "body:text", "text", violations, spooled ? new Map([[token, standIn]]) : undefined);
     return violations.map((entry) => [entry.code, entry.bound ?? null]).sort();
   }
 

@@ -7,7 +7,7 @@ This page adds only what they leave out.
 ## Calls
 
 - List an earlier operation in `goal` only when its output is part of the job (read a definition, then create from it); the later input is filled from it.
-- Writes of one goal that do not need each other's results are confirmed together. Each is sent only if those before it completed.
+- The writes of one goal are confirmed together, also those that take what an earlier step returns. Each is sent only if those before it completed.
 - `operation_run` on a plan that is not ready sends nothing and returns `plan_not_runnable` with the open questions as this reply shows them. Call here again only to see refs an answer opens before you can answer them.
 
 ## Refs
@@ -26,7 +26,10 @@ Only when present:
 | Key | Do |
 |---|---|
 | `if_omitted`, keyed by ref | What the service does when that optional ref is left out: applies `value`, takes the value of the `from` ref, or `effect`. Leave the ref out when that meets the request; answer it otherwise. For an optional ref not listed, the plan has no verified statement of what happens when it is left out. |
-| `read_as` rows `[ref, value, word]` | A value read from the person's word: tell the person when it is not plainly what they said. |
+| `refused`, keyed by ref | Values the service refuses for that ref, each with what to do instead. |
+| `by_job` `{ref: {jobType: form}}` | For these job types give run parameters there, in that form, never in the list `parameters`. |
+| `at_most_one` `[[refs]]` | Answer refs under at most one of each list. |
+| `read_as` rows `[ref, value, word]` | A value read from the person's word, a file's path or content given as an object (`JSON`, by path, or by list for several): tell the person when it is not plainly what they said. |
 | `unchecked` rows `[ref, value, lists]` | A value naming an existing thing, used unchecked. With `lists`, the person named the record: answer `match`. Otherwise confirm the value with the person. |
 | `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |
 | `conditions_read_as` | Tell the person how their conditions were read. |
@@ -37,7 +40,7 @@ Only when present:
 ## Forms
 
 - `match`: the whole value is compared; case and outer spaces are ignored.
-  - `match_also`: more members `match` may state, by kind: a date as `YYYY-MM-DD` (that day, UTC) or a date-time, a number as a number, a `fixed_values` member as the person's word.
+  - `match_also`: more members `match` may state, by kind: a date as `YYYY-MM-DD` (that day, UTC) or a date-time, a number as a number, a `fixed_values` member by the value's own name (`lists: true` shows the values).
   - `narrow_by` `{member: values key}`: `{"match":{"<member>":"<name>","<narrow_by member>":"<value>"}}`.
 - `match_by_list` `{list: [members]}`: name the record by members of one of these lists; it is looked up in each list that has every member stated. `{"match":{"<member>":"<value>","<another member>":"<value>"}}`. Use it, not `value`, when the person named the record. An ID or token that fits several lists is asked at `<ref>/list:`: answer `branch`.
 - `id`: an ID the person gave. `{"id":"<id>"}`
@@ -46,13 +49,13 @@ Only when present:
 - `value`:
   - `format` `onelake-item-path`: a path under the item's root, beneath `Files`, `Tables` or a user folder, e.g. `Files/raw/sales.csv`.
   - `default_when` (a ref): once that ref is answered with `match`, leave this one unanswered; the run fills it and shows it at confirmation. Answer `value` only where the person states it.
-- `values` (a values key): answer `value` with one of them, or with the person's word for one.
+- `values` (a values key): answer `value` with one of them; any other word is asked about.
+  - `alone`: with one of these values, answer no other ref beside it in its object.
 - `branch`: `forms` gives a member's form; answer the others with `value`, and the next reply asks about any that need more.
 - `token`: a candidate an `operation_run` reply listed, on that run.
 - `file` paths, `set_of_files`, `default_elements`, `one_of`, `accepts`: parameter `answers`.
 
 ## Errors
 
-- `answer_ref_unknown`: `error.ref` is not in this plan; `valid_refs` rows `[ref, form]` are, a `null` form where the ref is already answered. An answer can open refs (a lookup's own inputs, a branch's members): plan with the answers that hold to see them.
-- `answer_form_invalid`: the answer to `error.ref` (to its condition `error.member`, where named) does not fit; `error.message` says what it takes.
+- `answers_refused`: nothing was planned. `error.message` says what is wrong with each refused answer, by ref, and `error.refused_answers` adds what it may use instead. An answer it does not name was fine: send it again with the corrected ones and the answers to `questions`, all in one call. For a ref that is not in the plan, `valid_refs` rows `[ref, form]` list the other refs it has, with a `null` form where the ref is already answered. An answer can open refs (a lookup's own inputs, a branch's members): plan with the answers that hold to see them.
 - Other errors name what to fix.

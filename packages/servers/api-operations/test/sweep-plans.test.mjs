@@ -67,7 +67,7 @@ test("every live operation plans with no answers: the plan builds, each set ques
 });
 
 test("every input or wrapper a request cannot be sent without is either given, asked for, or named in a question that lists the inputs able to fill it, for every operation", async () => {
-  const under = (member, address) => member === address || member.startsWith(`${address}.`) || member.startsWith(`${address}[]`);
+  const under = (member, address) => member === address || address.endsWith(":") && member.startsWith(address) || member.startsWith(`${address}.`) || member.startsWith(`${address}[]`);
   let groups = 0;
   let asked = 0;
   for (const id of liveOperations) {
@@ -82,9 +82,11 @@ test("every input or wrapper a request cannot be sent without is either given, a
       const question = plan.questions.find((entry) => entry.ref === `g1/required:${group.address}`);
       const blocked = plan.blocked.some((entry) => entry.ref === `g1/required:${group.address}`);
       assert.ok(settled || question !== undefined || blocked, `${id}: nothing gives, asks for or names ${group.address}`);
+      const alone = plan.questions.filter((entry) => valueSourceOf(id).members.some((member) => !member.required && entry.ref === `g1/${member.member}` && under(member.member, group.address)));
+      asked += question === undefined ? alone.length : 1;
       if (question === undefined) continue;
-      asked += 1;
-      assert.ok(question.answer_forms.one_of.length > 0 && question.answer_forms.one_of.every((ref) => optionalEntries(plan).some((entry) => entry.ref === ref) || inputEntries(plan).some((input) => input.ref === ref)), `${id} ${group.address}`);
+      assert.ok(question.answer_forms.one_of.length > 1, `${id} ${group.address}`);
+      assert.ok(question.answer_forms.one_of.every((ref) => optionalEntries(plan).some((entry) => entry.ref === ref) || inputEntries(plan).some((input) => input.ref === ref)), `${id} ${group.address}`);
       assert.equal(plan.runnable, false, id);
     }
   }
@@ -95,7 +97,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
 test("an input the contract requires once an optional body is sent is asked for when another body input is given, and not before", async () => {
   const goal = { operations: ["fabric/525"] };
   const workspace = { "g1/path_parameters:workspaceId": { id: "aaaaaaaa-0000-4000-8000-000000000001" } };
-  const required = "g1/required:body:status";
+  const required = "g1/body:status";
   const asked = (plan) => rowsOf(plan.questions).some((question) => question.ref === required);
   const form = await api.planning.form("fabric/525");
   assert.ok(form.required_groups.some((group) => group.address === "body:status" && group.always === false));

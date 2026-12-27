@@ -1,4 +1,4 @@
-import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type DefaultPart, type EnumChoices, type MemberDeprecation, type RunParameters, type ContentCarry, type FileSet, type GroupRule, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer, type ItemDefinition, type ItemDefinitionFailure } from "@spotultra/server-core";
 
 export type InputState = "stated" | "defaulted" | "searched" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
@@ -19,8 +19,12 @@ export interface Answer {
   readonly file?: FileAnswer;
   readonly files?: readonly FileAnswer[];
   readonly returned?: ReturnedField;
+  readonly raw?: JsonValue;
+  readonly word?: JsonValue;
+  readonly shown?: string;
   readonly per_element?: true;
   readonly matches?: readonly ElementMatch[];
+  readonly absent?: readonly (readonly number[])[];
 }
 
 export interface ReturnedField {
@@ -60,6 +64,7 @@ export interface ListChild {
 export interface PlanRequest {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
+  readonly refused: readonly AnswerRefusal[];
   readonly expand?: readonly ListChild[];
   readonly lists?: true;
 }
@@ -163,7 +168,7 @@ export type Binding =
   | ({ readonly kind: "file" } & FileUse)
   | { readonly kind: "files"; readonly files: readonly FileUse[] }
   | { readonly kind: "record_member"; readonly member: string }
-  | { readonly kind: "runtime"; readonly handled_by: string };
+  | { readonly kind: "runtime" };
 
 export interface Question {
   readonly lookup?: SelectSpec;
@@ -171,7 +176,6 @@ export interface Question {
   readonly kind: ValueKind | "choice" | "condition";
   readonly ask: string;
   readonly why: string;
-  readonly guidance?: string;
   readonly note?: string;
   readonly answer_forms: JsonObject;
   readonly facts?: JsonObject;
@@ -181,7 +185,6 @@ export type MemberForms = Pick<Question, "ask" | "answer_forms">;
 
 export interface Blocked {
   readonly ref: string;
-  readonly reason: string;
   readonly detail: string;
 }
 
@@ -193,11 +196,12 @@ export interface PlanInput {
   readonly required: boolean;
   readonly state: InputState;
   readonly binding?: Binding;
-  readonly answered?: true;
   readonly mapped_from?: JsonValue;
+  readonly shown_as?: string;
   readonly deprecated?: MemberDeprecation;
   readonly unchecked?: UncheckedValue;
   readonly fallback?: Question;
+  readonly absent?: readonly (readonly number[])[];
 }
 
 export interface Remedy {
@@ -216,10 +220,7 @@ export interface LookupAdvice extends UncheckedValue {
 export interface ProposedBinding {
   readonly ref: string;
   readonly step: string;
-  readonly returns: string;
-  readonly list?: string;
-  readonly override?: { readonly match: readonly string[]; readonly id?: string };
-  readonly content?: { readonly from: string; readonly instead: readonly string[] };
+  readonly content?: { readonly instead: readonly string[] };
 }
 
 export interface UnopenedChoice {
@@ -232,24 +233,11 @@ export interface UnopenedChoice {
 
 interface OptionalInput {
   readonly ref: string;
-  readonly kind: ValueKind;
   readonly match?: readonly string[];
   readonly id?: string;
   readonly from_record?: readonly { readonly set: string; readonly members: readonly string[] }[];
   readonly values?: readonly JsonValue[];
-  readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly instruction?: string;
-}
-
-export interface PlanKin {
-  readonly group: string;
-  readonly resource: string;
-  readonly operation: string;
-  readonly name: string;
-  readonly list: string;
-  readonly also_reads?: readonly string[];
-  readonly writes: readonly string[];
-  readonly unavailable?: string;
 }
 
 export type ReaderKind = "record" | "list";
@@ -262,9 +250,7 @@ export interface ParentReader {
   readonly paging?: Paging;
 }
 
-export interface UnlistedProbe extends ParentReader {
-  readonly name: string;
-}
+export interface UnlistedProbe extends ParentReader {}
 
 export interface PlanStep {
   readonly key: string;
@@ -277,7 +263,6 @@ export interface PlanStep {
   readonly list?: ListEntry;
   readonly repeat?: string;
   readonly condition_match?: SelectSpec;
-  readonly in_kind?: readonly PlanKin[];
   readonly if_unlisted?: readonly UnlistedProbe[];
   readonly own?: readonly OwnList[];
   readonly held?: string;
@@ -305,23 +290,33 @@ export interface OwnList extends OwnPlace {
 export interface WrittenList {
   readonly ref: string;
   readonly members: readonly string[];
+  readonly optional?: readonly string[];
+  readonly by_value?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly files?: readonly string[];
+  readonly definition?: number;
+  readonly carried_in?: string;
+  readonly replaces?: true;
+}
+
+export type DefinitionCase = "create" | "update";
+
+export interface PlannedDefinition {
+  readonly id: number;
+  readonly input: string;
+  readonly definition: ItemDefinition | ItemDefinitionFailure;
+  readonly cases: readonly DefinitionCase[];
 }
 
 export interface ReadConditions {
   readonly ref: string;
-  readonly step: string;
   readonly conditions_in: string;
   readonly on_request?: true;
 }
 
 export interface FollowUp {
   readonly step: string;
-  readonly operation: string;
-  readonly state_operation: string;
   readonly result_operation: string;
   readonly result_context: readonly { readonly input: string; readonly from_producer: string }[];
-  readonly evidence: string;
 }
 
 export interface PlannedOperation {
@@ -353,8 +348,6 @@ export interface PlanSet {
 }
 
 export interface Plan {
-  readonly goal: Goal;
-  readonly answers: Readonly<Record<string, Answer>>;
   readonly steps: readonly PlanStep[];
   readonly inputs: readonly PlanInput[];
   readonly questions: readonly Question[];
@@ -364,18 +357,20 @@ export interface Plan {
   readonly optional: readonly OptionalInput[];
   readonly unopened: readonly UnopenedChoice[];
   readonly if_omitted: Readonly<Record<string, JsonObject>>;
+  readonly refused: Readonly<Record<string, JsonObject>>;
+  readonly by_job: Readonly<Record<string, JsonObject>>;
+  readonly exclusive: readonly (readonly string[])[];
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
   readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
   readonly read_conditions: readonly ReadConditions[];
   readonly written_lists: readonly WrittenList[];
+  readonly definitions: readonly PlannedDefinition[];
   readonly without_content: readonly string[];
   readonly set?: PlanSet;
   readonly sets?: readonly PlanSet[];
   readonly follow_ups: readonly FollowUp[];
   readonly unused?: readonly string[];
-  readonly operations: readonly PlannedOperation[];
-  readonly rules_sha256: string;
   readonly runnable: boolean;
   readonly plan_sha256: string;
 }
@@ -386,7 +381,6 @@ export interface PlanningOperation {
   readonly reference_id: string;
   readonly path: string;
   readonly name: string;
-  readonly summary: string;
   readonly effect: StepEffect;
   readonly contract_sha256: string;
   readonly lifecycle_sha256?: string;
@@ -397,6 +391,7 @@ export interface PlanningOperation {
 export interface ValueViolation {
   readonly code: string;
   readonly bound?: string;
+  readonly at?: string;
   readonly expected?: string;
   readonly withheld?: boolean;
 }
@@ -414,6 +409,16 @@ interface RequiredGroup {
   readonly always: boolean;
 }
 
+interface MemberGroup {
+  readonly addresses: readonly string[];
+  readonly choose: GroupRule;
+}
+
+export interface MemberNeed {
+  readonly part: string;
+  readonly when?: { readonly member: string; readonly values: readonly JsonValue[] };
+}
+
 export interface DeclaredScope {
   readonly member: string;
   readonly values: readonly JsonValue[];
@@ -424,35 +429,46 @@ export type ChoiceScope =
   | { readonly state: "undecided" }
   | { readonly state: "outside"; readonly outside: readonly string[] };
 
+export interface TakenValue {
+  readonly type: string;
+  readonly format?: string;
+  readonly items?: TakenValue;
+  readonly max_length?: number;
+}
+
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
-  readonly required_groups?: readonly RequiredGroup[];
-  violations?(member: string, value: JsonValue): readonly ValueViolation[];
-  itemViolations?(member: string, value: JsonValue): readonly ValueViolation[];
-  elementViolations?(member: string, value: JsonValue): readonly ValueViolation[];
-  secret?(member: string, value: JsonValue): boolean;
-  secretInput?(member: string): string | undefined;
-  longText?(member: string): boolean;
-  takesArray?(member: string): boolean;
-  fileBytes?(member: string): boolean;
-  fit?(member: string, value: JsonValue): Fitted;
-  readonly accepted_only?: boolean;
-  readonly selectable?: readonly string[];
-  standIn?(member: string): JsonValue | undefined;
-  credential?(member: string): string | undefined;
-  credentialInstruction?(member: string): string | undefined;
-  sqlToken?(member: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined;
-  instruction?(member: string): string | undefined;
-  deprecated?(member: string): MemberDeprecation | undefined;
-  scopeDepth?(member: string): number;
-  scope?(member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined;
-  declaredScope?(member: string): DeclaredScope | undefined;
+  readonly required_groups: readonly RequiredGroup[];
+  readonly member_groups: readonly MemberGroup[];
+  need(member: string): MemberNeed | undefined;
+  violations(member: string, value: JsonValue): readonly ValueViolation[];
+  itemViolations(member: string, value: JsonValue): readonly ValueViolation[];
+  elementViolations(member: string, value: JsonValue): readonly ValueViolation[];
+  taken(member: string): TakenValue | undefined;
+  secret(member: string, value: JsonValue): boolean;
+  secretInput(member: string): string | undefined;
+  longText(member: string): boolean;
+  takesArray(member: string): boolean;
+  fileBytes(member: string): boolean;
+  fit(member: string, value: JsonValue): Fitted;
+  readonly accepted_only: boolean;
+  readonly run_parameters?: RunParameters;
+  readonly selectable: readonly string[];
+  standIn(member: string): JsonValue | undefined;
+  credential(member: string): string | undefined;
+  credentialInstruction(member: string): string | undefined;
+  sqlToken(member: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined;
+  instruction(member: string): string | undefined;
+  deprecated(member: string): MemberDeprecation | undefined;
+  scopeDepth(member: string): number;
+  scope(member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined;
+  declaredScope(member: string): DeclaredScope | undefined;
 }
 
 export interface RehearsalEntry {
   readonly member: string;
-  readonly value: JsonValue;
+  readonly value: unknown;
 }
 
 export interface RehearsalRefusal {
@@ -461,17 +477,31 @@ export interface RehearsalRefusal {
 }
 
 export interface PlanningCorpus {
-  rehearse?(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[], placed: readonly string[]): Promise<RehearsalRefusal | undefined>;
+  rehearse(operation: string, entries: readonly RehearsalEntry[], substituted: readonly string[], placed: readonly string[]): Promise<RehearsalRefusal | undefined>;
   readonly layer: ValueSourceLayer;
   readonly kin: KinLayer;
   operation(id: string): PlanningOperation | undefined;
   valueSource(id: string): LoadedValueSource | ValueSourceFailure | undefined;
   enumValues(ref: number): Promise<readonly JsonValue[]>;
   enumChoices(ref: number): Promise<EnumChoices>;
+  itemDefinition(ref: number): Promise<ItemDefinition | ItemDefinitionFailure>;
   form(id: string): Promise<PlanningForm>;
-  results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
+  results(producer: string): readonly Omit<FollowUp, "step">[];
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
   lookupEnabled(operation: string): Promise<boolean>;
 }
 
 export class PlanRefusal extends ApiOperationsError {}
+
+export interface RefusedAnswer {
+  readonly refs: readonly string[];
+  readonly says: string;
+  readonly facts: JsonObject;
+  readonly rests_on?: string;
+}
+
+export class AnswerRefusal extends PlanRefusal {
+  constructor(code: string, message: string, readonly answer: RefusedAnswer, details: JsonObject) {
+    super(code, message, details);
+  }
+}

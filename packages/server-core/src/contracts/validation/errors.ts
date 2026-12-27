@@ -9,14 +9,11 @@ type OperationContractCheck = keyof typeof validationConfig.codes.checks;
 export const CHECKS = Object.fromEntries(Object.keys(validationConfig.codes.checks).map((check) => [check, check])) as { readonly [K in OperationContractCheck]: K };
 
 export class OperationContractError extends Error {
-  readonly code: OperationContractErrorCode;
   readonly reason: string;
   readonly path: string | undefined;
 
   constructor(code: OperationContractErrorCode, check?: OperationContractCheck, path?: string) {
     super(OPERATION_CONTRACT_ERROR_MESSAGES[code]);
-    this.name = validationConfig.codes.error_name;
-    this.code = code;
     this.reason = check === undefined ? this.message : validationConfig.codes.checks[check];
     this.path = path;
   }

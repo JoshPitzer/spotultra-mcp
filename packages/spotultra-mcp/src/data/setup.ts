@@ -64,15 +64,11 @@ function absolute(value: string): string {
   return resolve(value);
 }
 
-export function dataHomeRequired(messages: DataMessages, program: string): GatewayError {
-  return new GatewayError(errors.codes.home_required, fill(messages.home_required, { program }));
-}
-
 export function spoolFolder(root: string, settings: DataLayoutSettings): string {
   return join(absolute(root), settings.spool_directory, String(process.pid));
 }
 
-export function serverDataPaths(root: string, id: string, settings: DataLayoutSettings): ServerDataPaths {
+function serverDataPaths(root: string, id: string, settings: DataLayoutSettings): ServerDataPaths {
   checkSettings(settings);
   const directory = absolute(root);
   if (!serverId(id)) refuse(errors.namespace_invalid.code, errors.namespace_invalid.message);

@@ -169,7 +169,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, operation.entry.effect === effects.write, local.dispatcher);
         const values = ticket.request.bound_values;
-        const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+        const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, dispatch, signal);
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
         const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
         const final = (status: number): boolean => isFinalResponse(operation.contract, status);
@@ -202,10 +202,9 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
       });
     },
     uncertain(composed, context): boolean {
-      return invoker.uncertainDecision!(composed, context) !== undefined;
+      return invoker.uncertainDecision(composed, context) !== undefined;
     },
     uncertainDecision(composed, context) {
-      if (composed.effect !== effects.write) return undefined;
       const id = [composed.plane, composed.id].join(shared.paths.separator);
       const attempt = parts.uncertain.get(context, writeKey(id, composed.display));
       return attempt && { ...decision(attempt), operation: id };

@@ -1,4 +1,4 @@
-import { isUnder, readPath, requestAddress, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isObject, isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 
 const { addresses } = sourcesConfig;
 
@@ -67,6 +67,7 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
     value.forEach((element, index) => {
       if (tail.length === 0) { list[index] = element; return; }
       if (list[index] === undefined || list[index] === null || typeof list[index] !== "object") list[index] = {};
+      if (element === undefined) return;
       write(list, index, tail, element, member, spread, unplaced);
     });
     return;
@@ -81,9 +82,21 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   write(next, name, body.slice(end), value, member, spread, unplaced);
 }
 
-function unindexed(path: string): string {
+export function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  const inner = target[head!];
+  return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
+}
+
+export function unindexed(path: string): string {
   const { index_open: open, index_close: close } = shared.addresses;
   return path.split(open).map((part, at) => at === 0 ? part : part.slice(part.indexOf(close))).join(open);
+}
+
+export function violationMember(violation: Readonly<Record<string, unknown>>): string | undefined {
+  const { key, path } = violation;
+  if (typeof key !== "string") return undefined;
+  return requestMember(typeof path === "string" ? key.slice(0, key.indexOf(addresses.separator) + addresses.separator.length) + unindexed(path) : key);
 }
 
 export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>, placed: Iterable<string> = []): T[] {

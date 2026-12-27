@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson, loadOperationCorpus } from "@spotultra/server-core";
+import { executorSettings, loadOperationCorpus } from "@spotultra/server-core";
+import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { loadAbsencePolicy } from "../dist/src/operations/absence-policy.js";
 import { loadItemDiagnostics } from "../dist/src/operations/item-diagnostics.js";
 import { checkOperations } from "../dist/src/operations/bindings.js";
@@ -8,8 +9,8 @@ import { failureOf, notFoundReply, read } from "../dist/src/operations/call.js";
 import { corpusRoot } from "./support/corpus.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
-const absence = await loadAbsencePolicy(corpus, checked);
+const checked = await checkOperations(corpus.catalog, []);
+const absence = await loadAbsencePolicy(checked);
 const itemDiagnostics = await loadItemDiagnostics(corpus, checked);
 const load = text => loadOperationContractJson(text, executorSettings.contract);
 
@@ -54,7 +55,7 @@ test("changing only one declaration cannot change the other decision", async () 
     const contract = load(JSON.stringify(doc));
     const resolved = new Map(checked.resolved).set(id, { ...original, contract });
     const changed = { ...checked, resolved };
-    const a = await loadAbsencePolicy(corpus, changed);
+    const a = await loadAbsencePolicy(changed);
     const d = await loadItemDiagnostics(corpus, changed);
     assert.equal(d.classify(id, 404, "DifferentCode"), change === "diagnostic" ? "item_not_found" : undefined);
     assert.equal(a.matches(id, 404, "DifferentCode"), change === "recovery");
@@ -74,20 +75,20 @@ test("diagnostics must be explicit and cannot specify retry or recovery behavior
   ]) {
     const doc = structuredClone(raw);
     change(doc.diagnostics.item_not_found);
-    assert.throws(() => load(JSON.stringify(doc)), { code: "invalid_contract" });
+    assert.throws(() => load(JSON.stringify(doc)), { message: "Operation contract is invalid" });
   }
   const text = JSON.stringify(raw);
   for (const key of ["diagnostics", "item_not_found", "error_codes"]) {
     const token = JSON.stringify(key) + ":";
     const duplicate = text.replace(token, token + "null," + token);
     assert.notEqual(text, duplicate);
-    assert.throws(() => load(duplicate), { code: "invalid_contract" });
+    assert.throws(() => load(duplicate), { message: "Operation contract is invalid" });
   }
   const { diagnostics, ...without } = raw;
   const contract = load(JSON.stringify(without));
   const resolved = new Map(checked.resolved).set(id, { ...entry, contract });
   await assert.rejects(loadItemDiagnostics(corpus, { ...checked, resolved }), { code: "cli_item_diagnostics_invalid" });
-  assert.equal((await loadAbsencePolicy(corpus, { ...checked, resolved })).matches(id, 404, "PowerBIEntityNotFound"), true);
+  assert.equal((await loadAbsencePolicy({ ...checked, resolved })).matches(id, 404, "PowerBIEntityNotFound"), true);
 });
 
 test("only the bound file read can report path_not_found, without settling a write", async () => {
@@ -122,7 +123,7 @@ test("a file diagnostic cannot be missing, mixed with an item diagnostic, or car
   for (const diagnostics of [{}, {...raw.diagnostics, item_not_found: rule},
     {path_not_found: {...rule, retry: true}}, {path_not_found: {...rule, status: 403}},
     {path_not_found: {...rule, error_codes: []}}]) {
-    assert.throws(() => load(JSON.stringify({...raw, diagnostics})), {code: "invalid_contract"});
+    assert.throws(() => load(JSON.stringify({...raw, diagnostics})), {message: "Operation contract is invalid"});
   }
   for (const diagnostics of [undefined, {item_not_found: rule}]) {
     const contract = load(JSON.stringify({...raw, diagnostics}));

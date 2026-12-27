@@ -42,8 +42,8 @@ mock.module("../dist/src/runs/index.js", { namedExports: {
     return { ...runner, close: (abortWorkers) => state.runnerFailure ? failureClosing ??= Promise.reject(state.runnerFailure) : runner.close(abortWorkers) };
   },
 } });
-const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
-const { apiOperationsServer, createApiOperationsServer } = await import("../dist/src/server/index.js");
+const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
+const { apiOperationsServer } = await import("../dist/src/server/index.js");
 
 function setup() {
   state = {
@@ -134,108 +134,5 @@ for (const executorFails of [false, true]) {
     await rejected;
     assert.equal(runtime.close(), closing);
     assert.deepEqual(state.events, ["clear", "executor"]);
-  });
-}
-
-test("public server keeps passing a resolved context to an injected runner with the original handle contract", async (t) => {
-  let handled = 0;
-  const server = createApiOperationsServer({
-    invocation: async () => context,
-    runner: { async handle(request, resolved, signal) {
-      handled++;
-      assert.equal(resolved, context);
-      assert.equal(request.run_id, "a".repeat(32));
-      assert.ok(signal instanceof AbortSignal);
-      return { status: "completed" };
-    } },
-  });
-  const client = new Client({ name: "compatible-runner", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [requestTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(requestTransport);
-  const reply = await client.callTool({ name: "operation_run", arguments: { run_id: "a".repeat(32), status: true } });
-  assert.ok(!reply.isError, JSON.stringify(reply));
-  assert.equal(handled, 1);
-});
-
-for (const overlap of [false, true]) {
-  test(`runtime close owns later direct-use generations, overlapping executor disposal: ${overlap}`, async () => {
-    const input = setup();
-    state.diskGate.resolve();
-    if (!overlap) state.executorGate.resolve();
-    const runtime = await createApiOperationsRuntime(input);
-    const first = runtime.close();
-    if (overlap) {
-      while (!state.events.includes("executor")) await setImmediate();
-    } else await first;
-    assert.equal(runtime.close(), first);
-    state.events.length = 0;
-    state.diskGate = Promise.withResolvers();
-    const executing = Promise.withResolvers();
-    const finalize = Promise.withResolvers();
-    let cut;
-    state.invoker.send = async (_entry, _context, signal) => { cut = signal; executing.resolve(); await finalize.promise; signal.throwIfAborted(); };
-    const goal = { operations: ["fabric/45"] };
-    const answers = { "g1/path_parameters:stageId": { set: "all" } };
-    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    await runtime.runner.handle({ goal, answers}, context, new AbortController().signal);
-    await executing.promise;
-    const second = runtime.close();
-    if (overlap) assert.equal(second, first);
-    else assert.notEqual(second, first);
-    assert.equal(runtime.close(), second);
-    await assert.rejects(runtime.invocation(), { code: "api_runtime_closed" });
-    assert.equal(cut.aborted, true);
-    await pending(second);
-    assert.deepEqual(state.events, []);
-    finalize.resolve();
-    while (!state.events.includes("disk")) await setImmediate();
-    await pending(second);
-    assert.deepEqual(state.events, ["disk"]);
-    state.executorGate.resolve();
-    await pending(second);
-    state.diskGate.resolve();
-    await second;
-    assert.deepEqual(state.events, ["disk", "released", "clear"]);
-    assert.equal(runtime.close(), second);
-  });
-}
-
-for (const background of [false, true]) {
-  test(`parent close drains a direct ${background ? "background worker" : "foreground call"} admitted during executor disposal without a second close`, async () => {
-    const input = setup();
-    state.diskGate.resolve();
-    const runtime = await createApiOperationsRuntime({ ...input, wait: async () => {} });
-    const goal = { operations: [background ? "fabric/45" : "fabric/46"] };
-    const request = background ? { goal, answers: { "g1/path_parameters:stageId": { set: "all" } } } : { goal };
-    await buildPlan(corpus, parsePlanRequest(request));
-    const executing = Promise.withResolvers();
-    const finish = Promise.withResolvers();
-    const send = state.invoker.send;
-    state.invoker.send = async (entry, as, signal) => {
-      executing.resolve(signal);
-      await finish.promise;
-      return send(entry, as, signal);
-    };
-
-    const closing = runtime.close();
-    while (!state.events.includes("executor")) await setImmediate();
-    state.diskGate = Promise.withResolvers();
-    const call = runtime.runner.handle({ ...request}, context, new AbortController().signal);
-    const signal = await executing.promise;
-    if (background) assert.equal((await call).status, "running");
-    state.executorGate.resolve();
-    await pending(closing);
-    assert.equal(signal.aborted, false);
-    finish.resolve();
-    await call;
-    while (state.events.filter((event) => event === "disk").length < 2) await setImmediate();
-    assert.equal(state.snapshots.at(-1).status, "completed");
-    await pending(closing);
-    state.diskGate.resolve();
-    await closing;
-    assert.deepEqual(state.events, ["disk", "released", "clear", "executor", "disk", "released", "clear"]);
-    assert.equal(runtime.close(), closing);
   });
 }

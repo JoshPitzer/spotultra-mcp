@@ -1,7 +1,7 @@
 import { compareModes, isObject, pattern, type CompareMode, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 
-export type Primitive = "less" | "greater" | "equal" | "less_equal" | "greater_equal" | "present" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains" | "some" | "none";
+export type Primitive = "less" | "greater" | "equal" | "less_equal" | "greater_equal" | "present" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains" | "none";
 
 type FragmentCheck = (value: string, fragment: string) => boolean;
 

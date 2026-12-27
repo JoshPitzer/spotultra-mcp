@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { completed, items, listHandlers, planningCorpus, stages as pipelineStages } from "./fixtures/chains.mjs";
 import { setup, recordPages, goal, writes } from "./support/run-scenarios.mjs";
-import { archiveHandlers } from "./support/run-scenario-builders.mjs";
+import { archiveHandlers, pipelineHandlers, release } from "./support/run-scenario-builders.mjs";
 
 const largeSet = 256;
 
@@ -28,50 +28,24 @@ const archiveAll = { ...archive, "g2/body:targetFolderId": { returned: { step: "
 
 const archiveEach = { ...archive, "g2/body:targetFolderId": { returned: { step: "g1", member: "id" } }, "g2/path_parameters:itemId": { set: { where: { type: "report" } } } };
 
-const release = {
-  "g1/body:displayName": { value: "Release" },
-  "g2/body:workspaceId": { match: { displayName: "ABC" } },
-  "g2/path_parameters:stageId": { match: { displayName: "Test" } },
-};
-
 const refusedWrite = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "Not allowed." } };
 
-function pipelineHandlers(overrides = {}) {
-  return listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: pipelineStages }), "fabric/10": () => completed(null), ...overrides });
-}
-
-test("a goal that runs once before a set is confirmed first, sent once, and fills every request of the set in a second confirmation that names the targets", async () => {
+test("a goal that runs once before a set is confirmed with every request of the set, sent first, and fills them with what it returned", async () => {
   const { invoker, start, call } = setup(archiveHandlers());
   const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/6"]);
-  assert.equal(first.confirmation.requests, undefined);
-  assert.equal(writeRows(first)[0].item, undefined);
-  assert.equal(first.confirmation.set.count, 3);
+  assert.deepEqual(writeRows(first).map((entry) => [entry.operation, entry.body["body:items"]]), [["fabric/6", undefined], ["fabric/3", ["it-1", "it-2"]], ["fabric/3", ["it-4"]]]);
+  assert.deepEqual(first.confirmation.after, { g2: ["g1"] });
   assert.deepEqual(first.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
-  assert.equal(first.confirmation.set.confirmed_later, "This confirmation covers only the step that runs once. The writes for the 3 records of the set are not part of it and nothing is sent to those records yet: they are shown and confirmed separately once this step is done.");
+  assert.equal(first.confirmation.set.confirmed_later, undefined);
   assert.deepEqual(targetRows(first).map((target) => [target.ref, target.name, target.id]), [["g1/path_parameters:workspaceId", "ABC", "ws-abc"]]);
-  assert.equal(first.confirmation.skip_failures, undefined);
-  assert.equal(first.between_stages, undefined);
-  assert.deepEqual(tableRows(first.once).map((entry) => [entry.step, entry.outcome]), [["g1", "awaiting_confirmation"]]);
-  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/6" || entry.id === "fabric/3").length, 0);
-  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation");
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.equal(writes(invoker, "fabric/3").length, 0);
-  assert.deepEqual(writeRows(second).map((entry) => entry.operation), ["fabric/3", "fabric/3"]);
-  assert.deepEqual(writeRows(second).map((entry) => [entry.body["body:targetFolderId"], entry.body["body:items"], entry.body["path:workspaceId"]]), [["f-new", ["it-1", "it-2"], "ws-abc"], ["f-new", ["it-4"], "ws-abc"]]);
-  assert.deepEqual(tableRows(second.confirmation.filled_by_earlier_steps), [{ ref: "g2/body:targetFolderId", value: "f-new", returned_by: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
-  assert.deepEqual(second.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
-  assert.equal(second.confirmation.set.confirmed_later, undefined);
-  assert.match(second.confirmation.skip_failures, /^[a-f0-9]{64}$/u);
-  assert.equal(second.between_stages, undefined);
-  assert.deepEqual(tableRows(second.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
-  assert.deepEqual(itemRows(second).map((item) => item.outcome), ["awaiting_confirmation", "awaiting_confirmation"]);
+  assert.deepEqual(tableRows(first.confirmation.filled_by_earlier_steps), [{ ref: "g2/body:targetFolderId", value: "{g1.id}", returned_by: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
+  assert.match(first.confirmation.skip_failures, /^[a-f0-9]{64}$/u);
+  assert.deepEqual([writes(invoker, "fabric/6"), writes(invoker, "fabric/3")], [[], []]);
   await assert.rejects(call({ run_id: first.run_id, continue: true }), { code: "run_not_waiting" });
-  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");
-  assert.equal(done.between_stages, undefined);
+  assert.deepEqual(tableRows(done.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
   assert.equal(writes(invoker, "fabric/6").length, 1);
   assert.deepEqual(writes(invoker, "fabric/3").map((entry) => [entry.values["body:targetFolderId"], entry.values["body:items"]]), [["f-new", ["it-1", "it-2"]], ["f-new", ["it-4"]]]);
   assert.deepEqual(done.counts.records, { completed: 2 });
@@ -93,14 +67,12 @@ test("a goal that runs once and fails sends nothing of the set", async () => {
   await assert.rejects(call({ run_id: first.run_id, continue: true }), { code: "run_not_waiting" });
 });
 
-test("a set that repeats per record takes the one-time step's value for every record, and a failed second stage reports what the first stage created and leaves it", async () => {
+test("a set that repeats per record takes the one-time step's value for every record, and a failed record reports what the one-time step created and leaves it", async () => {
   const fine = setup(archiveHandlers());
   const first = await fine.start(goal(["fabric/6", "fabric/7"]), archiveEach);
-  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/6"]);
-  const second = await fine.call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.deepEqual(writeRows(second).map((entry) => entry.operation), ["fabric/7", "fabric/7", "fabric/7"]);
-  assert.deepEqual(writeRows(second).map((entry) => [entry.item, entry.body["path:itemId"], entry.body["body:targetFolderId"]]), [["Sales", "it-1", "f-new"], ["Costs", "it-2", "f-new"], ["Margins", "it-4", "f-new"]]);
-  const done = await fine.call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/6", "fabric/7", "fabric/7", "fabric/7"]);
+  assert.deepEqual(writeRows(first).slice(1).map((entry) => [entry.item, entry.body["path:itemId"]]), [["Sales", "it-1"], ["Costs", "it-2"], ["Margins", "it-4"]]);
+  const done = await fine.call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(writes(fine.invoker, "fabric/6").length, 1);
   assert.deepEqual(writes(fine.invoker, "fabric/7").map((entry) => entry.values["body:targetFolderId"]), ["f-new", "f-new", "f-new"]);
@@ -108,8 +80,7 @@ test("a set that repeats per record takes the one-time step's value for every re
 
   const { invoker, start, call } = setup(archiveHandlers({ "fabric/7": (values) => values["path:itemId"] === "it-2" ? refusedWrite : completed(null) }));
   const one = await start(goal(["fabric/6", "fabric/7"]), archiveEach);
-  const two = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
-  const stopped = await call({ run_id: one.run_id, confirm: two.confirmation.digest });
+  const stopped = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
   assert.equal(stopped.status, "failed");
   assert.deepEqual(tableRows(stopped.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
   assert.deepEqual(itemRows(stopped).map((item) => [item.item, item.outcome]), [["Sales", "completed"], ["Costs", "failed"], ["Margins", "not_sent"]]);
@@ -117,23 +88,21 @@ test("a set that repeats per record takes the one-time step's value for every re
   assert.deepEqual((await call({ run_id: one.run_id, read: { not_completed: true } })).not_completed.map((entry) => [entry.item, entry.state]), [["Costs", "failed"], ["Margins", "not_sent"]]);
   assert.deepEqual(invoker.sent.filter((entry) => entry.id !== "fabric/1" && entry.id !== "fabric/2").map((entry) => entry.id), ["fabric/6", "fabric/7", "fabric/7"]);
   await assert.rejects(call({ run_id: one.run_id, continue: true }), { code: "run_not_waiting" });
-  await assert.rejects(call({ run_id: one.run_id, confirm: two.confirmation.digest }), { code: "confirmation_mismatch" });
+  await assert.rejects(call({ run_id: one.run_id, confirm: one.confirmation.digest }), { code: "confirmation_mismatch" });
   assert.equal(writes(invoker, "fabric/6").length, 1);
 });
 
-test("under the choice to carry on, a refused record of the second stage is passed over and the one-time step is never passed over or sent again", async () => {
+test("under the choice to carry on, a refused record of the set is passed over and the one-time step is never passed over or sent again", async () => {
   const { invoker, start, call } = setup(archiveHandlers({ "fabric/7": (values) => values["path:itemId"] === "it-2" ? refusedWrite : completed(null) }));
   const one = await start(goal(["fabric/6", "fabric/7"]), archiveEach);
-  const two = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
-  const done = await call({ run_id: one.run_id, confirm: two.confirmation.skip_failures });
+  const done = await call({ run_id: one.run_id, confirm: one.confirmation.skip_failures });
   assert.equal(done.status, "failed");
   assert.equal(done.error.code, "records_failed");
   assert.deepEqual(itemRows(done).map((item) => item.outcome), ["completed", "failed", "completed"]);
   assert.equal(writes(invoker, "fabric/6").length, 1);
   const failing = setup(archiveHandlers({ "fabric/6": () => refusedWrite }));
   const first = await failing.start(goal(["fabric/6", "fabric/7"]), archiveEach);
-  assert.equal(first.confirmation.skip_failures, undefined);
-  const failed = await failing.call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  const failed = await failing.call({ run_id: first.run_id, confirm: first.confirmation.skip_failures });
   assert.equal(failed.error.code, "failed");
   assert.equal(writes(failing.invoker, "fabric/7").length, 0);
 });
@@ -286,10 +255,10 @@ test("the same planned-move approval works before and at fifteen minutes and a d
   }
 });
 
-test("an unchanged later stage accepts the original approval and skips the completed folder creation", async () => {
+test("an unchanged later stage accepts the original approval and skips the completed creation", async () => {
   let time = 1000;
-  const { invoker, start, call } = setup(archiveHandlers(), () => time);
-  const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
+  const { invoker, start, call } = setup(pipelineHandlers(), () => time);
+  const first = await start(goal(["fabric/8", "fabric/10"]), release);
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   time += 86400000;
   const status = await call({ run_id: first.run_id, status: true });
@@ -297,30 +266,30 @@ test("an unchanged later stage accepts the original approval and skips the compl
   assert.equal(status.confirmation.expires_in_ms, undefined);
   const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
   assert.equal(done.status, "completed");
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.equal(writes(invoker, "fabric/3").length, 2);
+  assert.equal(writes(invoker, "fabric/8").length, 1);
+  assert.equal(writes(invoker, "fabric/10").length, 1);
 });
 
-test("a long pause between approvals rechecks the remaining reports and preserves the created folder", async () => {
-  let time = 1000;
-  let current = [{ id: "first", displayName: "First", type: "Report" }];
-  const { invoker, start, call } = setup(archiveHandlers({ "fabric/2": () => completed({ value: current }) }), () => time);
-  const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
-  const pending = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  assert.equal(pending.status, "needs_confirmation");
-  time += 24 * 60 * 60 * 1000;
-  current = [{ id: "now", displayName: "Now", type: "Report" }];
-  const renewed = await call({ run_id: first.run_id, confirm: pending.confirmation.digest });
-  assert.equal(renewed.status, "needs_confirmation");
-  assert.ok(renewed.review_changed);
-  assert.notEqual(renewed.confirmation.digest, pending.confirmation.digest);
-  assert.deepEqual(writeRows(renewed)[0].body["body:items"], ["now"]);
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.equal(writes(invoker, "fabric/3").length, 0);
-  const done = await call({ run_id: first.run_id, confirm: renewed.confirmation.digest });
-  assert.equal(done.status, "completed");
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.deepEqual(writes(invoker, "fabric/3")[0].values["body:items"], ["now"]);
+test("a long pause before the one approval keeps it when nothing changed, and rechecks the set's records when they did", async () => {
+  for (const changed of [false, true]) {
+    let time = 1000;
+    let current = [{ id: "first", displayName: "First", type: "Report" }];
+    const { invoker, start, call } = setup(archiveHandlers({ "fabric/2": () => completed({ value: current }) }), () => time);
+    const pending = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
+    time += 24 * 60 * 60 * 1000;
+    if (changed) current = [{ id: "now", displayName: "Now", type: "Report" }];
+    let done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+    if (changed) {
+      assert.equal(done.status, "needs_confirmation");
+      assert.ok(done.review_changed);
+      assert.notEqual(done.confirmation.digest, pending.confirmation.digest);
+      assert.deepEqual([writes(invoker, "fabric/6"), writes(invoker, "fabric/3")], [[], []]);
+      done = await call({ run_id: pending.run_id, confirm: done.confirmation.digest });
+    }
+    assert.equal(done.status, "completed", JSON.stringify(done.error));
+    assert.equal(writes(invoker, "fabric/6").length, 1);
+    assert.deepEqual(writes(invoker, "fabric/3").map((entry) => entry.values["body:items"]), [[current[0].id]]);
+  }
 });
 
 test("concurrent overnight approvals cannot send the same stage twice", async () => {
@@ -357,45 +326,32 @@ test("discarding or cancelling during the automatic target recheck withdraws the
   }
 });
 
-test("a large once-only stage grants no dependent sends before the complete second review is approved", async () => {
+test("a large set is reviewed whole with the one-time step before anything is sent", async () => {
   const records = Array.from({ length: largeSet + 13 }, (_, index) => ({ id: `it-${index}`, displayName: `Report ${index}`, type: "Report" }));
   const { invoker, start, call } = setup(archiveHandlers({ "fabric/2": () => completed({ value: records }) }));
   const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
   const run_id = first.run_id;
   assert.equal(first.status, "needs_confirmation");
-  assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/6"]);
-  assert.equal(first.confirmation.requests, undefined);
-  const firstPage = await recordPages(call, run_id, "writes", 1, "confirmation");
-  assert.equal(firstPage[0].body["body:displayName"], "Archive");
-  assert.deepEqual(writes(invoker, "fabric/6"), []);
-  const second = await call({ run_id, confirm: first.confirmation.digest });
-  assert.equal(second.status, "needs_confirmation");
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.deepEqual(writes(invoker, "fabric/3"), []);
-  assert.notEqual(second.confirmation.digest, first.confirmation.digest);
-  assert.equal(second.confirmation.set.count, records.length);
-  const reviewed = await recordPages(call, run_id, "writes", Math.ceil(records.length / 2), "confirmation");
+  assert.equal(first.confirmation.set.count, records.length);
+  const [once, ...reviewed] = await recordPages(call, run_id, "writes", 1 + Math.ceil(records.length / 2), "confirmation");
+  assert.deepEqual([once.step, once.body["body:displayName"]], ["g1", "Archive"]);
   assert.deepEqual(reviewed.flatMap(({ body }) => body["body:items"]), records.map(({ id }) => id));
-  assert.ok(reviewed.every(({ step, body }) => step === "g2" && body["path:workspaceId"] === "ws-abc" && body["body:targetFolderId"] === "f-new"));
-  assert.deepEqual(writes(invoker, "fabric/3"), []);
-  await assert.rejects(call({ run_id, confirm: first.confirmation.digest }), { code: "confirmation_mismatch" });
-  const done = await call({ run_id, confirm: second.confirmation.digest });
+  assert.ok(reviewed.every(({ step, body }) => step === "g2" && body["path:workspaceId"] === "ws-abc"));
+  assert.deepEqual([writes(invoker, "fabric/6"), writes(invoker, "fabric/3")], [[], []]);
+  const done = await call({ run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.deepEqual(writes(invoker, "fabric/3").map(({ values }) => values), reviewed.map(({ body }) => body));
+  assert.deepEqual(writes(invoker, "fabric/3").map(({ values }) => values), reviewed.map(({ body }) => ({ ...body, "body:targetFolderId": "f-new" })));
 });
 
-test("late dependent composition failure after an earlier stage never grants approval for the dependent writes", async () => {
+test("a request of the set that cannot be composed stops the run before the one-time step is sent", async () => {
   const records = Array.from({ length: largeSet + 9 }, (_, index) => ({ id: `it-${index}`, displayName: `Report ${index}`, type: "Report" }));
-  const { invoker, start, call } = setup(archiveHandlers({
+  const { invoker, start } = setup(archiveHandlers({
     "fabric/2": () => completed({ value: records }),
     refuseCompose: (id, values) => id === "fabric/3" && values["body:items"].includes(records.at(-1).id),
   }));
-  const first = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
-  const stopped = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  const stopped = await start(goal(["fabric/6", "fabric/3"]), archiveAll);
   assert.deepEqual([stopped.status, stopped.error.code, stopped.confirmation], ["stopped", "compose_refused", undefined]);
   assert.ok(stopped.error.message.includes("fabric/3"), stopped.error.message);
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.deepEqual(writes(invoker, "fabric/3"), []);
-  await assert.rejects(call({ run_id: first.run_id, confirm: first.confirmation.digest }), { code: "confirmation_mismatch" });
+  assert.deepEqual([writes(invoker, "fabric/6"), writes(invoker, "fabric/3")], [[], []]);
 });

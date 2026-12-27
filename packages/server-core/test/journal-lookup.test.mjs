@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { digestHex, executorSettings } from "../dist/src/index.js";
-import { createOperationExecutor } from "../dist/src/assembly/executor.js";
+import { createOperationExecutor } from "./support/operation-executor.mjs";
 import journal from "../dist/config/storage/uncertain-writes.json" with { type: "json" };
 
 test("send reports a busy journal lookup without sending the write", async (t) => {

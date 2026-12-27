@@ -1,4 +1,4 @@
-import { inputLabel, inputReason, takesEachElement } from "./input-forms.js";
+import { aloneView, inputLabel, inputReason, takesEachElement } from "./input-forms.js";
 import { type StepContext, ref } from "./step-context.js";
 import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
 import { listedValues } from "./input-facts.js";
@@ -47,11 +47,13 @@ export class PlanForms {
     };
   }
 
-  async offeredValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<OfferedValues> {
+  async offeredValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }, refused: readonly JsonValue[] = []): Promise<OfferedValues> {
     const enumRef = source[KEYS.enum_ref];
-    if (source[KEYS.values] !== undefined || enumRef === undefined) return listedValues(await this.catalog.allowedValues(source));
+    const accepted = (value: JsonValue): boolean => !refused.includes(value);
+    if (source[KEYS.values] !== undefined || enumRef === undefined) return listedValues((await this.catalog.allowedValues(source)).filter(accepted));
     const choices = await this.corpus.enumChoices(enumRef);
-    return { current: choices.values, view: enumChoicesView(choices) };
+    const values = choices.values.filter(accepted);
+    return { current: values, view: enumChoicesView({ ...choices, values }) };
   }
 
   async listConditions(source: IdentitySource, list: ListEntry): Promise<string> {
@@ -92,16 +94,14 @@ export class PlanForms {
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
     const unary = operatorsFor(condition[KEYS.compare]).filter((word) => word === "absent" || word === "present");
     const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition[KEYS.compare], !child), ...fragmentOperators(condition)];
-    const meanings = condition[KEYS.meanings];
     const resource = condition[KEYS.resource];
     return {
       member: conditionKey(list, condition), compare: condition[KEYS.compare],
-      ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])], or_absent: true } : several.length || unary.length ? { operators: [...several, ...unary] } : {}),
-      groups: [...(condition[KEYS.compare] === compareModes.value ? ["all_of"] : []), "$or"],
+      ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])] } : { operators: [...several, ...unary] }),
       ...(condition.comparison === undefined ? {} : { comparison: condition.comparison as unknown as JsonValue }),
       ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && comparisonsCompatible(condition, other)) ? { field_operand: { field: planningConfig.where.field_path } } : {}),
-      ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),
-      ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { gap: resource[KEYS.gap], ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
+      ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view } : {}),
+      ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
     };
   }
 
@@ -169,13 +169,17 @@ export class PlanForms {
     return {
       ref: ref(context.key, member[KEYS.member]), kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [inputLabel(context, member[KEYS.member])]),
       why: inputReason(context),
-      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) },
+      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member), ...(instruction === undefined ? {} : { instruction }) },
     };
   }
 
   requiredGroupQuestion(context: StepContext, key: string, label: string, under: readonly string[]): Question {
     const ask = interleave(texts.required_group_ask, [label]);
     return { ref: key, kind: questionKinds.choice, ask, note: ask, why: inputReason(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } };
+  }
+
+  memberGroupQuestion(context: StepContext, addresses: readonly string[]): Question {
+    return { ref: ref(context.key, refs.required_marker + addresses[0]!), kind: questionKinds.choice, ask: texts.member_group_ask, note: texts.member_group_ask, why: inputReason(context), answer_forms: { one_of: addresses.map((address) => ref(context.key, address)) } };
   }
 
   conditionQuestion(conditionRef: string, condition: ListCondition, given: JsonValue, allowed: readonly JsonValue[], reason: "fits_several" | "fits_none", shown: OfferedValues): Question {

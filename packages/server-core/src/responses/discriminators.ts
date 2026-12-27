@@ -1,5 +1,5 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
-import type { DiscriminatorDefinition, JsonScalar, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
+import type { DiscriminatorDefinition, DiscriminatorMemberType, JsonScalar, ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
@@ -39,18 +39,18 @@ function memberLeafContainer(container: object, memberName: string): object {
   return current;
 }
 
-export function discriminatedScalarType(
+export function branchType(
   container: object,
   member: ResponseMember,
   ctx: ProjectionContext,
-): ScalarType | undefined {
+): DiscriminatorMemberType | undefined {
   const leafContainer = memberLeafContainer(container, member.name);
   const memberName = member.name.slice(member.name.lastIndexOf(MEMBER_SEPARATOR) + 1);
-  return ctx.discriminatedScalars.get(leafContainer)?.get(memberName);
+  return ctx.branchTypes.get(leafContainer)?.get(memberName);
 }
 
 function discriminatorDescriptor(root: ResponseDescriptor, path: string): ResponseMember | null {
-  let members = root.type === memberTypes.object ? root.members : undefined;
+  let members = root.members;
   let remaining = path;
   while (members !== undefined) {
     const arrayBoundary = remaining.indexOf(ARRAY_SUFFIX);
@@ -103,7 +103,6 @@ function discriminatorContexts(
     traversalPrefix = context;
   }
   const leaf = (arraySegments.at(-1) as string).replace(LEADING_MEMBER_SEPARATOR, "");
-  if (leaf.length === 0) {throw new ContractViolation();}
   const leafPath = traversalPrefix.length === 0 ? leaf : `${traversalPrefix}${MEMBER_SEPARATOR}${leaf}`;
   return values.map(({ value, elements }) => {
     if (!isPlainJsonObject(value)) {throw new ContractViolation();}
@@ -146,8 +145,8 @@ export function validateResponseDiscriminators(
   definitions: readonly DiscriminatorDefinition[],
   enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>,
   nullableContainers: ReadonlySet<string>,
-): WeakMap<object, ReadonlyMap<string, ScalarType>> {
-  const mutableAssociations = new WeakMap<object, Map<string, ScalarType>>();
+): WeakMap<object, ReadonlyMap<string, DiscriminatorMemberType>> {
+  const mutableAssociations = new WeakMap<object, Map<string, DiscriminatorMemberType>>();
   for (const definition of definitions) {
     const descriptor = discriminatorDescriptor(root, definition.path);
     if (descriptor === null || !isScalarLeaf(descriptor)) {
@@ -208,13 +207,13 @@ export function validateResponseDiscriminators(
         const memberName = separator < 0 ? mapping.path : mapping.path.slice(separator + MEMBER_SEPARATOR.length);
         let associations = mutableAssociations.get(context.container);
         if (associations === undefined) {
-          associations = new Map<string, ScalarType>();
+          associations = new Map<string, DiscriminatorMemberType>();
           mutableAssociations.set(context.container, associations);
         }
         if (associations.has(memberName)) {
           throw new ContractViolation();
         }
-        associations.set(memberName, mapping.type);
+        associations.set(memberName, mapping);
       }
     }
   }

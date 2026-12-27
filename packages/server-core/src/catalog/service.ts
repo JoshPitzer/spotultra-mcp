@@ -44,7 +44,7 @@ export async function createOperationCatalog(input: { readonly root: string }): 
   }
   return {
     search: createCatalogSearch(entries, labels),
-    hierarchy: (filters?: CatalogFilters) => catalogHierarchy(entries, filters),
+    hierarchy: (filters: CatalogFilters) => catalogHierarchy(entries, filters),
     describe: (id: string) => describeEntry(entry(id), readText),
     entry,
     resolve: (reference: string) => resolveReference(entries, reference),

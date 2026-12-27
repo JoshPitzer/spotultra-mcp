@@ -8,9 +8,9 @@
     "expected": {
       "state": "not_set_up",
       "recorded_in": "/state/data-location.json",
-      "next_step": "spotultra-data is not set up, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home <path> to choose where it lives."
+      "next_step": "spotultra-data is not set up, so Spotultra MCP does not work. Run node /installed/cli.mjs setup to create it in its default place in the home folder, or add --data-home <path> to choose another place."
     },
-    "notice": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: ask the user only where the spotultra-data folder should live (there is no default), then run node /installed/cli.mjs setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    "notice": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: run node /installed/cli.mjs setup yourself, which creates it in its default place in the home folder, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
   },
   {
     "kind": "status",
@@ -102,11 +102,11 @@
       "provider": "OneDrive",
       "sync_root": "synced folder",
       "data_root": "synced folder/spotultra-data",
-      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
     },
     "refusal": {
       "code": "data_root_in_sync_folder",
-      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
       "details": {
         "provider": "OneDrive",
         "sync_root": "synced folder",
@@ -129,11 +129,11 @@
       "sync_root": "synced folder",
       "data_root": "synced folder/spotultra-data",
       "suggested_data_home": "/Users/Pat O'Neil/SpotUltra",
-      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra' --move-data."
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra' --move-data."
     },
     "refusal": {
       "code": "data_root_in_sync_folder",
-      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra'. To use this folder anyway, add --allow-sync-folder.",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home '/Users/Pat O'\\''Neil/SpotUltra'. To use this folder anyway, add --allow-sync-folder.",
       "details": {
         "provider": "OneDrive",
         "sync_root": "synced folder",
@@ -155,11 +155,11 @@
       "provider": "OneDrive",
       "sync_root": "synced folder",
       "data_root": "synced folder/spotultra-data",
-      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home <local folder> --move-data with a folder outside any synced folder."
     },
     "refusal": {
       "code": "data_root_in_sync_folder",
-      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data. Choose a local folder: run node cli.mjs setup --data-home <local folder> with a folder outside any synced folder. To use this folder anyway, add --allow-sync-folder.",
       "details": {
         "provider": "OneDrive",
         "sync_root": "synced folder",
@@ -182,11 +182,11 @@
       "sync_root": "synced folder",
       "data_root": "synced folder/spotultra-data",
       "suggested_data_home": "C:\\Local data",
-      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home \"C:\\Local data\" --move-data."
+      "message": "spotultra-data at synced folder/spotultra-data is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. To move it, run node cli.mjs setup --data-home \"C:\\Local data\" --move-data."
     },
     "refusal": {
       "code": "data_root_in_sync_folder",
-      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home \"C:\\Local data\". To use this folder anyway, add --allow-sync-folder.",
+      "message": "Setup did not create spotultra-data in synced folder/spotultra-data: it is inside the OneDrive folder synced folder, which copies every file to the cloud and to the user's other devices. The operations corpus is thousands of files and downloaded answers can hold tenant data. Choose a local folder: for example run node cli.mjs setup --data-home \"C:\\Local data\". To use this folder anyway, add --allow-sync-folder.",
       "details": {
         "provider": "OneDrive",
         "sync_root": "synced folder",

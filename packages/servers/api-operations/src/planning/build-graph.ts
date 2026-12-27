@@ -1,8 +1,9 @@
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, isChildList, isIdentitySource, isUnder, type IdentitySource, type ListEntry } from "@spotultra/server-core";
 import { bindings, effects, readerKinds, roles, states } from "./codes.js";
+import { isComposed } from "./input-facts.js";
 import { planningConfig } from "./config.js";
-import type { FollowUp, PlanKin, PlanningCorpus, OwnList, PlanRequest, PlanStep, SelectSpec, UnlistedProbe } from "./types.js";
+import type { FollowUp, PlanningCorpus, OwnList, PlanRequest, PlanStep, SelectSpec, UnlistedProbe } from "./types.js";
 import { conditionLeaves } from "./where.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -109,7 +110,7 @@ export class PlanGraph {
     if (this._steps.has(task.ref)) return;
     const found = await this.catalog.loaded(task.source[KEYS.operation]);
     if (typeof found === "string") {
-      this.feedback.block(task.ref, task.kind, interleave(texts.blocked_source, [task.source[KEYS.operation], found]));
+      this.feedback.block(task.ref, interleave(texts.blocked_source, [task.source[KEYS.operation], found]));
       return;
     }
     const list = found.loaded.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === task.source[KEYS.records]);
@@ -117,11 +118,11 @@ export class PlanGraph {
       key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.serves ?? task.ref,
       ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), ...(task.held === undefined ? {} : { held: task.held }), ...(task.at === undefined ? {} : { at: task.at }), after: new Set(task.held === undefined ? [] : [task.held]),
     });
-    await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
+    await this.attachKin(found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
     if (probes !== undefined) this._steps.get(task.ref)!.if_unlisted = probes;
     const { bound, blocked } = resolveSupplierBindings(task, this.registry.byRef, this._unfiltered.get(task.ref), matches);
-    for (const entry of token ? [] : blocked) this.feedback.block(entry.ref, entry.reason, entry.detail);
+    for (const entry of token ? [] : blocked) this.feedback.block(entry.ref, entry.detail);
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
     return context;
   }
@@ -138,32 +139,25 @@ export class PlanGraph {
     for (const reader of chosen) {
       if (reader === undefined) continue;
       const found = await this.catalog.loaded(reader.operation);
-      if (typeof found !== "string") probes.push({ ...reader, name: found.operation.name });
+      if (typeof found !== "string") probes.push({ ...reader });
     }
     return probes;
   }
 
-  async attachKin(stepKey: string, operation: string, records: string): Promise<void> {
-    const entries: PlanKin[] = [];
+  async attachKin(operation: string, records: string): Promise<void> {
     for (const read of this.corpus.kin.reads(operation, records)) {
       if (read.unavailable !== undefined) {
-        entries.push({ group: read.group, resource: read[KEYS.resource], operation: read[KEYS.with][KEYS.operation], name: this.corpus.operation(read[KEYS.with][KEYS.operation])?.name ?? "", list: read[KEYS.with][KEYS.records], writes: [], unavailable: read.unavailable });
         continue;
       }
       const found = await this.catalog.loaded(read[KEYS.with][KEYS.operation]);
       if (typeof found === "string") continue;
-      const also: string[] = [];
       for (const input of read[KEYS.inputs] ?? []) {
         if (input[KEYS.and_own_source] !== true) continue;
         const source = found.loaded.document[KEYS.members].find((member) => member[KEYS.member] === input[KEYS.input])?.[KEYS.source];
         if (!isIdentitySource(source)) continue;
-        if (typeof await this.catalog.loaded(source[KEYS.operation]) !== "string") also.push(source[KEYS.operation]);
+        await this.catalog.loaded(source[KEYS.operation]);
       }
-      entries.push({ group: read.group, resource: read[KEYS.resource], operation: read[KEYS.with][KEYS.operation], name: found.operation.name, list: read[KEYS.with][KEYS.records], ...(also.length ? { also_reads: also } : {}), writes: (read[KEYS.writes] ?? []).map((write) => write[KEYS.operation]) });
     }
-    if (!entries.length) return;
-    const step = this._steps.get(stepKey)!;
-    step.in_kind = [...step.in_kind ?? [], ...entries];
   }
 
   followUps(): FollowUp[] {
@@ -173,7 +167,7 @@ export class PlanGraph {
       const operation = this._steps.get(key)!.operation;
       for (const result of this.corpus.results(operation)) {
         if (goals.has(result.result_operation) || found.some((entry) => entry.step === key && entry.result_operation === result.result_operation)) continue;
-        found.push({ step: key, operation, ...result });
+        found.push({ step: key, ...result });
       }
     }
     return found;
@@ -241,7 +235,7 @@ export class PlanGraph {
       for (const entry of context.loaded.document[KEYS.content] ?? []) {
         const key = ref(context.key, entry[KEYS.input]);
         const under = this.registry.inputs.filter((input) => input.step === context.key && isUnder(input.member, entry[KEYS.input]));
-        if (this.registry.byRef.get(key)?.binding !== undefined || !under.length || under.some((input) => input.state !== states.left_out)) continue;
+        if (this.registry.byRef.get(key)?.binding !== undefined || !under.length || under.some((input) => input.state !== states.left_out && !isComposed(input))) continue;
         found.push(key);
       }
     }

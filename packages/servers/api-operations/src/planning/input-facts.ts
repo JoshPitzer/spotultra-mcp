@@ -1,10 +1,22 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, isUnder, readPath, requestAddress, shortMember, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isObject, isUnder, requestAddress, shortMember, sourcesConfig, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { InputState, PlanInput } from "./types.js";
 import type { OfferedValues } from "./build-types.js";
+import { mapAllowedValue } from "./words.js";
+import { presentList, type Held } from "./element-answers.js";
 
 const { refs } = planningConfig;
+
+export function bodyAddress(path: string): string {
+  return refs.body_section + sourcesConfig.addresses.separator + path;
+}
+
+export function definitionMembers(input: string): { readonly format: string; readonly path: string } {
+  const within = input + sourcesConfig.addresses.member_separator;
+  return { format: within + refs.definition_input.format, path: within + refs.definition_input.path };
+}
 
 export function enclosingAddress(address: string, separator: string): string {
   const end = address.lastIndexOf(separator);
@@ -27,30 +39,44 @@ export function rowOf(address: string): string | undefined {
   return at < 0 ? undefined : address.slice(0, at + marker.length);
 }
 
+export function isComposed(input: PlanInput): boolean {
+  return input.state === states.fixed && input.binding === undefined;
+}
+
 export function listedValues(values: readonly JsonValue[]): OfferedValues {
   return { current: values, view: { values: [...values] } };
 }
 
-export function elementValue(element: JsonObject, path: string): JsonValue | undefined {
+export function elementValue(element: JsonObject, path: string): Held {
   if (Object.hasOwn(element, path)) return element[path];
-  const at = path.indexOf(refs.element_list_marker);
-  if (at < 0) return readPath(element, path.split(refs.member_separator)) as JsonValue | undefined;
-  const inner = readPath(element, path.slice(0, at).split(refs.member_separator));
-  if (!Array.isArray(inner)) return undefined;
-  const values = inner.map((entry) => (isObject(entry) ? elementValue(entry, path.slice(at + refs.element_list_marker.length)) : undefined));
-  return values.every((value) => value === undefined) ? undefined : values.map((value) => value ?? null);
+  const key = elementKey(path);
+  const inner = Object.hasOwn(element, key) ? element[key] : undefined;
+  const rest = path.slice(key.length);
+  if (rest.startsWith(refs.element_list_marker) && Array.isArray(inner)) return presentList(inner.map((entry) => (isObject(entry) ? elementValue(entry, rest.slice(refs.element_list_marker.length)) : undefined)));
+  return rest.startsWith(refs.member_separator) && isObject(inner) ? elementValue(inner, rest.slice(refs.member_separator.length)) : undefined;
 }
 
-export function elementKey(name: string): string {
+export function holdsOnly(element: JsonObject, names: readonly string[]): boolean {
+  const filled = (value: JsonValue, inner: readonly string[]): boolean => isObject(value) && Object.keys(value).length > 0 && holdsOnly(value, inner);
+  return Object.entries(element).every(([key, value]) => {
+    if (names.includes(key)) return true;
+    if (key !== elementKey(key)) return false;
+    const under = (marker: string): string[] => names.filter((name) => name.startsWith(key + marker)).map((name) => name.slice(key.length + marker.length));
+    const [entries, members] = [under(refs.element_list_marker), under(refs.member_separator)];
+    return Array.isArray(value) ? entries.length > 0 && value.every((entry) => filled(entry, entries)) : members.length > 0 && filled(value, members);
+  });
+}
+
+function elementKey(name: string): string {
   return name.split(refs.member_separator)[0]!.split(refs.array_marker)[0]!;
 }
 
 export function leaves(value: JsonValue): JsonValue[] {
-  return Array.isArray(value) ? value.flatMap(leaves) : [value];
+  return Array.isArray(value) ? value.flatMap(leaves) : value === null ? [] : [value];
 }
 
 export function reshaped(value: JsonValue, mapped: JsonValue[]): JsonValue {
-  return Array.isArray(value) ? value.map((entry) => reshaped(entry, mapped)) : mapped.shift()!;
+  return Array.isArray(value) ? value.map((entry) => reshaped(entry, mapped)) : value === null ? null : mapped.shift()!;
 }
 
 export function filterText(filter: MatchFilter, source: IdentitySource, match: Readonly<Record<string, JsonValue>> | undefined): string | undefined {
@@ -60,6 +86,16 @@ export function filterText(filter: MatchFilter, source: IdentitySource, match: R
 }
 
 export function baseInput(context: StepContext, member: ValueMember, required: boolean, state: InputState, extra: Partial<PlanInput> = {}): PlanInput {
-    const deprecated = context.form.deprecated?.(member[KEYS.member]);
+    const deprecated = context.form.deprecated(member[KEYS.member]);
     return { ref: ref(context.key, member[KEYS.member]), step: context.key, member: member[KEYS.member], kind: member[KEYS.kind], required, state, ...(deprecated === undefined ? {} : { deprecated }), ...extra };
   }
+
+export function branchNames(choice: Choice): JsonValue[] {
+  return choice[KEYS.branches].map((branch) => branch[KEYS.name] ?? branch[KEYS.value] ?? null);
+}
+
+export function branchIndex(choice: Choice, given: JsonValue): number {
+  const names = branchNames(choice);
+  const mapped = mapAllowedValue(given, names);
+  return mapped === undefined ? -1 : names.findIndex((name) => name === mapped);
+}

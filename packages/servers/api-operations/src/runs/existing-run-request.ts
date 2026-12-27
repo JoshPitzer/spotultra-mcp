@@ -1,5 +1,5 @@
 import { runRequestMembers } from "../protocol/runs.js";
-import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswers, parsePlanRequest, sourceKey } from "../planning/execution-contract.js";
+import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswers, parsePlanRequest, sourceKey, statedAnswers } from "../planning/execution-contract.js";
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { choiceItem, choiceScope, inputOf, listedIn, lookupStepFor, planStep, poolMembers } from "./run-facts.js";
@@ -54,7 +54,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
   }
 
   async function choose(run: RunState, answers: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<boolean> {
-    const entries = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers);
+    const entries = Object.entries(statedAnswers(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers })));
     if (run.status !== statuses.needs_answer || entries.length !== 1) refuse(errors.answers_after_writes);
     const [ref, answer] = entries[0]!;
     const question = run.questions.find((entry) => entry.ref === ref);

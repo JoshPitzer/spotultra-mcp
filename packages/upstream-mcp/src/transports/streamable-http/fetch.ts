@@ -28,7 +28,7 @@ export interface UpstreamTransportSettings {
   readonly authorization_prefix: string;
   readonly private_token: { readonly max_chars: number; readonly pattern: string; readonly flags: string };
   readonly request: { readonly redirect: RequestRedirect; readonly credentials: RequestCredentials };
-  readonly errors: Readonly<Record<"credential_binding_refused" | "private_auth_required" | "private_cancelled" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", TransportError>>;
+  readonly errors: Readonly<Record<"private_auth_required" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", TransportError>>;
 }
 
 function transportError(error: TransportError): GatewayError {
@@ -64,9 +64,6 @@ export function createUpstreamFetch(input: {
     headers.delete(settings.authorization_header);
     for (const name of settings.removed_headers) headers.delete(name);
     if (input.target.definition.kind === settings.private_kind) {
-      if (input.target.definition.resource !== null) {
-        throw transportError(errors.credential_binding_refused);
-      }
       if (input.authorize_private_request === undefined) {
         throw transportError(errors.private_auth_required);
       }
@@ -75,7 +72,6 @@ export function createUpstreamFetch(input: {
         token = await abortable(input.authorize_private_request(input.target, signal), signal);
       } catch (error) {
         if (error instanceof GatewayError) throw error;
-        if (signal.aborted) throw transportError(errors.private_cancelled);
         throw transportError(errors.private_auth_unavailable);
       }
       if (typeof token !== "string" || token.length === 0 || token.length > settings.private_token.max_chars || !tokenPattern.test(token)) {

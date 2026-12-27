@@ -8,6 +8,7 @@ import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/
 import { requestsConfig } from "@spotultra/server-core";
 import { formOf, optionalEntries, planOf, questionOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
+import { refusalFacts } from "./support/refusals.mjs";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
@@ -308,10 +309,10 @@ test("the plan refuses a credential value composition would refuse, without repe
     "no-such-binding",
   ]) {
     const refused = await refusal(planWith(runtime, credentialAnswer(value)));
-    assert.equal(refused?.code, "answer_form_invalid", value);
+    assert.equal(refused?.code, "answers_refused", value);
     assert.match(refused.message, /cannot be sent for this credential input/u, value);
     assert.ok(refused.message.includes(credentialsConfig.refused), value);
-    assert.deepEqual(refused.details, { ref: credentialRef, violations: [{ ref: credentialRef, code: "credential_refused" }] }, value);
+    assert.deepEqual(refusalFacts(refused), { violations: [{ ref: credentialRef, code: "credential_refused" }] }, value);
     if (value.trim()) assert.equal(refused.message.includes(value), false, value);
   }
   assert.equal(calls.length, 0);
@@ -379,8 +380,8 @@ test("a value that cannot be a binding name is refused as such, a binding name t
     assert.deepEqual(called.violations.map((violation) => violation.code), ["credential_refused"]);
     assert.equal(JSON.stringify(called).includes(value.trim() || "\u0001"), false);
     const refused = await refusal(planWith(runtime, credentialAnswer(value)));
-    assert.equal(refused.code, "answer_form_invalid");
-    assert.deepEqual(refused.details.violations.map((violation) => violation.code), ["credential_refused"]);
+    assert.equal(refused.code, "answers_refused");
+    assert.deepEqual(refusalFacts(refused).violations.map((violation) => violation.code), ["credential_refused"]);
   }
   assert.equal(calls.length, 0);
 });

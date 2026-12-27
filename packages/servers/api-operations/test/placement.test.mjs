@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
-import { scopeAdvice } from "@spotultra/server-core";
+import { scopeAdvice } from "../../../server-core/dist/src/execution/scopes.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { candidateRows, settledRunner, writeRows } from "./support/runs.mjs";
 

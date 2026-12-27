@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
 import { responsePolicy } from "../dist/src/execution/projection.js";
 

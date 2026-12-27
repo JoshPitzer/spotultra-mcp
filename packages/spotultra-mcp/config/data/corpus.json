@@ -13,12 +13,7 @@
     "ready": "ready",
     "missing": "missing",
     "invalid": "invalid",
-    "plans_unavailable": "plans_unavailable",
-    "git_unavailable": "git_unavailable"
-  },
-  "blocked": {
-    "local_changes": "local_changes",
-    "local_commits": "local_commits"
+    "plans_unavailable": "plans_unavailable"
   },
   "reasons": {
     "access": "access",
@@ -48,7 +43,7 @@
     "partial": "partial"
   },
   "stages": {
-    "clone": "clone",
+    "download": "download",
     "validate": "validate",
     "promote": "promote",
     "cleanup": "cleanup",
@@ -64,5 +59,11 @@
       "flags": "u"
     },
     "operation": "filesystem"
+  },
+  "files": {
+    "record": ".spotultra-install.json",
+    "replaced_directory": "replaced",
+    "separator": "/",
+    "read_at_once": 64
   }
 }

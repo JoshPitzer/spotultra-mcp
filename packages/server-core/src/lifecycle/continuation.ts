@@ -1,7 +1,6 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { PaginationDeclaration, LoadedOperationContract } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
-import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest } from "./types.js";
@@ -65,7 +64,6 @@ export function nextPageRequest(controls: ContinuationControls, contract: Loaded
   let advisory: unknown;
   if (declaration.continuationMode !== paging.continuation_mode && controls.uri !== null) {
     try {
-      if (declaration.tokenBodyMember !== undefined) throw new LifecycleError(errors.unexpected_continuation_uri);
       return { ...original, url: admittedUri(controls.uri, initial, contract, declaration, limits) };
     } catch (error) { advisory = error; }
   }
@@ -77,13 +75,12 @@ export function nextPageRequest(controls: ContinuationControls, contract: Loaded
   if (declaration.tokenQueryParameter !== undefined) {
     const next = new URL(original.url);
     if (declaration.continuationMode === paging.continuation_mode) {
-      if (declaration.tokenTransform !== paging.token_transform) throw new LifecycleError(errors.invalid_continuation_transform);
       next.search = "";
     }
     next.searchParams.set(declaration.tokenQueryParameter, transformedToken(controls.token, declaration, limits));
     return { ...original, url: admittedUri(next.href, initial, contract, declaration, limits) };
   }
-  if (declaration.tokenBodyMember === undefined || original.method !== shared.http.methods.post || typeof original.body !== "string") throw advisory ?? new LifecycleError(errors.continuation_binding_missing);
+  if (declaration.tokenBodyMember === undefined || typeof original.body !== "string") throw advisory ?? new LifecycleError(errors.continuation_binding_missing);
   let body: unknown;
   try { body = tokenOnlyBody ? {} : JSON.parse(original.body); } catch { throw new LifecycleError(errors.invalid_continuation_body); }
   if (!isObject(body) || !setPath(body, declaration.tokenBodyMember, controls.token)) throw new LifecycleError(errors.invalid_continuation_body);

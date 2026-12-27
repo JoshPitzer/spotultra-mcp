@@ -25,14 +25,14 @@ export class RunDefaultSelection {
       return target === undefined ? undefined : atIndex(this.inputs.resolveBinding(target, target.binding, item), memberAt(target.member, at));
     };
     const id = valueOf(binding.identity_from);
-    if (id === undefined || id === null) throw new Waiting(step.key);
+    if (id === undefined || id === null) throw new Waiting();
     const records = matching(read.records, { id: String(id) });
     const record = read.complete && records.length === 1 ? records[0] : undefined;
     const list = listLabel(source);
     const label = this.label(step, input, binding);
     if (record === undefined) throw this.unavailable(step, input, binding, interleave(read.complete ? texts.default_records : texts.default_incomplete, [label, list, JSON.stringify(id), String(records.length)]));
     const joined = joinParts(input.ref, binding.parts, binding.separator, { input: valueOf, field: (part) => memberValue(record, source[KEYS.records], part[KEYS.field]) });
-    if (joined.kind === joinedKinds.waiting) throw new Waiting(step.key);
+    if (joined.kind === joinedKinds.waiting) throw new Waiting();
     const name = recordName(record, source);
     if (joined.kind === joinedKinds.lacks) throw this.unavailable(step, input, binding, interleave(texts.default_field, [label, name, list, joined.fields.map((part) => shortMember(source[KEYS.records], part[KEYS.field])).join(texts.list_separator)]));
     return { records: [record], identities: [joined.text], names: [name], read };
@@ -46,7 +46,7 @@ export class RunDefaultSelection {
       const first = planStep(this.run, spec.step);
       if (first === undefined || !within(placed, at) && !within(at, placed)) continue;
       const selection = this.selections.selectedAt(spec.step, item);
-      if (selection === undefined) throw new Waiting(step.key);
+      if (selection === undefined) throw new Waiting();
       const list = (selection.list === undefined ? first : listedIn(poolMembers(this.run, first), selection) ?? first).operation;
       if (list !== when.resolved_by) throw this.unavailable(step, input, binding, interleave(texts.default_other_list, [this.label(step, input, binding), when.ref, list, when.resolved_by]));
     }

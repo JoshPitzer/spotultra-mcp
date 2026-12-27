@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, mapAllowedValue, parsePlanRequest, planView } from "../dist/src/planning/index.js";
-import { fittingValues } from "../dist/src/planning/words.js";
+import { fittingValues, likelyValues } from "../dist/src/planning/words.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { allLists, consumersOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { formOf, inputEntries, narrowValues, questionOf, valuesOf } from "./support/plan-groups.mjs";
@@ -16,6 +16,7 @@ const named = [
   ...lists.flatMap(({ operation, list }) => list.conditions.filter((condition) => condition.meanings !== undefined).map((condition) => ({ at: `${operation} ${condition.member}`, allowed: allowedOf(condition), meanings: condition.meanings, ref: condition.enum_ref, operation, list, condition }))),
 ];
 
+const ending = (word, allowed) => allowed.filter((value) => typeof value === "string" && value.toLowerCase().endsWith(word));
 const spellings = (name) => [name, name.toUpperCase(), name.toLowerCase(), name.replaceAll(" ", "-"), name.replaceAll(" ", "")];
 
 test("every name the corpus gives a value maps to that value, however it is spelled", () => {
@@ -48,12 +49,11 @@ test("the item types: every named value is reached by each of its names, a word 
     const values = Object.keys(entry.meanings);
     assert.ok(values.length >= 5, `enum ${ref}: ${values.length} values have a name`);
     for (const [value, names] of Object.entries(entry.meanings)) for (const name of names) for (const word of spellings(name)) assert.equal(mapAllowedValue(word, entry.allowed, entry.meanings), value, `enum ${ref}: ${word}`);
-    const words = { dataset: "SemanticModel", "Power BI report": "Report", "power bi semantic model": "SemanticModel", "Fabric data pipeline": "DataPipeline", "a paginated report": "PaginatedReport", "Power BI dashboard": "Dashboard", "our kql database": "KQLDatabase", "data activator": "Reflex", "data warehouse": "Warehouse", warehouse: "Warehouse", "machine learning model": "MLModel", "sql analytics endpoint": "SQLEndpoint", "kql database": "KQLDatabase", pipeline: "DataPipeline", "spark job definition": "SparkJobDefinition", lakehouse: "Lakehouse" };
+    const words = { dataset: "SemanticModel", report: "Report", "semantic model": "SemanticModel", "data pipeline": "DataPipeline", "paginated-report": "PaginatedReport", "data activator": "Reflex", "data warehouse": "Warehouse", warehouse: "Warehouse", "machine learning model": "MLModel", "sql analytics endpoint": "SQLEndpoint", "kql database": "KQLDatabase", "spark job definition": "SparkJobDefinition", lakehouse: "Lakehouse" };
     for (const [word, value] of Object.entries(words)) assert.equal(mapAllowedValue(word, entry.allowed, entry.meanings), value, `enum ${ref}: ${word}`);
     for (const word of ["model", "database", "catalog"]) {
-      const fitting = fittingValues(word, entry.allowed, entry.meanings);
-      assert.ok(fitting.length > 1 && fitting.length < 10, `enum ${ref}: ${word} fits ${fitting.length}`);
-      assert.ok(fitting.every((value) => value.toLowerCase().endsWith(word)), `enum ${ref}: ${word} fits only values that end in it`);
+      const likely = likelyValues([word], entry.allowed, entry.meanings);
+      assert.ok(likely.length > 1 && entry.allowed.filter((value) => value.toLowerCase().endsWith(word)).every((value) => likely.includes(value)), `enum ${ref}: ${word} is likely one of those that end in it`);
       assert.equal(mapAllowedValue(word, entry.allowed, entry.meanings), undefined);
     }
     assert.deepEqual(fittingValues("spreadsheet", entry.allowed, entry.meanings), []);
@@ -65,10 +65,11 @@ async function plan(operation, list, short, word) {
   for (const consumer of consumersOf(operation, list.records)) {
     try {
       const internal = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [consumer.operation] }, answers: { [`g1/${consumer.member}`]: { set: { where: { [short]: word } } } } }));
+      if (internal.inputs.find((input) => input.ref === `g1/${consumer.member}`).state === "awaiting_choice") continue;
       return { made: internal, reply: planView(internal), ref: `g1/${consumer.member}` };
     } catch (error) {
       refusal = error;
-      if (!["answer_ref_unknown", "plan_set_not_goal", "answer_form_invalid"].includes(error.code)) throw error;
+      if (!["answers_refused", "plan_set_not_goal"].includes(error.code)) throw error;
     }
   }
   return { refusal };
@@ -89,20 +90,20 @@ test("a plan takes a value by any of its names in every list condition that has 
       assert.equal(String(built.value), value, `${entry.at}: ${name}`);
       counts.names += 1;
     }
-    const several = ["model", "database"].find((word) => fittingValues(word, entry.allowed, entry.meanings).length > 1);
+    const several = ["model", "database"].find((word) => fittingValues(word, entry.allowed, entry.meanings).length === 0 && ending(word, entry.allowed).length > 1);
     if (several === undefined) continue;
     const { made, reply } = await plan(entry.operation, entry.list, short, several);
     if (made === undefined) continue;
     const question = made.questions.find((candidate) => candidate.kind === "condition" && candidate.answer_forms?.values !== undefined);
     assert.notEqual(question, undefined, `${entry.at}: ${several} is asked about`);
-    const fitting = fittingValues(several, entry.allowed, entry.meanings);
+    const fitting = ending(several, entry.allowed);
     const shown = questionOf(reply, question.ref);
     const listed = valuesOf(reply, shown.form.values);
     assert.deepEqual(listed, question.answer_forms.values, `${entry.at}: the reply lists the question's values`);
-    assert.deepEqual(listed.slice(0, fitting.length), question.answer_forms.clarify.likely.slice(0, fitting.length), `${entry.at}: the likely values come first`);
+    assert.deepEqual(listed.slice(0, question.answer_forms.clarify.likely.length), question.answer_forms.clarify.likely, `${entry.at}: the likely values come first`);
     assert.ok(fitting.every((value) => question.answer_forms.clarify.likely.includes(value)), `${entry.at}: every value the word fits is among the likely ones`);
-    assert.match(question.answer_forms.clarify.why, /fits several of the allowed values/u);
-    assert.match(shown.ask, /fits several of the allowed values/u);
+    assert.match(question.answer_forms.clarify.why, /none of the allowed values/u);
+    assert.match(shown.ask, /none of the allowed values/u);
     assert.equal(shown.form.meanings, undefined);
     for (const value of Object.keys(question.answer_forms.meanings ?? {})) assert.ok(listed.map(String).includes(value));
     counts.asked += 1;
@@ -156,4 +157,25 @@ test("a record named with match or narrow_by on a member with allowed values is 
   }
   assert.ok(counts.inputs >= 139, `${counts.inputs} inputs can be narrowed`);
   assert.ok(counts.named >= 100 && counts.names >= 500 && counts.offered >= 20, JSON.stringify(counts));
+});
+
+test("a text that says more or less than one value is never taken for it, in every place with allowed values", () => {
+  const places = [
+    ...liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "fixed_values" && member.source.fixed_value === undefined).map((member) => ({ at: `${id} ${member.member}`, allowed: allowedOf(member.source), meanings: member.meanings }))),
+    ...liveOperations.flatMap((id) => (valueSourceOf(id).choices ?? []).map((choice) => ({ at: `${id} ${choice.at}`, allowed: choice.branches.map((branch) => branch.name ?? branch.value) }))),
+    ...lists.flatMap(({ operation, list }) => list.conditions.filter((condition) => condition.compare === "fixed_values").map((condition) => ({ at: `${operation} ${condition.member}`, allowed: allowedOf(condition), meanings: condition.meanings }))),
+  ];
+  let traps = 0;
+  for (const { at, allowed, meanings } of places) {
+    const known = new Set([...allowed.map(String), ...Object.values(meanings ?? {}).flat()].map((value) => value.toLowerCase().replace(/[\s\-_./]+/gu, "")));
+    for (const value of allowed.filter((entry) => typeof entry === "string")) {
+      const other = allowed.find((entry) => entry !== value) ?? "Other";
+      for (const text of [`not ${value}`, `no ${value}`, `${other} and ${value}`, `${value} or ${other}`, `${other}, ${value}`, `${other}; ${value}`, `${other}\n${value}`, `all but ${value}`, `the ${value}`, "all", "none", ""]) {
+        if (known.has(text.toLowerCase().replace(/[\s\-_./]+/gu, ""))) continue;
+        assert.equal(mapAllowedValue(text, allowed, meanings), undefined, `${at}: ${JSON.stringify(text)}`);
+        traps += 1;
+      }
+    }
+  }
+  assert.ok(places.length > 2000 && traps > 80000, `${places.length} places, ${traps} traps`);
 });

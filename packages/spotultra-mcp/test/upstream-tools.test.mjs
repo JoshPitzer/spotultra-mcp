@@ -62,7 +62,7 @@ async function fixture(t, call) {
     if (typeof init.body === "string" && JSON.parse(init.body).method === "tools/call") signals.push(init.signal);
     return handler.fetch(new Request(String(request), options));
   });
-  const application = await createApplication({ ...configuration, settings: { ...configuration.settings, direct_host: { ...configuration.settings.direct_host, servers: [] } } });
+  const application = await createApplication({ ...configuration, settings: { ...configuration.settings, direct_host: { ...configuration.settings.direct_host, servers: [] } } }, async () => configuration);
   t.after(() => application.close());
   const id = configuration.settings.authored_servers["api-operations"].id;
   const microsoft = configuration.definitions.find((entry) => entry.context.length === 0 && entry.discovery === undefined).id;

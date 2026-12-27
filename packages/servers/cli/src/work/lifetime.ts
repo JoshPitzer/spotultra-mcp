@@ -4,11 +4,11 @@ export class CliWorkLifetime extends WorkRegistry {
   private readonly pending = new Set<Promise<unknown>>();
 
   run<T>(work: () => Promise<T>): Promise<T> {
-    const { promise, resolve, reject } = Promise.withResolvers<T>();
+    const { promise, resolve } = Promise.withResolvers<T>();
     this.pending.add(promise);
     const release = (): void => { this.pending.delete(promise); };
     void promise.then(release, release);
-    try { resolve(work()); } catch (error) { reject(error); }
+    resolve(work());
     return promise;
   }
 

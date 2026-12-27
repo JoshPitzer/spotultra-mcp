@@ -116,7 +116,7 @@ export class RunStateOwner {
   batches() { return this.capability({ items: "read", loadedScopes: "read", on_failure: "read", once: "read", plan: "read", status: "read", withheld: "read" }); }
   recovery() { return this.capability({ items: "read", on_failure: "read", once: "read", plan: "read", recheckTargets: "read" }); }
   review() { return this.capability({ id: "read", items: "read", kinFailures: "read", matched: "read", on_failure: "read", origins: "read", owner: "read", plan: "read", previousApproval: "read", selections: "read", unlisted: "read", withheld: "read", confirmation: "write", confirmed: "write", fileRun: "review", recordRun: "review" }); }
-  execution() { return this.capability({ items: "read", lookups: "read", owner: "read", plan: "read", questions: "read", recheckTargets: "read", selections: "read", tokens: "read", picked: "write" }); }
+  execution() { return this.capability({ items: "read", owner: "read", plan: "read", questions: "read", recheckTargets: "read", selections: "read", tokens: "read", picked: "write" }); }
 
   private capability<const T extends RunAccess>(fields: T): FieldCapability<T> {
     const entries = Object.entries(fields);
@@ -126,9 +126,6 @@ export class RunStateOwner {
       get: (_target, key) => readable.has(key) ? Reflect.get(this.run, key) : undefined,
       set: (_target, key, value) => writable.has(key) && Reflect.set(this.run, key, value),
       deleteProperty: (_target, key) => writable.has(key) && Reflect.deleteProperty(this.run, key),
-      has: (_target, key) => readable.has(key) && key in this.run,
-      ownKeys: () => Reflect.ownKeys(this.run).filter((key) => readable.has(key)),
-      getOwnPropertyDescriptor: (_target, key) => readable.has(key) && key in this.run ? { enumerable: true, configurable: true } : undefined,
     });
     shareIdentityIndex(this.run, access);
     return access;

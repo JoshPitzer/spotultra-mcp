@@ -36,7 +36,7 @@ function fixture(change, override = {}) {
 }
 
 test("the corpus selects all CLI operations, personal variants, contract digests and input mappings", async () => {
-  const { operations, identities } = await checkOperations(catalog);
+  const { operations, identities } = await checkOperations(catalog, []);
   assert.equal(identities.size, 45);
   assert.deepEqual(operations, expectedOperations);
   assert.equal(yaml(bindings).replaceAll("\n\n", "\n"), bindingText.replaceAll("\n\n", "\n"));
@@ -63,7 +63,7 @@ test("the CLI refuses missing or malformed bindings and cannot acquire new capab
       assert.equal(file, bindingFile);
       if (contents === undefined) throw Object.assign(new Error("missing file"), { code: "ENOENT" });
       return contents;
-    } }), { code: errors.bindings_invalid.code });
+    } }, []), { code: errors.bindings_invalid.code });
   }
   for (const change of [
     rows => { delete rows.read_model; },
@@ -81,7 +81,7 @@ test("the CLI refuses missing or malformed bindings and cannot acquire new capab
     rows => { rows.read_workspace.workspace = "fabric/../113"; },
     rows => { rows.read_workspace.workspace = "fabric/0"; },
     rows => { rows.read_workspace.workspace = "*alias"; },
-  ]) await assert.rejects(checkOperations(fixture(change)), { code: errors.bindings_invalid.code }, String(change));
+  ]) await assert.rejects(checkOperations(fixture(change), []), { code: errors.bindings_invalid.code }, String(change));
 });
 
 test("duplicate roles, columns and slots and hostile YAML keys cannot override a binding", async () => {
@@ -100,7 +100,7 @@ test("duplicate roles, columns and slots and hostile YAML keys cannot override a
     assert.notEqual(text, bindingText);
     await assert.rejects(checkOperations({
       ...catalog, readText: (file, max) => file === bindingFile ? Promise.resolve(text) : catalog.readText(file, max),
-    }), { code: errors.bindings_invalid.code }, replacement);
+    }, []), { code: errors.bindings_invalid.code }, replacement);
   }
 });
 
@@ -114,10 +114,8 @@ test("a mismatched operation, effect, capability or unusable request field stops
     rows => { rows.create_shortcut.slots.target = "body:target.oneLake"; },
     rows => { rows.read_model.personal = rows.read_report.personal; },
     rows => { rows.read_workspace.slots.workspace = "path:other"; },
-  ]) await assert.rejects(checkOperations(fixture(change)), { code: errors.operation_mismatch.code }, String(change));
-  for (const override of [{ effect: "write" }, { operation: "Other" }, { path: "/v1/other/{workspaceId}" }]) {
-    await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": override })), { code: errors.operation_mismatch.code }, JSON.stringify(override));
-  }
+  ]) await assert.rejects(checkOperations(fixture(change), []), { code: errors.operation_mismatch.code }, String(change));
+  await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": { effect: "write" } }), []), { code: errors.operation_mismatch.code });
 });
 
 test("a shared slot must still match the personal contract when the workspace contract is unchanged", async () => {
@@ -132,13 +130,13 @@ test("a shared slot must still match the personal contract when the workspace co
     ...catalog,
     entry: key => key === id ? changed : catalog.entry(key),
     readText: (file, max) => file === entry.contract_path ? Promise.resolve(text) : catalog.readText(file, max),
-  }), { code: errors.operation_mismatch.code });
+  }, []), { code: errors.operation_mismatch.code });
 });
 
 test("MCP rejects administrative and retired operations even when the binding and catalog agree", async () => {
   const path = "/v1/ADMIN/workspaces/{workspaceId}";
-  await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": { path } })), { code: errors.operation_admin.code });
-  await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": { retired: { message: "Retired operation" } } })), { code: "operation_retired" });
+  await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": { path } }), []), { code: errors.operation_admin.code });
+  await assert.rejects(checkOperations(fixture(() => {}, { "fabric/113": { retired: { message: "Retired operation" } } }), []), { code: "operation_retired" });
 });
 
 test("two runtimes can use different corpus IDs, paths and slot names without sharing bindings", async () => {
@@ -154,11 +152,11 @@ test("two runtimes can use different corpus IDs, paths and slot names without sh
   const alternate = fixture(rows => {
     rows.read_workspace = { workspace: id, slots: { workspace: "path:workspaceKey" } };
   });
-  const [first, second] = await Promise.all([checkOperations(catalog), checkOperations({
+  const [first, second] = await Promise.all([checkOperations(catalog, []), checkOperations({
     ...alternate,
     entry: key => key === id ? changed : catalog.entry(key),
     readText: (file, max) => file === base.contract_path ? Promise.resolve(text) : alternate.readText(file, max),
-  })]);
+  }, [])]);
   for (const [runtime, expected, slot] of [[first, base, "path:workspaceId"], [second, changed, "path:workspaceKey"]]) {
     const operation = runtime.operations.read_workspace.workspace;
     assert.equal(operation.id, expected.id);

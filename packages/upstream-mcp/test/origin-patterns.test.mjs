@@ -18,5 +18,5 @@ test("an origin pattern admits a regional Microsoft host and nothing else", () =
   for (const origin of ["https://westeurope-onelake.dfs.fabric.microsoft.com.example.invalid", "http://westeurope-onelake.dfs.fabric.microsoft.com", "https://example.invalid", "https://evil-onelake.dfs.fabric.microsoft.co"]) {
     assert.throws(() => admit(origin), GatewayError, origin);
   }
-  assert.throws(() => admittedEndpoint(target("https://westeurope-onelake.dfs.fabric.microsoft.com"), new Set(), new Set(), "spotultra"), GatewayError);
+  assert.throws(() => admittedEndpoint(target("https://westeurope-onelake.dfs.fabric.microsoft.com"), new Set(), new Set(), "spotultra", []), GatewayError);
 });

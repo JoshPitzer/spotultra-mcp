@@ -28,16 +28,16 @@ function loadResponseItemsDescriptor(
   budget: NodeBudget,
   inheritedAlways: boolean,
 ): ResponseDescriptor {
-  const rawType = readOwnDataValue(obj, KEYS.type);
-  if (!rawType.present || rawType.value !== TYPES.dynamic_scalar_record) {
+  const type = readOwnDataValue(obj, KEYS.type).value;
+  if (type !== TYPES.dynamic_scalar_record && type !== TYPES.discriminated_items) {
     return loadDescriptorNode(context, obj, allowedKeys, depth, budget, inheritedAlways);
   }
   if (inheritedAlways) {
     fail();
   }
-  requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
+  requireClosedKeys(obj, CLOSED_KEYS[type as "dynamic_scalar_record" | "discriminated_items"]);
   consumeNode(context, budget, depth);
-  return Object.freeze({ type: TYPES.dynamic_scalar_record as ResponseDescriptor["type"], binaryFormat: false });
+  return Object.freeze({ type: type as ResponseDescriptor["type"], binaryFormat: false });
 }
 
 export function loadDescriptorNode(
@@ -225,22 +225,6 @@ export function loadMemberArray(
       if (acceptedNames.has(name)) {fail();}
       acceptedNames.add(name);
     }
-  }
-
-  const literalKeys = new Set<string>();
-  const structuralPrefixes = new Set<string>();
-  for (const member of members) {
-    if (member.nameSemantics === LITERAL) {
-      literalKeys.add(member.name);
-      continue;
-    }
-    const segments = member.name.split(MEMBER_SEPARATOR);
-    for (let index = 1; index <= segments.length; index += 1) {
-      structuralPrefixes.add(segments.slice(0, index).join(MEMBER_SEPARATOR));
-    }
-  }
-  for (const key of literalKeys) {
-    if (structuralPrefixes.has(key)) {fail();}
   }
   return members;
 }

@@ -20,7 +20,6 @@
     "authorization": "authorization",
     "content_type": "content-type",
     "content_length": "content-length",
-    "etag": "etag",
     "location": "location",
     "retry_after": "retry-after"
   },
@@ -33,7 +32,6 @@
     "json": "application/json",
     "plain_text": "text/plain",
     "octet_stream": "application/octet-stream",
-    "xml": "application/xml",
     "multipart_form": "multipart/form-data"
   },
   "success_status": {

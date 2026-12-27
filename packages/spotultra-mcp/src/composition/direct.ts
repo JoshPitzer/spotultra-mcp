@@ -4,8 +4,6 @@ import { publishEndpoint, sweepEndpoints, withdrawEndpoint } from "../data/endpo
 import { hostPrivateServer, type HostWire } from "../hosting/private-http.js";
 
 export interface DirectEndpoint {
-  readonly endpoint: string;
-  readonly file: string;
   close(): Promise<void>;
 }
 
@@ -28,8 +26,6 @@ export async function openDirectEndpoint(input: {
   }
   let closing: Promise<void> | undefined;
   return {
-    endpoint: host.endpoint,
-    file,
     close() {
       closing ??= withdrawEndpoint(file).finally(() => host.close());
       return closing;

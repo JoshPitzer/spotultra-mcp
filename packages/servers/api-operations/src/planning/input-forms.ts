@@ -1,4 +1,4 @@
-import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, requestsConfig, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, offeredMembers } from "./request.js";
@@ -40,9 +40,10 @@ function personNote(context: StepContext, member: ValueMember, prompt: PersonPro
 }
 
 export function personQuestion(context: StepContext, member: ValueMember, why?: string, prompt?: PersonPrompt): Question {
-  const credential = context.form.credential?.(member[KEYS.member]);
-  const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member[KEYS.member]);
+  const credential = context.form.credential(member[KEYS.member]);
+  const instruction = credential === undefined ? undefined : context.form.credentialInstruction(member[KEYS.member]);
   const personForm = member[KEYS.form];
+  const longest = context.form.taken(member[KEYS.member])?.max_length;
   const accepts = member[KEYS.accepts];
   const credentialAsk = credential === undefined ? undefined : interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]);
   return {
@@ -54,10 +55,11 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
       value: true,
       ...(credential === undefined ? {} : { credential }),
       ...(instruction === undefined ? {} : { credential_instruction: instruction }),
-      ...(context.form.sqlToken?.(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
+      ...(context.form.sqlToken(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
       ...(takesFile(context, member) ? { file: true } : {}),
       ...(takesFileSet(context, member) ? { set_of_files: true } : {}),
       ...(personForm === undefined ? {} : { form: { ...personForm } }),
+      ...(personForm?.named === undefined || longest === undefined ? {} : { [refs.form_view.max_length]: longest }),
       ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
       ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
       ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),
@@ -65,13 +67,22 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
   };
 }
 
+export function isExternalGap(member: ValueMember): boolean {
+  return (member[KEYS.gap] ?? "").startsWith(planningConfig.words.external_gap_prefix);
+}
+
 export function takesEachElement(member: ValueMember, source: FixedSource): boolean {
   return source[KEYS.applies_to] !== undefined || isArrayMember(member[KEYS.member]);
 }
 
+export function aloneView(member: ValueMember): JsonObject {
+  const alone = member[KEYS.alone];
+  return alone === undefined ? {} : { [KEYS.alone]: [...alone] };
+}
+
 export function takesFile(context: StepContext, member: ValueMember): boolean {
   const content = (context.loaded.document[KEYS.content] ?? []).some((entry) => isUnder(member[KEYS.member], entry[KEYS.input]) && !context.loaded.document[KEYS.members].some((other) => other[KEYS.encoded] !== undefined && isUnder(other[KEYS.member], entry[KEYS.input])));
-  return member[KEYS.kind] === valueKinds.person && member[KEYS.existing] === undefined && member[KEYS.accepts] === undefined && requestAddress(member[KEYS.member])?.section === refs.body_section && (context.form.fileBytes?.(member[KEYS.member]) === true || context.form.longText?.(member[KEYS.member]) === true && (member[KEYS.encoded] !== undefined || content));
+  return member[KEYS.kind] === valueKinds.person && member[KEYS.existing] === undefined && member[KEYS.accepts] === undefined && requestAddress(member[KEYS.member])?.section === refs.body_section && (context.form.fileBytes(member[KEYS.member]) === true || context.form.longText(member[KEYS.member]) === true && (member[KEYS.encoded] !== undefined || content));
 }
 
 export function takesFileSet(context: StepContext, member: ValueMember): boolean {
@@ -103,7 +114,7 @@ export function checkEncoded(member: ValueMember, key: string, value: JsonValue,
 }
 
 export function checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = noRemedy): void {
-  refuseViolations(context, member, key, value, context.form.violations?.(member[KEYS.member], value) ?? [], remedy);
+  refuseViolations(context, member, key, value, context.form.violations(member[KEYS.member], value), remedy);
 }
 
 function checkLeaves(member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean): void {
@@ -117,20 +128,41 @@ export function checkStated(context: StepContext, member: ValueMember, key: stri
 }
 
 export function checkStatedElements(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = noRemedy): void {
-  for (const element of Array.isArray(value) ? value.filter((entry) => entry !== null) : [value]) refuseViolations(context, member, key, element, context.form.elementViolations?.(member[KEYS.member], element) ?? [], remedy);
+  const found = (entry: JsonValue): readonly ValueViolation[] => context.form.elementViolations(member[KEYS.member], entry);
+  if (Array.isArray(value)) refuseElements(context, member, key, value, found, remedy);
+  else refuseViolations(context, member, key, value, found(value), remedy);
 }
 
 export function checkStatedItems(context: StepContext, member: ValueMember, key: string, stated: readonly JsonValue[], exact: boolean, remedy = noRemedy): void {
-  for (const item of stated) refuseViolations(context, member, key, item, context.form.itemViolations?.(member[KEYS.member], item) ?? [], remedy);
+  refuseElements(context, member, key, stated, (item) => context.form.itemViolations(member[KEYS.member], item), remedy);
   checkLeaves(member, key, stated, exact);
+}
+
+function refuseElements(context: StepContext, member: ValueMember, key: string, values: readonly JsonValue[], found: (value: JsonValue) => readonly ValueViolation[], remedy: Remedy): void {
+  const wrong = values.flatMap((value, index) => {
+    const violations = value === null ? [] : found(value);
+    return violations.length ? [{ value, violations: violations.map((violation) => ({ ...violation, at: interleave(texts.element_place, [String(index)]) + (violation.at ?? "") })) }] : [];
+  });
+  const [only, ...others] = wrong.map((entry) => entry.value);
+  if (only !== undefined) refuseViolations(context, member, key, others.length ? [only, ...others] : only, wrong.flatMap((entry) => entry.violations), remedy);
+}
+
+function formSays(member: ValueMember, violation: ValueViolation): string | undefined {
+  const { bounds } = requestsConfig.violations;
+  const named = member[KEYS.form]?.named;
+  if (violation.expected === undefined) return undefined;
+  if (violation.bound === bounds.pattern) return named === undefined ? undefined : named + texts.list_separator + violation.expected;
+  if (violation.bound !== bounds.format) return undefined;
+  const described: Readonly<Record<string, string>> = planningConfig.formats.described;
+  return named ?? described[violation.expected];
 }
 
 function refuseViolations(context: StepContext, member: ValueMember, key: string, value: JsonValue, violations: readonly ValueViolation[], remedy: Remedy): void {
   if (!violations.length) return;
   const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
-  const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
+  const credential = context.form.credential(member[KEYS.member]) !== undefined;
+  const sentences = violations.map((violation) => (violation.at === undefined || credential ? "" : interleave(reasons.value_at, [violation.at.startsWith(refs.member_separator) ? violation.at.slice(refs.member_separator.length) : violation.at])) + interleave(says[violation.bound ?? violation.code] ?? says.other!, [formSays(member, violation) ?? violation.expected ?? violation.bound ?? violation.code]));
   const stated = sentences.join(texts.list_separator);
-  const credential = context.form.credential?.(member[KEYS.member]) !== undefined;
   if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy.says, offeredMembers(remedy.members));
   formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy.says, { violations: violations.map((violation) => ({ ref: key, code: violation.code })), ...offeredMembers(remedy.members) });
 }

@@ -36,7 +36,6 @@ All upstream connections use Streamable HTTP. Endpoint definitions and connectio
 | `packages/spotultra-mcp/src/composition/` | Import the included authored-server factories and assemble the application through public package interfaces; open the direct endpoints and their endpoint files. |
 | `packages/spotultra-mcp/src/hosting/` | Host the authored server instances on private loopback HTTP endpoints in the application's process, for the gateway and for a direct endpoint. |
 | `packages/spotultra-mcp/src/transports/stdio/` | Serve the gateway to a local client through standard streams. Read each line as it arrives, and spool a long string value to `spotultra-data/spool/<pid>/` in place of holding it. |
-| `packages/spotultra-mcp/src/transports/streamable-http/` | Reserved for serving the gateway through its shared, Azure-hosted HTTP boundary. It holds no code yet. |
 | `packages/upstream-mcp/src/clients/` | Expose negotiated upstream MCP capabilities through the gateway core's public contracts. |
 | `packages/upstream-mcp/src/transports/streamable-http/` | Connect to private authored-server endpoints and remote Microsoft HTTPS endpoints. |
 | `packages/upstream-mcp/src/lifecycle/` | Own upstream connection readiness, cancellation, closure, and connection-resource cleanup. |
@@ -63,7 +62,7 @@ Each request must retain its verified identity and authorization scope through r
 
 Server-instance ownership must follow the selected SDK's request or connection lifetime. Immutable catalogs and demonstrably caller-neutral resources may be shared; caller-bearing resources require explicit ownership and disposal. The SDK's [HTTP factory guidance](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/serving/http.md#understand-the-per-request-factory) describes request-scoped construction.
 
-Local stdio uses explicit MSAL browser login and OS-protected persistence. The selected modes are a user-owned app registration, recommended, and the Microsoft CLI client identity, explicitly selected as an alternative. Neither reuses an Azure CLI session. The user-owned app asks at sign-in only for permissions a user can consent to, by name; administrator permissions are never a condition of signing in. Normal tool requests acquire silently for the selected tenant/account and resource; they never open a browser.
+Local stdio has two sign-in modes. The default gets tokens from the user's Azure CLI session, keeps them in memory only, and refuses a token of any account other than the one locked at `auth login`. The alternative is a user-owned app registration, which uses explicit MSAL browser login and OS-protected persistence and does not use the Azure CLI session. The user-owned app asks at sign-in only for permissions a user can consent to, by name; administrator permissions are never a condition of signing in. Normal tool requests acquire silently for the selected tenant/account and resource; they never open a browser.
 
 ## Request and connection lifetime
 

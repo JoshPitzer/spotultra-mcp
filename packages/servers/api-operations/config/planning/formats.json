@@ -1,4 +1,23 @@
 {
+  "described": {
+    "date-time": "date-time with Z or an offset"
+  },
+  "readings": {
+    "number": {
+      "source": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+      "flags": "u"
+    },
+    "uncertain": {
+      "source": "[,;|&\\r\\n]|(?:^|\\s)(?:and|or|plus|not|no|except|but|without)(?:\\s|$)|^\\s*(?:all|any|both|each|every|everything|none|nothing|null)?\\s*$",
+      "flags": "iu"
+    },
+    "wrappers": ["text", "content", "base64"],
+    "written": "JSON",
+    "json_path": {
+      "source": "\\.(?:json|ipynb|pbism|pbir|bim|platform)$",
+      "flags": "iu"
+    }
+  },
   "fits": [
     {
       "to": "date",
@@ -23,6 +42,21 @@
       "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "flags": "iu"
     }
+  },
+  "definition_path": {
+    "placeholder": {
+      "source": "\\{[^}]+\\}",
+      "flags": "gu"
+    },
+    "escaped": {
+      "source": "[.*+?^${}()|[\\]\\\\]",
+      "flags": "gu"
+    },
+    "escape_with": "\\$&",
+    "name": "[^/]+",
+    "start": "^",
+    "end": "$",
+    "flags": "u"
   },
   "encoded_forms": {
     "base64": {

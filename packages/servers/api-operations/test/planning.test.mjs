@@ -4,6 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { formOf, inputEntries, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 import { offeredNames } from "./support/field-tree.mjs";
+import { refusalFacts, refusedAs } from "./support/refusals.mjs";
 
 const corpus = planningCorpus();
 
@@ -42,7 +43,7 @@ test("a goal with nothing stated asks for each required input and is not runnabl
   assert.equal(result.runnable, false);
   assert.deepEqual(result.questions.map((question) => question.ref).sort(), ["g1/body:items", "g1/path_parameters:workspaceId"]);
   assert.equal(input(result, "g1/body:targetFolderId").state, "left_out");
-  assert.deepEqual(result.optional, [{ ref: "g1/body:targetFolderId", kind: "identity", match: ["displayName"], id: "id" }]);
+  assert.deepEqual(result.optional, [{ ref: "g1/body:targetFolderId", match: ["displayName"], id: "id" }]);
   assert.deepEqual(result.proposed, []);
   const items = result.questions.find((question) => question.ref === "g1/body:items");
   assert.deepEqual(items.answer_forms.match, ["displayName"]);
@@ -78,25 +79,25 @@ test("the plan digest is deterministic and changes with the answers", async () =
 
 test("an answer is taken as given, and one that names a member the record cannot be matched by is refused", async () => {
   const option = await plan(goal(["fabric/40"]), { "g1/body:kind": { value: "full" } });
-  assert.deepEqual([input(option, "g1/body:kind").state, input(option, "g1/body:kind").answered], ["stated", true]);
+  assert.equal(input(option, "g1/body:kind").state, "stated");
   assert.equal((await plan(goal(["fabric/3"]), { ...moveAnswers, "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } })).runnable, true);
-  await assert.rejects(plan(goal(["fabric/3"]), { "g1/path_parameters:workspaceId": { match: { name: "ABC" } } }), { code: "answer_form_invalid" });
+  await assert.rejects(plan(goal(["fabric/3"]), { "g1/path_parameters:workspaceId": { match: { name: "ABC" } } }), refusedAs("g1/path_parameters:workspaceId", "match may name only the names under members"));
 });
 
 test("a match value is one value, and each is refused on an input that takes one record", async () => {
   const workspace = "g1/path_parameters:workspaceId";
   for (const value of [["ABC", "XYZ"], { contains: "ABC" }]) {
-    await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { match: { displayName: value } } }), (error) => error.code === "answer_form_invalid" && /each member under match takes one value/u.test(error.message), JSON.stringify(value));
+    await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { match: { displayName: value } } }), (error) => error.code === "answers_refused" && /each member under match takes one value/u.test(error.message), JSON.stringify(value));
   }
-  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { each: [{ match: { displayName: "ABC" } }] } }), (error) => error.code === "answer_form_invalid" && /only an input that takes many identities accepts each/u.test(error.message));
+  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { each: [{ match: { displayName: "ABC" } }] } }), (error) => error.code === "answers_refused" && /only an input that takes many identities accepts each/u.test(error.message));
 });
 
 test("null or empty text is refused as a match value and as a condition value, also inside any_of and for a value outside the catalog", async () => {
   const workspace = "g1/path_parameters:workspaceId";
   for (const value of [null, "", "  "]) {
-    await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { match: { displayName: value } } }), (error) => error.code === "answer_form_invalid" && /each member under match takes one value/u.test(error.message), JSON.stringify(value));
+    await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, [workspace]: { match: { displayName: value } } }), (error) => error.code === "answers_refused" && /each member under match takes one value/u.test(error.message), JSON.stringify(value));
   }
-  const blank = (error) => error.code === "answer_form_invalid" && /names nothing when it is null or empty text/u.test(error.message);
+  const blank = (error) => error.code === "answers_refused" && /names nothing when it is null or empty text/u.test(error.message);
   const connections = (where) => plan(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
   for (const where of [{ displayName: "" }, { displayName: null }, { displayName: { any_of: ["Lake", ""] } }]) await assert.rejects(connections(where), blank, JSON.stringify(where));
   const assignments = (where) => plan(goal(["fabric/77"]), { [workspace]: { match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { set: { where } } });
@@ -105,7 +106,7 @@ test("null or empty text is refused as a match value and as a condition value, a
 });
 
 test("an empty ID, token, ref, file or path is refused, and so is an empty value for an input that takes an exact value", async () => {
-  const refused = (pattern) => (error) => error.code === "answer_form_invalid" && pattern.test(error.message);
+  const refused = (pattern) => (error) => error.code === "answers_refused" && pattern.test(error.message);
   for (const answer of [{ id: " " }, { token: " " }, { same_as: " " }, { file: " " }, { set: { folder: " " } }, { set: { files: ["a.csv", " "] } }]) {
     await assert.rejects(async () => plan(goal(["fabric/3"]), { ...moveAnswers, "g1/path_parameters:workspaceId": answer }), refused(/the answer's text is empty/u), JSON.stringify(answer));
   }
@@ -121,7 +122,7 @@ test("a value that fits no allowed value suggests the ones sharing a word with i
 });
 
 test("an answer for a ref the plan never returned is refused, and an unknown goal operation is named", async () => {
-  await assert.rejects(plan(goal(["fabric/3"]), { "g9/path_parameters:x": { value: "x" } }), { code: "answer_ref_unknown" });
+  await assert.rejects(plan(goal(["fabric/3"]), { "g9/path_parameters:x": { value: "x" } }), refusedAs("g9/path_parameters:x", "no input in this plan has this ref"));
   await assert.rejects(plan(goal(["fabric/999"])), { code: "goal_operation_unknown" });
 });
 
@@ -140,7 +141,7 @@ test("one record may be named by any member its source lists, a nested one by it
   const both = await plan(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { match: { "connectionDetails.type": "MySql", displayName: "CTU TPCDS" } } });
   assert.deepEqual(input(both, "g1/path_parameters:connectionId").binding.match, { "response:value[].connectionDetails.type": "MySql", "response:value[].displayName": "CTU TPCDS" });
   await assert.rejects(plan(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { match: { connectivityType: "PersonalCloud" } } }), (error) => {
-    assert.equal(error.code, "answer_form_invalid");
+    assert.equal(error.code, "answers_refused");
     assert.deepEqual(offeredNames(error), ["displayName", "usageCount", "connectionDetails.path", "connectionDetails.type", "connectionRecency.lastCredentialUsedDateTime"]);
     return true;
   });
@@ -170,7 +171,7 @@ test("a value taken from each record of a set may be any member the record can b
 test("a fixed value the person names maps to the allowed value, and an unmappable word becomes a question", async () => {
   const mapped = await plan(goal(["fabric/2"]), {
     "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
-    "g1/query_parameters:type": { value: "pipeline" },
+    "g1/query_parameters:type": { value: "data pipeline" },
   });
   assert.deepEqual(input(mapped, "g1/query_parameters:type").binding, { kind: "value", value: "DataPipeline" });
   const ambiguous = await plan(goal(["fabric/2"]), {
@@ -257,7 +258,7 @@ test("several goal operations repeat per record only when each is tied to the se
   assert.deepEqual(tied.set, { ref: "g1/path_parameters:reportId", step: "g1", fills: false });
   assert.equal(tied.steps.find((step) => step.key === "g2").repeat, "g1/path_parameters:reportId");
   assert.deepEqual(input(tied, "g1/body:name").binding, { kind: "from_record", set: "g1/path_parameters:reportId", member: "response:value[].name" });
-  await assert.rejects(plan(goal(["power-bi/10"]), { ...base, "g1/body:name": { from_record: { set: "g1/path_parameters:reportId", member: "id" } } }), { code: "answer_form_invalid" });
+  await assert.rejects(plan(goal(["power-bi/10"]), { ...base, "g1/body:name": { from_record: { set: "g1/path_parameters:reportId", member: "id" } } }), refusedAs("g1/body:name", "from_record must name the set this step repeats over and one of the"));
 });
 
 const everyReport = {
@@ -319,15 +320,15 @@ test("separate goals can select their own records while a nested selection keeps
 
 const kelly = { set: { where: { "principal.userDetails.userPrincipalName": "kelly@example.com" } } };
 
-test("a set question offers members three and more levels deep by their short member, with an external identity marked as a gap", async () => {
+test("a set question offers members three and more levels deep by their short member", async () => {
   const result = await plan(goal(["fabric/77"]));
   const offered = setOf(result, "g1/path_parameters:workspaceRoleAssignmentId").conditions;
   assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
-    { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text, groups: ["all_of", "$or"] },
-    { member: "principal.groupDetails.groupType", compare: "value", operators: text, groups: ["all_of", "$or"] },
-    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", groups: ["$or"], operators: several, gap: "external:microsoft-entra" },
-    { member: "grant.origin.channel.review.state", compare: "fixed_values", groups: ["$or"], operators: several, values: ["Direct", "Inherited"] },
-    { member: "grant.origin.folderId", compare: "identity", groups: ["$or"], operators: several },
+    { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text },
+    { member: "principal.groupDetails.groupType", compare: "value", operators: text },
+    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", operators: several },
+    { member: "grant.origin.channel.review.state", compare: "fixed_values", operators: several, values: ["Direct", "Inherited"] },
+    { member: "grant.origin.folderId", compare: "identity", operators: several },
   ]);
 });
 
@@ -350,7 +351,7 @@ test("a value an earlier goal operation returns is handed over, with its state w
   const created = await plan(goal(["fabric/20", "fabric/21"]), { "g1/body:displayName": { value: "Lab" } });
   assert.deepEqual(input(created, "g2/path_parameters:workspaceId").binding, { kind: "hand_over", step: "g1", returns: "response:id" });
   assert.equal(created.runnable, true);
-  assert.deepEqual(created.proposed, [{ ref: "g2/path_parameters:workspaceId", step: "g1", returns: "response:id", list: "/v1/workspaces", override: { match: ["displayName"], id: "id" } }]);
+  assert.deepEqual(created.proposed, [{ ref: "g2/path_parameters:workspaceId", step: "g1" }]);
   const overridden = await plan(goal(["fabric/20", "fabric/21"]), {
     "g1/body:displayName": { value: "Lab" },
     "g2/path_parameters:workspaceId": { match: { displayName: "ABC" } },
@@ -379,8 +380,8 @@ test("a handle's producer is called on the resources its consumer names, so the 
 });
 
 test("a lookup or set list takes no optional input from an answer, so nothing can narrow what is read", async () => {
-  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), { code: "answer_ref_unknown" });
-  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), { code: "answer_ref_unknown" });
+  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), refusedAs("g1/body:items/query_parameters:type", "no input in this plan has this ref"));
+  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), refusedAs("g1/body:items/query_parameters:type", "no input in this plan has this ref"));
 });
 
 test("same_as joins only inputs read from the same list, and only those are offered", async () => {
@@ -388,7 +389,7 @@ test("same_as joins only inputs read from the same list, and only those are offe
     "g1/path_parameters:groupId": { match: { name: "ABC" } },
     "g1/path_parameters:reportId": { set: "all" },
   };
-  await assert.rejects(plan(goal(["power-bi/10"]), { ...base, "g1/body:targetWorkspaceId": { same_as: "g1/path_parameters:reportId" } }), { code: "answer_form_invalid" });
+  await assert.rejects(plan(goal(["power-bi/10"]), { ...base, "g1/body:targetWorkspaceId": { same_as: "g1/path_parameters:reportId" } }), refusedAs("g1/body:targetWorkspaceId", "same_as must name another identity input of this plan that is read"));
   const untied = await plan(goal(["power-bi/10", "power-bi/12"]), base);
   assert.deepEqual(untied.questions.find((question) => question.ref === "g2/path_parameters:reportId").answer_forms.same_as, ["g1/path_parameters:reportId"]);
   assert.deepEqual(untied.questions.find((question) => question.ref === "g2/path_parameters:groupId").answer_forms.same_as, ["g1/path_parameters:groupId"]);
@@ -447,7 +448,7 @@ test("a producer whose result is fetched by another operation names that follow-
   const answers = { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/path_parameters:reportId": { match: { name: "Sales" } } };
   const alone = await plan(goal(["power-bi/32"]), answers);
   assert.equal(alone.follow_ups.length, 1);
-  assert.deepEqual({ ...alone.follow_ups[0], result_context: undefined }, { step: "g1", operation: "power-bi/32", state_operation: "power-bi/33", result_operation: "power-bi/34", result_context: undefined, evidence: "fetch the file after success" });
+  assert.deepEqual({ ...alone.follow_ups[0], result_context: undefined }, { step: "g1", result_operation: "power-bi/34", result_context: undefined });
   const both = await plan(goal(["power-bi/32", "power-bi/34"]), { "g2/path_parameters:groupId": answers["g1/path_parameters:groupId"], "g2/path_parameters:reportId": answers["g1/path_parameters:reportId"] });
   assert.deepEqual(both.follow_ups, []);
 });
@@ -483,7 +484,7 @@ test("a set question offers top-level and nested text value conditions by their 
   assert.equal(items.answer_forms.set.conditions, undefined);
   const values = setOf(result, "g1/body:items").conditions.filter((condition) => condition.compare === "value");
   assert.deepEqual(values, ["displayName", "configuredBy", "connectionDetails.type", "tags[].displayName", "users[].identifier", "subscriptions[].title", "subscriptions[].users[].identifier", "subscriptions[].users[].role", "admins[]"]
-    .map((member) => ({ member, compare: "value", operators: text, groups: ["all_of", "$or"] })));
+    .map((member) => ({ member, compare: "value", operators: text })));
 });
 
 test("a nested value condition is kept as stated, compared after reading, never bound as a filter", async () => {
@@ -542,7 +543,7 @@ test("a range, absent and or_absent are accepted, and a number condition takes b
 });
 
 test("a date or number condition refuses a bare value, a foreign operator, two bounds on one side and an unreadable bound", async () => {
-  const refused = async (where, pattern) => assert.rejects(connectionSet(where), (error) => error.code === "answer_form_invalid" && pattern.test(error.message) && error.details.member === Object.keys(where)[0]);
+  const refused = async (where, pattern) => assert.rejects(connectionSet(where), (error) => error.code === "answers_refused" && pattern.test(error.message) && refusalFacts(error).member === Object.keys(where)[0]);
   await refused({ [lastUsed]: "2026-01-01" }, /before, after, absent/u);
   await refused({ [lastUsed]: { below: 3 } }, /takes only: before, after, absent/u);
   await refused({ [lastUsed]: { contains: "2026" } }, /takes only/u);
@@ -567,9 +568,9 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
   assert.ok(conditions.some((condition) => condition.operators?.includes("before")));
   assert.equal(asked.lists["fabric/70"].forms, undefined);
-  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"], or_absent: true, groups: ["$or"] });
-  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"], or_absent: true, groups: ["$or"] });
-  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text, groups: ["all_of", "$or"] });
+  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"] });
+  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"] });
+  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text });
 });
 
 const datasetRef = "g1/path_parameters:datasetId";
@@ -630,22 +631,22 @@ test("a child-list condition combines with the record's own conditions and takes
 });
 
 test("a child-list condition refuses anything but where with stated conditions of the child list", async () => {
-  const refused = async (where, pattern, names) => assert.rejects(datasetSet(where), (error) => error.code === "answer_form_invalid" && pattern.test(error.message) && (names === undefined || names.test(offeredNames(error).join(", "))), JSON.stringify(where));
+  const refused = async (where, pattern, names) => assert.rejects(datasetSet(where), (error) => error.code === "answers_refused" && pattern.test(error.message) && (names === undefined || names.test(offeredNames(error).join(", "))), JSON.stringify(where));
   await refused({ "power-bi/183": "Failed" }, /holding only where/u, /^refreshType, startTime, status$/u);
   await refused({ "power-bi/183": { where: {} } }, /at least one condition/u);
   await refused({ "power-bi/183": { latest: { status: "Failed" } } }, /holding only where/u);
   await refused({ "power-bi/183": { where: { status: "Failed" }, or_absent: true } }, /holding only where/u);
-  await refused({ "power-bi/183": { where: { state: "Failed" } } }, /may name only the conditions under members$/u, /^refreshType, startTime, status$/u);
-  await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only the conditions under members$/u, /^refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { state: "Failed" } } }, /may name only the conditions under members\.$/u, /^refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only the conditions under members\.$/u, /^refreshType, startTime, status$/u);
   await refused({ "power-bi/183": { where: { "power-bi/183": { where: { status: "Failed" } } } } }, /may name only the conditions under members/u);
-  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only the conditions under members$/u, /^name, isRefreshable, power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
-  await assert.rejects(plan(goal(["power-bi/184"]), { ...inGroup, [datasetRef]: { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } }, [`${datasetRef}/where:power-bi/183`]: { value: "Failed" } }), (error) => error.code === "answer_ref_unknown");
+  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only the conditions under members\.$/u, /^name, isRefreshable, power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
+  await assert.rejects(plan(goal(["power-bi/184"]), { ...inGroup, [datasetRef]: { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } }, [`${datasetRef}/where:power-bi/183`]: { value: "Failed" } }), refusedAs("g1/path_parameters:datasetId/where:power-bi/183", "no input in this plan has this ref"));
 });
 
 test("a child list the corpus does not describe, or binds nothing of from the record, blocks the plan", async () => {
   const undescribed = await datasetSet({ "power-bi/185": { where: { name: "Failed" } } });
   assert.equal(undescribed.runnable, false);
-  assert.deepEqual(undescribed.blocked.map((entry) => [entry.ref, entry.reason]), [[`${datasetRef}/where:power-bi/185`, "child_list"]]);
+  assert.deepEqual(undescribed.blocked.map((entry) => entry.ref), [`${datasetRef}/where:power-bi/185`]);
   assert.match(undescribed.blocked[0].detail, /power-bi\/185.*not described/u);
   const unbound = await datasetSet({ "power-bi/186": { where: { name: "Failed" } } });
   assert.equal(unbound.runnable, false);
@@ -678,7 +679,7 @@ test("a condition stated with none_of gives a runnable plan, and one condition t
   assert.equal(result.runnable, true);
   const condition = input(result, connectionRef).binding.where[0];
   assert.deepEqual([condition.alternatives.operator, condition.alternatives.of.map((alternative) => alternative.value)], ["none_of", ["AzureDataLakeStorage"]]);
-  await assert.rejects(typedConnections({ "connectionDetails.type": { any_of: ["File"], none_of: ["Folder"] } }), { code: "answer_form_invalid" });
+  await assert.rejects(typedConnections({ "connectionDetails.type": { any_of: ["File"], none_of: ["Folder"] } }), refusedAs("g1/path_parameters:connectionId/where:connectionDetails.type", "several values are stated as an object with one key holding a"));
 });
 
 test("each value of any_of and none_of is mapped to an allowed value as a single value is", async () => {
@@ -689,11 +690,11 @@ test("each value of any_of and none_of is mapped to an allowed value as a single
 
 test("a bare list, an empty list, a list inside a list and a modifier beside the list are refused with the form to use", async () => {
   for (const entry of [["File", "Folder"], { any_of: [] }, { any_of: "File" }, { any_of: [["File", "Folder"]] }, { any_of: [{ none_of: ["File"] }] }, { any_of: ["File"], or_absent: true }]) {
-    await assert.rejects(typedConnections({ "connectionDetails.type": entry }), (error) => error.code === "answer_form_invalid" && /any_of/u.test(error.message) && /none_of/u.test(error.message), JSON.stringify(entry));
+    await assert.rejects(typedConnections({ "connectionDetails.type": entry }), (error) => error.code === "answers_refused" && /any_of/u.test(error.message) && /none_of/u.test(error.message), JSON.stringify(entry));
   }
-  await assert.rejects(itemSet({ type: ["report", "lakehouse"] }), { code: "answer_form_invalid" });
-  await assert.rejects(itemSet({ folderId: ["Q1", "Archive"] }), { code: "answer_form_invalid" });
-  await assert.rejects(typedConnections({ "connectionDetails.type": { any_of: ["File", "Folder"] } }, { [`${typeRef}/each:0`]: { value: { any_of: ["File", "Folder"] } } }), { code: "answer_form_invalid" });
+  await assert.rejects(itemSet({ type: ["report", "lakehouse"] }), refusedAs("g1/body:items/where:type", "several values are stated as an object with one key holding a"));
+  await assert.rejects(itemSet({ folderId: ["Q1", "Archive"] }), refusedAs("g1/body:items/where:folderId", "several values are stated as an object with one key holding a"));
+  await assert.rejects(typedConnections({ "connectionDetails.type": { any_of: ["File", "Folder"] } }, { [`${typeRef}/each:0`]: { value: { any_of: ["File", "Folder"] } } }), refusedAs("g1/path_parameters:connectionId/where:connectionDetails.type/each:0", "several values are stated as an object with one key holding a"));
 });
 
 test("any_of on allowed values maps each word and is not sent as the list's filter, while one value still is", async () => {
@@ -742,11 +743,11 @@ test("a set question lists any_of and none_of on each condition that takes them,
 
 test("several values are refused for a condition looked up for each record, and none_of is refused inside a child list", async () => {
   const perRecord = plan(goal(["fabric/49"]), { "g1/body:items": { set: { where: { folderId: { any_of: [{ match: { displayName: "Q1" } }, { match: { displayName: "Archive" } }] } } } } });
-  await assert.rejects(perRecord, (error) => error.code === "answer_form_invalid" && /one value only/u.test(error.message));
+  await assert.rejects(perRecord, (error) => error.code === "answers_refused" && /one value only/u.test(error.message));
   const included = await datasetSet({ "power-bi/183": { where: { status: { any_of: ["Failed", "Completed"] } } } });
   assert.equal(included.runnable, true);
   assert.deepEqual(input(included, datasetRef).binding.where[0].child.where[0].alternatives.of.map((alternative) => alternative.value), ["Failed", "Completed"]);
-  await assert.rejects(datasetSet({ "power-bi/183": { where: { status: { none_of: ["Failed"] } } } }), (error) => error.code === "answer_form_invalid" && /no record of that list/u.test(error.message));
+  await assert.rejects(datasetSet({ "power-bi/183": { where: { status: { none_of: ["Failed"] } } } }), (error) => error.code === "answers_refused" && /no record of that list/u.test(error.message));
 });
 
 test("none_of on a field inside a list of the record stands alone on that list", async () => {
@@ -754,7 +755,7 @@ test("none_of on a field inside a list of the record stands alone on that list",
   assert.equal(alone.runnable, true);
   const otherList = await itemSet({ "tags[].displayName": { none_of: ["Finance"] }, "users[].identifier": "ann@example.com" });
   assert.equal(otherList.runnable, true);
-  await assert.rejects(itemSet({ "tags[].displayName": { none_of: ["Finance"] }, "tags[].id": "tag-oth" }), (error) => error.code === "answer_form_invalid" && /tags\[\]\.displayName, tags\[\]\.id/u.test(error.message));
+  await assert.rejects(itemSet({ "tags[].displayName": { none_of: ["Finance"] }, "tags[].id": "tag-oth" }), (error) => error.code === "answers_refused" && /tags\[\]\.displayName, tags\[\]\.id/u.test(error.message));
   const included = await itemSet({ "tags[].displayName": { any_of: ["Finance", "Other"] }, "tags[].id": "tag-oth" });
   assert.equal(included.runnable, true);
 });
@@ -789,13 +790,13 @@ test("a text condition stated as contains, starts_with or ends_with gives one ru
 });
 
 test("a fragment refuses any other object, and a condition that is not text or is an exact value takes none", async () => {
-  const form = (pattern) => (error) => error.code === "answer_form_invalid" && pattern.test(error.message);
+  const form = (pattern) => (error) => error.code === "answers_refused" && pattern.test(error.message);
   for (const entry of [{ matches: "Test" }, { starts_with: "Test", ends_with: "Test" }, { contains: "" }, { contains: "  " }, { contains: 5 }, { contains: ["Test"] }, { contains: { contains: "Test" } }, { contains: "Test", or_absent: true }, {}]) {
     await assert.rejects(workspaceSet({ displayName: entry }), form(/no wildcards or patterns\. This condition takes: starts_with, ends_with, contains/u), JSON.stringify(entry));
   }
   await assert.rejects(itemSet({ type: { contains: "Report" } }), form(/one value, or as an object with exactly one of these keys: absent, any_of, none_of/u));
   await assert.rejects(typedConnections({ [lastUsed]: { contains: "2026" } }), form(/this condition takes only: before, after, absent/u));
-  await assert.rejects(itemSet({ folderId: { contains: "Q1" } }), { code: "answer_form_invalid" });
+  await assert.rejects(itemSet({ folderId: { contains: "Q1" } }), refusedAs("g1/body:items/where:folderId", "this condition is stated as the ID the person gave, as {"));
   await assert.rejects(typedConnections({ timeZoneId: { contains: "Pacific" } }), form(/compared as a whole/u));
   const exact = await typedConnections({ timeZoneId: "Pacific Standard Time" });
   assert.equal(exact.runnable, true);
@@ -807,7 +808,7 @@ test("a fragment answered on the condition's own ref is read the same way, and t
   const set = setOf(await plan(goal(["fabric/71"])), connectionRef);
   assert.ok(set.conditions.some((condition) => condition.operators?.includes("starts_with")));
   assert.deepEqual(set.conditions.find((condition) => condition.member === "displayName").operators, text);
-  assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several, groups: ["all_of", "$or"] });
+  assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several });
   assert.deepEqual(set.conditions.find((condition) => condition.member === lastUsed).operators, ["before", "after", "absent", "present"]);
   const noText = setOf(await plan(goal(["fabric/49"])));
   assert.equal(noText.conditions.some((condition) => condition.compare === "value"), noText.conditions.some((condition) => condition.operators?.includes("starts_with")));
@@ -820,7 +821,7 @@ test("a fragment is taken as an entry of any_of and none_of, inside a list of th
   assert.deepEqual(alternatives.of.map((alternative) => [alternative.ref, alternative.value, alternative.tests]), [[`${connectionRef}/where:displayName/each:0`, "Lake", undefined], [`${connectionRef}/where:displayName/each:1`, undefined, [{ operator: "starts_with", operand: "Test" }]]]);
   const except = await typedConnections({ displayName: { none_of: [{ contains: "Test" }] } });
   assert.equal(except.runnable, true);
-  await assert.rejects(typedConnections({ displayName: { any_of: ["Lake", { starts_with: "Test", contains: "Lake" }] } }), { code: "answer_form_invalid" });
+  await assert.rejects(typedConnections({ displayName: { any_of: ["Lake", { starts_with: "Test", contains: "Lake" }] } }), refusedAs("g1/path_parameters:connectionId/where:displayName/each:1", "a text condition is stated as one value, compared with the whole"));
   const inArray = await itemSet({ "tags[].displayName": { starts_with: "Fin" } });
   assert.equal(inArray.runnable, true);
   assert.deepEqual(input(inArray, "g1/body:items").binding.where[0].tests, [{ operator: "starts_with", operand: "Fin" }]);
@@ -846,7 +847,7 @@ test("content an earlier goal returns fills the later goal's input, is proposed,
   const result = await plan(goal(["fabric/365", "fabric/344"]), { ...sourceItem, ...target("g2") });
   assert.equal(result.runnable, true);
   assert.deepEqual(input(result, "g2/body:definition"), { ref: "g2/body:definition", step: "g2", member: "body:definition", kind: "person", required: false, state: "supplied_by_step", binding: { kind: "hand_over", step: "g1", returns: "response:definition" } });
-  assert.deepEqual(result.proposed, [{ ref: "g2/body:definition", step: "g1", returns: "response:definition", content: { from: "Items_GetItemDefinition", instead: definitionLeaves("g2") } }]);
+  assert.deepEqual(result.proposed, [{ ref: "g2/body:definition", step: "g1", content: { instead: definitionLeaves("g2") } }]);
   for (const leaf of definitionLeaves("g2")) assert.equal(input(result, leaf), undefined);
   assert.deepEqual(result.optional, []);
   assert.deepEqual(result.steps.find((step) => step.key === "g2").after.includes("g1"), true);
@@ -860,17 +861,20 @@ test("an answer on any member of the input replaces the whole proposal, and a re
   assert.equal(input(stated, "g2/body:definition.parts[].payload").state, "left_out");
   const alone = await plan(goal(["fabric/344"]), target("g1"));
   assert.deepEqual(alone.proposed, []);
-  assert.deepEqual(alone.optional.map((entry) => entry.ref), definitionLeaves("g1"));
+  const [written] = alone.written_lists;
+  const listed = written.members.map((member) => `${written.ref}[].${member}`);
+  assert.deepEqual([...new Set([...alone.optional.map((entry) => entry.ref), ...listed])].sort(), definitionLeaves("g1").sort());
+  assert.ok(alone.optional.filter((entry) => listed.includes(entry.ref)).every((entry) => Object.keys(entry).length > 2), "a member the list already names is repeated only with what the list does not say");
   const reversed = await plan(goal(["fabric/344", "fabric/365"]), target("g1"));
   assert.equal(input(reversed, "g1/body:definition"), undefined);
   assert.equal(input(reversed, "g1/body:definition.parts[].payload").state, "left_out");
-  await assert.rejects(plan(goal(["fabric/365", "fabric/344"]), { ...sourceItem, ...target("g2"), "g2/body:definition": { value: "x" } }), { code: "answer_ref_unknown" });
+  await assert.rejects(plan(goal(["fabric/365", "fabric/344"]), { ...sourceItem, ...target("g2"), "g2/body:definition": { value: "x" } }), refusedAs("g2/body:definition", "no input in this plan has this ref"));
 });
 
 test("two earlier reads of the content block the input, and required content is not asked for when a read supplies it", async () => {
   const both = await plan(goal(["fabric/365", "fabric/366", "fabric/344"]), target("g3"));
   assert.equal(input(both, "g3/body:definition").state, "blocked");
-  assert.deepEqual(both.blocked.filter((entry) => entry.ref === "g3/body:definition").map((entry) => entry.reason), ["person"]);
+  assert.deepEqual(both.blocked.map((entry) => entry.ref).filter((ref) => ref === "g3/body:definition"), ["g3/body:definition"]);
   assert.deepEqual(both.proposed, []);
   const without = await plan(goal(["fabric/383"]));
   assert.deepEqual(without.questions.map((question) => question.ref).filter((ref) => ref.includes("definition")).sort(), ["g1/body:definition.parts[].path", "g1/body:definition.parts[].payload"]);
@@ -1054,7 +1058,7 @@ test("the conditions of a list are carried once in the plan, and every question 
 
 test("an optional input with allowed values is listed with those values", async () => {
   const result = await plan(goal(["fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } });
-  assert.deepEqual(result.optional, [{ ref: "g1/query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }]);
+  assert.deepEqual(result.optional, [{ ref: "g1/query_parameters:type", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }]);
 });
 
 test("each value of any_of or none_of is recorded as applied after reading, without the list's filter", async () => {
@@ -1096,14 +1100,11 @@ test("an allowed value the given word does not settle is never chosen: the plan 
   assert.equal((await plan(goal(["fabric/77"]), by("ServicePrincipal"))).runnable, true);
 });
 
-test("a condition maps the person's word through the names the corpus gives its allowed values, and offers those names", async () => {
+test("a condition maps the person's word through the names the corpus gives its allowed values", async () => {
   const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { set: { where: { "principal.type": "app registration" } } } };
   const result = await plan(goal(["fabric/77"]), answers);
   assert.equal(result.runnable, true, JSON.stringify(result.questions));
   assert.equal(result.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, "ServicePrincipal");
-  const asked = await plan(goal(["fabric/77"]));
-  const offered = setOf(asked, "g1/path_parameters:workspaceRoleAssignmentId").conditions.find((condition) => condition.member === "principal.type");
-  assert.deepEqual(offered.meanings, { ServicePrincipal: ["App registration", "application"] });
 });
 
 test("a choice's branch carries a member's forms only where that branch requires it or the member is required on its own, and refers to forms the reply already shows", async () => {

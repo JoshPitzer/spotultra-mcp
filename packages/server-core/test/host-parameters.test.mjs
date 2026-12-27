@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { Agent } from "undici";
-import { digestHex, executorSettings, loadOperationContractJson } from "../dist/src/index.js";
-import { createOperationExecutor } from "../dist/src/assembly/executor.js";
+import { digestHex, executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
+import { createOperationExecutor } from "./support/operation-executor.mjs";
 import { createOperationTransport } from "../dist/src/execution/transport.js";
 import { createDownloadWriter } from "../dist/src/storage/downloads.js";
 import { requestAddress, requestMember } from "../dist/src/sources/addresses.js";
@@ -82,7 +83,7 @@ test("a host template names exactly one required uri string, and a literal host 
     "no members": (document) => { document.host_parameters.members = []; },
     "two members": (document) => { document.host_parameters.members.push({ name: "other", type: "string", required: true, format: "uri" }); },
     "template inside a host": (document) => { document.host = "{address}.example.test"; },
-  })) assert.throws(() => load(change), { name: "OperationContractError" }, label);
+  })) assert.throws(() => load(change), { message: "Operation contract is invalid" }, label);
 });
 
 test("a host member that is valid elsewhere is refused unless it is the named required uri string without a credential", () => {
@@ -93,7 +94,7 @@ test("a host member that is valid elsewhere is refused unless it is the named re
   ]) {
     const member = { name: "address", type: "string", required: true, format: "uri", ...extra };
     assert.ok(load((document) => { literal(document); document.query_parameters = { members: [member] }; }), JSON.stringify(extra));
-    assert.throws(() => load((document) => { document.host_parameters.members = [member]; }), { name: "OperationContractError" }, JSON.stringify(extra));
+    assert.throws(() => load((document) => { document.host_parameters.members = [member]; }), { message: "Operation contract is invalid" }, JSON.stringify(extra));
   }
 });
 
@@ -103,7 +104,7 @@ test("a template host takes only terminal responses", () => {
     document.response.variants = [{ status: 202, lifecycle: { kind: "accepted_untrackable" } }];
   };
   assert.ok(load((document) => { followed(document); literal(document); }));
-  assert.throws(() => load(followed), { name: "OperationContractError" });
+  assert.throws(() => load(followed), { message: "Operation contract is invalid" });
 });
 
 test("a template host takes no concurrency policy", () => {
@@ -116,7 +117,7 @@ test("a template host takes no concurrency policy", () => {
     };
   };
   assert.ok(load((document) => { guarded(document); literal(document); }));
-  assert.throws(() => load(guarded), { name: "OperationContractError" });
+  assert.throws(() => load(guarded), { message: "Operation contract is invalid" });
 });
 
 test("a host input is addressed like every other request input", () => {
@@ -187,7 +188,7 @@ test("a template host is refused for a provider without origin patterns, whateve
 test("the transport itself acquires no token for a host outside every provider's origins and patterns", async () => {
   const acquired = [];
   const input = { providers: executorSettings.providers, credentials: { acquire: async (resource) => { acquired.push(resource); return "token"; } }, limits: {}, fetch: async () => Response.json({}) };
-  const dispatch = createOperationTransport(input, context, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, dispatcher);
+  const dispatch = createOperationTransport(input, context, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, () => dispatcher);
   const request = (origin) => ({ method: "GET", url: `${origin}/v1/rows`, headers: {} });
   for (const origin of refusedHosts.operation_endpoint_refused.slice(0, 14)) await assert.rejects(dispatch(request(origin)), { code: "operation_endpoint_refused" }, origin);
   assert.deepEqual(acquired, []);

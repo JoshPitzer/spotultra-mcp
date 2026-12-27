@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { ownerKey } from "@spotultra/server-core";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { plannedOperations } from "./support/planned-operations.mjs";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 import { candidateRows, runQuestions, settledRunner } from "./support/runs.mjs";
 import { createRunStarter } from "./support/plan-and-start.mjs";
@@ -159,11 +161,13 @@ test("a token issued for another list is still refused, and no read by ID is mad
 
 test("only a plan with an identity given by ID reads more operations, so other plans keep their digest inputs", async () => {
   const corpus = planningCorpus();
-  const byName = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: { "g1/path_parameters:gatewayId": { match: { name: "Own" } } } }));
-  assert.deepEqual(byName.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71"]);
+  const nameRequest = parsePlanRequest({ goal: goal(["power-bi/71"]), answers: { "g1/path_parameters:gatewayId": { match: { name: "Own" } } } });
+  const byName = await buildPlan(corpus, nameRequest);
+  assert.deepEqual(await plannedOperations(corpus, nameRequest), ["power-bi/70", "power-bi/71"]);
   assert.ok(byName.steps.every((step) => step.if_unlisted === undefined));
-  const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) }));
-  assert.deepEqual(byId.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71", "power-bi/72"]);
+  const idRequest = parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) });
+  const byId = await buildPlan(corpus, idRequest);
+  assert.deepEqual(await plannedOperations(corpus, idRequest), ["power-bi/70", "power-bi/71", "power-bi/72"]);
   const view = stepEntries(byId).find((step) => step.step === "g1/path_parameters:gatewayId");
   assert.deepEqual(view.if_unlisted.reads.map((read) => [read.operation, read.kind]), [["power-bi/72", "record"], ["power-bi/71", "list"]]);
   assert.equal(planView(byId).if_unlisted, undefined);

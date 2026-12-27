@@ -22,9 +22,9 @@ export interface CliPolicies {
 
 export async function loadCliPolicies(corpus: OperationCorpus, checked: CheckedOperations): Promise<CliPolicies> {
   const [absence, deploy, diagnostics, itemDiagnostics, queries, responses, schedule, shortcut] = await Promise.all([
-    loadAbsencePolicy(corpus, checked),
+    loadAbsencePolicy(checked),
     loadDeployPolicy(corpus, checked),
-    loadDiagnosticPolicy(corpus, checked),
+    loadDiagnosticPolicy(corpus),
     loadItemDiagnostics(corpus, checked),
     loadQueryPolicy(corpus, checked),
     loadResponsePolicy(corpus, checked),

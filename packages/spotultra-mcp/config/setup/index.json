@@ -14,7 +14,7 @@
     },
     {
       "name": "setup/data-folder",
-      "description": "Choose and create the folder for downloads and user files."
+      "description": "Create the folder for downloads and user files."
     },
     {
       "name": "setup/azure-cli",
@@ -30,7 +30,7 @@
     },
     {
       "name": "setup/sign-in-option",
-      "description": "Own Entra app or Azure CLI identity."
+      "description": "Azure CLI sign-in (default) or own Entra app."
     },
     {
       "name": "setup/entra-app",
@@ -50,7 +50,7 @@
     },
     {
       "name": "setup/sign-in",
-      "description": "Run the browser sign-in."
+      "description": "Sign in with the chosen option."
     },
     {
       "name": "setup/sign-in-problems",

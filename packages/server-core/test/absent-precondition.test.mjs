@@ -59,7 +59,7 @@ function setup(shape, answer, errorCodes = roleCodes) {
   const dispatch = async (request) => { sent.push(request); return answer; };
   const operation = operations.get(shape.write.id);
   const request = { method: shape.write.method, url: origin + shape.write.path, headers: {}, body: "{\"name\":\"readers\"}" };
-  const prepare = () => preconditionRequest(input, resolver, operation, request, shape.values, {}, dispatch);
+  const prepare = () => preconditionRequest(input, resolver, operation, request, shape.values, dispatch);
   return { operation, operations, resolver, sent, prepare, request };
 }
 

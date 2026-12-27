@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { executorSettings, loadOperationContractJson } from "../dist/src/index.js";
+import { executorSettings } from "../dist/src/index.js";
+import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const root = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
@@ -42,7 +43,7 @@ test("job role, nested fields and item mappings have closed shapes", () => {
   ]) {
     const contract = read(id);
     change(contract.job);
-    assert.throws(() => load(JSON.stringify(contract)), { code: "invalid_contract" }, String(change));
+    assert.throws(() => load(JSON.stringify(contract)), { message: "Operation contract is invalid" }, String(change));
   }
 });
 
@@ -53,6 +54,6 @@ test("repeated keys cannot override job metadata at any level", () => {
     const duplicate = text.replace(key, key + "null," + key);
     assert.notEqual(duplicate, text);
     assert.deepEqual(JSON.parse(duplicate), JSON.parse(text));
-    assert.throws(() => load(duplicate), { code: "invalid_contract" }, name);
+    assert.throws(() => load(duplicate), { message: "Operation contract is invalid" }, name);
   }
 });

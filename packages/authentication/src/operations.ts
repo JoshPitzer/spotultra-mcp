@@ -11,9 +11,7 @@ interface MsalOperation {
 }
 
 function cancellation(signal: AbortSignal): GatewayError {
-  return signal.reason instanceof GatewayError
-    ? signal.reason
-    : refusal(authenticationConfig.errors.cancelled);
+  return signal.reason;
 }
 
 export class MsalOperationLane {
@@ -32,12 +30,10 @@ export class MsalOperationLane {
           this.active = job;
           void (async () => {
             try {
-              if (signal.aborted) throw cancellation(signal);
               const value = await operation();
-              if (signal.aborted) throw cancellation(signal);
               resolve(value);
             } catch (error) {
-              reject(signal.aborted ? cancellation(signal) : error);
+              reject(error);
             } finally {
               signal.removeEventListener(abortEvent, job.cancel);
               this.active = undefined;

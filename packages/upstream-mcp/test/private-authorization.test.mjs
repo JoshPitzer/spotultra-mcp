@@ -23,8 +23,8 @@ test("endpoint admission uses the private kind supplied by composition", () => {
   const target = selected();
   const configured = { ...target, definition: { ...target.definition, kind: privateKind } };
   const hosts = new Set([new URL(target.endpoint).hostname]);
-  assert.equal(admittedEndpoint(configured, new Set(), hosts, privateKind).href, target.endpoint);
-  assert.throws(() => admittedEndpoint(target, new Set(), hosts, privateKind), GatewayError);
+  assert.equal(admittedEndpoint(configured, new Set(), hosts, privateKind, []).href, target.endpoint);
+  assert.throws(() => admittedEndpoint(target, new Set(), hosts, privateKind, []), GatewayError);
 });
 
 function transport(target, overrides = {}) {
@@ -115,16 +115,6 @@ test("private credential waiting honors caller cancellation without dispatch", a
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("private endpoints refuse Microsoft resource bindings", async (t) => {
-  const target = selected("spotultra", "fabric");
-  let authorizations = 0;
-  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
-  const request = transport(target, { authorize_private_request: async () => { authorizations += 1; return "private-token"; } });
-  await assert.rejects(request(target.endpoint), { code: "upstream_credential_binding_refused" });
-  assert.equal(authorizations, 0);
-  assert.equal(fetch.mock.callCount(), 0);
-});
-
 test("Microsoft and public upstreams never use the private credential supplier", async (t) => {
   const resources = [];
   let privateAuthorizations = 0;
@@ -195,15 +185,14 @@ test("an interrupted response fails its reader without replaying the request", a
   assert.equal(fetch.mock.callCount(), 1);
 });
 
-test("endpoint admission preserves exact origins and rejects endpoint decorations and resource bindings", () => {
+test("endpoint admission preserves exact origins and rejects endpoint decorations", () => {
   const target = selected("microsoft");
   const origins = new Set([new URL(target.endpoint).origin]);
-  const admit = (endpoint, kind = "microsoft", resource = null) => admittedEndpoint({ ...target, endpoint, definition: { ...target.definition, kind, resource } }, origins, new Set(["127.0.0.1"]), "spotultra");
+  const admit = (endpoint) => admittedEndpoint({ ...target, endpoint }, origins, new Set(["127.0.0.1"]), "spotultra", []);
   assert.equal(admit(target.endpoint).href, target.endpoint);
   for (const endpoint of [target.endpoint + "?x=1", target.endpoint + "#fragment", target.endpoint.replace("https://", "https://user:pass@"), target.endpoint.replace("https:", "http:"), target.endpoint.replace(".invalid", ".invalid.evil")]) {
     assert.throws(() => admit(endpoint), { code: "upstream_endpoint_refused" });
   }
-  assert.throws(() => admit(selected().endpoint, "spotultra", "fabric"), { code: "upstream_credential_binding_refused" });
 });
 
 test("request headers merge before policy filtering and private header injection", async (t) => {

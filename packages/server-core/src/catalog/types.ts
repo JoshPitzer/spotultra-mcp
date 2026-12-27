@@ -48,7 +48,7 @@ export interface CatalogFilters {
 export interface OperationCatalog {
   readonly longRunning?: LongRunningPolicy;
   search(dimensions?: JsonValue, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
-  hierarchy(filters?: CatalogFilters): JsonObject;
+  hierarchy(filters: CatalogFilters): JsonObject;
   describe(id: string): Promise<JsonObject>;
   entry(id: string): CatalogEntry;
   resolve(reference: string): string;

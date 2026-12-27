@@ -6,7 +6,6 @@
       "uncertain_root": "run_history"
     },
     "credentials": [
-      "acquire",
       "granted"
     ],
     "upstream_tools": true

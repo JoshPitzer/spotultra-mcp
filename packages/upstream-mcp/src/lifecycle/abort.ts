@@ -4,8 +4,8 @@ import { lifecycleConfig } from "./config.js";
 const { codes, messages } = lifecycleConfig.errors;
 const abortEvent = contractsConfig.platform.events.abort;
 
-export function deadlineSignal(timeout: number, ...signals: (AbortSignal | undefined)[]): AbortSignal {
-  return AbortSignal.any([AbortSignal.timeout(timeout), ...signals.filter((signal): signal is AbortSignal => signal !== undefined)]);
+export function deadlineSignal(timeout: number, ...signals: AbortSignal[]): AbortSignal {
+  return AbortSignal.any([AbortSignal.timeout(timeout), ...signals]);
 }
 
 export async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {

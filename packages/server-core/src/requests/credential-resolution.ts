@@ -173,9 +173,8 @@ export function resolveCredentials(contract: LoadedOperationContract, values: Re
   for (const member of contract.body?.members ?? []) {
     if (!member.credentialInput || filled.has(member.name) || member.credentialInput.mode !== credentialModes.opaque_binding) continue;
     const found = readOwnDataValue(values, address(LOCATIONS.body, member.name));
-    if (!found.present && !member.required) continue;
     const name = found.value;
-    if (found.present && literalCredential(name, member.credentialInput.maxDecodedBytes)) continue;
+    if (literalCredential(name, member.credentialInput.maxDecodedBytes)) continue;
     const bytes = boundCredential(name, member.credentialInput.maxDecodedBytes, bindings);
     if (bytes === null) credentialRefused(member.name, name);
     resolved.push({ path: member.name, bytes: Uint8Array.from(bytes), binding: name as string });

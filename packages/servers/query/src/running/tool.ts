@@ -15,7 +15,7 @@ interface ToolCall {
   readonly input: JsonObject;
   readonly approval: string | undefined;
   readonly context: InvocationContext;
-  readonly signal: AbortSignal | undefined;
+  readonly signal: AbortSignal;
 }
 
 async function sent({ tools, writes }: ToolDependencies, { route, input, approval, context, signal }: ToolCall): Promise<{ readonly reply: UpstreamToolReply; readonly beside: JsonObject }> {

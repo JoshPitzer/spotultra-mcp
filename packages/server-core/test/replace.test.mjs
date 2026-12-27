@@ -12,12 +12,13 @@ async function root(t) {
 }
 
 test("a file is written at its location under the root and replaces what is there, with no temporary file left", async (t) => {
-  const writer = createReplacingWriter(await root(t));
+  const folder = await root(t);
+  const writer = createReplacingWriter(folder);
   const first = await writer.write(["a", "b", "file.json"], "one");
-  assert.equal(first, join(writer.root, "a", "b", "file.json"));
+  assert.equal(first, join(folder, "a", "b", "file.json"));
   await writer.write(["a", "b", "file.json"], (async function* () { yield "t"; yield Buffer.from("wo"); })());
   assert.equal(await readFile(first, "utf8"), "two");
-  assert.deepEqual(await readdir(join(writer.root, "a", "b")), ["file.json"]);
+  assert.deepEqual(await readdir(join(folder, "a", "b")), ["file.json"]);
 });
 
 test("a location must be plain names inside the root", async (t) => {
@@ -26,20 +27,22 @@ test("a location must be plain names inside the root", async (t) => {
 });
 
 test("clear removes the files directly in a folder and keeps its folders; remove takes the whole folder; make creates one", async (t) => {
-  const writer = createReplacingWriter(await root(t));
+  const folder = await root(t);
+  const writer = createReplacingWriter(folder);
   await writer.write(["q", "1.json"], "1");
   await writer.write(["q", "inner", "2.json"], "2");
   await writer.clear(["q"]);
-  assert.deepEqual(await readdir(join(writer.root, "q")), ["inner"]);
+  assert.deepEqual(await readdir(join(folder, "q")), ["inner"]);
   await writer.clear(["missing"]);
   await writer.remove(["q"]);
-  assert.deepEqual(await readdir(writer.root), []);
+  assert.deepEqual(await readdir(folder), []);
   const made = await writer.make(["x", "y"]);
   assert.deepEqual(await readdir(made), []);
 });
 
 test("append adds to the end of a file and creates it with its folders, read gives a file's text or nothing, and list gives a folder's names in order without temporary files", async (t) => {
-  const writer = createReplacingWriter(await root(t));
+  const folder = await root(t);
+  const writer = createReplacingWriter(folder);
   const path = await writer.append(["r", "log.jsonl"], "a\n");
   await writer.append(["r", "log.jsonl"], "b\n");
   assert.equal(await readFile(path, "utf8"), "a\nb\n");
@@ -47,7 +50,7 @@ test("append adds to the end of a file and creates it with its folders, read giv
   assert.equal(await writer.read(["r", "none.json"]), undefined);
   await writer.write(["r", "2.json"], "2");
   await writer.write(["r", "1.json"], "1");
-  await writeFile(join(writer.root, "r", ".x.partial"), "");
+  await writeFile(join(folder, "r", ".x.partial"), "");
   assert.deepEqual(await writer.list(["r"]), ["1.json", "2.json", "log.jsonl"]);
   assert.deepEqual(await writer.list(["missing"]), []);
   await assert.rejects(writer.append(["..", "x"], "x"), { code: "answer_location_invalid" });

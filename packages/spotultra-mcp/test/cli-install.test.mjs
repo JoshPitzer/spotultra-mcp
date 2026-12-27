@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { cliEnvironment, corpusRepository, gitSkip as skip, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
 
 const execute = promisify(execFile);
@@ -26,28 +26,28 @@ async function place(t, profile) {
   return { directory, flags: ["--home", join(directory, "state"), "--config", config], parent: join(directory, "Documents"), data: join(directory, "Documents", settings.data.directory) };
 }
 
-test("setup creates the empty catalog folder and the CLI server's user folder, and records the profile's tenant in the tenant file", { skip }, async (t) => {
-  const repo = await corpusRepository(t);
+test("setup creates the empty catalog folder and the CLI server's user folder, and records the profile's tenant in the tenant file", async (t) => {
+  const registry = await corpusRegistry(t);
   const where = await place(t, { authentication: { mode: "own-app", tenant_id: tenant } });
-  const env = cliEnvironment({ shippedTo: repo });
+  const env = cliEnvironment({ registry });
   await run(["setup", "--data-home", where.parent, ...where.flags], env, where.directory);
   assert.deepEqual(await readdir(join(where.data, settings.data.catalog_directory)), []);
   assert.ok(await exists(join(where.data, settings.data.user_directory, settings.data.servers_directory, "cli")));
   assert.deepEqual(JSON.parse(await readFile(join(where.data, settings.data.tenant_file), "utf8")), { [settings.data.tenant_key]: tenant });
 });
 
-test("a tenant given only for one run is not recorded in the tenant file", { skip }, async (t) => {
-  const repo = await corpusRepository(t);
+test("a tenant given only for one run is not recorded in the tenant file", async (t) => {
+  const registry = await corpusRegistry(t);
   const where = await place(t);
-  const env = cliEnvironment({ shippedTo: repo, extra: { [settings.environment.tenant_id]: tenant } });
+  const env = cliEnvironment({ registry, extra: { [settings.environment.tenant_id]: tenant } });
   await run(["setup", "--data-home", where.parent, ...where.flags], env, where.directory);
   assert.equal(await exists(join(where.data, settings.data.tenant_file)), false);
 });
 
-test("CLI catalog diagnostics are explicit and catalog scaffolding does not establish registration", { skip }, async (t) => {
-  const repo = await corpusRepository(t);
+test("CLI catalog diagnostics are explicit and catalog scaffolding does not establish registration", async (t) => {
+  const registry = await corpusRegistry(t);
   const where = await place(t);
-  const env = cliEnvironment({ shippedTo: repo });
+  const env = cliEnvironment({ registry });
   await run(["setup", "--data-home", where.parent, ...where.flags], env, where.directory);
   const base = await run(["status", ...where.flags], env, where.directory);
   assert.equal("cli" in base, false);
@@ -96,10 +96,10 @@ test("the setup/cli section prints alone, links to setup/verify, and retains set
   assert.match(whole, /the installation request covers opening Microsoft sign-in once the sign-in option is chosen, adding SpotUltra to the client, and starting and archiving the verification chat/u);
   const signIn = whole.slice(at("setup/sign-in"), at("setup/sign-in-problems"));
   const verify = whole.slice(at("setup/verify"), at("setup/finish"));
-  assert.match(signIn, /Open sign-in without asking: choosing the sign-in option already approved this step/u);
-  assert.match(registration, /Do not ask before registering: the installation request covers it/u);
-  assert.match(registration, /Register it in the MCP client you are running in, at user scope, without asking/u);
-  assert.match(verify, /\*\*Do not ask\.\*\* The installation request covers the temporary verification chat/u);
+  assert.match(signIn, /Open sign-in and choose the sign-in option already approved in this step/u);
+  assert.match(registration, /Connecting SpotUltra to the assistant is part of the installation the user requested/u);
+  assert.match(registration, /Register it in the MCP client you are running in, at user scope\./u);
+  assert.match(verify, /\*\*Start the verification chat\.\*\* The temporary verification chat/u);
   assert.doesNotMatch(whole, /Are you ready for me to open it|May I start it|for permission to add this one entry|ask the user before creating it/u);
   assert.match(whole, /Only if the host refuses to create it, ask in one short question/u);
   assert.doesNotMatch(whole, /Ask first only when the host itself requires/u);
@@ -115,7 +115,7 @@ test("the setup/cli section prints alone, links to setup/verify, and retains set
   assert.match(finish, /Send it after the summary and after the verification chats are archived, and put nothing after it/u);
   assert.match(finish, /its first sentence\.\*\* When every chosen component is verified, say \*\*“SpotUltra setup is complete\.”\*\*/u);
   assert.match(finish, /Never say complete while a chosen component is unresolved/u);
-  assert.match(finish, /Tell the person directly to delete this \*\*SpotUltra Setup Assistant\*\* chat now/u);
+  assert.match(finish, /Tell the person they can delete this chat, and why it is safe/u);
   assert.match(finish, /nothing depends on this chat/u);
   assert.match(finish, /Preserve all pre-existing and user working chats/u);
   assert.doesNotMatch(finish, /keeping this setup chat is not required|can delete this temporary setup chat/u);
@@ -134,7 +134,7 @@ test("setup guidance points at the supported commands and verifies last, never h
   assert.match(part("setup/tenant", "setup/sign-in-option"), / tenant set --tenant <tenant-id>\n/u);
   assert.match(part("setup/tenant", "setup/sign-in-option"), /Do not edit the profile yourself/u);
   assert.match(part("setup/tenant", "setup/sign-in-option"), /^Next: `setup\/entra-app\/check-rights`, now, before the sign-in question\./mu);
-  assert.match(part("setup/sign-in-option", "setup/entra-app"), /Base the question on the results of `setup\/entra-app\/check-rights`/u);
+  assert.match(part("setup/sign-in-option", "setup/entra-app"), /use the results of `setup\/entra-app\/check-rights`/u);
   assert.doesNotMatch(whole, /\b0\.1\.\d|AADSTS70011/u);
   assert.ok(at("setup/tenant") < at("setup/entra-app/check-rights") && at("setup/entra-app/check-rights") < at("setup/sign-in-option"));
   const rights = part("setup/entra-app/check-rights", "setup/sign-in-option");
@@ -161,9 +161,9 @@ test("setup guidance points at the supported commands and verifies last, never h
   assert.match(verify, /^Next: `setup\/finish`\.$/mu);
 });
 
-test("setup resolves the private JSON encoding before changing the data home", { skip }, async (t) => {
-  const repo = await corpusRepository(t);
-  const env = cliEnvironment({ shippedTo: repo });
+test("setup resolves the private JSON encoding before changing the data home", async (t) => {
+  const registry = await corpusRegistry(t);
+  const env = cliEnvironment({ registry });
   const where = await place(t, { authentication: { mode: "own-app", tenant_id: tenant } });
   const policy = new URL("../dist/configuration/config.js", import.meta.url).href;
   const main = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));

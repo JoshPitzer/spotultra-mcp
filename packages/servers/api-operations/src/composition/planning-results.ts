@@ -1,14 +1,13 @@
-import { ApiOperationsError, KEYS, addressParts, executionConfig, executorSettings, interleave, isLoaded, requestMember, shared, sourcesConfig, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, addressParts, executorSettings, isLoaded, requestMember, shared, sourcesConfig, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
 import { compositionConfig } from "./config.js";
 
-type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
+type Result = { result_operation: string; result_context: JobState["context"] };
 
 export function createResultIndex(catalog: OperationCatalog, layer: ValueSourceLayer) {
   const declared = new Map<string, Result[]>();
   function declareResults(id: string, contract: LoadedOperationContract): void {
     const toSource = (address: string): string => {
       const { section, path } = addressParts(address);
-      if (section === "") throw new ApiOperationsError(executionConfig.codes.contract_invalid, interleave(compositionConfig.results.unseparated, [address]));
       const rest = sourcesConfig.addresses.separator + path;
       if (section === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
       if (section === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
@@ -25,7 +24,7 @@ export function createResultIndex(catalog: OperationCatalog, layer: ValueSourceL
         const source = read.bindings.find((entry) => entry.to === binding.from);
         return source === undefined ? [] : [{ [KEYS.input]: toSource(binding.to), [KEYS.from_producer]: toSource(source.from) }];
       });
-      found.push({ state_operation: reference(read.plane, read.spotultraId), result_operation: reference(result.plane, result.spotultraId), result_context: context as unknown as JobState["context"], evidence: compositionConfig.results.evidence });
+      found.push({ result_operation: reference(result.plane, result.spotultraId), result_context: context as unknown as JobState["context"] });
     }
     if (found.length) declared.set(id, found);
   }
@@ -39,7 +38,7 @@ export function createResultIndex(catalog: OperationCatalog, layer: ValueSourceL
         const result = state?.[KEYS.result];
         if (state === undefined || result === undefined) return;
         const list = built.get(operation) ?? [];
-        if (!list.some((entry) => entry.result_operation === result[KEYS.operation])) list.push({ state_operation: state[KEYS.operation], result_operation: result[KEYS.operation], result_context: result[KEYS.context], evidence: result[KEYS.evidence] });
+        if (!list.some((entry) => entry.result_operation === result[KEYS.operation])) list.push({ result_operation: result[KEYS.operation], result_context: result[KEYS.context] });
         built.set(operation, list);
       };
       for (const entry of catalog.list()) {

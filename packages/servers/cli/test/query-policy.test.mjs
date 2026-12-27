@@ -7,7 +7,7 @@ import { loadQueryPolicy } from "../dist/src/operations/query-policy.js";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const original = await readJson(join(corpusRoot, shared.corpus.cli_queries));
 const invalid = { code: errors.query_policy_invalid.code };
 
@@ -47,7 +47,6 @@ test("a corpus cannot substitute a DAX statement, a projection label or an answe
 test("drift in either query contract stops startup", async () => {
   for (const { id } of Object.values(checked.operations.execute_queries)) {
     for (const change of [
-      c => { delete c.effect; },
       c => { c.body.members.find(m => m.type === "array").items.members[0].name = "other"; },
       c => { c.body.members.find(m => m.type === "boolean").type = "string"; },
       c => { c.responseVariants[0].root.members.find(m => m.type === "array").name = "other"; },

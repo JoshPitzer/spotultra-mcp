@@ -21,7 +21,7 @@ export function validateHost(
   if (
     member === undefined || others.length > 0 || member.name !== name || !member.required ||
     member.type !== TYPES.string || member.format !== shared.formats.names.uri ||
-    member.sensitivity !== undefined || member.credentialInput !== undefined
+    member.sensitivity !== undefined
   ) {fail();}
   if (concurrency !== null || responseVariants.some((variant) => variant.lifecycle.kind !== LIFECYCLE.terminal)) {fail();}
 }

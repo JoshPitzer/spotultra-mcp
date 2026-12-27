@@ -12,7 +12,6 @@ export interface OperationDependencies {
   readonly downloads_root: string;
   readonly uncertain_root?: string;
   readonly credentials: OperationCredentialSource;
-  readonly fetch?: typeof fetch;
 }
 
 interface OperationCall {
@@ -20,7 +19,7 @@ interface OperationCall {
   readonly input: JsonObject;
   readonly approval?: string | undefined;
   readonly context: InvocationContext;
-  readonly signal: AbortSignal | undefined;
+  readonly signal: AbortSignal;
 }
 
 export type OperationReply = { readonly body: JsonValue } | { readonly failure: Failure; readonly code: string; readonly document: JsonObject };
@@ -52,12 +51,12 @@ async function replyOf(sent: CapabilityExecution, effect: string): Promise<Opera
 }
 
 export async function callOperation(dependencies: OperationDependencies, { operation, input, approval, context, signal }: OperationCall): Promise<OperationReply> {
-  const { corpus, credentials, downloads_root: root, uncertain_root: uncertain, fetch } = dependencies;
+  const { corpus, credentials, downloads_root: root, uncertain_root: uncertain } = dependencies;
   const files = createReplacingWriter(root);
   const folder = [raw.folder, randomHex(raw.random_bytes)];
   let executor: OperationExecutor | undefined;
   try {
-    executor = createCorpusExecutor({ corpus, credentials, downloads_root: await files.make(folder), ...(uncertain === undefined ? {} : { uncertain_root: uncertain }), ...(fetch === undefined ? {} : { fetch }) });
+    executor = createCorpusExecutor({ corpus, credentials, downloads_root: await files.make(folder), ...(uncertain === undefined ? {} : { uncertain_root: uncertain }) });
     return await replyOf(await executor.send({ plane: operation.provider, id: operation.reference_id, values: input, ...(approval === undefined ? {} : { retry_confirmation: approval }) }, context, signal), operation.effect);
   } finally {
     await Promise.allSettled([executor?.close()]);

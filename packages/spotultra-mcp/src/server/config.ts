@@ -4,4 +4,4 @@ import { presentationConfig } from "../presentation/config.js";
 
 export { carried, search };
 
-export const serverConfig = { errors: presentationConfig.errors, format: presentationConfig.format };
+export const serverConfig = { format: presentationConfig.format };

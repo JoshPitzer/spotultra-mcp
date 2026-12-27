@@ -4,7 +4,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink,
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { dataRootFor } from "../dist/configuration/data.js";
-import { serverDataPaths, setupDataDirectory } from "../dist/data/setup.js";
+import { availableDataPaths, setupDataDirectory } from "../dist/data/setup.js";
 
 const settings = {
   directory: "spotultra-data",
@@ -41,7 +41,7 @@ test("setup provisions user and downloads folders with private permissions", asy
   assert.equal(report.state, "ready");
   assert.equal(report.created, true);
   assert.deepEqual(report.servers, ["api-operations"]);
-  const paths = serverDataPaths(f.root, "api-operations", settings);
+  const paths = await availableDataPaths(f.root, "api-operations", settings);
   assert.equal(report.downloads, paths.downloads);
   assert.equal(paths.downloads, join(f.root, "downloads"));
   assert.equal(report.files, paths.files);
@@ -58,7 +58,7 @@ test("setup provisions user and downloads folders with private permissions", asy
 test("repeated setup preserves user files and downloads", async (t) => {
   const f = await fixture(t);
   await f.setup();
-  const paths = serverDataPaths(f.root, "api-operations", settings);
+  const paths = await availableDataPaths(f.root, "api-operations", settings);
   const bindings = join(paths.user, "credential-bindings.json");
   const evidence = join(paths.downloads, "evidence.json");
   await writeFile(bindings, '{"bindings":{}}\n');
@@ -73,21 +73,21 @@ test("setup extends namespaces for another server", async (t) => {
   await f.setup();
   const report = await f.setup({ servers: ["other-capability"] });
   assert.deepEqual(report.servers, ["other-capability"]);
-  const paths = serverDataPaths(f.root, "other-capability", settings);
+  const paths = await availableDataPaths(f.root, "other-capability", settings);
   assert.equal((await lstat(paths.user)).isDirectory(), true);
   assert.equal((await lstat(paths.downloads)).isDirectory(), true);
 });
 
 test("setup refuses unsafe namespace and layout segments before creating data", async (t) => {
   const f = await fixture(t);
-  assert.throws(() => serverDataPaths(f.root, "../outside", settings), { code: "data_namespace_invalid" });
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: "../outside" }), { code: "data_configuration_invalid" });
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.downloads_directory }), /layout is invalid/u);
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.corpus_directory }), /layout is invalid/u);
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, spool_directory: settings.files_directory }), /layout is invalid/u);
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
-  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: "../_operations" }), { code: "data_configuration_invalid" });
+  await assert.rejects(availableDataPaths(f.root, "../outside", settings), { code: "data_namespace_invalid" });
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, user_directory: "../outside" }), { code: "data_configuration_invalid" });
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, files_directory: settings.downloads_directory }), /layout is invalid/u);
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, files_directory: settings.corpus_directory }), /layout is invalid/u);
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, spool_directory: settings.files_directory }), /layout is invalid/u);
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, user_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, corpus_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
+  await assert.rejects(availableDataPaths(f.root, "valid", { ...settings, corpus_directory: "../_operations" }), { code: "data_configuration_invalid" });
   await assert.rejects(f.setup({ servers: ["../outside"] }), { code: "data_namespace_invalid" });
   await assert.rejects(lstat(f.root), { code: "ENOENT" });
 });
@@ -104,7 +104,8 @@ test("setup follows symlinked ancestors and reports the real path", async (t) =>
 
 test("setup leaves the permissions of existing folders unchanged", async (t) => {
   const f = await fixture(t);
-  const paths = serverDataPaths(f.root, "api-operations", settings);
+  await mkdir(f.root, { recursive: true });
+  const paths = await availableDataPaths(f.root, "api-operations", settings);
   await mkdir(paths.downloads, { recursive: true });
   await mkdir(join(f.root, "user"), { recursive: true });
   for (const path of [f.root, paths.downloads, join(f.root, "user")]) await chmod(path, 0o755);
@@ -149,7 +150,7 @@ test("an unwritable parent is reported with the path and reason", { skip: proces
 test("a failed setup retries without losing downloads", async (t) => {
   const f = await fixture(t);
   await f.setup();
-  const paths = serverDataPaths(f.root, "api-operations", settings);
+  const paths = await availableDataPaths(f.root, "api-operations", settings);
   const evidence = join(paths.downloads, "evidence.json");
   await writeFile(evidence, '{"preserve":true}');
   await rm(paths.user, { recursive: true });
@@ -173,7 +174,7 @@ test("an explicit alias to the data home gives ingress and server storage the ca
   await saveDataLocation(config, ready.data_root);
   const reloaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(f.directory, "state") });
   assert.equal(reloaded.data_home, canonical);
-  assert.equal(serverDataPaths(config.data_home, "api-operations", config.settings.data).spool, join(canonical, "spool", String(process.pid)));
+  assert.equal((await availableDataPaths(config.data_home, "api-operations", config.settings.data)).spool, join(canonical, "spool", String(process.pid)));
 });
 
 test("tenant JSON uses the private JSON encoding and preserves an identical record", async (t) => {

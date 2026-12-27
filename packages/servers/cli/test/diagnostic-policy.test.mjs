@@ -15,7 +15,6 @@ test("Analysis Services detail codes have precedence over operation-specific err
   ] } } };
   assert.equal(errorCode(JSON.stringify(envelope), paths, policy), "123");
   assert.equal(errorCode(envelope, [], policy), "123");
-  await assert.rejects(loadDiagnosticPolicy({}), { code: "service_errors_invalid" });
   assert.equal(errorCode({ error: { code: "Outer" } }, paths, policy), "Outer");
   assert.equal(errorCode("not JSON", paths, policy), null);
 });

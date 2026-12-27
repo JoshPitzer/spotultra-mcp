@@ -29,8 +29,8 @@ export function quoteArgument(value: string, platform: NodeJS.Platform = process
   return style.open + body + style.close;
 }
 
-export function launcherFor(settings: RuntimeSettings, entryPath: string, platform: NodeJS.Platform = process.platform): string {
-  return settings.onboarding.server.command + settings.onboarding.program_separator + quoteArgument(entryPath, platform);
+export function launcherFor(settings: RuntimeSettings, entryPath: string): string {
+  return settings.onboarding.server.command + settings.onboarding.program_separator + quoteArgument(entryPath);
 }
 
 export function programFor(configuration: ApplicationConfiguration): string {

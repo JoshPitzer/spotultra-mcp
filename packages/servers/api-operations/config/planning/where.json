@@ -165,7 +165,6 @@
     }
   },
   "groups": {
-    "all": "all_of",
     "any": "$or",
     "coalesce": "$coalesce",
     "minimum": 2

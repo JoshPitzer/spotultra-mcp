@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRunStarter } from "./support/plan-and-start.mjs";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner, writeRows } from "./support/runs.mjs";
 
@@ -31,7 +32,7 @@ const request = goal(["fabric/92"]);
 const access = (values) => completed({ value: [{ principal: `${values["path:workspaceId"]}/${values["path:itemId"]}` }] });
 
 function cut(stop) {
-  return { status: "in_progress", sent: true, http_status: 200, body: { itemEntities: items.slice(0, 1) }, complete: false, read_stop: stop };
+  return { status: "in_progress", sent: true, http_status: 200, body: { itemEntities: items.slice(0, 1) }, complete: false, pages: stop.pages, read_stop: stop };
 }
 
 test("a list read the service still throttles without saying how long to wait stops as a failed read, and nothing is sent", async () => {

@@ -58,7 +58,7 @@ function executorReply(reply: CapabilityExecution): JsonObject {
   return {
     ...fields,
     execution_metrics: { ...reply.metrics },
-    error: { code: reply.code ?? errors.refused.code, message: typeof message === "string" ? message : errors.refused.message },
+    error: { code: reply.code, message: typeof message === "string" ? message : errors.refused.message },
   };
 }
 
@@ -72,7 +72,7 @@ async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply
   const loaded = runtime.sources.operation(id);
   const form = isLoaded(loaded) ? await runtime.planning.form(id) : undefined;
   const choices = isLoaded(loaded) ? loaded.document[KEYS.choices] ?? [] : [];
-  const mark = (member: string): JsonObject => { const when = form?.secretInput?.(member); return when === undefined ? {} : secretInputMark(when); };
+  const mark = (member: string): JsonObject => { const when = form?.secretInput(member); return when === undefined ? {} : secretInputMark(when); };
   const view = valueSourceView(runtime.sources, id, choices.length && form !== undefined ? scopeDisagreement(choices, form) : undefined, mark);
   if (view.status !== statuses.available) return { ...reply, value_sources: view };
   const { instructions: _superseded, ...current } = reply;
@@ -116,9 +116,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return { ...planView(plan), ...plannedConditions(plan) };
   },
   async operation_run(runtime, request, signal) {
-    return runtime.runner.handleWithInvocation === undefined
-      ? runtime.runner.handle(request, await runtime.invocation(signal), signal)
-      : runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
+    return runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
   },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));

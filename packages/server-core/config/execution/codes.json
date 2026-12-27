@@ -43,6 +43,7 @@
   "sql_token_service_refused": "sql_token_service_refused",
   "sql_token_response_refused": "sql_token_response_refused",
   "value_refused_by_service": "value_refused_by_service",
+  "input_misplaced": "input_misplaced",
   "write_journal_busy": "write_journal_busy",
   "write_journal_access": "write_journal_access",
   "write_journal_corrupt": "write_journal_corrupt",

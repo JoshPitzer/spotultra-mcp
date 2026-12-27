@@ -1,6 +1,6 @@
 # SpotUltra MCP Privacy Policy
 
-Last updated: December 2, 2026
+Last updated: December 26, 2026
 
 This Privacy Policy explains how information is handled when you use SpotUltra MCP, including information processed on your device, sent to connected services, and made available to your AI agent.
 
@@ -21,13 +21,13 @@ This information supports authentication, requested operations, presentation of 
 
 Sign-in takes place through Microsoft. Persisted user sign-in tokens use macOS Keychain or Windows user-level data protection. Account-selection information, settings, permission metadata and working files are stored separately under ordinary filesystem controls. If you configure application authentication, its secret or private-key file remains under the controls of your environment.
 
-Your selected data folder contains input files, downloads and operation history, and while a request is in progress it can hold the request's large values, which may include credentials. You are responsible for who else can read the data folder you choose. On macOS and Linux, SpotUltra MCP makes its temporary folders readable only by you. On Windows it does not change the permissions of these folders: they inherit the access of the data folder you chose. While SpotUltra MCP runs, it also keeps a local access key for the SpotUltra CLI in the data folder. On every operating system that key file is readable only by you. It is deleted when SpotUltra MCP closes normally; a file left behind by a process that ended abruptly is deleted the next time SpotUltra MCP starts. If SpotUltra MCP cannot make the file private, it does not write the key, and the SpotUltra CLI cannot use that connection. A data folder inside your user profile is private to you by default; a folder on another drive or a shared location may be readable by other users of the machine or network. Protect access to these folders and consider copies retained by synchronization, backup and version-control services. Protected token storage does not encrypt all project files or operation results.
+Your data folder contains input files, downloads and operation history, and while a request is in progress it can hold the request's large values, which may include credentials. You are responsible for who else can read the data folder. On macOS and Linux, SpotUltra MCP makes its temporary folders readable only by you. On Windows it does not change the permissions of these folders: they inherit the access of the data folder you chose. While SpotUltra MCP runs, it also keeps a local access key for the SpotUltra CLI in the data folder. On every operating system that key file is readable only by you. It is deleted when SpotUltra MCP closes normally; a file left behind by a process that ended abruptly is deleted the next time SpotUltra MCP starts. If SpotUltra MCP cannot make the file private, it does not write the key, and the SpotUltra CLI cannot use that connection. A data folder inside your user profile is private to you by default; a folder on another drive or a shared location may be readable by other users of the machine or network. Protect access to these folders and consider copies retained by synchronization, backup and version-control services. Protected token storage does not encrypt all project files or operation results.
 
 ## Information sent to connected services
 
 Microsoft receives the sign-in information and the queries, identifiers, parameters and file contents needed for the operations you invoke. SpotUltra MCP sends relevant requests to Microsoft APIs and hosted MCP servers and returns their results to your AI client. Microsoft features invoked through those services are governed by Microsoft's terms and your organization's arrangements.
 
-Package installation and updates contact npm or PyPI as applicable. Operations-reference downloads contact GitHub or the Git host configured for your installation. Those providers handle their own access information under their policies.
+Package installation and updates contact npm or PyPI as applicable. Downloads and update checks of the operations reference contact npm, or the npm registry your computer is configured to use. Those providers handle their own access information under their policies.
 
 ## AI agents and their providers
 

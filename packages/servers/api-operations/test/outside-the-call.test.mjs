@@ -3,7 +3,8 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { repeatsPerRecord } from "../dist/src/planning/repeats.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner } from "./support/runtime.mjs";
+import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus } from "./fixtures/chains.mjs";
 import { itemRows, readAs, running } from "./support/runs.mjs";
 

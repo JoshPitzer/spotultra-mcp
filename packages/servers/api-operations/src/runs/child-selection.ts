@@ -9,7 +9,6 @@ interface ChildEvaluation {
   readonly minimum?: number;
   readonly maximum?: number;
   readonly missing?: number;
-  readonly chosen?: unknown;
 }
 
 export function evaluateChildren(condition: SetCondition, records: readonly unknown[], complete: boolean): ChildEvaluation {
@@ -37,7 +36,7 @@ export function evaluateChildren(condition: SetCondition, records: readonly unkn
     if (!proven || candidates.length !== 1) return { truth: undefined, meeting: [], matching: 0 };
     const chosen = candidates[0];
     const truth = satisfies(chosen, child.records, child.where, new Map());
-    return { truth, meeting: [chosen], matching: truth ? 1 : 0, chosen };
+    return { truth, meeting: [chosen], matching: truth ? 1 : 0 };
   }
   const meeting = records.filter((record) => satisfies(record, child.records, child.where, new Map()));
   if (child.count !== undefined) {

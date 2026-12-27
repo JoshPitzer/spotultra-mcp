@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { buildPlan, parsePlanRequest } from "../../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../../dist/src/runs/index.js";
+import { createRunner } from "./runtime.mjs";
+import { createRunStore } from "../../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
 import { context, fakeInvoker, planningCorpus } from "../fixtures/chains.mjs";
 import { settledRunner } from "./runs.mjs";

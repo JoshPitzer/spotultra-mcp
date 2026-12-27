@@ -42,7 +42,7 @@ function positions(names: readonly unknown[]): JsonValue | undefined {
 
 const references: ReadonlyMap<string, Reference> = new Map([
   [schema.limit_reference, {
-    owners: { catalog: catalogConfig.limits, projection: executionConfig.settings.limits.projection, planning: planningConfig.limits },
+    owners: { projection: executionConfig.settings.limits.projection, planning: planningConfig.limits },
     measured: (held: unknown) => typeof held === "number" ? held : undefined,
     unknown: errors.schema_limit_unknown,
   }],

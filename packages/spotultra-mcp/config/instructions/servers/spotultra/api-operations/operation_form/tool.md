@@ -20,7 +20,7 @@ Use it before that operation's first `operation_call`. Skip it when `operation_d
 | `slots` `required` | Send every required slot. `required_when_body_sent: true`: required once any body slot is sent. |
 | `slots` `descriptor` | The value's `type` and `format`; `permitted_values` are the only values accepted when `values_closed` is true. |
 | `slots` `server_owned` | Leave it out: the server sets it. |
-| `member_groups` | `choose: exactly_one`: send slots under exactly one of the listed body members. |
+| `member_groups` | `choose`: send slots under `exactly_one` or `at_most_one` of the listed body members. |
 | `required_wrappers` | That body object must be present (`when: always`), or once its parent is sent (`when: parent_present`). |
 | `response_variants` `selectable_paths` | Values for `operation_call` `select` and `match.path`. |
 | `response_variants` `lifecycle.kind` | `terminal`: the answer comes in the reply. Anything else: long-running work that `operation_call` follows. |

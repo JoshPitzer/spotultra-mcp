@@ -84,7 +84,7 @@ test("a list that can be read only to its first page never fills a set: the plan
   assert.ok(firstPage.length >= 1);
   for (const entry of firstPage) {
     const { made, run } = await started(api, entry.consumer);
-    const refused = made.refusal?.code === "answer_form_invalid" || made.plan.runnable === false || run?.status !== "needs_confirmation";
+    const refused = made.refusal?.code === "answers_refused" || made.plan.runnable === false || run?.status !== "needs_confirmation";
     assert.ok(refused, `${entry.operation} filled a set from a first page: ${run?.status}`);
   }
 });

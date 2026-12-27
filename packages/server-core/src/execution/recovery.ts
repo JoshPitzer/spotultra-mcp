@@ -30,7 +30,7 @@ export async function recoverWrite(parts: RecoveryDependencies, ticket: Composed
   try {
     const services = linkedServices(parts.input, parts.resolver);
     const linked = await services.resolve(read.plane, read.spotultraId);
-    if (linked.contract.method !== shared.http.methods.get || !linked.reference || ticket.linked[linked.reference] !== linked.digest) return undefined;
+    if (ticket.linked[linked.reference] !== linked.digest) return undefined;
     const headers = { [header]: correlation };
     const values = linkedValues(ticket.request.bound_values, read.bindings, { status: acceptedStatus, headers, body: null });
     const request = services.compose(linked, values);

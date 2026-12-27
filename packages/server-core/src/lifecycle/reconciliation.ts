@@ -7,7 +7,7 @@ import { failureCode, LifecycleError } from "./errors.js";
 import { header } from "./headers.js";
 import { sameJson } from "../shared/json.js";
 import { lifecycleKinds, outcomes } from "./support.js";
-import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
+import { composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -37,7 +37,7 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
     if (input.resume !== undefined) {
       const resume = input.resume;
       if (resume.plane !== definition.plane || resume.id !== definition.spotultraId) continue;
-      if (resume.contract_digest !== undefined && resume.contract_digest !== operation.digest || !sameJson(resume.completion, completion(definition)) || !readMethod(resume.request.method)) throw new LifecycleError(errors.resume_binding_changed);
+      if (resume.contract_digest !== undefined && resume.contract_digest !== operation.digest || !sameJson(resume.completion, completion(definition))) throw new LifecycleError(errors.resume_binding_changed);
       selected.push({ definition, operation, request: resume.request, ...(resume.values === undefined ? {} : { values: resume.values }) });
       continue;
     }
@@ -51,7 +51,6 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
     }
     const values = linkedValues(input.values, definition.bindings, input.response);
     const request = await input.compose(operation, values);
-    if (!readMethod(request.method)) throw new LifecycleError(errors.invalid_linked_read_contract);
     selected.push({ definition, operation, request, values });
   }
   if (selected.length > 1) throw new LifecycleError(errors.ambiguous_reconciliation_target);
@@ -65,9 +64,8 @@ async function nextRead(input: ReconciliationInput, selected: SelectedRead): Pro
     const values = linkedValues(selected.values ?? {}, result.bindings);
     const operation = await input.resolve(result.plane, result.spotultraId);
     requireLinkedRead(operation.contract);
-    const request = await input.compose(operation, values);
-    if (!readMethod(request.method) || operation.reference === undefined) return null;
-    return { reference: operation.reference, ...(operation.digest === undefined ? {} : { digest: operation.digest }), values };
+    await input.compose(operation, values);
+    return { reference: operation.reference, values };
   } catch { return null; }
 }
 
@@ -112,13 +110,13 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   const tracking = (): ReconciliationTracking => ({
     plane: definition.plane,
     id: definition.spotultraId,
-    ...(selected.operation.digest === undefined ? {} : { contract_digest: selected.operation.digest }),
+    contract_digest: selected.operation.digest,
     request: selected.request,
     completion: expected,
     retry_after_ms: delayMs,
     ...(selected.values === undefined ? {} : { values: selected.values }),
     ...(identity === undefined || match === undefined ? {} : { identity, identity_at: match.to }),
-    ...(selected.operation.reference === undefined ? {} : { reference: selected.operation.reference }),
+    reference: selected.operation.reference,
   });
   const pending = (reason: string, extra: Partial<LifecycleResult> = {}): LifecycleResult => ({
     response,

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { cliEnvironment, corpusRepository, gitSkip as skip, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -14,7 +14,7 @@ const relocation = JSON.parse(await readFile(new URL("../config/data/relocation.
 const sync = JSON.parse(await readFile(new URL("../config/data/sync-folders.json", import.meta.url), "utf8"));
 const { flags } = settings.cli;
 const layout = settings.data;
-const syncSkip = skip || (["darwin", "win32"].includes(process.platform) ? false : "sync folders are detected on macOS and Windows");
+const syncSkip = ["darwin", "win32"].includes(process.platform) ? false : "sync folders are detected on macOS and Windows";
 const exists = (path) => stat(path).then(() => true, () => false);
 
 async function run(args, env, cwd) {
@@ -28,15 +28,15 @@ async function run(args, env, cwd) {
 }
 
 async function installed(t) {
-  const repository = await corpusRepository(t);
+  const registry = await corpusRegistry(t);
   const directory = await temporary(t, "spotultra-relocation-");
-  const env = cliEnvironment({ shippedTo: repository, extra: { HOME: join(directory, "home") } });
+  const env = cliEnvironment({ registry, extra: { HOME: join(directory, "home") } });
   await mkdir(join(directory, "home"), { recursive: true });
   const state = ["--home", join(directory, "state")];
   const setup = (parent, ...extra) => run(["setup", "--data-home", parent, ...state, ...extra], env, directory);
   const first = await setup(join(directory, "first"));
   assert.equal(first.code, 0, JSON.stringify(first));
-  return { repository, directory, env, state, setup, old: first.reply.data_root };
+  return { registry, directory, env, state, setup, old: first.reply.data_root };
 }
 
 async function addUserContent(root) {
@@ -44,7 +44,7 @@ async function addUserContent(root) {
   await writeFile(join(root, layout.files_directory, "upload.csv"), "a,b\n");
 }
 
-test("setup refuses a new location while the recorded one holds user files, and changes nothing", { skip }, async (t) => {
+test("setup refuses a new location while the recorded one holds user files, and changes nothing", async (t) => {
   const f = await installed(t);
   await addUserContent(f.old);
   const target = join(f.directory, "second");
@@ -59,11 +59,11 @@ test("setup refuses a new location while the recorded one holds user files, and 
   assert.equal(status.reply.data.data_root, f.old);
 });
 
-test("setup with --move-data moves user files and the corpus without downloading it again", { skip }, async (t) => {
+test("setup with --move-data moves user files and the corpus without downloading it again", async (t) => {
   const f = await installed(t);
   await addUserContent(f.old);
   await writeFile(join(f.old, layout.tenant_file), JSON.stringify({ [layout.tenant_key]: "00000000-0000-4000-8000-000000000001" }));
-  await rm(f.repository, { recursive: true, force: true });
+  f.registry.withdraw();
   const { code, reply } = await f.setup(join(f.directory, "second"), flags.move_data);
   assert.equal(code, 0, JSON.stringify(reply));
   const moved = reply.data_root;
@@ -79,7 +79,7 @@ test("setup with --move-data moves user files and the corpus without downloading
   assert.equal(status.reply.data.data_root, moved);
 });
 
-test("setup with --leave-old-data starts a new folder and reports what the old one still holds", { skip }, async (t) => {
+test("setup with --leave-old-data starts a new folder and reports what the old one still holds", async (t) => {
   const f = await installed(t);
   await addUserContent(f.old);
   const { code, reply } = await f.setup(join(f.directory, "second"), flags.leave_old_data);
@@ -88,7 +88,7 @@ test("setup with --leave-old-data starts a new folder and reports what the old o
   assert.ok(await exists(join(f.old, layout.catalog_directory, "model.json")));
 });
 
-test("a recorded folder with no user files is left in place and reported safe to delete", { skip }, async (t) => {
+test("a recorded folder with no user files is left in place and reported safe to delete", async (t) => {
   const f = await installed(t);
   const { code, reply } = await f.setup(join(f.directory, "second"));
   assert.equal(code, 0, JSON.stringify(reply));
@@ -98,7 +98,7 @@ test("a recorded folder with no user files is left in place and reported safe to
   assert.ok(await exists(join(f.old, layout.corpus_directory)));
 });
 
-test("--move-data refuses a target that already holds files and an unrecorded source", { skip }, async (t) => {
+test("--move-data refuses a target that already holds files and an unrecorded source", async (t) => {
   const f = await installed(t);
   const target = join(f.directory, "second", layout.directory);
   await mkdir(target, { recursive: true });
@@ -124,11 +124,11 @@ test("--move-data and --leave-old-data together, or outside setup, are argument 
 });
 
 test("setup refuses a cloud-synced folder unless allowed, and status keeps warning about it", { skip: syncSkip }, async (t) => {
-  const repository = await corpusRepository(t);
+  const registry = await corpusRegistry(t);
   const directory = await temporary(t, "spotultra-sync-");
   const home = join(directory, "home");
   const synced = join(home, "Library", "CloudStorage", "OneDrive-Personal", "Documents");
-  const env = cliEnvironment({ shippedTo: repository, extra: { HOME: home, USERPROFILE: home, OneDrive: join(home, "OneDrive") } });
+  const env = cliEnvironment({ registry, extra: { HOME: home, USERPROFILE: home, OneDrive: join(home, "OneDrive") } });
   await mkdir(synced, { recursive: true });
   await mkdir(join(home, "OneDrive", "Documents"), { recursive: true });
   const parent = process.platform === "darwin" ? synced : join(home, "OneDrive", "Documents");

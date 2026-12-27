@@ -7,7 +7,7 @@ import { corpusRoot } from "./support/corpus.mjs";
 import { errors } from "./support/config.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const invalid = { code: errors.response_policy_invalid.code };
 
 function fixture(id, change) {

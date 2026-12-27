@@ -21,16 +21,13 @@ export function streamingResponse(response: Response, signal: AbortSignal): Resp
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       onAbort = () => {
-        if (closed) return;
         finish();
         void reader.cancel().catch(() => undefined);
         controller.error(new GatewayError(cancelled, messages.response_cancelled));
       };
       signal.addEventListener(abortEvent, onAbort, { once: true });
-      if (signal.aborted) onAbort();
     },
     async pull(controller) {
-      if (closed) return;
       try {
         const next = await reader.read();
         if (closed) return;

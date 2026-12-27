@@ -18,8 +18,8 @@ const sqlToken = executionConfig.sql_token;
 const sqlTokenPattern = pattern(sqlToken.token);
 const placeholder = requestsConfig.sql_token.placeholder;
 
-function refuseToken(code: string, message: string, details: Readonly<Record<string, unknown>> = {}): never {
-  throw new OperationExecutorError(code, { ...details, message });
+function refuseToken(code: string, message: string): never {
+  throw new OperationExecutorError(code, { message });
 }
 
 export async function requestToken(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, provider: ProviderPolicy, signal?: AbortSignal): Promise<string> {

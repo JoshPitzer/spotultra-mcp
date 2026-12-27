@@ -161,10 +161,9 @@ test("an interrupted pipeline run whose id was recorded is waited for without li
   const data = await dataFolder(t);
   const subject = project();
   await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: pipeline, type: "DataPipeline", parameters: {}, after: "2026-11-27T03:26:00.000Z", job }));
-  const { call, settle, runtime } = await server(t, fake, data);
   const events = [];
+  const { call, settle, runtime } = await server(t, fake, data, undefined, async (delay) => { events.push(["sleep", delay, fake.calls.length]); });
   runtime.environment.polling = { delay: () => { events.push("policy"); return 37; } };
-  runtime.environment.sleep = async (delay) => events.push(["sleep", delay, fake.calls.length]);
   const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.deepEqual(done.values, { status: "Completed", job });

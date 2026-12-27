@@ -8,6 +8,7 @@ import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { formOf, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 import { planView } from "../dist/src/planning/index.js";
+import { refusedRef } from "./support/refusals.mjs";
 
 const corpus = planningCorpus();
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8")).tools;
@@ -28,17 +29,19 @@ function validRefs(error) {
 
 test("an unknown ref is refused naming that ref, with the plan's valid refs and the forms of those asked", async () => {
   const error = await refusal(plan(["fabric/2"], { "g1/workspace": { match: { displayName: "ABC" } } }));
-  assert.equal(error.code, "answer_ref_unknown");
-  assert.equal(error.details.ref, "g1/workspace");
-  assert.equal(error.message, "No input in this plan has this ref.");
+  assert.equal(error.code, "answers_refused");
+  assert.equal(refusedRef(error), "g1/workspace");
+  assert.equal(error.message, "g1/workspace: no input in this plan has this ref.");
   const asked = await plan(["fabric/2"], {});
   const shown = planView(asked);
   const reply = error.details.reply;
   const refs = validRefs(error);
   for (const question of asked.questions) assert.deepEqual(formOf(reply, question.ref), formOf(shown, question.ref), question.ref);
+  assert.deepEqual(rowsOf(reply.questions).map((row) => row.ref), rowsOf(shown.questions).map((row) => row.ref));
+  assert.ok(!refs.some((entry) => asked.questions.some((question) => question.ref === entry.ref)));
   for (const optional of asked.optional) assert.ok(refs.some((entry) => entry.ref === optional.ref), optional.ref);
   assert.ok(refs.every((entry) => typeof entry.ref === "string"));
-  assert.deepEqual(Object.keys(reply).filter((key) => !["valid_refs", "forms", "values"].includes(key)), []);
+  assert.deepEqual(Object.keys(reply).filter((key) => !["questions", "valid_refs", "forms", "values"].includes(key)), []);
 });
 
 test("the valid refs follow the answers given: a stated input is listed without a form, and refs its answer adds are listed with theirs", async () => {
@@ -57,7 +60,7 @@ test("the valid refs keep an answered own list, a proposed input and the inputs 
   const copied = await refusal(buildPlan(corpus, parsePlanRequest({ goal: { operations: ["fabric/365", "fabric/344"] }, answers: { ...unknown, "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/path_parameters:itemId": { match: { displayName: "Sales" } } } })));
   const leaves = validRefs(copied).filter((entry) => entry.ref.startsWith("g2/body:definition."));
   assert.deepEqual(leaves.map((entry) => entry.ref).sort(), ["format", "parts[].path", "parts[].payload", "parts[].payloadType"].map((leaf) => `g2/body:definition.${leaf}`));
-  assert.ok(leaves.every((entry) => entry.form === null));
+  assert.ok(leaves.every((entry) => (entry.form ?? null) === null));
   assert.equal(validRefs(copied).some((entry) => entry.ref === "g2/body:definition"), false);
 });
 

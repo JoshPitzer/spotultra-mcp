@@ -5,20 +5,17 @@ import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from 
 import { bounded } from "./deadline.js";
 import { refusal } from "./errors.js";
 import { microsoftFailure } from "./failures.js";
-import { readGrants, removeGrants, writeGrants } from "./grants.js";
+import { recordGrants } from "./granted.js";
+import { removeGrants } from "./grants.js";
 import { checkResult } from "./result.js";
 import { openBrowser } from "./browser.js";
 import { readSelection, removeSelection, writeSelection } from "./selection.js";
 import type { InteractiveSession } from "./session.js";
+import { fill } from "./text.js";
 import type { AccountSelection, AuthenticationInput, LoginOptions } from "./types.js";
 
-const { errors, patterns } = authenticationConfig;
+const { errors } = authenticationConfig;
 const prompts = authenticationConfig.login.prompts;
-const placeholder = new RegExp(patterns.placeholder.source, patterns.placeholder.flags);
-
-function fill(template: string, values: Readonly<Record<string, string>>): string {
-  return template.replace(placeholder, (whole, name: string) => values[name] ?? whole);
-}
 
 function interactiveConsentOptions(input: AuthenticationInput, options: LoginOptions, scopes: string[]): { extraScopesToConsent?: string[] } {
   const staticConsent = scopes.some((scope) => scope.endsWith(authenticationConfig.login.default_scope_suffix));
@@ -29,7 +26,7 @@ function interactiveConsentOptions(input: AuthenticationInput, options: LoginOpt
 }
 
 export function createInteractiveWorkflows(input: AuthenticationInput, session: InteractiveSession) {
-  async function login(options: LoginOptions = {}): Promise<JsonObject> {
+  async function login(options: LoginOptions): Promise<JsonObject> {
     return bounded((assertActive, deadline) => session.manage(assertActive, deadline, async () => {
       assertActive();
       const identity = requireIdentity(input);
@@ -95,13 +92,8 @@ export function createInteractiveWorkflows(input: AuthenticationInput, session: 
         }
       }
       const optional = (resource: string): boolean => input.settings.resources[resource]?.optional === true;
-      if (selection && resources.some(optional)) {
-        const kept = { ...await readGrants(identity, selection, input.settings.cache.metadata_max_bytes) };
-        for (const resource of resources.filter(optional)) {
-          if (granted[resource] === undefined) delete kept[resource];
-          else kept[resource] = granted[resource];
-        }
-        await writeGrants(identity, selection, kept);
+      if (selection) {
+        await recordGrants(input, identity, selection, resources, granted);
         assertActive();
       }
       return {

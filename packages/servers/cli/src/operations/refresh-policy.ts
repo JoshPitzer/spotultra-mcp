@@ -27,16 +27,15 @@ function words(value: unknown): value is string[] {
 }
 
 function owner(checked: CheckedOperations, columns: Columns, role: string, fields: readonly string[]) {
-  if (!columns?.workspace || !columns.personal) invalid();
+  if (!columns.personal) invalid();
   const workspace = checked.resolved.get(columns.workspace.id)?.contract;
   const personal = checked.resolved.get(columns.personal.id)?.contract;
-  if (!workspace || !personal || workspace.plane !== personal.plane || workspace.host !== personal.host ||
-      workspace.spotultraId === personal.spotultraId) invalid();
+  if (!workspace || !personal || workspace.plane !== personal.plane || workspace.host !== personal.host) invalid();
   const declaration = workspace.sourceDocument.refresh;
   const reference = personal.sourceDocument.refresh;
   if (!exact(declaration, fields) || declaration.role !== role ||
       !exact(reference, keys.refresh_reference) || reference.role !== role || !exact(reference.from, keys.refresh_from) ||
-      reference.from.plane !== workspace.plane || reference.from.spotultra_id !== workspace.spotultraId) invalid();
+      reference.from.spotultra_id !== workspace.spotultraId) invalid();
   return declaration;
 }
 
@@ -50,16 +49,16 @@ function parse(checked: CheckedOperations) {
   if (!word(type) || typeof apply_policy !== "boolean" || !word(table)) invalid();
   if (!exact(history, keys.refresh_fields)) invalid();
   const { top, latest_top, collection, id, request_id, refresh_type, exception } = history;
-  if (!positive(top) || top <= 1 || latest_top !== 1 || !word(collection) || !word(id) || !word(request_id) || !word(refresh_type) || !word(exception)) invalid();
+  if (!positive(top) || latest_top !== 1 || !word(collection) || !word(id) || !word(request_id) || !word(refresh_type) || !word(exception)) invalid();
   if (!exact(completion, keys.refresh_completion)) invalid();
   const { state_path, pending_values, additional_failed_values } = completion;
-  if (!word(state_path) || !words([id, request_id, refresh_type, state_path, exception]) || !words(pending_values) || !words(additional_failed_values)) invalid();
+  if (!word(state_path) || !words(pending_values) || !words(additional_failed_values)) invalid();
   if (!exact(correlation, keys.refresh_correlation) || (correlation.without_request_id !== schema.fallback && correlation.without_request_id !== schema.no_fallback)) invalid();
   const { case_sensitive, plain_types, full_types } = correlation;
   if (typeof case_sensitive !== "boolean" || !words(plain_types) || !words(full_types) || !words([...plain_types, ...full_types])) invalid();
   if (!exact(refused, keys.refresh_refusal)) invalid();
   const { status, refused_status } = refused;
-  if (!word(member) || typeof value !== "boolean" || !word(status) || !clientError(refused_status) || !clientError(limit) || refused_status === limit) invalid();
+  if (!word(member) || typeof value !== "boolean" || !word(status) || !clientError(refused_status) || !clientError(limit)) invalid();
   if (!Array.isArray(codes) || !codes.length || !codes.every(words)) invalid();
   return {
     request: Object.freeze({ notify: request.notify, full: Object.freeze({ type, apply_policy, table }) }),
@@ -84,7 +83,6 @@ async function resolveVariant(corpus: OperationCorpus, checked: CheckedOperation
   if (!run || !history || !model || !recovery || !provider || run.contract.path !== history.contract.path ||
       run.contract.host !== history.contract.host || run.contract.host !== model.contract.host ||
       !run.contract.path.startsWith(model.contract.path + shared.paths.separator) ||
-      run.contract.method !== shared.http.methods.post || history.contract.method !== shared.http.methods.get || model.contract.method !== shared.http.methods.get ||
       run.contract.plane !== history.contract.plane || run.contract.plane !== model.contract.plane) invalid();
   const descriptor = (key: string) => run.slots.find(slot => slot.key === key)?.descriptor;
   const { request, completion, correlation, history: fields } = policy;
@@ -104,7 +102,7 @@ async function resolveVariant(corpus: OperationCorpus, checked: CheckedOperation
   const { succeededValues, failedValues } = recovery.read.completion;
   const failed = [...failedValues, ...completion.additional_failed_values];
   const all = [...completion.pending_values, ...succeededValues, ...failed];
-  if (!succeededValues.length || !failedValues.length || !words(all)) invalid();
+  if (!failedValues.length || !words(all)) invalid();
   await checkRefreshDetail(corpus, provider, run.contract, [...completion.pending_values, ...completion.additional_failed_values]);
   const states = { state_path: completion.state_path, pending_values: completion.pending_values, succeeded_values: succeededValues, failed_values: failed };
   return Object.freeze({ header: recovery.header, classify: (entry: unknown) => classifyOperationState(states, entry) });

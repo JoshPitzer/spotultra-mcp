@@ -1,13 +1,14 @@
 import { KEYS, catalogConfig, isLoaded, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource } from "@spotultra/server-core";
+import { definitionCases } from "./codes.js";
 import { scopeDisagreement } from "./scopes.js";
-import { PlanRefusal, type PlannedOperation, type PlanningCorpus, type PlanningForm, type PlanningOperation } from "./types.js";
+import { PlanRefusal, type PlannedDefinition, type PlannedOperation, type PlanningCorpus, type PlanningForm, type PlanningOperation, type WrittenList } from "./types.js";
 
 export class PlanCatalog {
   private readonly _operations = new Map<string, PlannedOperation>();
 
   get operations(): ReadonlyMap<string, PlannedOperation> { return this._operations; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "enumValues" | "form" | "operation" | "valueSource">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "enumValues" | "form" | "itemDefinition" | "operation" | "valueSource">) {}
 
   async loaded(id: string, named = false): Promise<{ operation: PlanningOperation; loaded: LoadedValueSource; form: PlanningForm } | string> {
     const operation = this.corpus.operation(id);
@@ -33,6 +34,13 @@ export class PlanCatalog {
     const entry = this.corpus.valueSource(child[KEYS.operation]);
     const list = isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === child[KEYS.records]) : undefined;
     return list === undefined ? undefined : list;
+  }
+
+  definitions(lists: readonly WrittenList[]): Promise<readonly PlannedDefinition[]> {
+    const named = lists.filter((list) => list.definition !== undefined);
+    return Promise.all([...new Set(named.map((list) => list.definition!))].map(async (id) => ({
+      id, input: named.find((list) => list.definition === id)!.carried_in!, definition: await this.corpus.itemDefinition(id), cases: [...new Set(named.filter((list) => list.definition === id).map((list) => list.replaces === true ? definitionCases.update : definitionCases.create))],
+    })));
   }
 
   offerable(condition: ListCondition): boolean {

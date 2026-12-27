@@ -119,7 +119,7 @@ test("rendering reads prepared progress and leaves execution changes for the pro
   run.status = "paused";
   run.items = ["first", "second"].map((name, index) => ({ name, index, steps: new Map() }));
   run.recordRun = { phase: "review", cursor: 0, reviewed: [], approved: new Map(), progress: new RecordProgress() };
-  const view = () => runView(run, deps, 0);
+  const view = () => runView(run);
   updateRecordProgress(run);
   const before = view();
   const step = run.plan.steps.find((step) => step.role === "goal").key;
@@ -136,7 +136,7 @@ test("rendering reads prepared progress and leaves execution changes for the pro
   const bounded = view();
   assert.equal(bounded.not_completed_count, 2);
   assert.deepEqual([tableRows(bounded.items, "item").map((item) => item.item), bounded.not_completed.map((item) => item.item)], [["first"], ["second"]]);
-  const page = runView(run, deps, 0, { not_completed: true, offset: 1, limit: 1 });
+  const page = runView(run, { not_completed: true, offset: 1, limit: 1 });
   assert.equal(page.total, 2);
   assert.equal(page.offset, 1);
   assert.deepEqual(page.not_completed.map((item) => item.item), ["second"]);

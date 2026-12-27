@@ -4,6 +4,7 @@ import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/inde
 import { documentOf } from "./fixtures/chains/catalog.mjs";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { optionalOf, questionOf, rowsOf } from "./support/plan-groups.mjs";
+import { refusedAs } from "./support/refusals.mjs";
 
 const said = { basis: "rule:test", evidence: "test" };
 const workspace = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
@@ -67,7 +68,7 @@ test("an optional input the caller answers leaves if_omitted", async () => {
 test("the refusal of an unknown ref lists the optional input in valid_refs and carries no if_omitted", async () => {
   const corpus = stated("fabric/2", { "query_parameters:type": { value: "Report", ...said } });
   const refused = await plan(corpus, "fabric/2", { ...workspace, "g9/path_parameters:x": { value: "x" } }).then(() => undefined, (error) => error);
-  assert.equal(refused.code, "answer_ref_unknown");
+  assert.ok(refusedAs("g9/path_parameters:x", "no input in this plan has this ref")(refused));
   const reply = refused.details.reply;
   assert.ok(rowsOf(reply.valid_refs).some((row) => row.ref === "g1/query_parameters:type"));
   assert.deepEqual(Object.keys(reply).filter((key) => !["valid_refs", "forms", "values"].includes(key)), []);

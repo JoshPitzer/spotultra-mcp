@@ -97,6 +97,5 @@ export function digestJson(value: JsonValue): string {
 
 export function jsonObject(value: unknown, maxBytes: number | undefined, maxDepth: number, kind: string): JsonObject {
   assertJson(value, maxBytes, maxDepth, kind);
-  if (!isObject(value)) throw new GatewayError(`${kind}${suffixes.invalid}`, messages.object_required);
   return value as JsonObject;
 }

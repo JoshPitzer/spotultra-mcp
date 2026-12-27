@@ -22,7 +22,7 @@ export function requireSafeControlPath(context: ContractValidationContext, value
     path = path.slice(expected.length);
   }
   const segments = path.split(MEMBER_SEPARATOR);
-  if (segments.length === 0 || segments.some((segment) => !isSafeSegment(stripArraySuffix(segment)))) {
+  if (segments.some((segment) => !isSafeSegment(stripArraySuffix(segment)))) {
     fail();
   }
   return value;
@@ -37,8 +37,7 @@ export function controlSegments(path: string): readonly { readonly name: string;
 
 type DescriptorResolution<T> =
   | { readonly kind: "none" }
-  | { readonly kind: "one"; readonly descriptor: T }
-  | { readonly kind: "ambiguous" };
+  | { readonly kind: "one"; readonly descriptor: T };
 
 function resolveDescriptorReference<
   TMember extends { readonly name: string; readonly type: string; readonly items?: TDescriptor },
@@ -62,10 +61,8 @@ function resolveDescriptorReference<
     }
     if (descriptor.type !== TYPES.object || !("members" in descriptor) || descriptor.members === undefined) {continue;}
     const deeper = resolveDescriptorReference<TMember, TDescriptor>(descriptor.members, segments, last + 1);
-    if (deeper.kind === "ambiguous") {return deeper;}
     if (deeper.kind === "one") {found.add(deeper.descriptor);}
   }
-  if (found.size > 1) {return { kind: "ambiguous" };}
   const [descriptor] = found;
   return descriptor === undefined ? { kind: "none" } : { kind: "one", descriptor };
 }
@@ -84,7 +81,6 @@ export function requiredWrapperResolves(
 ): boolean {
   const segments = controlSegments(path);
   const exact = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments, 0);
-  if (exact.kind === "ambiguous") {return false;}
   if (exact.kind === "one") {return true;}
 
   const terminal = segments.at(-1);
@@ -111,7 +107,7 @@ export function responseDescriptorAt(root: ResponseDescriptor, path: string): Re
   if (root.type !== TYPES.object || root.members === undefined) {return null;}
   const resolved = resolveDescriptorReference<ResponseMember, ResponseDescriptor>(root.members, controlSegments(path), 0);
 
-  if (resolved.kind !== "one" || resolved.descriptor.type === TYPES.dynamic_scalar_record) {
+  if (resolved.kind !== "one" || resolved.descriptor.type === TYPES.dynamic_scalar_record || resolved.descriptor.type === TYPES.discriminated_items) {
     return null;
   }
   return resolved.descriptor;

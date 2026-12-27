@@ -10,7 +10,7 @@ import { errors, tools } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
-const checked = await checkOperations(corpus.catalog);
+const checked = await checkOperations(corpus.catalog, []);
 const policy = await loadSchedulePolicy(corpus, checked);
 const file = shared.corpus.cli_schedules;
 const settings = JSON.parse(readFileSync(join(corpusRoot, file), "utf8"));

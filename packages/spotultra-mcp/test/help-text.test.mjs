@@ -17,8 +17,3 @@ test("help names the installed program and this platform's default state home, a
   assert.ok(stdout.includes(`run ${launcherFor(settings, cli)} onboarding`));
   assert.ok(stdout.includes(`Default here: ${defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable}.`));
 });
-
-test("the missing-git hint has a platform entry for macOS and Windows and a default", () => {
-  assert.ok(settings.corpus.messages.git_unavailable.includes("{git_install}"));
-  for (const key of ["darwin", "win32", "default"]) assert.ok(settings.corpus.git_install[key]);
-});

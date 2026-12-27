@@ -76,10 +76,9 @@ export function stepEntries(plan) {
     ...(step.source === undefined ? {} : { list: step.source.collection, scope: step.source.scope, paging: step.source.paging?.by }),
     role: step.role,
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
-    ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind }),
     ...(step.own?.some((entry) => entry.where.length) ? { where: step.own.flatMap((entry) => entry.where) } : {}),
     ...(step.held === undefined ? {} : { held: step.held }),
-    ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })) } }),
+    ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, kind: probe.kind, input: probe.input })) } }),
     ...(step.after.length ? { after: [...step.after] } : {}),
   }));
 }

@@ -46,7 +46,7 @@ test("fake invoker preserves composition, call records and lifecycle", async () 
   });
   const target = { plane: "fabric", id: "20", values };
   const { composed } = await invoker.compose(target);
-  assert.deepEqual(composed, { plane: "fabric", id: "20", effect: "write", display: { method: "POST", url: "fabric/20", body: values }, sha256: createHash("sha256").update(JSON.stringify(["fabric/20", values])).digest("hex") });
+  assert.deepEqual(composed, { plane: "fabric", id: "20", effect: "write", display: { method: "POST", url: "https://fixture.test/fabric/20", body: values }, sha256: createHash("sha256").update(JSON.stringify(["fabric/20", values])).digest("hex") });
   assert.equal(composed.display.body, values);
   assert.deepEqual(invoker.composed, [{ id: "fabric/20", values }]);
   assert.equal(invoker.uncertain(composed), false);

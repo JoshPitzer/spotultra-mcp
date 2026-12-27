@@ -11,7 +11,7 @@ export type ScopeRead = (path: string) => ScopeLookup;
 function enclosingDiscriminators(definitions: readonly DiscriminatorDefinition[], definition: DiscriminatorDefinition): readonly DiscriminatorDefinition[] {
   const scope = definition.scope;
   const index = definitions.indexOf(definition);
-  return scope === undefined || index < 0 ? [] : definitions.slice(0, index).filter((entry) => entry.path === scope.path);
+  return scope === undefined ? [] : definitions.slice(0, index).filter((entry) => entry.path === scope.path);
 }
 
 export function discriminatorApplies(definitions: readonly DiscriminatorDefinition[], definition: DiscriminatorDefinition, read: ScopeRead): boolean {
@@ -42,7 +42,7 @@ function heldByOtherApplying(definitions: readonly DiscriminatorDefinition[], de
 export function heldMembers(definitions: readonly DiscriminatorDefinition[], definition: DiscriminatorDefinition, branch: DiscriminatorBranch, read: ScopeRead): readonly string[] {
   const held = [...branch.members];
   const index = definitions.indexOf(definition);
-  for (const nested of index < 0 ? [] : definitions.slice(index + 1)) {
+  for (const nested of definitions.slice(index + 1)) {
     if (nested.scope?.path !== definition.path || !nested.scope.values.includes(branch.value) || !branch.members.includes(nested.path)) continue;
     const chosen = chosenBranch(nested, read);
     if (chosen !== undefined) held.push(...heldMembers(definitions, nested, chosen, read));

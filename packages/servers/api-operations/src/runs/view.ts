@@ -35,8 +35,8 @@ function onceView(run: RunView): JsonObject {
   }), columns.once, keys.step);
 }
 
-function readAs(run: RunView, confirmed: boolean): JsonObject {
-  const set = confirmed || run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : setReadAs(run);
+function readAs(run: RunView): JsonObject {
+  const set = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : setReadAs(run);
   return conditionsView([...ownReadAs(run), ...set]);
 }
 
@@ -113,7 +113,7 @@ function followUps(run: RunView): JsonObject {
 }
 
 export function goalResults(run: RunView): JsonObject {
-  if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
+  if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
   const { single } = runProjection(run);
   const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key) && step.key !== single).map((step) => [step.key, recordsPage(run, step.key)] as const);
@@ -156,10 +156,10 @@ function readTargets(run: RunView): JsonObject {
 export function runningView(run: RunView): JsonObject {
   const items = run.items ?? [];
   const { counts } = progress(run, items, setTargets(run), new Set());
-  return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run, run.confirmation !== undefined) };
+  return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run) };
 }
 
-export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
+export function runView(run: RunView, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };
   const targets = setTargets(run);
@@ -179,7 +179,7 @@ export function runView(run: RunView, _deps: unknown, _now: number, read?: unkno
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...(confirmation === undefined || run.status !== statuses.needs_confirmation || typeof confirmation.digest !== "string" ? {} : { next: { if_the_person_approves: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.confirm]: confirmation.digest }, if_not: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.discard]: true } } }),
-    ...readAs(run, confirmation !== undefined),
+    ...readAs(run),
     ...withheldView(run),
     ...(result === undefined ? {} : { result }),
     ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),

@@ -1,8 +1,8 @@
 import { fromJsonSchema, McpServer, type CallToolResult, type ContentBlock } from "@modelcontextprotocol/server";
-import { contractsConfig, GatewayError, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { contractsConfig, isObject, requestArguments, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import type { ExposedTool } from "../shared/exposed-tool.js";
-import { search as required, serverConfig } from "./config.js";
+import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
 import { searchTool } from "./instructions.js";
 
@@ -15,11 +15,11 @@ export interface CallServices {
 }
 
 interface ServerServices {
-  readonly instructions?: string;
-  readonly dimensions_schema?: JsonObject;
-  readonly exposed_tools?: readonly ExposedTool[];
-  readonly compactSearch?: (reply: JsonObject) => JsonObject;
-  readonly status?: () => Promise<JsonObject>;
+  readonly instructions: string;
+  readonly dimensions_schema: JsonObject;
+  readonly exposed_tools: readonly ExposedTool[];
+  readonly compactSearch: (reply: JsonObject) => JsonObject;
+  readonly status: () => Promise<JsonObject>;
   readonly call?: CallServices;
 }
 
@@ -45,19 +45,17 @@ function forwarder(gateway: Pick<Gateway, "execute">, call: CallServices | undef
   };
 }
 
-export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, services: ServerServices = {}): McpServer {
+export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, services: ServerServices): McpServer {
   const { dimensions_schema: dimensions, compactSearch } = services;
-  if (dimensions === undefined) throw new GatewayError(required.search_schema_missing.code, required.search_schema_missing.message);
-  if (compactSearch === undefined) throw new GatewayError(required.search_compaction_missing.code, required.search_compaction_missing.message);
   const settings = configuration.settings;
-  const server = new McpServer(configuration.identity, { instructions: services.instructions ?? configuration.instructions });
+  const server = new McpServer(configuration.identity, { instructions: services.instructions });
   const forward = forwarder(gateway, services.call);
   server.registerTool(settings.tool.name, {
     description: settings.tool.description,
     inputSchema: fromJsonSchema<GatewayRequest>(structuredClone(configuration.tool_schema)),
     annotations: settings.tool.annotations,
   }, (request, context) => forward(request, context.mcpReq.signal));
-  for (const tool of services.exposed_tools ?? []) {
+  for (const tool of services.exposed_tools) {
     server.registerTool(tool.name, {
       description: tool.description,
       inputSchema: fromJsonSchema<JsonObject>(tool.input_schema),
@@ -77,18 +75,16 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     }
   });
   const report = services.status;
-  if (report !== undefined) {
-    server.registerTool(settings.tools.status.name, {
-      description: settings.tools.status.description,
-      inputSchema: fromJsonSchema<Record<string, never>>(settings.tools.status.input_schema),
-      annotations: settings.tools.status.annotations,
-    }, async () => {
-      try {
-        return { content: [{ type: textType, text: JSON.stringify(await report(), null, format.indent) }] };
-      } catch (error) {
-        return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
-      }
-    });
-  }
+  server.registerTool(settings.tools.status.name, {
+    description: settings.tools.status.description,
+    inputSchema: fromJsonSchema<Record<string, never>>(settings.tools.status.input_schema),
+    annotations: settings.tools.status.annotations,
+  }, async () => {
+    try {
+      return { content: [{ type: textType, text: JSON.stringify(await report(), null, format.indent) }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: textType, text: JSON.stringify(errorResult(error)) }] };
+    }
+  });
   return server;
 }

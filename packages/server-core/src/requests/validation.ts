@@ -7,7 +7,7 @@ import { isCanonicalBase64 } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
 import { validateUnknownMembers } from "./structure.js";
-import type { RequestLimits, RequestViolation, ResolvedDescriptor, StandIn } from "./types.js";
+import type { RequestViolation, ResolvedDescriptor, StandIn } from "./types.js";
 
 const { names: formats, patterns: sharedFormatPatterns, int32 } = shared.formats;
 const formatPatterns = requestsConfig.formats.patterns;
@@ -54,7 +54,7 @@ function contentViolations(text: string, descriptor: ResolvedDescriptor, key: st
   if (descriptor.format && !formatMatches(text, descriptor.format)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
 }
 
-export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, StandIn>): void {
+export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], standIns?: ReadonlyMap<string, StandIn>): void {
   if (descriptor.metadata_header && isPlainJsonObject(value)) {
     const seen = new Set<string>();
     for (const [name, text] of Object.entries(value)) {
@@ -105,14 +105,14 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (Array.isArray(value)) {
     if (descriptor.min_items !== undefined && value.length < descriptor.min_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_items });
     if (descriptor.max_items !== undefined && value.length > descriptor.max_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_items });
-    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits, standIns);
+    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, standIns);
   }
   if (isPlainJsonObject(value) && descriptor.min_properties !== undefined && Object.keys(value).length < descriptor.min_properties) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_properties, limit: descriptor.min_properties, ...(descriptor.members === undefined ? {} : { members: descriptor.members.map((member) => member.name) }) });
   if (isPlainJsonObject(value) && descriptor.members) {
     for (const member of descriptor.members) {
       const found = dotted(value, member.name);
       if (member.required && !found.present) violations.push({ key, path: memberPath(path, member.name), code: codes.missing_required });
-      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, limits, standIns);
+      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, standIns);
     }
     validateUnknownMembers(value, descriptor.members, key, path, violations);
   }

@@ -35,9 +35,6 @@ test("unknown failures use the same safe fallback without exposing their propert
 test("server config keeps its existing shape and order", () => {
   assert.deepEqual(presentationConfig.format, { indent: 2, line_end: "\n" });
   assert.equal(JSON.stringify(serverConfig), JSON.stringify({
-    errors: {
-      unavailable: { code: "gateway_unavailable", message: "The gateway could not complete the request." },
-    },
     format: { indent: 2, line_end: "\n" },
   }));
 });

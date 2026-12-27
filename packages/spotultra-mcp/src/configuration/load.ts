@@ -17,7 +17,6 @@ import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
-const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
 
 function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
   return new GatewayError(error.code, error.message);
@@ -73,7 +72,7 @@ export async function loadPublishedPermissions(root: string, files: JsonObject):
 
 export async function loadInstructionSet(root: string, index_file: unknown, schema_file: unknown): Promise<InstructionSet> {
   const indexPath = resourcePath(root, index_file);
-  const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, schema_file))), await readJson(indexPath));
+  const index = validated<{ topics: { name: string; description: string }[] }>(validator(await readJson(resourcePath(root, schema_file))), await readJson(indexPath));
   const directory = dirname(indexPath);
   const names = new Set(index.topics.map((entry) => entry.name));
   if (names.size !== index.topics.length) throw refusal(errors.topics_repeated);
@@ -81,10 +80,9 @@ export async function loadInstructionSet(root: string, index_file: unknown, sche
     const cut = name.lastIndexOf(load.topic_separator);
     if (cut !== -1 && !names.has(name.slice(0, cut))) throw refusal(errors.topic_without_parent);
   }
-  if (index.topics.some((entry) => entry.related?.some((name) => !names.has(name) || name === entry.name))) throw refusal(errors.related_unknown);
   return {
     content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${load.page_extension}`)),
-    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
+    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
   };
 }
 
@@ -92,7 +90,7 @@ function authoredInstructions({ authored_servers: servers, instructions_separato
   return Object.values(servers).flatMap((server) => "instructions" in server && !profile.disabled_servers?.includes(server.id) ? [separator + server.instructions] : []).join("");
 }
 
-export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
+export async function loadConfiguration(entry: string, options: ConfigurationOptions): Promise<ApplicationConfiguration> {
   const { root, files, identity, settings } = await loadRuntimeSettings(entry);
   const environment = settings.environment;
   const homeOverride = options.home ?? process.env[environment.home];
@@ -115,6 +113,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const apis = await loadSetupApis(root, files);
   const lookupKindsOffered = offeredLookupKinds(apis, settings);
   const chosenLookup = options.directory_lookup;
+  const clientId = process.env[environment.client_id] || profile.authentication?.client_id;
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),
@@ -122,7 +121,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     ...(options.tenant_id ? { tenant_id: options.tenant_id } : {}),
     ...(options.client_id ? { client_id: options.client_id } : {}),
     ...(chosenLookup === undefined ? {} : { directory_lookup: chosenLookup }),
-    mode: options.auth_mode ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? settings.default_auth_mode,
+    mode: options.auth_mode ?? (options.client_id ? settings.app_auth_mode : undefined) ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? (clientId ? settings.app_auth_mode : settings.default_auth_mode),
   };
   if (!profileValidator({ authentication })) {
     const field = profileValidator.errors?.[0]?.instancePath.split(load.pointer_separator).at(-1) ?? "";
@@ -158,10 +157,6 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const chosenCorpus = explicitCorpus.find(([value]) => value);
   const corpusRoot = chosenCorpus === undefined ? (dataHome === undefined ? undefined : join(dataHome, settings.data.corpus_directory)) : resolve(expandHome(chosenCorpus[0]!, settings.cli.home_shorthand));
   const corpusSource: CorpusSource | undefined = chosenCorpus === undefined ? (dataHome === undefined ? undefined : "installed") : chosenCorpus[1];
-  const explicitRepository = options.corpus_repository || process.env[environment.corpus_repository] || profile.corpus_repository || undefined;
-  const repositoryValue = explicitRepository ?? (settings.corpus.repository || undefined);
-  const corpusRepository = repositoryValue === undefined || remoteRepositories.some((pattern) => pattern.test(repositoryValue))
-    ? repositoryValue : resolve(expandHome(repositoryValue, settings.cli.home_shorthand));
   const definitions = composeCatalog(shipped.upstreams, profile, settings);
   return {
     package_root: root,
@@ -179,9 +174,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     data_location_path: dataLocationPath,
     ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }),
     ...(corpusSource === undefined ? {} : { corpus_source: corpusSource }),
-    ...(corpusRepository === undefined ? {} : { corpus_repository: corpusRepository }),
-    corpus_repository_explicit: explicitRepository !== undefined,
-    ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
+    ...(options.corpus_version === undefined ? {} : { corpus_version: options.corpus_version }),
     tool_schema: toolSchema as JsonObject,
     instructions: fill(settings.instructions, { authored: authoredInstructions(settings, profile), servers: definitions.flatMap(({ id, used_for }) => used_for === undefined ? [] : [fill(settings.instructions_server, { id, used_for })]).join(settings.instructions_server_separator) }),
     definitions,

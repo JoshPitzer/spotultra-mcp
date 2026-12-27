@@ -1,5 +1,3 @@
-# Use npm ci to verify the npm tarball against the committed SHA-512 hash.
-# Keep the tool outside the application workspace, including on Windows.
 set -euo pipefail
 tool_dir="$RUNNER_TEMP/spotultra-npm"
 mkdir -p "$tool_dir"

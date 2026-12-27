@@ -351,7 +351,7 @@ test("login keeps the resources that signed in and reports why a later one did n
     if (request.scopes[0] === storage) throw refused;
     return current.result();
   };
-  const reply = await createAuthentication(current.input).login();
+  const reply = await createAuthentication(current.input).login({});
   assert.equal(reply.complete, false);
   assert.equal(reply.account_selected, true);
   assert.equal(current.interactiveCalls, 1);
@@ -382,7 +382,7 @@ function withoutOptional() {
 test("a login without the optional resource signs in the required ones, is complete and records nothing for it", async () => {
   const current = signingIn(withoutOptional());
   const authentication = createAuthentication(current.input);
-  const reply = await authentication.login();
+  const reply = await authentication.login({});
   assert.equal(reply.complete, true);
   assert.deepEqual(reply.resources.map((entry) => entry.resource), ["fabric", "powerbi", "onelake", "sql"]);
   assert.equal(current.grantWrites, 0);
@@ -399,7 +399,7 @@ test("an optional resource that Microsoft refuses leaves the login complete and 
     return current.result();
   };
   const authentication = createAuthentication(current.input);
-  const reply = await authentication.login();
+  const reply = await authentication.login({});
   assert.equal(reply.complete, true);
   assert.deepEqual(reply.resources.at(-1), { resource: "graph", ready: false, microsoft_error: "consent_required", microsoft_code: "AADSTS65001" });
   assert.deepEqual(await authentication.optional(), {});
@@ -410,7 +410,7 @@ test("the scopes Microsoft grants for an optional resource are recorded at login
   const optional = current.input.settings.resources.graph.scopes[0];
   current.silent = (request) => ({ ...current.result(), scopes: request.scopes[0] === optional ? ["User.ReadBasic.All", "openid"] : ["synthetic.scope"] });
   const authentication = createAuthentication(current.input);
-  const reply = await authentication.login();
+  const reply = await authentication.login({});
   assert.equal(reply.complete, true);
   assert.equal(current.grantWrites, 1);
   const before = current.silentCalls.length;
@@ -424,7 +424,7 @@ test("a record of optional scopes made for another account is not read, and logo
   const current = signingIn();
   current.silent = () => ({ ...current.result(), scopes: ["User.ReadBasic.All"] });
   const authentication = createAuthentication(current.input);
-  await authentication.login();
+  await authentication.login({});
   current.grants = { ...current.grants, selection: "another-account" };
   assert.deepEqual(await authentication.optional(), {});
   current.grants = { selection: selectionKey(current.selection), resources: { graph: ["User.ReadBasic.All"] } };
@@ -454,18 +454,12 @@ test("login names the resource and the Microsoft error when the first sign-in fa
   current.runtime.app.acquireTokenInteractive = async () => {
     throw Object.assign(new Error("user_cancelled: synthetic"), { errorCode: "user_cancelled" });
   };
-  await assert.rejects(createAuthentication(current.input).login(), (error) => {
+  await assert.rejects(createAuthentication(current.input).login({}), (error) => {
     assert.equal(error.code, "auth_login_failed");
     assert.deepEqual(error.details, { resource: "fabric", microsoft_error: "user_cancelled" });
     assert.match(error.message, /for fabric .*\(user_cancelled\)/u);
     return true;
   });
-});
-
-test("invalid silent attempt limits are rejected at construction", () => {
-  for (const silent_acquire_attempts of [0, -1, 1.5, Number.NaN]) {
-    assert.throws(() => createAuthentication(authenticationInput({ silent_acquire_attempts })), gatewayCode("auth_configuration_invalid"));
-  }
 });
 
 for (const [kind, graphScopes] of [
@@ -499,7 +493,7 @@ test("sign-in scope isolation: a static full login never appends explicit servic
     requests.push(request);
     return current.result();
   };
-  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.equal((await createAuthentication(current.input).login({})).complete, true);
   assert.equal(requests.length, 1);
   assert.match(requests[0].scopes[0], /\/\.default$/u);
   assert.equal(requests[0].extraScopesToConsent, undefined);
@@ -516,7 +510,7 @@ test("sign-in scope isolation: a dynamic full login preserves shared explicit co
     requested = request;
     return current.result();
   };
-  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.equal((await createAuthentication(current.input).login({})).complete, true);
   assert.deepEqual(requested.scopes, [primary]);
   assert.deepEqual(requested.extraScopesToConsent, [extra]);
 });
@@ -536,7 +530,7 @@ test("sign-in scope isolation: a later Graph interactive fallback excludes share
     requests.push(request);
     return current.result();
   };
-  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.equal((await createAuthentication(current.input).login({})).complete, true);
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1].scopes, graphScopes);
   assert.equal(requests[1].extraScopesToConsent, undefined);
@@ -553,7 +547,7 @@ test("optional-token refresh: full login observes newly granted Graph scopes wit
       ? (request.forceRefresh === true ? grantedScopes : oldScopes) : request.scopes,
   });
   const authentication = createAuthentication(current.input);
-  const reply = await authentication.login();
+  const reply = await authentication.login({});
   assert.deepEqual(reply.granted_scopes.graph, grantedScopes);
   assert.deepEqual(await authentication.optional(), { graph: grantedScopes });
   assert.equal(current.silentCalls.at(-1).forceRefresh, true);

@@ -18,7 +18,6 @@ export interface EnumDeprecation {
 }
 
 export interface CorpusEnum {
-  readonly id: number;
   readonly type: string;
   readonly closed: boolean;
   readonly values: readonly JsonScalar[];
@@ -38,7 +37,7 @@ export function readCorpusEnum(document: unknown, id: number): CorpusEnum | unde
   if (readOwnDataValue(document, MEMBERS.id).value !== id || typeof type !== "string" || !SCALAR_TYPES.has(type) || typeof closed !== "boolean" || !Array.isArray(values) || !values.every(isJsonScalar)) return undefined;
   const deprecated = readDeprecations(readOwnDataValue(document, MEMBERS.deprecated_values), type, values as readonly JsonScalar[]);
   if (deprecated === undefined) return undefined;
-  return Object.freeze({ id, type, closed, values: Object.freeze([...values as readonly JsonScalar[]]), deprecated_values: deprecated });
+  return Object.freeze({ type, closed, values: Object.freeze([...values as readonly JsonScalar[]]), deprecated_values: deprecated });
 }
 
 export function enumRefs(document: unknown): readonly number[] {

@@ -180,7 +180,7 @@ export class RunSelectionTraversal {
     });
     const lacking = unreturnedSelectionMembers({ records: seen, complete: true, first_page_only: false, pages: 0 }, list[KEYS.records], conditionLeaves(child.where).filter((entry) => !absentOnly(entry)).flatMap(conditionMembers));
     const before = this.run.childReads.get(step.key);
-    this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
+    this.run.childReads.set(step.key, { records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
     if (lacking.length) throw this.notReturned(collection, list[KEYS.records], lacking, seen.length);
     progress.reported = true;
     return { kept, undecided: progress.undecided };

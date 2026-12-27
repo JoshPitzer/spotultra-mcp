@@ -15,7 +15,7 @@ The setup page is the starting point for native macOS and Windows. Your assistan
 ## Requirements
 
 - Codex or Claude Code with support for a local MCP server and running local commands.
-- Node.js 26, npm 11, and Git. Your assistant checks these and installs missing prerequisites with your approval.
+- Node.js 26 and npm 11. Your assistant checks these and installs missing prerequisites with your approval.
 - A Microsoft work or school account with access to the Fabric or Power BI resources you want to use. Your organization may require an administrator's help with application consent.
 - For the SpotUltra CLI, Python and pipx meeting the current release requirements; your assistant checks these during setup.
 
@@ -36,11 +36,11 @@ Available operations depend on the connected services and your Microsoft permiss
 
 **SpotUltra CLI** provides local authoring, catalogs, source profiling, semantic models, report templates, and interactive reports. Its PyPI package and command are both `spotultra`. Microsoft operations use a running SpotUltra MCP connection; the CLI has no separate Microsoft sign-in.
 
-Your assistant configures the two components to use the same selected data folder and verifies their connection.
+Your assistant configures the two components to use the same data folder and verifies their connection.
 
 ## Your files and sign-in
 
-During setup, you choose where SpotUltra stores its `spotultra-data` folder. It holds the operations reference corpus, downloaded results, files to send, and any CLI catalog and templates. Your data lives outside the installed package.
+Setup creates the `spotultra-data` folder in your home folder: `~/SpotUltra/spotultra-data` on macOS or `%USERPROFILE%\SpotUltra\spotultra-data` on Windows. Tell your assistant if you want it somewhere else. It holds the operations reference corpus, downloaded results, files to send, and any CLI catalog and templates. Your data lives outside the installed package.
 
 Microsoft sign-in takes place in your browser. Tokens use the operating system's protected credential storage. Do not paste passwords, access tokens, or application secrets into the chat.
 

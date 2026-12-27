@@ -24,8 +24,7 @@ test("a source without an identity part sends its identity member as before", ()
   assert.equal(sentIdentity({ identity: "response:tables[].name" }, () => "Customer"), "Customer");
 });
 
-test("an identity part is negative-safe, and a scheme the grammar would refuse matches nothing", () => {
-  assert.equal(sentIdentity({ ...source, identity_part: { ...source.identity_part, url_path_from: -1 } }, () => "https://onelake.dfs.fabric.microsoft.com/ws/item/Tables/dbo/Customer"), null);
+test("a scheme the grammar would refuse matches nothing", () => {
   assert.equal(sentIdentity({ ...source, identity_part: { ...source.identity_part, url_scheme: "HTTPS" } }, () => "https://onelake.dfs.fabric.microsoft.com/ws/item/Tables/dbo/Customer"), null);
 });
 

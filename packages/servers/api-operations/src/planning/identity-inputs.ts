@@ -40,7 +40,7 @@ export function matchNames(source: IdentitySource): string[] {
 }
 
 export function noListFits(key: string, sources: readonly IdentitySource[]): never {
-  return formInvalid(key, reasons.lookup_any_of_none, { [refs.replies.reply]: { [refs.replies.members]: Object.fromEntries(sources.map((source) => [listLabel(source), fieldTree(matchNames(source))])) } });
+  return formInvalid(key, reasons.lookup_any_of_none, { [refs.replies.members]: Object.fromEntries(sources.map((source) => [listLabel(source), fieldTree(matchNames(source))])) });
 }
 
 function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>): Answer {
@@ -48,7 +48,7 @@ function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>
   if (match !== undefined) return { match };
   const sole = soleForm(element);
   if ((sole?.form === refs.element_forms.id || sole?.form === refs.element_forms.token) && typeof sole.raw === "string" && sole.raw.length > 0) return { [sole.form]: sole.raw };
-  return formInvalid(key, reasons.identity_forms);
+  return formInvalid(key, reasons.record_forms);
 }
 
 export function namesRecord(answer: Answer): boolean {
@@ -70,9 +70,9 @@ export function conditionToken(key: string, answer: Answer, condition: ListCondi
 
 const reusableStates: readonly InputState[] = [states.stated, states.set, states.each, states.same_as, states.supplied_by_step];
 
-export function checkSameAsTarget(key: string, target: PlanInput | undefined, compatible: boolean, candidates: () => readonly string[]): void {
+export function checkSameAsTarget(key: string, stated: string, target: PlanInput | undefined, compatible: boolean, candidates: () => readonly string[]): void {
   if (compatible && target !== undefined && target.ref !== key && reusableStates.includes(target.state)) return;
-  formInvalid(key, reasons.same_as_target + candidates().join(texts.list_separator));
+  formInvalid(key, reasons.same_as_target + candidates().join(texts.list_separator), {}, stated);
 }
 
 function matchMembers(source: IdentitySource, listFor: ListForIdentity): ReadonlyMap<string, string> {
@@ -120,7 +120,7 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
     const elements = each.map((element) => selectSpec(key, element, source, listFor));
     return { kind: bindings.each, elements };
   }
-  if (!single) formInvalid(key, reasons.identity_forms);
+  if (!single) formInvalid(key, reasons.record_forms, offeredMembers(matchNames(source)));
   return { kind: bindings.select, ...selectSpec(key, answer, source, listFor) };
 }
 
@@ -143,7 +143,7 @@ export function matchesByName(source: IdentitySource, stated: readonly string[])
 }
 
 export function conditionSelection(conditionRef: string, given: JsonValue, resource: IdentitySource, condition: ListCondition, listFor: ListForIdentity): SelectSpec {
-  if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
+  if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.record_forms);
   if (!Object.hasOwn(given, refs.element_forms.match) && !matchesByName(resource, Object.keys(given))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator)]), offeredMembers(matchNamed(resource)));
   const nested: Answer = { ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
   return selectSpec(conditionRef, nested, resource, listFor);

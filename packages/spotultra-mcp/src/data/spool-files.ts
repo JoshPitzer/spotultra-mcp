@@ -1,7 +1,7 @@
 import { createHash, randomUUID, type BinaryToTextEncoding } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { lstat, open, readFile, rename, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { dataConfig } from "./config.js";
@@ -43,7 +43,7 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
   const owned = new Map<string, string>();
   async function release(location: string): Promise<void> {
     const identity = owned.get(location);
-    if (identity === undefined || dirname(location) !== held) return;
+    if (identity === undefined) return;
     if (await spoolDirectory(folder) && await spoolDirectory(held, identity)) {
       await rm(location, { force: true });
       owned.delete(location);
@@ -51,7 +51,6 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
   }
   return {
     async open(): Promise<SpoolWriter | undefined> {
-      if (basename(folder) !== String(process.pid)) return undefined;
       if (!opened) {
         opening ??= openDirectory(folder).catch(() => false);
         opened = await opening;
@@ -88,7 +87,7 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
       };
     },
     async claim(value: string, claimed: (location: string) => boolean): Promise<string | undefined> {
-      if (dirname(value) !== folder || !await spoolDirectory(folder)) return undefined;
+      if (!await spoolDirectory(folder)) return undefined;
       openingHeld ??= openDirectory(held);
       let ready: boolean;
       try { ready = await openingHeld; } finally { openingHeld = undefined; }
@@ -111,7 +110,7 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
     },
     digest: (text: string) => digestOf(Buffer.from(text, textEncoding)),
     async take(path: string, facts: SpooledFacts | undefined): Promise<string> {
-      if (facts === undefined || dirname(path) !== folder || !await spoolDirectory(folder)) return missing();
+      if (facts === undefined || !await spoolDirectory(folder)) return missing();
       const bytes = await readFile(path);
       await rm(path, { force: true });
       return verified(bytes, facts);
@@ -120,7 +119,7 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
       if (await spoolDirectory(folder)) await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
     },
     async remove(paths: readonly string[]): Promise<void> {
-      if (await spoolDirectory(folder)) await Promise.allSettled(paths.filter((path) => dirname(path) === folder).map((path) => rm(path, { force: true })));
+      if (await spoolDirectory(folder)) await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
     },
     async close(): Promise<void> {
       owned.clear();

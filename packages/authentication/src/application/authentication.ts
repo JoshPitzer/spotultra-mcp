@@ -1,5 +1,5 @@
 import type { ConfidentialClientApplication } from "@azure/msal-node";
-import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError } from "@spotultra/gateway-core";
 import { authenticationConfig } from "../config.js";
 import { bounded } from "../deadline.js";
 import { refusal } from "../errors.js";
@@ -9,7 +9,6 @@ import { createApplicationRuntime } from "./runtime.js";
 import type { ApplicationAuthentication, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./types.js";
 
 const { errors } = applicationConfig;
-const kinds = applicationConfig.status;
 
 export function createApplicationAuthentication(supplied: ApplicationAuthenticationInput): ApplicationAuthentication {
   const input = structuredClone(supplied);
@@ -24,7 +23,7 @@ export function createApplicationAuthentication(supplied: ApplicationAuthenticat
       assertActive();
       if (!runtime) {
         const pending = createApplicationRuntime(input, identity, assertActive).catch((error: unknown) => {
-          if (runtime === pending) runtime = undefined;
+          runtime = undefined;
           throw error;
         });
         runtime = pending;
@@ -54,15 +53,5 @@ export function createApplicationAuthentication(supplied: ApplicationAuthenticat
     return identity === undefined ? undefined : Object.freeze({ tenant_id: identity.tenant_id, client_id: identity.client_id });
   }
 
-  function status(): JsonObject {
-    return {
-      configured: identity !== undefined,
-      identity_kind: kinds.identity_kinds.application,
-      token_validity: authenticationConfig.status.token_validity.not_checked,
-      ...(identity === undefined ? {} : { tenant_id: identity.tenant_id, client_id: identity.client_id }),
-      ...(input.configuration === undefined ? {} : { credential_kind: input.configuration.certificate ? kinds.credential_kinds.certificate : kinds.credential_kinds.environment_reference }),
-    };
-  }
-
-  return Object.freeze({ acquire, context, status });
+  return Object.freeze({ acquire, context });
 }

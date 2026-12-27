@@ -17,7 +17,7 @@ export type PassOverStep = (item: ProgressItem, goal: PlanStep, outcome: Invocat
 export type PassGoneParent = (item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome) => boolean;
 
 export class RunStepResults {
-  constructor(private readonly run: StepResultsCapability, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly acceptedReads: AcceptedReads | undefined, private readonly tokens: Pick<RunTokens, "written" | "handleTokens" | "extract">) {}
+  constructor(private readonly run: StepResultsCapability, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly acceptedReads: AcceptedReads, private readonly tokens: Pick<RunTokens, "written" | "handleTokens" | "extract">) {}
 
   async settle(item: ProgressItem, goal: PlanStep): Promise<void> {
     await this.tokens.written();
@@ -27,11 +27,11 @@ export class RunStepResults {
     await this.disk.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: kept });
   }
 
-  record(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): void {
-    const reader = outcome.status === invoked.accepted ? this.acceptedReads?.readOnPath(goal.operation) : undefined;
+  record(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome, handedBody: unknown = outcome.body): void {
+    const reader = outcome.status === invoked.accepted ? this.acceptedReads.readOnPath(goal.operation) : undefined;
     const location = outcome.headers?.[headerNames.location];
-    const located = outcome.status === invoked.accepted && location !== undefined ? this.acceptedReads?.readAt(location) : undefined;
-    const acted = outcome.status === invoked.accepted && located === undefined && reader === undefined ? this.acceptedReads?.readOfRecord?.(goal.operation) : undefined;
+    const located = outcome.status === invoked.accepted && location !== undefined ? this.acceptedReads.readAt(location) : undefined;
+    const acted = outcome.status === invoked.accepted && located === undefined && reader === undefined ? this.acceptedReads.readOfRecord(goal.operation) : undefined;
     const reads = located !== undefined ? interleave(texts.accepted_read_at, [located.operation.id, located.operation.name, Object.entries(located.values).map(([name, value]) => interleave(texts.accepted_read_value, [name, value])).join(texts.list_separator)]) : reader !== undefined ? interleave(texts.accepted_read_from, [reader.id, reader.name]) : acted === undefined ? "" : interleave(texts.accepted_read_record, [acted.id, acted.name]);
     const note = outcome.status === invoked.uncertain ? texts.uncertain : outcome.status === invoked.accepted ? texts.accepted + reads : undefined;
     const carried = this.run.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
@@ -46,10 +46,10 @@ export class RunStepResults {
       ...(note === undefined ? {} : { note }),
     });
     if (outcome.status === invoked.accepted) this.tokens.handleTokens(item, goal);
-    if (outcome.status === invoked.completed) this.returned(item, goal);
+    if (outcome.status === invoked.completed) this.returned(item, goal, handedBody);
   }
 
-  private returned(item: ProgressItem, goal: PlanStep): void {
+  private returned(item: ProgressItem, goal: PlanStep, body: unknown): void {
     const result = item.steps.get(goal.key);
     if (result === undefined) return;
     const values: Returned[] = [];
@@ -58,7 +58,7 @@ export class RunStepResults {
       for (const entry of handed) {
         if (entry.step !== goal.key) continue;
         try {
-          const value = this.tokens.extract(input, goal.key, entry.returns, result);
+          const value = this.tokens.extract(input, goal.key, entry.returns, { ...result, body });
           if (handable(value)) values.push({ ref: input.ref, ...("text" in entry ? { text: entry.text } : {}), value });
         } catch { continue; }
       }

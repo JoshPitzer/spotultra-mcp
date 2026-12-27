@@ -10,7 +10,6 @@
       "runs_root": "runs"
     },
     "credentials": [
-      "acquire",
       "granted",
       "optional",
       "acquireApplication"

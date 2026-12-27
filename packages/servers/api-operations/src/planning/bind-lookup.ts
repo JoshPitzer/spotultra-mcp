@@ -23,7 +23,6 @@ import { memberForms } from "./question-shape.js";
 
 const { answers: names, errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
-const answered = { answered: true } as const;
 
 interface ElementPrompt {
   readonly says: string;
@@ -80,7 +79,7 @@ export class LookupBindings {
     const [single, ...others] = sources;
     if (!others.length) this.ports.sets.registerIdentity(key, single!);
     const spec = this.pooled(key, given, sources);
-    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...answered }));
+    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec } }));
     this.deferPool(context, member, spec, sources);
   }
 
@@ -93,7 +92,7 @@ export class LookupBindings {
 
   private deferPool(context: StepContext, member: ValueMember, spec: SelectSpec & { readonly at?: readonly number[] }, sources: readonly IdentitySource[]): void {
     const placed = { serves: ref(context.key, member[KEYS.member]), ...(spec.at === undefined ? {} : { at: spec.at }) };
-    poolSteps(spec).forEach((step, index) => this.ports.graph.defer({ ref: step, ...placed, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: sources[index]!, role: roles.lookup }));
+    poolSteps(spec).forEach((step, index) => this.ports.graph.defer({ ref: step, ...placed, consumer: context.key, depth: context.depth, source: sources[index]!, role: roles.lookup }));
   }
 
   private async elements(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, known: Known, exact: boolean, levels: number): Promise<void> {
@@ -116,7 +115,7 @@ export class LookupBindings {
     const answer = this.settled(key, parsed);
     this.check(context, member, key, answer, exact, unchecked.remedy);
     if (!answer.matches.length) {
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered, ...uncheckedInput(member, unchecked) }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...uncheckedInput(member, unchecked) }));
       return;
     }
     const found: { readonly lookup: ElementLookup; readonly sources: readonly IdentitySource[] }[] = [];
@@ -136,7 +135,7 @@ export class LookupBindings {
     for (const entry of found) this.deferPool(context, member, entry.lookup, entry.sources);
     if (this.asked(context, member, required, lists)) return;
     const plain = statedLeaves(answer.value, answer.matches).length ? uncheckedInput(member, unchecked) : {};
-    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.elements, value: answer.value, lookups: found.map((entry) => entry.lookup) }, ...answered, ...plain }));
+    this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.elements, value: answer.value, lookups: found.map((entry) => entry.lookup) }, ...plain }));
   }
 
   private async supplied(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, found: Resolution, fills: boolean): Promise<boolean> {
@@ -151,7 +150,7 @@ export class LookupBindings {
   }
 
   private acceptsList(context: StepContext, member: ValueMember): boolean {
-    return takesList(member) || context.form.takesArray?.(member[KEYS.member]) === true;
+    return takesList(member) || context.form.takesArray(member[KEYS.member]) === true;
   }
 
   private supplySources(lookup: MemberLookup, found: Resolution): readonly IdentitySource[] {
@@ -171,7 +170,7 @@ export class LookupBindings {
     this.ports.sets.registerIdentity(key, source);
     if (given.same_as === undefined) { await this.ports.supply.selectSet(context, member, required, source, where, fills); return; }
     this.ports.relations.deferSameAs({ ref: key, target: given.same_as });
-    this.ports.registry.record(baseInput(context, member, required, states.same_as, { binding: { kind: bindings.same_as, ref: given.same_as }, ...answered }));
+    this.ports.registry.record(baseInput(context, member, required, states.same_as, { binding: { kind: bindings.same_as, ref: given.same_as } }));
   }
 
   private settled(key: string, answer: ElementAnswer): ElementAnswer {
@@ -185,7 +184,7 @@ export class LookupBindings {
       value = withAt(value, entry.at, stated);
       return false;
     });
-    return { value, matches };
+    return { value, matches, absent: answer.absent };
   }
 
   private asked(context: StepContext, member: ValueMember, required: boolean, lists: readonly ListChoice[]): boolean {
@@ -198,7 +197,7 @@ export class LookupBindings {
 
   private check(context: StepContext, member: ValueMember, key: string, answer: ElementAnswer, exact: boolean, remedy: Remedy): void {
     const stated = statedLeaves(answer.value, answer.matches);
-    if (answer.matches.length && context.form.takesArray?.(member[KEYS.member]) === true) checkStatedItems(context, member, key, stated, exact, remedy);
+    if (answer.matches.length && context.form.takesArray(member[KEYS.member]) === true) checkStatedItems(context, member, key, stated, exact, remedy);
     else checkStated(context, member, key, answer.value, stated, exact, remedy);
   }
 

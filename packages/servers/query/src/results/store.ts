@@ -14,16 +14,16 @@ export interface SavedResult {
 }
 
 export interface ResultStore {
-  save(language: string, tables: readonly Table[], context: InvocationContext, signal?: AbortSignal): Promise<SavedResult>;
+  save(language: string, tables: readonly Table[], context: InvocationContext, signal: AbortSignal): Promise<SavedResult>;
   find(handle: string, context: InvocationContext): SavedResult | undefined;
-  scan(table: SavedTable, visit: (rows: readonly (readonly JsonValue[])[]) => void, signal?: AbortSignal): Promise<void>;
+  scan(table: SavedTable, visit: (rows: readonly (readonly JsonValue[])[]) => void, signal: AbortSignal): Promise<void>;
   close(): void;
 }
 
 export function createResultStore(root: string): ResultStore {
   const downloads = createDownloadWriter(root);
   const handles = createSavedResultStore<readonly SavedTable[]>({});
-  async function saved(language: string, table: Table, index: number, signal?: AbortSignal): Promise<SavedTable> {
+  async function saved(language: string, table: Table, index: number, signal: AbortSignal): Promise<SavedTable> {
     const { columns, types, rows, may_be_cut } = table;
     const header = { columns, ...(types === undefined ? {} : { types }) };
     const content = Buffer.from(JSON.stringify({ ...header, [resultsConfig.rows_member]: rows }), shared.text.encoding as BufferEncoding);
@@ -31,7 +31,7 @@ export function createResultStore(root: string): ResultStore {
     return { ...header, may_be_cut, file, total: rows.length };
   }
   return Object.freeze({
-    async save(language: string, tables: readonly Table[], context: InvocationContext, signal?: AbortSignal) {
+    async save(language: string, tables: readonly Table[], context: InvocationContext, signal: AbortSignal) {
       const listed = await Promise.all(tables.map((table, index) => saved(language, table, index, signal)));
       return { handle: handles.issue(listed, context), tables: listed };
     },
@@ -39,11 +39,11 @@ export function createResultStore(root: string): ResultStore {
       const tables = handles.read(handle, context);
       return tables === undefined ? undefined : { handle, tables };
     },
-    async scan(table: SavedTable, visit: (rows: readonly (readonly JsonValue[])[]) => void, signal?: AbortSignal) {
+    async scan(table: SavedTable, visit: (rows: readonly (readonly JsonValue[])[]) => void, signal: AbortSignal) {
       const collection = { members: [resultsConfig.rows_member], prefix: "" };
       let body: unknown;
       try { body = await scanCollection({ input: { downloads, limits: {} } }, table.file, collection, (_body, rows) => visit(rows as readonly (readonly JsonValue[])[]), signal); }
-      catch (error) { if (signal?.aborted) throw error; }
+      catch (error) { if (signal.aborted) throw error; }
       if (body === undefined) refuse(errors.result_unread, resultsConfig.file_unread);
     },
     close: () => handles.close(),

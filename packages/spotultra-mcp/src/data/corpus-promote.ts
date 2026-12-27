@@ -2,15 +2,11 @@ import { lstat, rename } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 import { dataConfig } from "./config.js";
 
-export async function promoteCorpus(source: string, target: string, options: {
-  readonly platform?: NodeJS.Platform;
-  readonly move?: typeof rename;
-  readonly wait?: (milliseconds: number) => Promise<unknown>;
-} = {}): Promise<void> {
+export async function promoteCorpus(source: string, target: string): Promise<void> {
   const policy = dataConfig.corpus.rename_retry;
-  const move = options.move ?? rename;
-  const wait = options.wait ?? setTimeout;
-  const windows = (options.platform ?? process.platform) === policy.platform;
+  const move = rename;
+  const wait = setTimeout;
+  const windows = process.platform === policy.platform;
   let attempt = 0;
   for (;;) {
     try {
@@ -28,5 +24,14 @@ export async function promoteCorpus(source: string, target: string, options: {
       }
     }
     throw Object.assign(new Error(), { code: policy.exists, syscall: policy.operation });
+  }
+}
+
+export async function replaceCorpus(source: string, target: string, aside: string): Promise<void> {
+  await promoteCorpus(target, aside);
+  try { await promoteCorpus(source, target); }
+  catch (error) {
+    await promoteCorpus(aside, target);
+    throw error;
   }
 }

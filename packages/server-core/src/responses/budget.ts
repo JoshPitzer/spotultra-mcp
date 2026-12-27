@@ -7,7 +7,7 @@ const { projection } = responsesConfig;
 
 export function addScalarBytes(ctx: ProjectionContext, bytes: number): void {
   const next = ctx.budget.scalarBytes + bytes;
-  if (!Number.isSafeInteger(next) || next > ctx.maxBytes) {
+  if (next > ctx.maxBytes) {
     throw new BudgetExhausted();
   }
   ctx.budget.scalarBytes = next;

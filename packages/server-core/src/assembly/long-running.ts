@@ -31,8 +31,7 @@ async function trackingRead(catalog: OperationCatalog, entry: CatalogEntry) {
   const parameters = contract.pathParameters?.members;
   const parameter = parameters?.[0];
   const variables = path.split(shared.paths.separator).filter(part => placeholder.test(part));
-  if (!lifecycleTracking || plane !== entry.plane || spotultraId !== entry.reference_id || name !== entry.operation ||
-      host !== entry.host || path !== entry.path || contract.body || contract.queryParameters || contract.headerParameters ||
+  if (!lifecycleTracking || spotultraId !== entry.reference_id || contract.body || contract.queryParameters || contract.headerParameters ||
       parameters?.length !== 1 || !parameter?.required || parameter.format !== shared.formats.names.uuid ||
       variables.length !== 1 || placeholder.exec(variables[0]!)?.[1] !== parameter.name ||
       [...path.matchAll(pattern(shared.patterns.path_placeholder))].length !== 1) invalid();

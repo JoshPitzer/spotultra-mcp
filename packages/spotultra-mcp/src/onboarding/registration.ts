@@ -19,7 +19,7 @@ function chosenLocations(configuration: ApplicationConfiguration): readonly (rea
 
 export function serverRegistration(configuration: ApplicationConfiguration): ServerEntry {
   const server = configuration.settings.onboarding.server;
-  const locations = chosenLocations(configuration).filter((location): location is readonly [string, string, boolean] => location[2] && location[1] !== undefined);
+  const locations = chosenLocations(configuration).filter((location): location is readonly [string, string, boolean] => location[2]);
   return {
     name: server.name,
     command: server.command,

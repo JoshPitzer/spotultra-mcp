@@ -1,7 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { randomHex, type JsonObject } from "@spotultra/server-core";
 import { runFolder, type Subject } from "../layout/paths.js";
-import "../operations/call.js";
 import { workConfig } from "./config.js";
 import { beginRequest, inlineReply, refusal, replyOf, statusRequest, type Final } from "./wire.js";
 import { outcomesConfig } from "../outcomes/config.js";
@@ -47,9 +46,9 @@ export async function begin(environment: Environment, tool: ToolDefinition, requ
   });
 }
 
-async function held(done: Promise<void>, milliseconds: number, signal: AbortSignal | undefined): Promise<void> {
+async function held(done: Promise<void>, milliseconds: number, signal: AbortSignal): Promise<void> {
   const ended = new AbortController();
-  const stop = signal === undefined ? ended.signal : AbortSignal.any([signal, ended.signal]);
+  const stop = AbortSignal.any([signal, ended.signal]);
   try { await Promise.race([done, delay(milliseconds, undefined, { signal: stop }).catch(() => undefined)]); }
   finally { ended.abort(); }
 }
@@ -67,11 +66,11 @@ async function standing(environment: Environment, subject: Subject, runId: strin
   return recoverEntry(environment, subject, found.run_id, step, found.entry, works, argumentsOf);
 }
 
-export async function status(environment: Environment, request: JsonObject, reported: ReadonlySet<string>, works: ReadonlyMap<string, ToolWork>, argumentsOf: (entry: Entry) => JsonObject, signal?: AbortSignal): Promise<JsonObject> {
+export async function status(environment: Environment, request: JsonObject, reported: ReadonlySet<string>, works: ReadonlyMap<string, ToolWork>, argumentsOf: (entry: Entry) => JsonObject, signal: AbortSignal): Promise<JsonObject> {
   const { step, runId, subject, hold } = statusRequest(request);
   const ends = hold === undefined ? undefined : Date.now() + hold * workConfig.second_ms;
   let reply = await standing(environment, subject, runId, step, reported, works, argumentsOf);
-  while (ends !== undefined && reply.status === statuses.running && signal?.aborted !== true) {
+  while (ends !== undefined && reply.status === statuses.running && signal.aborted !== true) {
     const left = ends - Date.now();
     const done = environment.registry.done(workKey(subject, step));
     if (left <= 0 || done === undefined) break;

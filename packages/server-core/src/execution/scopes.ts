@@ -1,6 +1,6 @@
 import { catalogConfig } from "../catalog/config.js";
 import { scopeKinds } from "../catalog/permissions.js";
-import type { OperationEntry } from "../ports/index.js";
+import type { GrantedScopes, OperationEntry } from "../ports/index.js";
 import { addressValues } from "../shared/addresses.js";
 import { interleave } from "../shared/interleave.js";
 import { isObject } from "../shared/json.js";
@@ -48,29 +48,30 @@ function assess(groups: readonly ScopeGroup[], held: ReadonlySet<string>) {
   return { missing, met: missing.length ? false : conditional ? null : true };
 }
 
-export function satisfiesScopes(requirements: DelegatedScopes | undefined, granted: readonly string[], values?: Inputs): boolean {
+export function satisfiesScopes(requirements: DelegatedScopes | undefined, granted: readonly string[]): boolean {
   if (requirements?.kind === scopeKinds.none) return true;
   if (requirements?.kind !== scopeKinds.required) return false;
-  return assess(activeGroups(requirements.all_of, values), grants(granted)).met === true;
+  return assess(activeGroups(requirements.all_of), grants(granted)).met === true;
 }
 
 export function requiredScopes(entry: OperationEntry, status: number, values: Inputs): Readonly<Record<string, unknown>> {
   if (!settings.statuses.includes(status)) return {};
   const requirements = entry.delegated_scopes;
   if (requirements?.kind === scopeKinds.inherited) return { scope_requirements: requirements, scope_hint: settings.inherited };
-  if (requirements?.kind !== scopeKinds.required || entry.execution_identity === scopeKinds.application_only) return {};
+  if (requirements?.kind !== scopeKinds.required) return {};
   const all_of = activeGroups(requirements.all_of, values);
   if (!all_of.length) return {};
   const scopes = all_of.flatMap(group => group.when ? [] : group.any_of.filter(name => !name.includes(placeholder)));
   return { required_scopes: [...new Set(scopes)], scope_requirements: { kind: requirements.kind, all_of }, scope_hint: settings.hint };
 }
 
-export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
+export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: GrantedScopes | undefined): Readonly<Record<string, unknown>> {
   const required = details.required_scopes;
   if (!Array.isArray(required) || !required.every((scope): scope is string => typeof scope === "string")) return {};
   const reason = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : undefined;
   const other = reason !== undefined && !permissionCode.test(reason) ? interleave(settings.other_reason, [reason]) : undefined;
   if (granted === undefined) return { scope_hint: other ?? settings.hint + settings.unchecked };
+  if (granted === "unnamed") return { scope_hint: other ?? interleave(settings.unnamed, [reason ?? settings.no_code]) };
   const held = grants(granted);
   const granted_scopes = required.filter(scope => held.has(scope.toLowerCase()));
   const not_granted = required.filter(scope => !held.has(scope.toLowerCase()));
@@ -88,7 +89,7 @@ export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted:
   return { granted_scopes, not_granted, scope_hint };
 }
 
-export function withScopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
+export function withScopeAdvice(details: Readonly<Record<string, unknown>>, granted: GrantedScopes | undefined): Readonly<Record<string, unknown>> {
   const advice = scopeAdvice(details, granted);
   if (advice.scope_requirements_met !== true) return { ...details, ...advice };
   const { required_scopes: _required, scope_requirements: _requirements, ...rest } = details;

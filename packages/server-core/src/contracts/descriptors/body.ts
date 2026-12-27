@@ -54,7 +54,6 @@ export function loadRequestBodySection(
     const privateMultipartRaw = readOwnDataValue(obj, KEYS.private_multipart_file);
     return Object.freeze({
       required,
-      additionalPropertiesAllowed,
       root,
       ...wire,
       members: Object.freeze(members),
@@ -89,18 +88,16 @@ export function loadRequestBodySection(
   if (inlineBinaryRaw.present) {
     return Object.freeze({
       required,
-      additionalPropertiesAllowed,
       root,
-      inlineBinary: loadInlineBinary(inlineBinaryRaw.value, root, required, false, effectiveWrite),
+      inlineBinary: loadInlineBinary(inlineBinaryRaw.value, root, required, effectiveWrite),
     });
   }
   if (inlineMultipartRaw.present) {
     return Object.freeze({
       required,
-      additionalPropertiesAllowed,
       root,
-      inlineMultipartFile: loadInlineMultipartFile(context, inlineMultipartRaw.value, root, required, false, effectiveWrite),
+      inlineMultipartFile: loadInlineMultipartFile(context, inlineMultipartRaw.value, root, required, effectiveWrite),
     });
   }
-  return Object.freeze({ required, additionalPropertiesAllowed, root, ...wire });
+  return Object.freeze({ required, root, ...wire });
 }

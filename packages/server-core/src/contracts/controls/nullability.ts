@@ -41,9 +41,6 @@ function resolveNullableContainerInMembers(
 
     } else if (position === segments.length - 1) {
       structured = member.type === TYPES.object || member.type === TYPES.array ? "one" : "none";
-    } else if (member.type === TYPES.object && member.items === undefined) {
-
-      structured = "none";
     }
   }
 

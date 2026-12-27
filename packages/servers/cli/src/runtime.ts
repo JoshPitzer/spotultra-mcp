@@ -1,4 +1,4 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, classifyOperationState, executorSettings, shared, type TrackingRead, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
+import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, classifyOperationState, executorSettings, shared, type TrackingRead, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
@@ -17,13 +17,10 @@ interface CliRuntimeInput {
   readonly corpus_root: string;
   readonly catalog_root?: string;
   readonly downloads_root?: string;
-  readonly user_root?: string;
   readonly uncertain_root?: string;
-  readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
+  readonly invocation: () => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly redact: (value: JsonObject) => JsonObject;
-  readonly fetch?: typeof fetch;
-  readonly sleep?: Sleep;
 }
 
 interface CliRuntimeEnvironment extends Environment {
@@ -31,13 +28,11 @@ interface CliRuntimeEnvironment extends Environment {
   readonly credentials: OperationCredentialSource;
   readonly invocation: () => Promise<InvocationContext>;
   readonly uncertain_root?: string;
-  readonly fetch?: typeof fetch;
-  readonly sleep?: Sleep;
 }
 
 export interface CliRuntime {
   readonly environment: CliRuntimeEnvironment;
-  readonly run?: <T>(work: () => Promise<T>) => Promise<T>;
+  readonly run: <T>(work: () => Promise<T>) => Promise<T>;
   close(): Promise<void>;
 }
 
@@ -81,8 +76,6 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     catalog: input.catalog_root,
     locks: new SubjectLocks(),
     registry,
-    ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
-    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
     async invocation() {
       if (closed) refuse(errors.closed);
       const context = await input.invocation();
@@ -102,10 +95,8 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
             downloads_root: await environment.downloads.make(raw),
             ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
             credentials: environment.credentials,
-            ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
-            ...(environment.sleep === undefined ? {} : { sleep: environment.sleep }),
           });
-          try { return await work({ executor, context: await environment.invocation(), sleep: environment.sleep ?? defaultSleep }); }
+          try { return await work({ executor, context: await environment.invocation(), sleep: defaultSleep }); }
           finally {
             await executor.close();
             await environment.downloads.remove(raw);

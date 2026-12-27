@@ -1,4 +1,4 @@
-import type { JsonScalar, ScalarType } from "../contracts/index.js";
+import type { DiscriminatorMemberType, JsonScalar, ScalarType } from "../contracts/index.js";
 
 export interface ProjectionRequest {
   readonly select: readonly string[];
@@ -7,14 +7,11 @@ export interface ProjectionRequest {
 }
 
 export type ProjectionRefusalCode =
-  | "invalid_operation_contract"
   | "invalid_projection_request"
   | "path_not_selectable"
   | "response_contract_violation"
   | "projection_too_large"
-  | "no_selectable_response_paths"
-
-  | "binary_response_not_inline";
+  | "no_selectable_response_paths";
 
 export type ProjectionResult =
   | {
@@ -72,7 +69,6 @@ export interface MatchSlice {
 }
 
 export interface NormalizedResponseMatch {
-  readonly path: string;
   readonly equals: string | number | boolean;
   readonly collectionPath: string;
   readonly leafPath: string;
@@ -93,10 +89,6 @@ export interface ProjectedCandidate {
   readonly match?: ProjectionMatchMetadata;
 }
 
-export type StructuralInsertResult =
-  | { readonly outcome: "inserted" }
-  | { readonly outcome: "collision"; readonly reason: "non_container" | "occupied"; readonly at: string };
-
 export interface NormalizedProjectionRequest {
   readonly select: readonly string[];
   readonly maxItems: number;
@@ -108,7 +100,6 @@ interface ProjectionBudget {
 }
 
 export interface ProjectionContext {
-  readonly limits: ProjectionLimits;
   readonly selected: ReadonlySet<string>;
   readonly withheld: ReadonlySet<string>;
   readonly nullableContainers: ReadonlySet<string>;
@@ -117,7 +108,7 @@ export interface ProjectionContext {
   readonly truncatedSeen: Set<string>;
   readonly budget: ProjectionBudget;
   readonly enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
-  readonly discriminatedScalars: WeakMap<object, ReadonlyMap<string, ScalarType>>;
+  readonly branchTypes: WeakMap<object, ReadonlyMap<string, DiscriminatorMemberType>>;
 }
 
 export interface ProjectionRuntimeOptions {
@@ -130,8 +121,6 @@ export interface ProjectionRuntimeOptions {
   readonly matchSlice?: MatchSlice;
 
   readonly matchIncompleteReason?: Exclude<ProjectionMatchStopReason, "end_of_collection" | "second_match">;
-
-  readonly contractDefaultSelection?: boolean;
 
   readonly frame?: (candidate: ProjectedCandidate) => unknown;
 }

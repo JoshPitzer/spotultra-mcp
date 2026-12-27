@@ -25,7 +25,7 @@ export function statedWait(response: LifecycleResponse, limits: LifecycleLimits,
   return Number.isSafeInteger(stated) ? Math.max(limits.min_delay_ms, stated) : limits.default_delay_ms;
 }
 
-export function statedThrottle(status: number, text: string | null | undefined): number | undefined {
+export function statedThrottle(status: number, text: string | undefined): number | undefined {
   if (status !== timing.throttled_status || typeof text !== "string" || !retryAfterSeconds.test(text)) return undefined;
   const wait = Number(text) * timing.milliseconds_per_second;
   return Number.isSafeInteger(wait) ? wait : undefined;

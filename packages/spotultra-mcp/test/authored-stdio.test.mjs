@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -48,7 +48,7 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
 test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-source-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
+  const env = cliEnvironment({ registry: await corpusRegistry(t) });
   const home = ["--home", join(directory, "state")];
   const flagged = JSON.parse((await run(process.execPath, [cli, "setup", `--data-home=${join(directory, "Flag")}`, ...home], { env, cwd: directory })).stdout);
   assert.equal(flagged.data_root, join(directory, "Flag", "spotultra-data"));
@@ -62,14 +62,16 @@ test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source,
   assert.equal(status.data.data_root, join(directory, "Env", "spotultra-data"));
   assert.equal(status.data.source, settings.data_messages.recorded_source);
   assert.equal(status.data.recorded_in, join(directory, "state", settings.storage.data_location_file));
-  const refused = await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);
-  assert.equal(JSON.parse(refused.stderr).error.code, "data_home_required");
+  const again = JSON.parse((await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory })).stdout);
+  assert.equal(again.data_root, join(directory, "Env", "spotultra-data"));
+  assert.equal(again.source, settings.data_messages.recorded_source);
+  assert.equal(again.created, false);
 });
 
 test("status separates a folder named by SPOTULTRA_DATA_HOME that was never created from a recorded folder that is gone", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-absent-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
+  const env = cliEnvironment({ registry: await corpusRegistry(t) });
   const home = ["--home", join(directory, "state")];
   const other = join(directory, "Other", "spotultra-data");
   const named = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env: { ...env, [settings.environment.data_home]: join(directory, "Other") }, cwd: directory })).stdout);
