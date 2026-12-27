@@ -33,7 +33,7 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
 
    The check fails if `package-lock.json` disagrees with the package version.
 
-2. **Merge the release commit into `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6`, merge through a pull request, and confirm that Source checks and Contributor CI pass for that commit.
+2. **Merge the release commit into `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6` in the same pull request as the changes it releases so that CI runs once, merge it, and confirm that Source checks and Contributor CI pass for that commit.
 
 3. **Run the build-only workflow on that commit.** Leave `publish` unselected:
 
