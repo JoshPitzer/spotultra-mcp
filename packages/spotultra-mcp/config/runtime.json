@@ -260,8 +260,7 @@
     "client_id": "SPOTULTRA_CLIENT_ID",
     "auth_mode": "SPOTULTRA_AUTH_MODE",
     "data_home": "SPOTULTRA_DATA_HOME",
-    "corpus_root": "SPOTULTRA_CORPUS_ROOT",
-    "corpus_repository": "SPOTULTRA_CORPUS_REPOSITORY"
+    "corpus_root": "SPOTULTRA_CORPUS_ROOT"
   },
   "storage": {
     "profile_file": "profile.json",
@@ -463,7 +462,7 @@
       "mode_unsupported": "The directory lookup is not enabled: it is offered only with the own Entra app sign-in option, not with the Microsoft CLI identity."
     }
   },
-  "help": "Spotultra MCP: one MCP gateway for Microsoft Fabric and Power BI, served to an MCP client over stdio.\n\nFor a new installation, run {program} onboarding and follow the workflow it prints.\n\nUsage: spotultra-mcp [command] [options]\n\nCommands:\n  (no command)               Serve the gateway over stdio. It waits for an MCP client on stdin; register it in your MCP client.\n  setup                      Create spotultra-data for file downloads, files to send and the operations corpus, remember where it is for later launches, and install the corpus from its git repository into spotultra-data/_operations when it is not there yet. Restart the MCP client afterwards.\n  status                     Show the data directory, the operations corpus and the sign-in state, read locally. Its corpus next_step says when to check for a corpus update.\n  cli register --cli-executable <path>   Register an existing optional SpotUltra CLI for this profile.\n  cli unregister             Remove this profile’s CLI registration.\n  cli status                 Inspect this profile’s CLI registration and catalog scaffold locally.\n  tenant set --tenant <id>   Save the chosen Microsoft Entra tenant in the profile without signing in, and record it in spotultra-data for the CLI. A different tenant also removes the saved app ID, which belongs to the old tenant. auth login then needs no --tenant.\n  app requirements           Print, as JSON, the settings and delegated permissions an own Entra app needs: its sign-in audience, public-client redirect, credentials, and each API's required and optional permissions with their consent class and ID. Reads nothing from Microsoft.\n  app consent                Ask Microsoft, silently and read-only, which of those permissions it has granted to the signed-in account for the own Entra app, after auth login. Each is granted, not granted or unverified with a reason; unverified never means missing. Exits 1 when a required permission is not granted. Never opens a browser, grants consent or runs the Azure CLI.\n  app check [--file <path>]  Compare an existing own Entra app with app requirements. Reads the JSON of az ad app show --id <app-id> -o json from standard input or from --file <path>, and reports compatible, or each wrong setting and each missing required permission, as well as the optional permissions configured and any unexpected ones. Exits 1 when incompatible. With --client-id <app-id> instead, it prints the one command that reads that app with the Azure CLI and pipes it to app check. Reads nothing from Microsoft and never runs the Azure CLI.\n  corpus check               Ask the corpus repository whether the installed corpus is behind, and preview what an update would change: operations added, removed and changed, and the value-source schema. Changes nothing the server reads. Run it when status says a check is due or the user asks.\n  corpus update              Update the installed corpus to its repository's newest commit, after the user agrees. Refuses a corpus this build cannot read and never discards local changes. Restart the MCP client afterwards.\n  auth login --tenant <id>   Sign in in the system browser, with --client-id <app-id> or with --auth-mode microsoft-cli.\n  auth logout                Forget the selected account.\n  onboarding                 Print the setup guidance the client agent follows with the user: the list of its sections and the first ones in full. With --section <name>, print that one section. Start here.\n  selftest                   Check the MCP client registration end to end: start the gateway with the command and arguments that status reports as server, the way an MCP client starts it and with this shell's environment, complete the MCP handshake and list its tools. Prints JSON whose state is pass or fail, with the registration it started; exits 1 on fail. Reads nothing from Microsoft.\n  help                       Show this help. Same as --help or -h.\n\nOptions (--option <value> and --option=<value> both work; a list option such as --directory-lookup also takes values separated by commas or spaces, or given again for each value; a following argument that is not an allowed value ends the list):\n  --data-home <path>         Folder for spotultra-data. Without it and SPOTULTRA_DATA_HOME, setup uses the recorded folder, or on a new installation the default place in your home folder. At launch it comes before SPOTULTRA_DATA_HOME and the recorded choice. A leading ~ is your home folder.\n  --corpus-root <path>       Use this corpus folder (the one containing index.json) instead of the installed spotultra-data/_operations. Or SPOTULTRA_CORPUS_ROOT, or corpus_root in the profile. A path that does not exist is an error, not a fallback.\n  --corpus-repository <git>  setup only: the git repository to install the corpus from. Default: {corpus_repository}. Or SPOTULTRA_CORPUS_REPOSITORY, or corpus_repository in the profile. A private repository needs this machine's own git credentials; setup never asks for them.\n  --corpus-ref <ref>         setup only: the branch, tag or commit to install. Default: the repository's default branch.\n  --update-corpus            setup only: also update an installed corpus, as corpus update does. Without it an installed corpus is left as it is.\n  --move-data                setup only: move the recorded spotultra-data, with its installed corpus, into the new location instead of leaving it behind: renamed on the same drive, otherwise copied, checked file by file and then removed. Nothing is downloaded again.\n  --leave-old-data           setup only: start a new spotultra-data and leave the recorded one as it is, even when it holds files.\n  --allow-sync-folder        setup only: use a folder inside OneDrive, Dropbox, Google Drive, iCloud Drive or Box anyway. Without it setup refuses such a folder and suggests a local one.\n  --home <path>              State home: the folder for settings, sign-in metadata and data-location.json. Default here: {state_home_default}. Or SPOTULTRA_HOME.\n  --config <profile.json>    Profile: an optional JSON settings file. Default: profile.json in the state home. Or SPOTULTRA_CONFIG.\n  --tenant <tenant-id>       Microsoft Entra tenant for auth login and tenant set. Or SPOTULTRA_TENANT_ID.\n  --client-id <app-id>       Your own public-client app registration for auth login. Or SPOTULTRA_CLIENT_ID. With app check: the app whose check command to print.\n  --auth-mode <mode>         own-app (the default) or microsoft-cli. Or SPOTULTRA_AUTH_MODE.\n  --resource <name>          auth login only: sign in for one resource: fabric, powerbi, onelake, sql or kusto, or graph when the directory lookup was chosen.\n  --directory-lookup <kinds> auth login only: choose the optional directory lookup: none, or one or more of users, groups and service_principals, separated by commas or spaces, or with --directory-lookup given again for each. The choice is remembered. It needs the own Entra app.\n  --consent                  auth login only: ask for consent again.\n  --section <name>           onboarding only: print this one section of the setup guidance, named as onboarding lists it.\n  --file <path>              app check only: read the app's JSON from this file instead of standard input.\n  --stdio                    Serve over stdio. This is already the default.\n\nSetup creates only what is missing and leaves existing folders and files as they are. Run it again with a new --data-home to move spotultra-data: with --move-data its contents come along; when the old folder holds files, setup asks for --move-data or --leave-old-data, and otherwise it leaves the old folder in place and reports it as safe to delete. Setup refuses a folder that a cloud sync service manages, and status warns about one. Status is available during setup. Every gateway request requires a ready spotultra-data directory. When the corpus cannot be installed, setup still creates spotultra-data, says why and what to do, and exits with code 1; everything except the REST operations server works without the corpus. Sign-in is explicit and never reuses an az login session.\n",
+  "help": "Spotultra MCP: one MCP gateway for Microsoft Fabric and Power BI, served to an MCP client over stdio.\n\nFor a new installation, run {program} onboarding and follow the workflow it prints.\n\nUsage: spotultra-mcp [command] [options]\n\nCommands:\n  (no command)               Serve the gateway over stdio. It waits for an MCP client on stdin; register it in your MCP client.\n  setup                      Create spotultra-data for file downloads, files to send and the operations corpus, remember where it is for later launches, and install the corpus from npm into spotultra-data/_operations when it is not there yet. Restart the MCP client afterwards.\n  status                     Show the data directory, the operations corpus and the sign-in state, read locally. Its corpus next_step says when to check for a corpus update.\n  cli register --cli-executable <path>   Register an existing optional SpotUltra CLI for this profile.\n  cli unregister             Remove this profile’s CLI registration.\n  cli status                 Inspect this profile’s CLI registration and catalog scaffold locally.\n  tenant set --tenant <id>   Save the chosen Microsoft Entra tenant in the profile without signing in, and record it in spotultra-data for the CLI. A different tenant also removes the saved app ID, which belongs to the old tenant. auth login then needs no --tenant.\n  app requirements           Print, as JSON, the settings and delegated permissions an own Entra app needs: its sign-in audience, public-client redirect, credentials, and each API's required and optional permissions with their consent class and ID. Reads nothing from Microsoft.\n  app consent                Ask Microsoft, silently and read-only, which of those permissions it has granted to the signed-in account for the own Entra app, after auth login. Each is granted, not granted or unverified with a reason; unverified never means missing. Exits 1 when a required permission is not granted. Never opens a browser, grants consent or runs the Azure CLI.\n  app check [--file <path>]  Compare an existing own Entra app with app requirements. Reads the JSON of az ad app show --id <app-id> -o json from standard input or from --file <path>, and reports compatible, or each wrong setting and each missing required permission, as well as the optional permissions configured and any unexpected ones. Exits 1 when incompatible. With --client-id <app-id> instead, it prints the one command that reads that app with the Azure CLI and pipes it to app check. Reads nothing from Microsoft and never runs the Azure CLI.\n  corpus check               Ask npm whether a newer version of the installed corpus is available, and preview what an update would change: operations added, removed and changed, and the value-source schema. Changes nothing the server reads. Run it when status says a check is due or the user asks.\n  corpus update              Update the installed corpus to its newest version, after the user agrees. Refuses a corpus this build cannot read and never discards local changes. Restart the MCP client afterwards.\n  auth login --tenant <id>   Sign in in the system browser, with --client-id <app-id> or with --auth-mode microsoft-cli.\n  auth logout                Forget the selected account.\n  onboarding                 Print the setup guidance the client agent follows with the user: the list of its sections and the first ones in full. With --section <name>, print that one section. Start here.\n  selftest                   Check the MCP client registration end to end: start the gateway with the command and arguments that status reports as server, the way an MCP client starts it and with this shell's environment, complete the MCP handshake and list its tools. Prints JSON whose state is pass or fail, with the registration it started; exits 1 on fail. Reads nothing from Microsoft.\n  help                       Show this help. Same as --help or -h.\n\nOptions (--option <value> and --option=<value> both work; a list option such as --directory-lookup also takes values separated by commas or spaces, or given again for each value; a following argument that is not an allowed value ends the list):\n  --data-home <path>         Folder for spotultra-data. Without it and SPOTULTRA_DATA_HOME, setup uses the recorded folder, or on a new installation the default place in your home folder. At launch it comes before SPOTULTRA_DATA_HOME and the recorded choice. A leading ~ is your home folder.\n  --corpus-root <path>       Use this corpus folder (the one containing index.json) instead of the installed spotultra-data/_operations. Or SPOTULTRA_CORPUS_ROOT, or corpus_root in the profile. A path that does not exist is an error, not a fallback.\n  --corpus-version <version> setup only: the version or npm tag of {corpus_package} to install and follow. Default: latest. A corpus installed at a version stays there on later updates; one installed from a tag follows the tag.\n  --update-corpus            setup only: also update an installed corpus, as corpus update does. Without it an installed corpus is left as it is.\n  --move-data                setup only: move the recorded spotultra-data, with its installed corpus, into the new location instead of leaving it behind: renamed on the same drive, otherwise copied, checked file by file and then removed. Nothing is downloaded again.\n  --leave-old-data           setup only: start a new spotultra-data and leave the recorded one as it is, even when it holds files.\n  --allow-sync-folder        setup only: use a folder inside OneDrive, Dropbox, Google Drive, iCloud Drive or Box anyway. Without it setup refuses such a folder and suggests a local one.\n  --home <path>              State home: the folder for settings, sign-in metadata and data-location.json. Default here: {state_home_default}. Or SPOTULTRA_HOME.\n  --config <profile.json>    Profile: an optional JSON settings file. Default: profile.json in the state home. Or SPOTULTRA_CONFIG.\n  --tenant <tenant-id>       Microsoft Entra tenant for auth login and tenant set. Or SPOTULTRA_TENANT_ID.\n  --client-id <app-id>       Your own public-client app registration for auth login. Or SPOTULTRA_CLIENT_ID. With app check: the app whose check command to print.\n  --auth-mode <mode>         own-app (the default) or microsoft-cli. Or SPOTULTRA_AUTH_MODE.\n  --resource <name>          auth login only: sign in for one resource: fabric, powerbi, onelake, sql or kusto, or graph when the directory lookup was chosen.\n  --directory-lookup <kinds> auth login only: choose the optional directory lookup: none, or one or more of users, groups and service_principals, separated by commas or spaces, or with --directory-lookup given again for each. The choice is remembered. It needs the own Entra app.\n  --consent                  auth login only: ask for consent again.\n  --section <name>           onboarding only: print this one section of the setup guidance, named as onboarding lists it.\n  --file <path>              app check only: read the app's JSON from this file instead of standard input.\n  --stdio                    Serve over stdio. This is already the default.\n\nSetup creates only what is missing and leaves existing folders and files as they are. Run it again with a new --data-home to move spotultra-data: with --move-data its contents come along; when the old folder holds files, setup asks for --move-data or --leave-old-data, and otherwise it leaves the old folder in place and reports it as safe to delete. Setup refuses a folder that a cloud sync service manages, and status warns about one. Status is available during setup. Every gateway request requires a ready spotultra-data directory. When the corpus cannot be installed, setup still creates spotultra-data, says why and what to do, and exits with code 1; everything except the REST operations server works without the corpus. Sign-in is explicit and never reuses an az login session.\n",
   "data": {
     "directory": "spotultra-data",
     "user_directory": "user",
@@ -608,7 +607,7 @@
         "hierarchy"
       ],
       "requirements": [
-        "Needs the operations corpus: setup installs it into spotultra-data/_operations from its git repository. To use another folder that contains index.json instead, point --corpus-root, SPOTULTRA_CORPUS_ROOT or the profile corpus_root at it.",
+        "Needs the operations corpus: setup installs it from npm into spotultra-data/_operations. To use another folder that contains index.json instead, point --corpus-root, SPOTULTRA_CORPUS_ROOT or the profile corpus_root at it.",
         "Microsoft access requires prior explicit sign-in and operation-specific permissions. Application-only contracts require configured confidential application credentials in the same tenant.",
         "Writes are sent with operation_call, or by operation_run once its confirmation digest is passed in confirm."
       ]
@@ -689,8 +688,7 @@
       "resource": "--resource",
       "directory_lookup": "--directory-lookup",
       "cli_executable": "--cli-executable",
-      "corpus_repository": "--corpus-repository",
-      "corpus_ref": "--corpus-ref",
+      "corpus_version": "--corpus-version",
       "section": "--section",
       "file": "--file"
     },
@@ -727,7 +725,7 @@
       "serve_only": "--stdio applies only when serving the gateway without a command. Run {program} help for usage.",
       "waiting": "Spotultra MCP is waiting for an MCP client on stdin; stdout carries only MCP messages. Register this command in your MCP client, or press Ctrl+C to stop. Run {program} help for commands.",
       "cli_executable_usage": "--cli-executable <absolute path> is required for cli register and applies only to that command.",
-      "setup_only": "--corpus-repository, --corpus-ref, --update-corpus, --allow-sync-folder, --move-data and --leave-old-data apply only to setup. Run {program} help for usage.",
+      "setup_only": "--corpus-version, --update-corpus, --allow-sync-folder, --move-data and --leave-old-data apply only to setup. Run {program} help for usage.",
       "tenant_set_usage": "tenant set needs --tenant <tenant-id> and saves only the tenant: leave out --client-id and --auth-mode. Run {program} help for usage.",
       "section_usage": "--section <name> applies only to onboarding and names one section, given once. Run {program} help for usage.",
       "file_usage": "--file <path> applies only to app check, and not together with --client-id. Run {program} help for usage.",
@@ -737,58 +735,56 @@
     "section_command": "onboarding"
   },
   "corpus": {
-    "repository": "https://github.com/JoshPitzer/spotultra-corpus.git",
-    "git_command": "git",
-    "git_install": {
-      "darwin": "on macOS, xcode-select --install installs it",
-      "win32": "on Windows, winget install --id Git.Git -e installs it",
-      "default": "with the system's package manager"
+    "package": "spotultra-corpus",
+    "default_version": "latest",
+    "npm_command": {
+      "default": [
+        "npm"
+      ],
+      "win32": [
+        "cmd.exe",
+        "/d",
+        "/s",
+        "/c",
+        "npm"
+      ]
     },
     "timeout_ms": 120000,
     "max_buffer_bytes": 16777216,
-    "ref_config_key": "spotultra.ref",
     "staging_prefix": ".operations-",
     "staging_bytes": 6,
     "staging_encoding": "hex",
     "max_listed_changes": 20,
-    "commit_short_length": 12,
-    "checked_config_key": "spotultra.checked",
     "check_interval_ms": 604800000,
-    "git_environment": {
-      "GIT_TERMINAL_PROMPT": "0",
-      "GCM_INTERACTIVE": "never",
-      "GIT_ASKPASS": "",
-      "SSH_ASKPASS_REQUIRE": "never",
-      "LC_ALL": "C"
-    },
-    "failure_output": {
-      "git_missing": [
-        "xcrun: error",
-        "invalid active developer path"
+    "failure_codes": {
+      "npm_missing": [
+        "'npm' is not recognized"
+      ],
+      "unknown": [
+        "E404",
+        "ETARGET"
       ],
       "access": [
-        "could not read Username",
-        "could not read Password",
-        "terminal prompts disabled",
-        "Authentication failed",
-        "Repository not found",
-        "requested URL returned error: 401",
-        "requested URL returned error: 403",
-        "requested URL returned error: 404",
-        "Permission denied (publickey",
-        "Host key verification failed"
+        "E401",
+        "E403",
+        "ENEEDAUTH"
       ],
       "network": [
-        "Could not resolve host",
-        "Could not resolve proxy",
-        "Failed to connect",
-        "Couldn't connect to server",
-        "Connection refused",
-        "Connection timed out",
-        "Operation timed out",
-        "Network is unreachable",
-        "No route to host",
-        "SSL certificate problem"
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ECONNREFUSED",
+        "ECONNRESET",
+        "ETIMEDOUT",
+        "ESOCKETTIMEDOUT",
+        "ERR_SOCKET_TIMEOUT",
+        "FETCH_ERROR",
+        "ENETUNREACH",
+        "EHOSTUNREACH",
+        "CERT_HAS_EXPIRED",
+        "SELF_SIGNED_CERT_IN_CHAIN",
+        "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
       ]
     },
     "sources": {
@@ -800,57 +796,46 @@
     "messages": {
       "existing_invalid": "The existing corpus in {path} is not usable and was preserved. Setup is incomplete. Inspect the reported problem before choosing a supported recovery: {reason}",
       "filesystem_failed": "Corpus {stage} failed during {operation} ({code}). Check the reported local paths and file access, then rerun setup with the same selected data parent. Existing corpus content is not removed to recover from this error. Do not change Microsoft credentials to resolve a local filesystem failure.",
-      "not_configured": "No corpus repository is configured, so no corpus was installed. Run {program} setup --data-home {data_root_argument} --corpus-repository <repository>, or set SPOTULTRA_CORPUS_REPOSITORY, then restart the MCP client.",
-      "git_unavailable": "The corpus was not installed or updated: git is not available on this machine ({reason}). spotultra-data is set up, and everything except the REST operations server works without the corpus. Install git ({git_install}), then run {program} setup --data-home {data_root_argument} again and restart the MCP client.",
-      "retrieve_failed": "The corpus was not installed: it could not be retrieved from {repository}. {reason} spotultra-data is set up, and everything except the REST operations server works without the corpus. Once that is resolved, run {program} setup --data-home {data_root_argument} again, then restart the MCP client.",
-      "fetch_failed": "The corpus was not updated: {repository} could not be reached. {reason} The installed corpus stays in use at commit {commit}. Once that is resolved, run {program} corpus update again.",
-      "empty": "The corpus was not installed: the repository {repository} has no commits yet, so there is nothing to install. spotultra-data is set up, and everything except the REST operations server works without the corpus. Once the corpus has been committed and pushed to that repository, run {program} setup --data-home {data_root_argument} again, then restart the MCP client.",
-      "git_failed": "The corpus was not installed or updated because git failed: \"{output}\". spotultra-data is set up; run {program} status to see which corpus, if any, is in use.",
-      "ref_unknown": "The corpus repository {repository} has no branch, tag or commit named {ref}. Nothing was changed.",
-      "invalid": "The corpus at commit {commit} of {repository} is not usable, so it was not installed. spotultra-data is set up, and everything except the REST operations server works without the corpus. The problem: {reason}",
-      "update_invalid": "The corpus at commit {commit} is not usable, so the update was undone and commit {previous} is installed again: {reason}",
-      "not_repository": "{path} exists but is not a corpus installed by setup (it is not a git working tree). Nothing was changed; move it away to install the corpus there.",
-      "foreign_origin": "{path} was installed from {origin}, not from {repository}. Nothing was changed; move it away to install from {repository}.",
-      "local_changes": "{path} has local changes, so it was not updated: {files}. Nothing was discarded; commit, move or remove those changes yourself, then run {program} corpus update again.",
-      "local_commits": "{path} has commits that are not in its repository, so it was not updated. Nothing was discarded.",
-      "left_alone": "The corpus already installed in {path} was left as it is. To find out whether its repository has changed, run {program} corpus check.",
-      "installed": "The corpus was installed from {repository} at commit {commit}: {operations} operations. Restart the MCP client so it uses the corpus.",
-      "updated": "The corpus was updated from commit {previous} to {commit}: {summary}. Tell the user what changed. The MCP client must be restarted before the server uses the new corpus.",
-      "current": "The corpus is already at commit {commit}; there is nothing to update.",
+      "npm_unavailable": "The corpus was not installed or updated: npm is not available on this machine ({reason}). spotultra-data is set up, and everything except the REST operations server works without the corpus. npm comes with Node.js: make sure the npm command runs in a terminal, then run {program} setup --data-home {data_root_argument} again and restart the MCP client.",
+      "retrieve_failed": "The corpus was not installed: {package} could not be retrieved from npm. {reason} spotultra-data is set up, and everything except the REST operations server works without the corpus. Once that is resolved, run {program} setup --data-home {data_root_argument} again, then restart the MCP client.",
+      "fetch_failed": "The corpus was not updated: {package} could not be retrieved from npm. {reason} The installed corpus stays in use at version {version}. Once that is resolved, run {program} corpus update again.",
+      "check_failed": "npm could not be asked for updates of {package}. {reason} The installed corpus stays in use at version {version}. Run {program} corpus check again once that is resolved.",
+      "version_unknown": "npm has no version or tag {requested} of {package}. Nothing was changed.",
+      "invalid": "Version {version} of {package} is not usable, so it was not installed. spotultra-data is set up, and everything except the REST operations server works without the corpus. The problem: {reason}",
+      "update_invalid": "Version {version} of {package} is not usable, so the update was not applied and version {previous} stays installed: {reason}",
+      "not_installed_by_setup": "{path} exists but was not installed by setup, so it cannot be checked or updated. Nothing was changed; move it away and run {program} setup to install the corpus there.",
+      "local_changes": "{path} has local changes, so it was not updated: {files}. Nothing was discarded; move or undo those changes yourself, then run {program} corpus update again.",
+      "left_alone": "The corpus already installed in {path} was left as it is. To find out whether a newer version is available, run {program} corpus check.",
+      "installed": "Version {version} of the corpus was installed: {operations} operations. Restart the MCP client so it uses the corpus.",
+      "updated": "The corpus was updated from version {previous} to {version}: {summary}. Tell the user what changed. The MCP client must be restarted before the server uses the new corpus.",
+      "current": "The corpus is already at version {version}; there is nothing to update.",
       "root_missing": "The corpus root {path} given by {source} does not exist. Correct or remove {source}; the installed corpus is not used in its place.",
-      "placeholder_data_home": "<parent-folder>",
-      "no_default": "none, so setup installs no corpus unless one is given",
-      "check_failed": "The corpus repository {repository} could not be checked for updates. {reason} The installed corpus stays in use at commit {previous}. Run {program} corpus check again once that is resolved.",
-      "changes_blocked": "An update of the corpus is available, commit {commit} of {repository} ({ref}): {summary}. It cannot be applied yet because the installed corpus in {path} has local changes, and setup never discards them. Tell the user; once those changes are moved away, run {program} corpus update.",
-      "commits_blocked": "An update of the corpus is available, commit {commit} of {repository} ({ref}): {summary}. It cannot be applied because the installed corpus in {path} has commits that are not in its repository, and setup never discards them. Tell the user.",
-      "update_available": "An update of the corpus is available: commit {commit} of {repository} ({ref}), against the installed {previous}: {summary}. Tell the user what it would change; if they agree, run {program} corpus update, after which the MCP client must be restarted.",
-      "up_to_date": "The installed corpus is up to date: {ref} of {repository} is still at commit {commit}.",
+      "changes_blocked": "An update of the corpus is available, version {version}, against the installed {previous}: {summary}. It cannot be applied yet because the installed corpus in {path} has local changes, and an update never discards them. Tell the user; once those changes are moved away, run {program} corpus update.",
+      "update_available": "An update of the corpus is available: version {version}, against the installed {previous}: {summary}. Tell the user what it would change; if they agree, run {program} corpus update, after which the MCP client must be restarted.",
+      "up_to_date": "The installed corpus is up to date at version {version}.",
       "not_managed": "The corpus in use, {path}, comes from {source}, not from setup, so it is not checked or updated here.",
       "change_summary": "{added} operations added, {removed} removed, {changed} changed and {retired} retired by Microsoft ({operations_before} before, {operations_after} after)",
-      "never_checked": "never",
       "files_separator": ", ",
       "reasons": {
-        "access": "Git was denied access or could not find the repository. Check the URL and that this machine can reach it. The default public corpus uses anonymous Git access. For a separately configured private corpus, verify that Git already has access. Setup never asks for credentials.",
-        "network": "This machine could not reach it over the network: check the internet connection, proxy and firewall.",
-        "timeout": "git did not finish within {seconds} seconds: check the network connection.",
-        "other": "git reported: \"{output}\"."
+        "access": "npm was denied access. The corpus is a public package and needs no npm account: check the registry and credentials in this machine's npm configuration. Setup never asks for credentials.",
+        "network": "This machine could not reach the npm registry: check the internet connection, proxy and firewall.",
+        "timeout": "npm did not finish within {seconds} seconds: check the network connection.",
+        "other": "npm reported: \"{output}\"."
       },
       "install_steps": {
-        "install": "No operations corpus is installed in {path}. Run {program} setup --data-home {data_root_argument} to install it from {repository}, then have the MCP client restarted. Other upstreams remain available.",
-        "without_data": "No operations corpus is available because spotultra-data is not set up. {program} setup sets it up and installs the corpus from {repository}; then have the MCP client restarted. Other upstreams remain available.",
-        "unconfigured": "No operations corpus is installed and no corpus repository is configured. Run {program} setup --data-home {data_root_argument} --corpus-repository <repository>, or supply --corpus-root, SPOTULTRA_CORPUS_ROOT or the profile corpus_root; then have the MCP client restarted. Other upstreams remain available."
+        "install": "No operations corpus is installed in {path}. Run {program} setup --data-home {data_root_argument} to install it from npm ({package}), then have the MCP client restarted. Other upstreams remain available.",
+        "without_data": "No operations corpus is available because spotultra-data is not set up. {program} setup sets it up and installs the corpus from npm ({package}); then have the MCP client restarted. Other upstreams remain available."
       },
       "status": {
         "ready": "The operations corpus is ready.",
-        "current": "The operations corpus is ready at commit {commit}, and it was up to date with its repository when last checked ({last_checked}).",
-        "update_available": "The operations corpus is ready at commit {commit}, and the last check for updates ({last_checked}) found a newer commit, {available}. Run {program} corpus check to see what it would change, tell the user, and if they agree run {program} corpus update; the MCP client must then be restarted.",
-        "check_due": "The operations corpus is ready at commit {commit}. Its last check for updates was {last_checked}: run {program} corpus check to find out whether the corpus repository has changed, and tell the user if an update is available.",
+        "current": "The operations corpus is ready at version {version}, and it was up to date when last checked ({last_checked}).",
+        "update_available": "The operations corpus is ready at version {version}, and the last check for updates ({last_checked}) found version {available}. Run {program} corpus check to see what it would change, tell the user, and if they agree run {program} corpus update; the MCP client must then be restarted.",
+        "check_due": "The operations corpus is ready at version {version}. Its last check for updates was {last_checked}: run {program} corpus check to find out whether a newer version is available, and tell the user if there is one.",
         "invalid": "The operations corpus at {path} cannot be read: {reason} Until it is replaced, neither single operations nor plans work through spotultra/api-operations; the Microsoft servers behind the gateway are not affected.",
-        "git_unavailable": "The installed corpus is used, but git is not available to report or update its commit.",
         "plans_unavailable": "The operations corpus at {path} is installed and its operations work one at a time: operation_search, operation_describe, operation_form and operation_call. Plans do not work (operation_plan and operation_run), because this build cannot read the corpus's value sources: {reason}",
-        "forward_update": "The last check for updates ({last_checked}) found a newer commit, {available}. Tell the user, run {program} corpus update, and restart the MCP client.",
-        "forward_checked": "Run {program} corpus check. If it finds a newer commit, tell the user, run {program} corpus update, and restart the MCP client. update_available says only what the last check found, and that check was {last_checked}. If a new check also finds nothing newer, the installed corpus and this build of Spotultra MCP do not fit each other, and one of the two must be brought up to date: a newer build of the program, or a corpus ref this build understands.",
-        "forward_unmanaged": "This corpus is not one the program installed and updates with git, so it cannot be checked for a newer commit: replace the folder with a corpus this build understands, or update the program, and restart the MCP client.",
+        "forward_update": "The last check for updates ({last_checked}) found version {available}. Tell the user, run {program} corpus update, and restart the MCP client.",
+        "forward_checked": "Run {program} corpus check. If it finds a newer version, tell the user, run {program} corpus update, and restart the MCP client. update_available says only what the last check found, and that check was {last_checked}. If a new check also finds nothing newer, this build of Spotultra MCP cannot read the installed corpus: update the program.",
+        "forward_unmanaged": "This corpus was not installed by setup, so it cannot be checked for a newer version: replace the folder with a corpus this build understands, or update the program, and restart the MCP client.",
         "separator": " "
       }
     }

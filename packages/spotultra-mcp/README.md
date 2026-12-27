@@ -15,7 +15,7 @@ The setup page is the starting point for native macOS and Windows. Your assistan
 ## Requirements
 
 - Codex or Claude Code with support for a local MCP server and running local commands.
-- Node.js 26, npm 11, and Git. Your assistant checks these and installs missing prerequisites with your approval.
+- Node.js 26 and npm 11. Your assistant checks these and installs missing prerequisites with your approval.
 - A Microsoft work or school account with access to the Fabric or Power BI resources you want to use. Your organization may require an administrator's help with application consent.
 - For the SpotUltra CLI, Python and pipx meeting the current release requirements; your assistant checks these during setup.
 

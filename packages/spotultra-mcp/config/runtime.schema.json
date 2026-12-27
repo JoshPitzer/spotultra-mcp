@@ -857,8 +857,7 @@
         "client_id",
         "auth_mode",
         "data_home",
-        "corpus_root",
-        "corpus_repository"
+        "corpus_root"
       ],
       "properties": {
         "home": {
@@ -886,10 +885,6 @@
           "minLength": 1
         },
         "corpus_root": {
-          "type": "string",
-          "minLength": 1
-        },
-        "corpus_repository": {
           "type": "string",
           "minLength": 1
         }
@@ -2341,8 +2336,7 @@
             "resource",
             "directory_lookup",
             "cli_executable",
-            "corpus_repository",
-            "corpus_ref",
+            "corpus_version",
             "section",
             "file"
           ],
@@ -2384,11 +2378,7 @@
               "type": "string",
               "minLength": 1
             },
-            "corpus_repository": {
-              "type": "string",
-              "minLength": 1
-            },
-            "corpus_ref": {
+            "corpus_version": {
               "type": "string",
               "minLength": 1
             },
@@ -2788,40 +2778,42 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "repository",
-        "git_command",
-        "git_install",
+        "package",
+        "default_version",
+        "npm_command",
         "timeout_ms",
         "max_buffer_bytes",
-        "ref_config_key",
         "staging_prefix",
         "staging_bytes",
         "staging_encoding",
         "max_listed_changes",
-        "commit_short_length",
-        "checked_config_key",
         "check_interval_ms",
-        "git_environment",
-        "failure_output",
+        "failure_codes",
         "sources",
         "messages"
       ],
       "properties": {
-        "repository": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1
-        },
-        "git_command": {
+        "package": {
           "type": "string",
           "minLength": 1
         },
-        "git_install": {
+        "default_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "npm_command": {
           "type": "object",
-          "required": ["default"],
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "required": [
+            "default"
+          ],
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         "timeout_ms": {
           "type": "integer",
@@ -2830,10 +2822,6 @@
         "max_buffer_bytes": {
           "type": "integer",
           "minimum": 1
-        },
-        "ref_config_key": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
         },
         "staging_prefix": {
           "type": "string",
@@ -2854,37 +2842,29 @@
           "type": "integer",
           "minimum": 1
         },
-        "commit_short_length": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "checked_config_key": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
-        },
         "check_interval_ms": {
           "type": "integer",
           "minimum": 1
         },
-        "git_environment": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          },
-          "propertyNames": {
-            "pattern": "^[A-Z][A-Z0-9_]*$"
-          }
-        },
-        "failure_output": {
+        "failure_codes": {
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "git_missing",
+            "npm_missing",
+            "unknown",
             "access",
             "network"
           ],
           "properties": {
-            "git_missing": {
+            "npm_missing": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "unknown": {
               "type": "array",
               "minItems": 1,
               "items": {
@@ -2942,36 +2922,27 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "filesystem_failed",
             "existing_invalid",
-            "not_configured",
-            "git_unavailable",
+            "filesystem_failed",
+            "npm_unavailable",
             "retrieve_failed",
             "fetch_failed",
-            "empty",
-            "git_failed",
-            "ref_unknown",
+            "check_failed",
+            "version_unknown",
             "invalid",
             "update_invalid",
-            "not_repository",
-            "foreign_origin",
+            "not_installed_by_setup",
             "local_changes",
-            "local_commits",
             "left_alone",
             "installed",
             "updated",
             "current",
             "root_missing",
-            "placeholder_data_home",
-            "no_default",
-            "check_failed",
             "changes_blocked",
-            "commits_blocked",
             "update_available",
             "up_to_date",
             "not_managed",
             "change_summary",
-            "never_checked",
             "files_separator",
             "reasons",
             "install_steps",
@@ -2986,11 +2957,7 @@
               "type": "string",
               "minLength": 1
             },
-            "not_configured": {
-              "type": "string",
-              "minLength": 1
-            },
-            "git_unavailable": {
+            "npm_unavailable": {
               "type": "string",
               "minLength": 1
             },
@@ -3002,15 +2969,11 @@
               "type": "string",
               "minLength": 1
             },
-            "empty": {
+            "check_failed": {
               "type": "string",
               "minLength": 1
             },
-            "git_failed": {
-              "type": "string",
-              "minLength": 1
-            },
-            "ref_unknown": {
+            "version_unknown": {
               "type": "string",
               "minLength": 1
             },
@@ -3022,19 +2985,11 @@
               "type": "string",
               "minLength": 1
             },
-            "not_repository": {
-              "type": "string",
-              "minLength": 1
-            },
-            "foreign_origin": {
+            "not_installed_by_setup": {
               "type": "string",
               "minLength": 1
             },
             "local_changes": {
-              "type": "string",
-              "minLength": 1
-            },
-            "local_commits": {
               "type": "string",
               "minLength": 1
             },
@@ -3058,23 +3013,7 @@
               "type": "string",
               "minLength": 1
             },
-            "placeholder_data_home": {
-              "type": "string",
-              "minLength": 1
-            },
-            "no_default": {
-              "type": "string",
-              "minLength": 1
-            },
-            "check_failed": {
-              "type": "string",
-              "minLength": 1
-            },
             "changes_blocked": {
-              "type": "string",
-              "minLength": 1
-            },
-            "commits_blocked": {
               "type": "string",
               "minLength": 1
             },
@@ -3091,10 +3030,6 @@
               "minLength": 1
             },
             "change_summary": {
-              "type": "string",
-              "minLength": 1
-            },
-            "never_checked": {
               "type": "string",
               "minLength": 1
             },
@@ -3135,8 +3070,7 @@
               "additionalProperties": false,
               "required": [
                 "install",
-                "without_data",
-                "unconfigured"
+                "without_data"
               ],
               "properties": {
                 "install": {
@@ -3144,10 +3078,6 @@
                   "minLength": 1
                 },
                 "without_data": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "unconfigured": {
                   "type": "string",
                   "minLength": 1
                 }
@@ -3166,8 +3096,7 @@
                 "forward_update",
                 "forward_checked",
                 "forward_unmanaged",
-                "separator",
-                "git_unavailable"
+                "separator"
               ],
               "properties": {
                 "ready": {
@@ -3207,10 +3136,6 @@
                   "minLength": 1
                 },
                 "separator": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "git_unavailable": {
                   "type": "string",
                   "minLength": 1
                 }

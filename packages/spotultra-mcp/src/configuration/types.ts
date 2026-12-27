@@ -5,12 +5,12 @@ import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
 import type { PermissionApi } from "./permissions.js";
 
 export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_check" | "app_consent" | "login" | "logout" | "onboarding" | "selftest" | "help";
-export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable" | "section" | "file";
+export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_version" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable" | "section" | "file";
 export type ListOption = Extract<ValueOption, "directory_lookup">;
 export type ListChoices = Readonly<Record<ListOption, readonly string[]>>;
 export type FlagOption = "consent" | "stdio" | "update_corpus" | "allow_sync_folder" | "move_data" | "leave_old_data";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
-export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
+export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable";
 export type DataSource = "option" | "environment" | "record";
 export type { OnboardingStep } from "./onboarding.js";
 
@@ -47,33 +47,28 @@ export interface CliSettings {
   readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "list_value" | "list_invalid" | "list_empty" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "relocation_usage" | "state_home_unavailable" | "waiting", string>>;
 }
 
-export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
-  | "not_repository" | "foreign_origin" | "local_changes" | "local_commits" | "left_alone" | "installed" | "updated" | "current" | "root_missing" | "placeholder_data_home" | "no_default"
-  | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
-  | "change_summary" | "never_checked" | "filesystem_failed" | "existing_invalid";
+export type CorpusMessage = "npm_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "version_unknown" | "invalid" | "update_invalid"
+  | "not_installed_by_setup" | "local_changes" | "left_alone" | "installed" | "updated" | "current" | "root_missing"
+  | "changes_blocked" | "update_available" | "up_to_date" | "not_managed" | "change_summary" | "filesystem_failed" | "existing_invalid";
 export type CorpusStatusStep = Exclude<CorpusState, "missing"> | "current" | "update_available" | "check_due";
 export type CorpusWayForward = "forward_update" | "forward_checked" | "forward_unmanaged";
 
 export interface CorpusSettings {
-  readonly repository: string | null;
-  readonly git_command: string;
-  readonly git_install: Readonly<Record<string, string>> & { readonly default: string };
+  readonly package: string;
+  readonly default_version: string;
+  readonly npm_command: Readonly<Record<string, readonly string[]>> & { readonly default: readonly string[] };
   readonly timeout_ms: number;
   readonly max_buffer_bytes: number;
-  readonly ref_config_key: string;
   readonly staging_prefix: string;
   readonly staging_bytes: number;
   readonly staging_encoding: string;
   readonly max_listed_changes: number;
-  readonly commit_short_length: number;
-  readonly checked_config_key: string;
   readonly check_interval_ms: number;
-  readonly git_environment: Readonly<Record<string, string>>;
-  readonly failure_output: Readonly<Record<"git_missing" | "access" | "network", readonly string[]>>;
+  readonly failure_codes: Readonly<Record<"npm_missing" | "unknown" | "access" | "network", readonly string[]>>;
   readonly sources: Readonly<Record<CorpusSource, string>>;
   readonly messages: Readonly<Record<CorpusMessage, string>> & {
     readonly reasons: Readonly<Record<"access" | "network" | "timeout" | "other", string>>;
-    readonly install_steps: Readonly<Record<"install" | "without_data" | "unconfigured", string>>;
+    readonly install_steps: Readonly<Record<"install" | "without_data", string>>;
     readonly status: Readonly<Record<CorpusStatusStep | CorpusWayForward | "separator", string>>;
     readonly files_separator: string;
   };
@@ -151,7 +146,7 @@ export interface RuntimeSettings {
   readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[]; readonly listed: readonly string[] };
   readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
-  readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
+  readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root", string>>;
   readonly corpus: CorpusSettings;
   readonly data: DataLayoutSettings;
   readonly data_messages: DataMessages;
@@ -266,7 +261,6 @@ export interface UserProfile {
     readonly directory_lookup?: readonly string[];
   };
   readonly corpus_root?: string;
-  readonly corpus_repository?: string;
   readonly disabled_servers?: readonly string[];
   readonly additional_servers?: readonly UpstreamDefinition[];
 }
@@ -275,8 +269,7 @@ export interface ConfigurationOptions {
   readonly home?: string;
   readonly data_home?: string;
   readonly corpus_root?: string;
-  readonly corpus_repository?: string;
-  readonly corpus_ref?: string;
+  readonly corpus_version?: string;
   readonly profile?: string;
   readonly tenant_id?: string;
   readonly client_id?: string;
@@ -301,9 +294,7 @@ export interface ApplicationConfiguration {
   readonly data_location_path: string;
   readonly corpus_root?: string;
   readonly corpus_source?: CorpusSource;
-  readonly corpus_repository?: string;
-  readonly corpus_repository_explicit: boolean;
-  readonly corpus_ref?: string;
+  readonly corpus_version?: string;
   readonly tool_schema: JsonObject;
   readonly instructions: string;
   readonly definitions: readonly UpstreamDefinition[];

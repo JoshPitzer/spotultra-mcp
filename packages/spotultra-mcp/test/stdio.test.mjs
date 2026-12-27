@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
-import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
 import { launcherFor } from "../dist/shared/launcher.js";
 import { defaultStateHome } from "../dist/configuration/load.js";
@@ -19,7 +19,7 @@ const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
 const servers = catalog.upstreams.filter((upstream) => upstream.used_for !== undefined).map((upstream) => settings.instructions_server.replace("{id}", upstream.id).replace("{used_for}", upstream.used_for)).join(settings.instructions_server_separator);
-const help = settings.help.replaceAll("{corpus_repository}", settings.corpus.repository)
+const help = settings.help.replaceAll("{corpus_package}", settings.corpus.package)
   .replaceAll("{program}", launcherFor(settings, await realpath(cli)))
   .replaceAll("{state_home_default}", defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable);
 
@@ -175,7 +175,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
 
 test("the status tool reports a restart when setup changed after the server started", async (t) => {
   const { home, flags } = await isolated(t);
-  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
+  const env = cliEnvironment({ registry: await corpusRegistry(t) });
   const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
   const client = new Client({ name: "stdio-restart", version: "0.0.0" });
   t.after(() => client.close());
@@ -267,7 +267,7 @@ async function shippedTexts(folder) {
 
 test("every text that says where the status tool shows something names a field the status tool returns", async (t) => {
   const { home, flags } = await isolated(t);
-  const env = { ...cliEnvironment({ shippedTo: await corpusRepository(t) }), [settings.environment.client_id]: "22222222-2222-4222-8222-222222222222", [settings.environment.tenant_id]: "33333333-3333-4333-8333-333333333333" };
+  const env = { ...cliEnvironment({ registry: await corpusRegistry(t) }), [settings.environment.client_id]: "22222222-2222-4222-8222-222222222222", [settings.environment.tenant_id]: "33333333-3333-4333-8333-333333333333" };
   await run(process.execPath, [cli, "setup", "--data-home", join(home, "chosen"), ...flags], { env, cwd: home });
   const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
   const client = new Client({ name: "stdio-status-fields", version: "0.0.0" });

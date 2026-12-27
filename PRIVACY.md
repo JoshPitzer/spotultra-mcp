@@ -1,6 +1,6 @@
 # SpotUltra MCP Privacy Policy
 
-Last updated: December 2, 2026
+Last updated: December 26, 2026
 
 This Privacy Policy explains how information is handled when you use SpotUltra MCP, including information processed on your device, sent to connected services, and made available to your AI agent.
 
@@ -27,7 +27,7 @@ Your data folder contains input files, downloads and operation history, and whil
 
 Microsoft receives the sign-in information and the queries, identifiers, parameters and file contents needed for the operations you invoke. SpotUltra MCP sends relevant requests to Microsoft APIs and hosted MCP servers and returns their results to your AI client. Microsoft features invoked through those services are governed by Microsoft's terms and your organization's arrangements.
 
-Package installation and updates contact npm or PyPI as applicable. Operations-reference downloads contact GitHub or the Git host configured for your installation. Those providers handle their own access information under their policies.
+Package installation and updates contact npm or PyPI as applicable. Downloads and update checks of the operations reference contact npm, or the npm registry your computer is configured to use. Those providers handle their own access information under their policies.
 
 ## AI agents and their providers
 

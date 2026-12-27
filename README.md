@@ -125,7 +125,7 @@ Microsoft also offers Fabric IQ at a second address, plus per-item Warehouse and
 | --- | --- | --- |
 | **SpotUltra MCP** | Signs in to Microsoft and runs your assistant's work in Fabric, Power BI and OneLake: discovery, queries, changes, plans and bulk runs. | npm `spotultra-mcp` |
 | **[SpotUltra CLI](https://github.com/JoshPitzer/spotultra-cli)** | Builds Power BI semantic models and interactive reports from a business requirement and its source documentation, and deploys them through the MCP. | PyPI `spotultra` |
-| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's guides, templates and rules. | Installed by the MCP |
+| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's guides, templates and rules. | npm `spotultra-corpus`, installed by the MCP |
 
 The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses the MCP, and both work from the same `spotultra-data` folder on your computer.
 
@@ -139,7 +139,7 @@ The CLI has no Microsoft sign-in of its own. When it needs your tenant, it uses 
 
 - Codex or Claude Code on macOS or Windows, allowed to run commands and local MCP servers.
 - A Microsoft work or school account with access to Fabric or Power BI. Your organization may need an administrator to approve the sign-in app's permissions, and Power BI's MCP servers need their tenant setting turned on.
-- Node.js 26, npm 11 and Git. Your assistant checks for these and, with your approval, installs any that are missing.
+- Node.js 26 and npm 11. Your assistant checks for these and, with your approval, installs any that are missing.
 
 **Already installed?** Ask your assistant to call `spotultra_status`. It reports whether SpotUltra is ready and, if not, exactly what's left to do. To update, return to [Try SpotUltra](https://www.spotultra.com/try-now/) and ask your assistant to update your existing installation.
 

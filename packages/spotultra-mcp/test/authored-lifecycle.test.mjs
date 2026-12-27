@@ -53,7 +53,7 @@ test("an installed corpus that is not there yet fails on selection with the inst
   const application = await createApplication({ ...unconfigured, corpus_root: join(unconfigured.data_home, "_operations") }, async () => unconfigured);
   t.after(() => application.close());
   const error = await selectionError(application);
-  assert.ok(error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.corpus_repository), JSON.stringify(error));
+  assert.ok(error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.settings.corpus.package), JSON.stringify(error));
 });
 
 test("a corpus folder without an index fails selection without affecting other upstreams", async (t) => {

@@ -18,11 +18,8 @@ interface CompactCorpus {
   readonly state?: JsonValue;
   readonly root?: JsonValue;
   readonly source?: JsonValue;
-  readonly repository?: JsonValue;
-  readonly ref?: JsonValue;
-  readonly commit_short?: JsonValue;
-  readonly commit_date?: JsonValue;
-  readonly local_changes?: JsonValue;
+  readonly version?: JsonValue;
+  readonly requested_version?: JsonValue;
   readonly update?: JsonValue;
   readonly next_step?: JsonValue;
   readonly value_sources?: JsonValue;

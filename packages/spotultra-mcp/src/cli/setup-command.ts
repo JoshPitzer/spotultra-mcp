@@ -60,13 +60,11 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
   const corpus = await setupCorpus({
     data_root: reply.data_root,
     directory: settings.data.corpus_directory,
-    ...(configuration.corpus_repository === undefined ? {} : { repository: configuration.corpus_repository }),
-    repository_explicit: configuration.corpus_repository_explicit,
-    ...(configuration.corpus_ref === undefined ? {} : { ref: configuration.corpus_ref }),
+    ...(configuration.corpus_version === undefined ? {} : { version: configuration.corpus_version }),
     update: arguments_.update_corpus,
     program: launcher,
     settings: settings.corpus,
-    inspector: corpusInspector(configuration.settings),
+    inspector: corpusInspector,
   }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
   const complete = [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
   return {

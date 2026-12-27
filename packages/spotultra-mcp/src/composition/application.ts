@@ -7,7 +7,7 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../presentation/diagnostics.js";
 import { createSpool, type Spool } from "../data/spool.js";
-import { corpusAvailable, corpusCommit } from "../data/corpus.js";
+import { corpusAvailable, corpusVersion } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { dataLocationState } from "../data/status.js";
 import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
@@ -99,7 +99,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const status = await createOperationalStatus({
     initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
     reload, authenticate: createLocalAuthentication,
-    corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector(configuration.settings) },
+    corpus: { available: corpusAvailable, version: corpusVersion, inspector: corpusInspector },
   });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   let search: SearchParts | undefined;

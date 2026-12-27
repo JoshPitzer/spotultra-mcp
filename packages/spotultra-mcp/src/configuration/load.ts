@@ -17,7 +17,6 @@ import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
-const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
 
 function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
   return new GatewayError(error.code, error.message);
@@ -157,10 +156,6 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const chosenCorpus = explicitCorpus.find(([value]) => value);
   const corpusRoot = chosenCorpus === undefined ? (dataHome === undefined ? undefined : join(dataHome, settings.data.corpus_directory)) : resolve(expandHome(chosenCorpus[0]!, settings.cli.home_shorthand));
   const corpusSource: CorpusSource | undefined = chosenCorpus === undefined ? (dataHome === undefined ? undefined : "installed") : chosenCorpus[1];
-  const explicitRepository = options.corpus_repository || process.env[environment.corpus_repository] || profile.corpus_repository || undefined;
-  const repositoryValue = explicitRepository ?? (settings.corpus.repository || undefined);
-  const corpusRepository = repositoryValue === undefined || remoteRepositories.some((pattern) => pattern.test(repositoryValue))
-    ? repositoryValue : resolve(expandHome(repositoryValue, settings.cli.home_shorthand));
   const definitions = composeCatalog(shipped.upstreams, profile, settings);
   return {
     package_root: root,
@@ -178,9 +173,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     data_location_path: dataLocationPath,
     ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }),
     ...(corpusSource === undefined ? {} : { corpus_source: corpusSource }),
-    ...(corpusRepository === undefined ? {} : { corpus_repository: corpusRepository }),
-    corpus_repository_explicit: explicitRepository !== undefined,
-    ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
+    ...(options.corpus_version === undefined ? {} : { corpus_version: options.corpus_version }),
     tool_schema: toolSchema as JsonObject,
     instructions: fill(settings.instructions, { authored: authoredInstructions(settings, profile), servers: definitions.flatMap(({ id, used_for }) => used_for === undefined ? [] : [fill(settings.instructions_server, { id, used_for })]).join(settings.instructions_server_separator) }),
     definitions,

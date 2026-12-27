@@ -5,5 +5,5 @@
     "account": "account"
   },
   "lookup_mode": "own-app",
-  "compact_corpus_fields": ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"]
+  "compact_corpus_fields": ["state", "root", "source", "version", "requested_version", "update", "next_step"]
 }

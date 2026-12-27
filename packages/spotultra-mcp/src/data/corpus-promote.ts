@@ -26,3 +26,12 @@ export async function promoteCorpus(source: string, target: string): Promise<voi
     throw Object.assign(new Error(), { code: policy.exists, syscall: policy.operation });
   }
 }
+
+export async function replaceCorpus(source: string, target: string, aside: string): Promise<void> {
+  await promoteCorpus(target, aside);
+  try { await promoteCorpus(source, target); }
+  catch (error) {
+    await promoteCorpus(aside, target);
+    throw error;
+  }
+}

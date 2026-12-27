@@ -24,7 +24,7 @@ The build compiles the workspaces, bundles the CLI, and links the local `spotult
 
 From a built checkout, `npx spotultra-mcp onboarding` prints the local setup workflow and `npx spotultra-mcp status` checks readiness.
 
-Run a targeted test after building. For example, the setup tests use temporary directories and fixture Git repositories.
+Run a targeted test after building. For example, the setup tests use temporary directories and a local npm registry that serves fixture packages.
 
 ```sh
 node --experimental-test-module-mocks --test packages/spotultra-mcp/test/setup-corpus.test.mjs

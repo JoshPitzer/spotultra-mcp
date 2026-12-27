@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { cliEnvironment, corpusRepository, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
 import { onSystem } from "./support/local-system.mjs";
 import { setupLocation } from "../dist/data/setup-location.js";
 
@@ -25,7 +25,7 @@ async function place(t, shipped = true) {
   const directory = await temporary(t, "spotultra-location-");
   const home = join(directory, "home");
   await mkdir(home);
-  const env = cliEnvironment({ ...(shipped ? { shippedTo: await corpusRepository(t) } : {}), extra: { HOME: home, USERPROFILE: home } });
+  const env = cliEnvironment({ ...(shipped ? { registry: await corpusRegistry(t) } : {}), extra: { HOME: home, USERPROFILE: home } });
   return { directory, home, env, root: join(home, sync.suggested_folder, settings.data.directory), state: ["--home", join(directory, "state")] };
 }
 

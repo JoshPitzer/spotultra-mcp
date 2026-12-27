@@ -112,11 +112,6 @@
       "items": {
         "type": "object"
       }
-    },
-    "corpus_repository": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 4096
     }
   }
 }

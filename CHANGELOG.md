@@ -7,6 +7,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 ### Breaking
 
 - This build reads the operations corpus that adds item definitions. Update the MCP and corpus together and restart the client. 0.7.0 accepts that corpus, but 104 operations stop working there, among them creating a lakehouse, a warehouse or a semantic model and running an item's job.
+- Setup installs the operations corpus from the npm package `spotultra-corpus` instead of its git repository, and Git is no longer needed. Status, `corpus check` and `corpus update` report corpus versions instead of commits. `--corpus-version` replaces `--corpus-ref`, and `--corpus-repository`, `SPOTULTRA_CORPUS_REPOSITORY` and the profile's `corpus_repository` are gone.
 
 ### Added
 
@@ -22,6 +23,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - The server instructions ask for every call that can already be made in one turn, and list the Microsoft servers by ID only. The planner page says to list an item's job after the item, to query what code depends on before writing it, and to check finished work once.
 - One confirmation covers all the writes of a planner run, also those that use an ID an earlier write of the run returns, or a value read back from what it made, such as a new warehouse's connection string. Creating a workspace, a folder in it and items in that folder asks once, as does a one-time write followed by a set of records or files. The confirmation shows each value still to come as a reference, such as `{g1.id}`. Before it sends such a write, the run checks that nothing but those values differs from what was confirmed. A write whose target has to be looked up after an earlier write still gets a confirmation of its own.
 - A request of a set that cannot be composed, or a target an operation does not take, stops the run before the first write is sent, also when it comes after a one-time write.
+- A corpus update is downloaded and validated before it replaces the installed corpus, so a version this build cannot read never touches the one in use.
 
 ### Fixed
 

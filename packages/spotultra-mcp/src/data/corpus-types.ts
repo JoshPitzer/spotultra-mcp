@@ -23,10 +23,8 @@ interface CorpusChange {
 }
 
 export interface CorpusInspector {
-  readonly index_file: string;
-  content(root: string): Promise<readonly string[]>;
   inspect(root: string): Promise<CorpusInspection>;
-  revision(read: (path: string) => Promise<string>): Promise<CorpusRevision>;
+  revision(root: string): Promise<CorpusRevision>;
   change(before: CorpusRevision, after: CorpusRevision, paths: readonly string[]): CorpusChange;
 }
 
@@ -39,96 +37,60 @@ export interface CorpusMaintenanceInput {
 export interface CorpusSetupInput {
   readonly data_root: string;
   readonly directory: string;
-  readonly repository?: string;
-  readonly repository_explicit: boolean;
-  readonly ref?: string;
+  readonly version?: string;
   readonly update: boolean;
   readonly program: string;
   readonly settings: CorpusSettings;
   readonly inspector: CorpusInspector;
 }
 
-export type CorpusGitFailureReason = "timeout" | "access" | "network" | "other";
-
+export type CorpusFailureReason = "timeout" | "access" | "network" | "other";
+export type CorpusRetrievalCode = "retrieve_failed" | "fetch_failed" | "check_failed";
 export type CorpusValues = Readonly<Record<string, string>>;
+export type CorpusFiles = Readonly<Record<string, string>>;
 
-export interface CorpusRef {
-  readonly label: string;
-  readonly commit: string;
+export interface CorpusPackage {
+  resolve(requested: string): Promise<string | undefined>;
+  download(version: string, directory: string): Promise<string>;
 }
 
-export type CorpusRefResolution =
-  | { readonly found: true; readonly reference: CorpusRef }
-  | { readonly found: false; readonly label: string };
-
-export interface CorpusManaged {
-  readonly repository: string;
-  readonly previous: string;
-  readonly blocked?: "local_changes" | "local_commits";
-  readonly changes: readonly string[];
+export interface CorpusRetrieval {
+  resolve(settings: CorpusSettings, code: CorpusRetrievalCode, values: CorpusValues, requested: string): Promise<string>;
+  download(settings: CorpusSettings, code: CorpusRetrievalCode, values: CorpusValues, version: string, directory: string): Promise<string>;
 }
 
-export type CorpusRepositoryState =
-  | { readonly kind: "not_repository" }
-  | { readonly kind: "foreign_origin"; readonly repository: string; readonly origin: string }
-  | { readonly kind: "managed"; readonly state: CorpusManaged };
-
-interface CorpusRepositoryDetails {
-  readonly commit: string;
-  readonly date: string;
-  readonly ref: string;
-  readonly origin: string;
-  readonly changes: string;
+export interface CorpusInstallRecord {
+  readonly requested: string;
   readonly checked: string;
-  readonly available: string | undefined;
+  readonly available: string;
+  readonly files: CorpusFiles;
 }
 
-export type CorpusRepositoryStatus =
-  | { readonly kind: "available"; readonly details: CorpusRepositoryDetails }
-  | { readonly kind: "unavailable" }
-  | { readonly kind: "unreadable" };
-
-export interface CorpusRepository {
-  unsafe(value: string | undefined): boolean;
-  clone(repository: string, directory: string): Promise<void>;
-  hasRefs(directory: string): Promise<boolean>;
-  resolveRef(directory: string, ref: string | undefined): Promise<CorpusRefResolution>;
-  sparse(directory: string, paths: readonly string[]): Promise<void>;
-  checkout(directory: string, commit: string): Promise<void>;
-  readerAt(directory: string, commit: string): (path: string) => Promise<string>;
-  recordCheck(directory: string): Promise<void>;
-  storeRef(directory: string, label: string): Promise<void>;
-  storedRef(directory: string): Promise<string>;
-  fetch(directory: string, repository: string): Promise<void>;
-  changedPaths(directory: string, previous: string, commit: string): Promise<readonly string[]>;
-  managed(target: string, explicit?: string): Promise<CorpusRepositoryState>;
-  installedDetails(root: string): Promise<CorpusRepositoryStatus>;
-  commit(root: string): Promise<string>;
+export interface CorpusRecords {
+  version(root: string): Promise<string | undefined>;
+  read(root: string): Promise<CorpusInstallRecord | undefined>;
+  write(root: string, record: CorpusInstallRecord): Promise<void>;
 }
 
-interface RepositoryResult {
-  readonly repository: string;
-  readonly ref: string;
-  readonly commit: string;
-}
+export type CorpusInstallation =
+  | ({ readonly kind: "managed"; readonly version: string } & Omit<CorpusInstallRecord, "files">)
+  | { readonly kind: "unmanaged" };
 
 interface CheckResult {
   readonly path: string;
-  readonly repository: string;
-  readonly ref: string;
   readonly installed: string;
   readonly available: string;
 }
 
 export type CorpusResult =
-  | ({ readonly kind: "installed"; readonly operations: number } & RepositoryResult)
-  | ({ readonly kind: "current" } & RepositoryResult)
-  | ({ readonly kind: "updated"; readonly previous: string; readonly changes: JsonObject } & RepositoryResult)
-  | { readonly kind: "left_alone" | "not_configured"; readonly path: string }
+  | { readonly kind: "installed"; readonly version: string; readonly operations: number }
+  | { readonly kind: "current"; readonly version: string }
+  | { readonly kind: "updated"; readonly version: string; readonly previous: string; readonly changes: JsonObject }
+  | { readonly kind: "left_alone"; readonly path: string }
   | { readonly kind: "not_installed"; readonly path: string | null }
   | { readonly kind: "not_managed"; readonly path: string; readonly source: NonNullable<ApplicationConfiguration["corpus_source"]> }
   | ({ readonly kind: "up_to_date" } & CheckResult)
-  | ({ readonly kind: "update_available"; readonly blocked?: CorpusManaged["blocked"]; readonly changes: JsonObject } & CheckResult);
+  | ({ readonly kind: "update_available"; readonly applicable: boolean; readonly changes: JsonObject } & CheckResult);
 
 export interface CorpusOutcome {
   readonly result: CorpusResult;
@@ -137,4 +99,4 @@ export interface CorpusOutcome {
 
 export type CorpusStatusSnapshot =
   | { readonly present: false }
-  | { readonly present: true; readonly inspection: CorpusInspection; readonly repository: CorpusRepositoryStatus | { readonly kind: "unmanaged" } };
+  | { readonly present: true; readonly inspection: CorpusInspection; readonly installation: CorpusInstallation };
