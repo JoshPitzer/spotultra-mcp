@@ -71,7 +71,8 @@ test("the run a job start began is handed to the next step once the job has ende
     const done = await confirmed(api, { goal, answers });
     const pair = `${producer} then ${consumer}`;
     assert.equal(done.status, "completed", `${pair}: ${JSON.stringify(done.error)}`);
-    assert.ok(calls.includes(requestOf(consumer, { [member.slice(member.indexOf(":") + 1)]: instance(1) })), `${pair}: ${calls.join(", ")}`);
+    const ended = calls.findIndex((call) => instancePath.test(call));
+    assert.equal(calls[ended + 1], requestOf(consumer, { [member.slice(member.indexOf(":") + 1)]: instance(1) }), `${pair}: ${calls.join(", ")}`);
     assert.equal(calls.filter((call) => call.startsWith("POST") && call.endsWith("/instances")).length, 1, pair);
   }
 });
@@ -98,6 +99,23 @@ test("each record of a set hands its own run to its own next step", async (t) =>
   assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(itemRows(done).length, 2);
   for (const [index, notebook] of notebooks.entries()) assert.ok(calls.includes(requestOf("fabric/514", { notebookId: notebook.id, jobInstanceId: instance(index + 1) })), calls.join(", "));
+});
+
+test("each record of a set still hands over its own run when following each job was interrupted", async (t) => {
+  const notebooks = [{ id: guid(1), displayName: "First" }, { id: guid(2), displayName: "Second" }];
+  const calls = [];
+  const reads = new Map();
+  const api = await corpusRuntime(t, jobService(calls, {
+    answer: (path, init) => init.method === "GET" && path.endsWith("/notebooks") ? json({ value: notebooks }) : undefined,
+    read(id) { reads.set(id, (reads.get(id) ?? 0) + 1); if (reads.get(id) === 2) throw new TypeError("fetch failed"); },
+    status: (id) => reads.get(id) === 1 ? "InProgress" : "Completed",
+  }));
+  const { goal, answers } = await answered(api, ["fabric/515", "fabric/514"], { preset: { "g1/path_parameters:notebookId": { set: "all" } } });
+  const done = await confirmed(api, { goal, answers });
+  assert.equal(done.status, "completed", JSON.stringify(done.error));
+  assert.deepEqual([...reads.entries()], [[instance(1), 3], [instance(2), 3]]);
+  assert.deepEqual(calls.filter((call) => typedPath.test(call)), notebooks.map((notebook, index) => requestOf("fabric/514", { notebookId: notebook.id, jobInstanceId: instance(index + 1) })));
+  assert.equal(calls.filter((call) => call.startsWith("POST") && call.endsWith("/instances")).length, 2);
 });
 
 test("a job that failed or was cancelled hands nothing over and sends no next step", async (t) => {
