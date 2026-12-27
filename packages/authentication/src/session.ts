@@ -110,5 +110,7 @@ export function createSession(input: AuthenticationInput) {
 export type SilentSession = Pick<ReturnType<typeof createSession>,
   "begin" | "selectedAccount" | "run" | "runtime" | "resolveAccount" | "invalidateAccount" | "keep">;
 
+export type AzureCliSession = Pick<ReturnType<typeof createSession>, "begin" | "selectedAccount" | "run" | "manage" | "pin">;
+
 export type InteractiveSession = Pick<ReturnType<typeof createSession>,
   "manage" | "runtime" | "resolveAccount" | "generation" | "pin" | "seedAccount" | "keep" | "resetRuntime">;

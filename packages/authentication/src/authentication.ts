@@ -1,4 +1,5 @@
 import type { JsonObject } from "@spotultra/gateway-core";
+import { createAzureCliWorkflows } from "./azure-cli/workflows.js";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity } from "./configuration.js";
 import { readGrants } from "./grants.js";
@@ -13,8 +14,11 @@ const tokenValidity = authenticationConfig.status.token_validity;
 export function createAuthentication(suppliedInput: AuthenticationInput): Authentication {
   const input: AuthenticationInput = structuredClone(suppliedInput);
   const session = createSession(input);
-  const { acquire, context, inspect } = createSilentWorkflows(input, session);
-  const { login, logout } = createInteractiveWorkflows(input, session);
+  const azureCli = input.mode === authenticationConfig.login.modes.azure_cli;
+  const { context, ...silent } = createSilentWorkflows(input, session);
+  const { acquire, inspect, login, logout } = azureCli
+    ? createAzureCliWorkflows(input, session)
+    : { ...silent, ...createInteractiveWorkflows(input, session) };
 
   async function status(): Promise<JsonObject> {
     const identity = configuredIdentity(input);
@@ -25,7 +29,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       account_selected: selection !== undefined,
       mode: input.mode,
       platform: process.platform,
-      cache_protection: cacheProtection(),
+      cache_protection: azureCli ? authenticationConfig.azureCli.protection : cacheProtection(),
       token_validity: tokenValidity.not_checked,
       ...(selection ? { account: { username: selection.username, tenant_id: selection.tenantId } } : {}),
       optional_resources: await optionalGrants(),

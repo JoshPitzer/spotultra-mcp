@@ -12,7 +12,7 @@ export interface InvocationIdentity {
 
 export interface CredentialFunctions {
   acquire(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
-  granted(resource: string, context: InvocationIdentity): Promise<readonly string[] | undefined>;
+  granted(resource: string, context: InvocationIdentity): Promise<readonly string[] | "unnamed" | undefined>;
   optional(resource: string): Promise<readonly string[] | undefined>;
   acquireApplication(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
 }
@@ -35,6 +35,8 @@ interface AuthoredCredentialAdapterInput {
 export function createAuthoredCredentialAdapter({ authentication, applicationAuthentication, configuration }: AuthoredCredentialAdapterInput): AuthoredCredentialAdapter {
   const failures = configuration.settings.authored_composition.errors;
 
+  const tokenMessages = failures.token_unavailable.mode_messages;
+
   function serverError(selected: CredentialServer, error: unknown): never {
     if (error instanceof GatewayError) throw selected.failure(error.code, error.message);
     throw selected.failure(failures.identity_unavailable.code, failures.identity_unavailable.message);
@@ -42,7 +44,7 @@ export function createAuthoredCredentialAdapter({ authentication, applicationAut
 
   function tokenError(selected: CredentialServer, resource: string, error: unknown): never {
     const { code, message: reason } = error instanceof GatewayError ? error : failures.identity_unavailable;
-    throw selected.failure(code, fill(failures.token_unavailable.message, { resource, reason, program: programFor(configuration) }));
+    throw selected.failure(code, fill(tokenMessages[configuration.authentication.mode] ?? failures.token_unavailable.message, { resource, reason, program: programFor(configuration) }));
   }
 
   function invocationFor(selected: CredentialServer): (signal?: AbortSignal) => Promise<InvocationIdentity> {
@@ -66,6 +68,7 @@ export function createAuthoredCredentialAdapter({ authentication, applicationAut
         return token;
       },
       async granted(resource, context) {
+        if (configuration.settings.sign_in_scopes.unnamed_modes.includes(configuration.authentication.mode)) return "unnamed";
         if (configuration.sign_in.consent_scopes.length === 0) return undefined;
         if (!same(await invocation(), context)) return undefined;
         return authentication.granted(resource);

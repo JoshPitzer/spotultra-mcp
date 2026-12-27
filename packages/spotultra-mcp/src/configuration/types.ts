@@ -1,5 +1,5 @@
 import type { OnboardingStep } from "./onboarding.js";
-import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } from "@spotultra/authentication";
+import type { ApplicationAuthenticationConfiguration, AuthenticationMode, AuthenticationSettings } from "@spotultra/authentication";
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
 import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
 import type { PermissionApi } from "./permissions.js";
@@ -145,7 +145,8 @@ export interface RuntimeSettings {
   readonly profile_max_bytes: number;
   readonly server_directory: { readonly corpus: readonly string[]; readonly package: readonly string[]; readonly listed: readonly string[] };
   readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
-  readonly default_auth_mode: "own-app" | "microsoft-cli";
+  readonly default_auth_mode: AuthenticationMode;
+  readonly app_auth_mode: AuthenticationMode;
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root", string>>;
   readonly corpus: CorpusSettings;
   readonly data: DataLayoutSettings;
@@ -200,7 +201,7 @@ export interface RuntimeSettings {
     readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "no_exposed_tool" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
       readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
       readonly close_incomplete: { readonly message: string };
-      readonly token_unavailable: { readonly message: string };
+      readonly token_unavailable: { readonly message: string; readonly mode_messages: Readonly<Partial<Record<AuthenticationMode, string>>> };
     };
     readonly source: NonNullable<UpstreamDefinition["source"]>;
     readonly failed_outcome: PromiseRejectedResult["status"];
@@ -230,14 +231,18 @@ export interface RuntimeSettings {
   readonly sign_in_scopes: {
     readonly consent: "user";
     readonly separator: string;
-    readonly modes: Readonly<Partial<Record<"own-app" | "microsoft-cli", Readonly<Record<string, { readonly audience: string; readonly permissions: string }>>>>>;
+    readonly unnamed_modes: readonly AuthenticationMode[];
+    readonly modes: Readonly<Partial<Record<AuthenticationMode, Readonly<Record<string, { readonly audience: string; readonly permissions: string }>>>>>;
   };
   readonly directory_lookup: {
     readonly resource: string;
     readonly permissions: string;
     readonly shown_separator: string;
     readonly scope_separator: string;
+    readonly modes: readonly AuthenticationMode[];
+    readonly broader_permissions: Readonly<Partial<Record<AuthenticationMode, Readonly<Record<string, readonly string[]>>>>>;
     readonly messages: Readonly<Record<"enabled" | "not_chosen" | "not_granted" | "nothing_granted" | "mode_unsupported", string>>;
+    readonly mode_messages: Readonly<Partial<Record<AuthenticationMode, Readonly<Record<"not_chosen" | "not_granted", string>>>>>;
   };
   readonly help: string;
 }
@@ -255,7 +260,7 @@ export interface TenantChange {
 export interface UserProfile {
   readonly application_authentication?: ApplicationAuthenticationConfiguration;
   readonly authentication?: {
-    readonly mode?: "own-app" | "microsoft-cli";
+    readonly mode?: AuthenticationMode;
     readonly tenant_id?: string;
     readonly client_id?: string;
     readonly directory_lookup?: readonly string[];
@@ -299,7 +304,7 @@ export interface ApplicationConfiguration {
   readonly instructions: string;
   readonly definitions: readonly UpstreamDefinition[];
   readonly authentication: {
-    readonly mode: "own-app" | "microsoft-cli";
+    readonly mode: AuthenticationMode;
     readonly tenant_id?: string;
     readonly client_id?: string;
     readonly directory_lookup?: readonly string[];

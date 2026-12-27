@@ -75,7 +75,8 @@
         "mode": {
           "enum": [
             "own-app",
-            "microsoft-cli"
+            "microsoft-cli",
+            "azure-cli"
           ]
         },
         "tenant_id": {

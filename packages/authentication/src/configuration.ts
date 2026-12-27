@@ -6,12 +6,13 @@ import { refusal } from "./errors.js";
 import type { AuthenticationIdentity, AuthenticationInput } from "./types.js";
 
 const { errors, files, patterns, platforms } = authenticationConfig;
+const { azure_cli, microsoft_cli } = authenticationConfig.login.modes;
 const UUID = new RegExp(patterns.uuid.source, patterns.uuid.flags);
 const pathSeparators = new RegExp(patterns.path_separators.source, patterns.path_separators.flags);
 
 export function configuredIdentity(input: AuthenticationInput): AuthenticationIdentity | undefined {
   const tenantId = input.tenant_id;
-  const clientId = input.mode === authenticationConfig.login.modes.microsoft_cli ? input.settings.alternative_client_id : input.client_id;
+  const clientId = input.mode === microsoft_cli || input.mode === azure_cli ? input.settings.alternative_client_id : input.client_id;
   if (!tenantId || !clientId) return undefined;
   if (!UUID.test(tenantId) || !UUID.test(clientId)) {
     throw refusal(errors.identifiers_invalid);
@@ -35,7 +36,7 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
     }
   }
   const authority = new URL(tenantId.toLowerCase(), origin).href;
-  const partition = createHash(files.partition_digest).update(JSON.stringify([authority, clientId.toLowerCase()])).digest(files.partition_encoding as BinaryToTextEncoding);
+  const partition = createHash(files.partition_digest).update(JSON.stringify([authority, clientId.toLowerCase(), ...(input.mode === azure_cli ? [input.mode] : [])])).digest(files.partition_encoding as BinaryToTextEncoding);
   const directory = join(input.home, cache.directory, partition);
   return {
     tenantId: tenantId.toLowerCase(),

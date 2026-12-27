@@ -4,6 +4,5 @@
     "sign_in": "sign_in",
     "account": "account"
   },
-  "lookup_mode": "own-app",
   "compact_corpus_fields": ["state", "root", "source", "version", "requested_version", "update", "next_step"]
 }

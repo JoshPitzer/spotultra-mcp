@@ -6,7 +6,7 @@ import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
 import type { StreamedBody } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
-import type { InvocationContext } from "../ports/index.js";
+import type { GrantedScopes, InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { isStreamed } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
@@ -36,7 +36,7 @@ export interface TransportObservation {
   verified_poll?: { readonly url: string; readonly response: TransportResponse };
   retry_decision?: Readonly<Record<string, string | boolean>>;
   last_status?: number;
-  granted?: readonly string[];
+  granted?: GrantedScopes;
   successful_write_response: boolean;
   readonly downloads: ReadableStream<Uint8Array>[];
 }
@@ -113,7 +113,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     for (const name of reservedHeaders) if (headers.has(name)) throw new OperationExecutorError(codes.request_header_refused);
     const token = await requestToken(input, context, lane, provider, signal);
     if (lane === lanes.delegated) {
-      let held: readonly string[] | undefined;
+      let held: GrantedScopes | undefined;
       try { held = await input.credentials.granted?.(provider.resource, context); } catch { held = undefined; }
       if (held === undefined) delete observation.granted;
       else observation.granted = held;

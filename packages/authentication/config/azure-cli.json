@@ -1,0 +1,11 @@
+{
+  "arguments": ["account", "get-access-token", "--scope", "{scope}", "--tenant", "{tenant}", "--output", "json", "--only-show-errors"],
+  "protection": "azure-cli",
+  "scope_separator": " ",
+  "account_separator": ".",
+  "token_separator": ".",
+  "token_payload": 1,
+  "token_encoding": "base64url",
+  "second_ms": 1000,
+  "sign_in_required": { "source": "az login", "flags": "iu" }
+}

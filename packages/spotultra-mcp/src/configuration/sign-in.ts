@@ -11,8 +11,9 @@ export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSet
   const named = settings.sign_in_scopes.modes[mode];
   const configured = settings.authentication.resources;
   if (named === undefined) {
-    const required = Object.fromEntries(Object.entries(configured).filter(([, resource]) => resource.optional !== true));
-    return { settings: { ...settings.authentication, resources: required }, consent_scopes: [] };
+    const chosen = lookup.length > 0 && settings.directory_lookup.modes.includes(mode);
+    const resources = Object.fromEntries(Object.entries(configured).filter(([name, resource]) => resource.optional !== true || (chosen && name === settings.directory_lookup.resource)));
+    return { settings: { ...settings.authentication, resources }, consent_scopes: [] };
   }
   const resources: Record<string, { readonly scopes: readonly string[]; readonly optional?: boolean }> = {};
   const consent = new Map<string, readonly string[]>();

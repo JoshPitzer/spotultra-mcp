@@ -14,6 +14,7 @@
     "server_directory",
     "instructions_files",
     "default_auth_mode",
+    "app_auth_mode",
     "environment",
     "storage",
     "endpoint_policy",
@@ -844,7 +845,15 @@
     "default_auth_mode": {
       "enum": [
         "own-app",
-        "microsoft-cli"
+        "microsoft-cli",
+        "azure-cli"
+      ]
+    },
+    "app_auth_mode": {
+      "enum": [
+        "own-app",
+        "microsoft-cli",
+        "azure-cli"
       ]
     },
     "environment": {
@@ -1137,6 +1146,7 @@
         "resources",
         "cache",
         "browser",
+        "azure_cli",
         "token_timeout_ms",
         "login_timeout_ms",
         "success_message",
@@ -1286,6 +1296,54 @@
               "maximum": 9007199254740991
             }
           }
+        },
+        "azure_cli": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "commands",
+            "max_output_bytes",
+            "refresh_margin_ms",
+            "missing_messages"
+          ],
+          "properties": {
+            "commands": {
+              "type": "object",
+              "required": [
+                "default"
+              ],
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "max_output_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "refresh_margin_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "missing_messages": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },
@@ -1297,6 +1355,9 @@
         "permissions",
         "shown_separator",
         "scope_separator",
+        "modes",
+        "broader_permissions",
+        "mode_messages",
         "messages"
       ],
       "properties": {
@@ -1348,6 +1409,67 @@
               "minLength": 1
             }
           }
+        },
+        "modes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "own-app",
+              "microsoft-cli",
+              "azure-cli"
+            ]
+          }
+        },
+        "broader_permissions": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "own-app",
+              "microsoft-cli",
+              "azure-cli"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "mode_messages": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "own-app",
+              "microsoft-cli",
+              "azure-cli"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "not_chosen",
+              "not_granted"
+            ],
+            "properties": {
+              "not_chosen": {
+                "type": "string",
+                "minLength": 1
+              },
+              "not_granted": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },
@@ -1357,6 +1479,7 @@
       "required": [
         "consent",
         "separator",
+        "unnamed_modes",
         "modes"
       ],
       "properties": {
@@ -1374,7 +1497,8 @@
           "propertyNames": {
             "enum": [
               "own-app",
-              "microsoft-cli"
+              "microsoft-cli",
+              "azure-cli"
             ]
           },
           "additionalProperties": {
@@ -1398,6 +1522,17 @@
                 }
               }
             }
+          }
+        },
+        "unnamed_modes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "own-app",
+              "microsoft-cli",
+              "azure-cli"
+            ]
           }
         }
       }
@@ -2055,12 +2190,27 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "message"
+                "message",
+                "mode_messages"
               ],
               "properties": {
                 "message": {
                   "type": "string",
                   "minLength": 1
+                },
+                "mode_messages": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": [
+                      "own-app",
+                      "microsoft-cli",
+                      "azure-cli"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               }
             },

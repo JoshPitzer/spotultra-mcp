@@ -4,7 +4,7 @@ import type { ApplicationConfiguration, OnboardingStep } from "../configuration/
 import type { DataLocationState } from "../data/status.js";
 import { dataConfig } from "../data/config.js";
 import { onboardingConfig } from "../configuration/onboarding.js";
-import { lookupScopes, permissionName } from "../credentials/policy.js";
+import { acceptedPermissions, lookupScopes, permissionName } from "../credentials/policy.js";
 import { programFor } from "../shared/launcher.js";
 
 const steps = onboardingConfig.steps;
@@ -30,12 +30,14 @@ export function directoryLookup(configuration: ApplicationConfiguration, signIn:
   const chosen = [...configuration.authentication.directory_lookup ?? []];
   const recorded = (signIn.optional_resources as Record<string, readonly string[]> | undefined)?.[settings.resource];
   const held = new Set(lookupScopes(configuration, recorded).map((scope) => permissionName(configuration, scope)));
-  const kinds = Object.fromEntries(Object.entries(configuration.lookup_kinds).map(([kind, scopes]) => [kind, chosen.includes(kind) && scopes.every((scope) => held.has(scope.toLowerCase()))]));
+  const kinds = Object.fromEntries(Object.entries(configuration.lookup_kinds).map(([kind, scopes]) => [kind, chosen.includes(kind) && scopes.every((scope) => acceptedPermissions(configuration, scope).some((name) => held.has(name)))]));
   const enabled = Object.keys(kinds).filter((kind) => kinds[kind]);
   const shown = (names: readonly string[]): string => names.length ? names.join(settings.shown_separator) : settings.messages.nothing_granted;
-  const message = configuration.authentication.mode !== onboardingConfig.lookup_mode ? settings.messages.mode_unsupported
-    : chosen.length === 0 ? fill(settings.messages.not_chosen, { program })
-      : enabled.length === chosen.length ? fill(settings.messages.enabled, { enabled: shown(enabled) })
-        : fill(settings.messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
+  const mode = configuration.authentication.mode;
+  const messages = { ...settings.messages, ...settings.mode_messages[mode] };
+  const message = !settings.modes.includes(mode) ? messages.mode_unsupported
+    : chosen.length === 0 ? fill(messages.not_chosen, { program })
+      : enabled.length === chosen.length ? fill(messages.enabled, { enabled: shown(enabled) })
+        : fill(messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
   return { enabled: enabled.length > 0, kinds, chosen, message } satisfies DirectoryLookup;
 }

@@ -118,7 +118,9 @@ test("the Microsoft CLI identity has no own app to check and asks Microsoft noth
 
 test("app consent on the command line reports unverified, exits 0 and writes nothing without a configured app or sign-in", async (t) => {
   const where = await temporary(t, "spotultra-app-consent-");
-  const unconfigured = await run(["app", "consent"], where);
+  const byDefault = await run(["app", "consent"], where);
+  assert.deepEqual([byDefault.code, byDefault.stdout.state], [0, "not_applicable"]);
+  const unconfigured = await run(["app", "consent", "--auth-mode", "own-app"], where);
   assert.equal(unconfigured.code, 0);
   assert.equal(unconfigured.stdout.state, "unverified");
   assert.deepEqual([...new Set(unconfigured.stdout.apis.map((entry) => entry.reason))], ["not_configured"]);

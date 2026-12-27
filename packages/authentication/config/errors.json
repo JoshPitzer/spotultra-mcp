@@ -24,6 +24,17 @@
     "reason_separator": " "
   },
   "logout_failed": { "code": "auth_logout_failed", "message": "The selected account could not be removed from the protected cache." },
+  "azure_cli_missing": { "code": "auth_azure_cli_missing", "message": "Sign-in uses the Azure CLI, and its az command was not found on this computer." },
+  "azure_cli_sign_in_required": {
+    "code": "auth_login_required",
+    "message": "The Azure CLI has no usable sign-in for the tenant {tenant}{failure}. Have the person run az login --tenant {tenant} --allow-no-subscriptions, then try again.",
+    "failure": " ({code})"
+  },
+  "azure_cli_account_changed": { "code": "auth_account_mismatch", "message": "This profile is locked to {expected}, but the Azure CLI is now signed in as {found}, so nothing was sent. Have the person run az login --tenant {tenant} --allow-no-subscriptions as {expected}. To use the other account instead, run auth login again." },
+  "azure_cli_user_required": { "code": "auth_account_unsupported", "message": "The Azure CLI is signed in as an application or managed identity. Sign in to it as a user." },
+  "azure_cli_consent_unsupported": { "code": "auth_consent_unsupported", "message": "Consent can be asked for only with an own Entra app; the Azure CLI sign-in has none to give." },
+  "azure_cli_reply_invalid": { "code": "auth_token_unavailable", "message": "The Azure CLI did not return a usable access token." },
+  "azure_cli_failed": { "code": "auth_token_unavailable", "message": "The Azure CLI could not get an access token. Check the network, then try again." },
   "cancelled": { "code": "auth_cancelled", "message": "Authentication was cancelled." },
   "timeout": { "code": "auth_timeout", "message": "Authentication exceeded its configured time limit." },
   "cache_busy": { "code": "auth_cache_busy", "message": "Authentication cache is waiting for a previous operation to finish." },

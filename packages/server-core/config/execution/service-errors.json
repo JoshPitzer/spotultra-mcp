@@ -18,6 +18,10 @@
     "list_separator": ", ",
     "no_code": "none given",
     "unchecked": " The scopes the signed-in account holds could not be checked, so this may also have another cause; see error_code.",
+    "unnamed": [
+      "The sign-in carries one general permission instead of the named ones in required_scopes, so there is no permission to add or consent to. Check what the signed-in account itself may do: its workspace role, its access to the item, and the tenant setting for this feature. Microsoft's reason: ",
+      "."
+    ],
     "permission_code": {
       "source": "scope|permission|privilege|consent|unauthori[sz]|notauthori[sz]|forbidden|access.?denied",
       "flags": "iu"

@@ -1,5 +1,5 @@
 {
   "default_scope_suffix": "/.default",
-  "modes": { "microsoft_cli": "microsoft-cli" },
+  "modes": { "microsoft_cli": "microsoft-cli", "azure_cli": "azure-cli" },
   "prompts": { "consent": "consent", "select_account": "select_account" }
 }

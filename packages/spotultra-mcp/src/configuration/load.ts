@@ -113,6 +113,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const apis = await loadSetupApis(root, files);
   const lookupKindsOffered = offeredLookupKinds(apis, settings);
   const chosenLookup = options.directory_lookup;
+  const clientId = process.env[environment.client_id] || profile.authentication?.client_id;
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),
@@ -120,7 +121,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     ...(options.tenant_id ? { tenant_id: options.tenant_id } : {}),
     ...(options.client_id ? { client_id: options.client_id } : {}),
     ...(chosenLookup === undefined ? {} : { directory_lookup: chosenLookup }),
-    mode: options.auth_mode ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? settings.default_auth_mode,
+    mode: options.auth_mode ?? (options.client_id ? settings.app_auth_mode : undefined) ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? (clientId ? settings.app_auth_mode : settings.default_auth_mode),
   };
   if (!profileValidator({ authentication })) {
     const field = profileValidator.errors?.[0]?.instancePath.split(load.pointer_separator).at(-1) ?? "";

@@ -27,10 +27,12 @@ interface OperationCatalogSource {
   readText(relativePath: string, maxBytes: number): Promise<string>;
 }
 
+export type GrantedScopes = readonly string[] | "unnamed";
+
 export interface OperationCredentialSource {
   acquire(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
   acquireApplication?(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
-  granted?(resource: string, context: InvocationContext): Promise<readonly string[] | undefined>;
+  granted?(resource: string, context: InvocationContext): Promise<GrantedScopes | undefined>;
   optional?(resource: string): Promise<readonly string[] | undefined>;
 }
 

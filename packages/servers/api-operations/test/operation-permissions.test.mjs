@@ -83,3 +83,14 @@ test("active conditional requirements follow the actual request without sending 
   assert.ok(extra.missing_scope_groups.some(group => group.length === 1 && group[0] === "Report.ReadWrite.All"));
   assert.ok(!JSON.stringify(extra.scope_requirements).includes(guid(2)));
 });
+
+test("a sign-in without named permissions points to the account's own access, not to a missing scope", async t => {
+  const api = await corpusRuntime(t, () => json({ errorCode: "InsufficientPrivileges" }, 403), {
+    credentials: { acquire: async () => "test", granted: async () => "unnamed" },
+  });
+  const refused = await operationHandlers.operation_call(api, { id: "fabric/343", input: { "path:workspaceId": guid(1) } }, signal);
+  assert.equal(refused.http_status, 403);
+  assert.match(refused.scope_hint, /workspace role.*InsufficientPrivileges/u);
+  assert.doesNotMatch(refused.scope_hint, /signing in again|setup step/u);
+  assert.deepEqual([refused.not_granted, refused.missing_scope_groups, refused.scope_requirements_met], [undefined, undefined, undefined]);
+});
