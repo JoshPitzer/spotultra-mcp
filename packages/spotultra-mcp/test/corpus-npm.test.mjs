@@ -29,6 +29,13 @@ test("a version is resolved from its number or tag, and anything npm could read 
   assert.deepEqual(calls, []);
 });
 
+test("a version is read whether npm gives it as a string or as a list of one", async () => {
+  for (const stdout of ["\"0.2.0\"", "[\"0.2.0\"]", "[\n  \"0.2.0\"\n]\n"]) {
+    reset(() => ({ stdout }));
+    assert.equal(await source.resolve("latest"), "0.2.0", stdout);
+  }
+});
+
 test("a version npm does not have, or a range that names several, is unknown", async () => {
   for (const respondWith of [() => ({ stdout: "" }), () => ({ stdout: "[\"0.1.0\",\"0.1.1\"]" }), failed("npm error code E404\nnpm error 404 No match found"), failed("npm error code ETARGET\nnpm error notarget none")]) {
     reset(respondWith);

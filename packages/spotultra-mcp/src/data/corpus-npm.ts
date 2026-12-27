@@ -40,8 +40,9 @@ async function resolveVersion(settings: CorpusSettings, requested: string): Prom
     if (error instanceof NpmFailure && error.code !== undefined && settings.failure_codes.unknown.includes(error.code)) return undefined;
     throw error;
   }
-  const version: unknown = output ? JSON.parse(output) : undefined;
-  return typeof version === "string" && versionPattern.test(version) ? version : undefined;
+  const versions: readonly unknown[] = output ? [JSON.parse(output)].flat() : [];
+  const [version] = versions;
+  return versions.length === 1 && typeof version === "string" && versionPattern.test(version) ? version : undefined;
 }
 
 export function createNpmCorpusPackage(settings: CorpusSettings): CorpusPackage {
