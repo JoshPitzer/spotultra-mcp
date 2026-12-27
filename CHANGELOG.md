@@ -4,6 +4,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+This release lets an assistant finish a multi-step job in far fewer turns. In a test on 26 December 2026, an assistant created a workspace with a warehouse, a Spark job, a notebook, a pipeline and a report, loaded ten tables and checked the result. Compared with 0.7.0, it took about 20 turns instead of 61, used 78% fewer tokens in total and finished in 30% less time, with every result correct in both. These are averages of five runs, against three on 0.7.0.
+
 ### Breaking
 
 - This build reads the operations corpus that adds item definitions. Update the MCP and corpus together and restart the client. 0.7.0 accepts that corpus, but 104 operations stop working there, among them creating a lakehouse, a warehouse or a semantic model and running an item's job.
