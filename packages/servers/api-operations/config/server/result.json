@@ -2,6 +2,7 @@
   "content_type": "text",
   "chains_unavailable": "chains_unavailable",
   "compact": {
+    "notes": "notes",
     "retired": "retired",
     "filters": "filters",
     "offset": "offset",

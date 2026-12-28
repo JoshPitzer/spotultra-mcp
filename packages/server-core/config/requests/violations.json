@@ -1,5 +1,7 @@
 {
   "reply": {
+    "says": "says",
+    "expected": "expected",
     "expected_list": "expected_list",
     "expected_lists": "expected_lists"
   },

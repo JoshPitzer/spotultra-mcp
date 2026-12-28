@@ -118,8 +118,8 @@ test("every text that names files_to_send says which tool shows it", async () =>
   assert.ok(naming.every((text) => text.includes("spotultra_status")), JSON.stringify(naming));
 });
 
-test("the query instructions name the refresh for a table just written before they say to correct a rejected statement", async () => {
+test("the query instructions say to follow an operation the message names before they say to correct a rejected statement", async () => {
   const page = await readFile(join(packageRoot, files.package.spotultra, "query", "query", files.tool_file + files.extension), "utf8");
   const row = page.split("\n").find((line) => line.includes("statement_rejected"));
-  assert.match(row, /written a short time ago an invalid object name, refresh .*refreshMetadata` \(`fabric\/633`\) and send the statement again\. Otherwise correct the statement\. When a SQL text holds several statements, earlier ones may have run: send again only the statement that failed, not any before it/u);
+  assert.match(row, /names an operation to run first, run it and send the statement again\. Otherwise correct the statement\. When a SQL text holds several statements, earlier ones may have run: send again only the statement that failed, not any before it/u);
 });

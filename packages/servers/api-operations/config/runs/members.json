@@ -31,6 +31,8 @@
     "operation": "operation",
     "from": "from",
     "note": "note",
+    "no_name": "no_name",
+    "named_by": "named_by",
     "returned": "returned",
     "for": "for",
     "value": "value",

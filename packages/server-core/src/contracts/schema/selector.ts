@@ -1,6 +1,7 @@
 import { isObject, type JsonObject } from "../../shared/json.js";
 import selector from "../../../config/contracts/selector.json" with { type: "json" };
 
+const presence: readonly string[] = Object.values(selector.presence);
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 function exact(value: JsonObject, keys: readonly string[]): boolean {
@@ -10,11 +11,13 @@ function exact(value: JsonObject, keys: readonly string[]): boolean {
 function condition(value: unknown): boolean {
   if (!isObject(value) || !text(value.name) || !text(value.location) || !selector.locations.includes(value.location)) return false;
   return value.operator === selector.equals ? exact(value, selector.keys.equality) && text(value.value)
-    : exact(value, selector.keys.presence) && text(value.operator) && selector.presence.includes(value.operator);
+    : exact(value, selector.keys.presence) && text(value.operator) && presence.includes(value.operator);
 }
 
-export function sendsNoFlag(value: JsonObject | undefined): boolean {
-  return value !== undefined && exact(value, selector.keys.flag) && value.value === null;
+export function selectsPlainRequest(value: JsonObject | undefined): boolean {
+  if (value === undefined) return false;
+  if (Array.isArray(value.conditions)) return value.conditions.every((entry) => isObject(entry) && entry.operator === selector.presence.absent);
+  return value.value === null;
 }
 
 export function validSelector(value: unknown): value is JsonObject {

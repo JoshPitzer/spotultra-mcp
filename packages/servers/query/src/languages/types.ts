@@ -1,11 +1,18 @@
 import type { CatalogEntry, JsonObject } from "@spotultra/server-core";
 import type { ResultFormat } from "../tables/types.js";
 
+export interface Remedy {
+  readonly text: RegExp;
+  readonly operation: CatalogEntry;
+  readonly reason: string;
+}
+
 interface RouteTarget {
   readonly when?: RegExp;
   readonly input: JsonObject;
   readonly row_limit?: number;
   readonly result: ResultFormat;
+  readonly remedies: readonly Remedy[];
 }
 
 export interface Rejection {

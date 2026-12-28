@@ -1,5 +1,6 @@
 {
   "operations": "operations",
+  "note": "note",
   "choice": {
     "id": "id",
     "operation": "operation",

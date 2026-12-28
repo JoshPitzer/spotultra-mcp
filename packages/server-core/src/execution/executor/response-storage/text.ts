@@ -1,4 +1,3 @@
-import { extname } from "node:path";
 import { UNLIMITED } from "../../../responses/index.js";
 import { jsonBytes, type ResponseVariant } from "../../../contracts/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
@@ -25,8 +24,7 @@ export interface TextPage {
 }
 
 export function declaresText(variant: ResponseVariant | undefined): boolean {
-  const name = variant?.privateArtifactOutput?.logicalFilename;
-  return name !== undefined && lines.extensions.includes(extname(name));
+  return variant?.privateArtifactOutput?.text === true;
 }
 
 async function* linesOf(downloads: SavedDownloadReader, file: DownloadedFile, signal?: AbortSignal): AsyncGenerator<string> {

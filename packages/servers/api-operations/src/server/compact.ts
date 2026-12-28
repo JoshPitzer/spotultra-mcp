@@ -1,7 +1,8 @@
-import { isObject, type JsonObject } from "@spotultra/server-core";
+import { catalogConfig, isObject, type JsonObject } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 
 const compactNames = serverConfig.result.compact;
+const noteName = catalogConfig.replies.note;
 
 interface Linked {
   readonly operation: unknown;
@@ -79,7 +80,7 @@ function itemFields(shared: Shared): Fields {
     const followers = linksOf(item.produced_for, shared);
     if (followers !== undefined) shared.followers.set(String(id), followers);
     if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
-    if (item.note !== undefined) shared.notes.set(String(id), item.note);
+    if (item[noteName] !== undefined) shared.notes.set(String(id), item[noteName]);
     if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired));
     if (item.by_name !== undefined) shared.byName.set(String(id), item.by_name);
     return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
@@ -125,5 +126,5 @@ export function compactItems(reply: JsonObject): JsonObject {
     ...(offset === 0 ? {} : { [compactNames.offset]: offset }),
     ...(next === null ? {} : { [compactNames.next_offset]: next }),
   };
-  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, notes, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
+  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.notes]: notes, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
 }

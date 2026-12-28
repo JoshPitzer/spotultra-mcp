@@ -2,6 +2,8 @@ import { absentValue, orderedReading, fieldOperand, absentOnly, excludesValues, 
 import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonObject, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 
+const { sections } = runsConfig.members;
+
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
   const path = collectionPath(records);
   if (path === undefined) return undefined;
@@ -131,9 +133,9 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
 
 export function namedBy(source: Named, { name, member, unnamed }: RecordNaming, label: string): JsonObject {
   if (label !== name) return {};
-  const named_by = shortMember(source[KEYS.records], member);
-  if (unnamed) return { no_name: true, named_by };
-  return source[KEYS.name] === null && member !== fallbackMember(source) ? { named_by } : {};
+  const named = { [sections.named_by]: shortMember(source[KEYS.records], member) };
+  if (unnamed) return { [sections.no_name]: true, ...named };
+  return source[KEYS.name] === null && member !== fallbackMember(source) ? named : {};
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {

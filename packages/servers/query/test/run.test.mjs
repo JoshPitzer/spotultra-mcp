@@ -3,9 +3,9 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { ApiOperationsError } from "@spotultra/server-core";
+import { ApiOperationsError, interleave } from "@spotultra/server-core";
 import { errors, ids } from "./support/config.mjs";
-import { corpus } from "./support/corpus.mjs";
+import { bindings, corpus } from "./support/corpus.mjs";
 import { address, csv, database, harness, lost, texts } from "./support/harness.mjs";
 import { kustoReply, kustoTable } from "./support/kusto.mjs";
 
@@ -131,18 +131,23 @@ test("a rejected SQL statement is an answer: its own code, no confirmation, and 
   assert.equal(calls.length, 2);
 });
 
-test("a table the service does not know is refused with the refresh that shows a table just written, and no other error is", async (t) => {
+test("an error text the corpus has a remedy for names the operation to run first, and no other error or language does", async (t) => {
   let reply;
-  const { run } = await harness(t, { answer: () => reply });
-  for (reply of [texts("Error -32002: Invalid object name 'dbo.new'.", true), lost({ protocol_code: -32002, protocol_message: "Invalid object name 'dbo.new'." })]) {
+  const { run } = await harness(t, { answer: () => reply, respond: () => kustoError(400, text) });
+  const [remedy] = bindings.languages.sql.routes[0].remedies;
+  const { method, path } = corpus.catalog.entry(remedy.operation);
+  const text = "Invalid object name 'dbo.new'.";
+  for (reply of [texts(`Error -32002: ${text}`, true), lost({ protocol_code: -32002, protocol_message: text })]) {
     for (const query of ["SELECT * FROM dbo.new", "INSERT INTO T VALUES (1); SELECT * FROM dbo.new"]) {
       const error = await failure(run("sql", query));
       assert.equal(error.code, errors.rejected.code);
-      assert.match(error.message, /Invalid object name 'dbo\.new'\. In a lakehouse, a table that was written a short time ago can be missing until .* refreshed: then run POST \/v1\/workspaces\/\{\}\/sqlEndpoints\/\{\}\/refreshMetadata \(fabric\/633\) and send again only the statement that failed, not any before it: those may have run\.$/u);
+      assert.ok(error.message.endsWith(interleave(errors.remedy, [text, remedy.reason, method, path, remedy.operation])), error.message);
     }
   }
   reply = texts("Error -32002: Column 'x' is invalid in the select list.", true);
-  assert.doesNotMatch((await failure(run("sql", "SELECT x, COUNT(*) FROM T"))).message, /refreshMetadata/u);
+  assert.equal((await failure(run("sql", "SELECT x, COUNT(*) FROM T"))).message.includes(remedy.operation), false);
+  const other = await failure(run("kql", "new"));
+  assert.deepEqual([other.message.includes(text), other.message.includes(remedy.operation)], [true, false], other.message);
 });
 
 test("an error text settles a SQL statement only with a code known to mean the statement was rejected", async (t) => {

@@ -1,4 +1,4 @@
-import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, interleave, isLoaded, isObject, lifecycleConfig, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, catalogConfig, enumChoicesView, enumRefs, executionConfig, interleave, isLoaded, isObject, lifecycleConfig, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -74,11 +74,11 @@ function withDeprecation(runtime: ApiOperationsRuntime, reply: JsonObject, id?: 
 function withOutcomeNote(runtime: ApiOperationsRuntime, reply: JsonObject, id?: unknown): JsonObject {
   if (!isObject(reply.error) && reply.outcome !== lifecycleConfig.outcomes.failed && reply.stop_reason !== lifecycleConfig.stopReasons.ended_undecided) return reply;
   const note = calledEntry(runtime, reply, id)?.note;
-  return note === undefined ? reply : { ...reply, note };
+  return note === undefined ? reply : { ...reply, [catalogConfig.replies.note]: note };
 }
 
 function withNote({ note }: CatalogEntry, reply: JsonObject): JsonObject {
-  return note === undefined || isObject(reply.error) ? reply : { ...reply, note };
+  return note === undefined || isObject(reply.error) ? reply : { ...reply, [catalogConfig.replies.note]: note };
 }
 
 async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply: JsonObject): Promise<JsonObject> {

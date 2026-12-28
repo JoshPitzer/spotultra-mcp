@@ -63,7 +63,6 @@
     }
   ],
   "text_lines": {
-    "extensions": [".txt"],
     "separator": "\n",
     "text": "text"
   },

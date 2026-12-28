@@ -186,7 +186,6 @@
         "\""
       ],
       "between": "; ",
-      "outcome": ". In tests Fabric refused files with such names or could not use them",
       "extension": [
         "it must not end in ",
         ""

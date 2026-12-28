@@ -28,6 +28,9 @@ const operations = {
   "86": { name: "Lists_Get", method: "GET", path: "/v1/lists" },
   "87": { name: "Sessions_List", method: "GET", path: "/v1/sessions", selector: { flag: "beta", value: null }, note: "Permanent: save it first with fabric/86." },
   "88": { name: "Sessions_ListBeta", method: "GET", path: "/v1/sessions", selector: { flag: "beta", value: "true" } },
+  "89": { name: "Files_Read", method: "GET", path: "/v1/files", selector: { conditions: [{ location: "query", name: "comp", operator: "absent" }, { location: "query", name: "kind", operator: "absent" }] } },
+  "90": { name: "Files_ReadMetadata", method: "GET", path: "/v1/files", selector: { conditions: [{ location: "query", name: "comp", operator: "equals", value: "metadata" }, { location: "query", name: "kind", operator: "absent" }] } },
+  "91": { name: "Files_ReadKind", method: "GET", path: "/v1/files", selector: { conditions: [{ location: "query", name: "comp", operator: "absent" }, { location: "query", name: "kind", operator: "present" }] } },
 };
 
 async function corpus(t) {
@@ -70,9 +73,10 @@ test("a method and path give the one current operation, however its parameters a
   assert.equal(catalog.resolve("GET /v1/lists"), "fabric/86");
 });
 
-test("a path that several operations share gives the one that needs no flag", async (t) => {
+test("a path that several operations share gives the one that needs no flag or other condition", async (t) => {
   const { catalog } = await connected(t, await corpus(t));
   assert.equal(catalog.resolve("GET /v1/sessions"), "fabric/87");
+  assert.equal(catalog.resolve("GET /v1/files"), "fabric/89");
 });
 
 test("the note of an operation is in the search by path and in its form, and an operation without one shows none", async (t) => {
@@ -163,10 +167,11 @@ test("every current operation of the corpus is reached by its method and path, o
   const current = catalog.list().filter((entry) => entry.retired === undefined && entry.deprecated === undefined);
   assert.ok(current.length > 0);
   const choice = ({ id, operation, summary: description, selector }) => ({ id, operation, description, ...(selector && { selector }) });
+  const sendsNothing = (selector) => selector?.value === null || selector?.conditions?.every(({ operator }) => operator === "absent") === true;
   let selectors = 0;
   for (const entry of current) {
     const { id, method, path } = entry;
-    const plain = current.filter((other) => other.method === method && other.path === path && other.selector?.flag !== undefined && other.selector.value === null);
+    const plain = current.filter((other) => other.method === method && other.path === path && sendsNothing(other.selector));
     let reached;
     try { reached = [catalog.resolve(`${method} ${path}`)]; } catch (error) {
       const listed = error.details?.operations ?? [];

@@ -39,7 +39,7 @@ To run: `language`, `workspace`, `resource` and `query`. To read: `result`. The 
 | `columns` and `rows` empty, no `result` | The statement ran and returned no table. |
 | `error` beside `result` | The statement ran; only this view of it failed. Read `result` again with the parameter corrected. |
 | `code: request_form_invalid` | Nothing ran. Add the fields in `missing`, or keep one side of `conflicting`: `result`, or the fields for running. |
-| `code: statement_rejected` | The service answered with an error. When it calls a lakehouse table that was written a short time ago an invalid object name, refresh the SQL analytics endpoint's metadata with `POST /v1/workspaces/{}/sqlEndpoints/{}/refreshMetadata` (`fabric/633`) and send the statement again. Otherwise correct the statement. When a SQL text holds several statements, earlier ones may have run: send again only the statement that failed, not any before it. |
+| `code: statement_rejected` | The service answered with an error. When the message names an operation to run first, run it and send the statement again. Otherwise correct the statement. When a SQL text holds several statements, earlier ones may have run: send again only the statement that failed, not any before it. |
 | `code: statement_not_run` | Nothing ran. Fix the cause, then send it. |
 | `code: statement_outcome_unknown` | The reply was lost or left it open, so the statement may have run. Ask the person `retry_question`; see `retry_confirmation`. |
 | `code: statement_unanswered` | No result arrived, and nothing can have changed: send it again. |

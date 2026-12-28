@@ -136,7 +136,7 @@ function lookedUpRows(run: RunView, steps: ReadonlySet<string>): JsonObject[] {
 }
 
 function unnamedView(targets: Targets): JsonObject {
-  const unnamed = [...targets.values()].filter((target) => target.no_name === true).length;
+  const unnamed = [...targets.values()].filter((target) => target[sections.no_name] === true).length;
   return unnamed ? { unnamed: interleave(texts.unnamed_targets, [String(unnamed), String(targets.size)]) } : {};
 }
 

@@ -9,11 +9,11 @@ import { ref, type StepContext } from "./step-context.js";
 import type { PlanningCorpus } from "./types.js";
 import { sameName } from "./words.js";
 
-const { errors, refs, texts } = planningConfig;
+const { errors, texts } = planningConfig;
 const { definition_format: reasons } = errors.reasons;
 
 function formatsOf(definition: ItemDefinition, path: string): readonly string[] {
-  const stated = definition.parts.filter((part) => placedNames(String(part[KEYS.path]), path) !== undefined).map((part) => part[refs.replies.formats]);
+  const stated = definition.parts.filter((part) => placedNames(String(part[KEYS.path]), path) !== undefined).map((part) => part[KEYS.formats]);
   return stated.every(Array.isArray) ? [...new Set(stated.flat().map(String))] : [];
 }
 
@@ -70,7 +70,7 @@ export async function checkDefinitionNames(corpus: Pick<PlanningCorpus, "itemDef
   const stated = await statedFiles(corpus, registry, context);
   if (stated === undefined) return;
   const misnamed = stated.paths.map((path) => brokenNames(stated.definition, path)).filter((says) => says !== undefined);
-  if (misnamed.length) formInvalid(stated.ref, misnamed.join(errors.reasons.definition_name.between) + errors.reasons.definition_name.outcome);
+  if (misnamed.length) formInvalid(stated.ref, misnamed.join(errors.reasons.definition_name.between));
 }
 
 export async function checkDefinitionFormats(corpus: Pick<PlanningCorpus, "itemDefinition">, registry: Pick<PlanInputRegistry, "byRef" | "replace">, context: StepContext): Promise<void> {

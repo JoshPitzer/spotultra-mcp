@@ -112,9 +112,12 @@ export function loadPrivateArtifactOutput(
   if (allowedMediaTypes.length === 0) {fail();}
   const logicalFilename = requireString(raw, KEYS.logical_filename);
   if (!isPrivateArtifactFilename(logicalFilename, context.limits)) {fail();}
+  const text = readOwnDataValue(raw, KEYS.text);
+  if (text.present && text.value !== true) {fail();}
   return Object.freeze({
     maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, context.limits.maxPrivateArtifactBytes),
     allowedMediaTypes,
     logicalFilename,
+    ...(text.present ? { text: true as const } : {}),
   });
 }

@@ -75,6 +75,13 @@ test("names by opening are taken only beside a binary body, with unique openings
   assert.throws(() => load(document([{ ...variant(200, [member("id")]), names_by_opening: names }])), { message: "Operation contract is invalid" });
 });
 
+test("a file is text only where the contract states it, and only true states it", () => {
+  const file = (stated) => document([{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" }, private_artifact_output: { maximum_bytes: 1024, allowed_media_types: ["application/octet-stream"], logical_filename: "log.txt", ...stated } }]);
+  const stated = (value) => load(file(value)).responseVariants[0].privateArtifactOutput.text;
+  assert.deepEqual([stated({ text: true }), stated({})], [true, undefined]);
+  for (const text of [false, "true", null]) assert.throws(() => load(file({ text })), { message: "Operation contract is invalid" }, String(text));
+});
+
 test("empty aggregate selectable paths stay frozen", () => {
   const loaded = load(document([{ status: 204, lifecycle: { kind: "terminal" } }]));
   assert.deepEqual(loaded.selectablePaths, []);

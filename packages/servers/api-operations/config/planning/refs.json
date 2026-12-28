@@ -47,8 +47,6 @@
     "parts": "parts",
     "path": "path",
     "placeholders": "placeholders",
-    "pattern": "pattern",
-    "refused_extensions": "refused_extensions",
     "contents": "contents",
     "required": "required",
     "required_on": "required_on",

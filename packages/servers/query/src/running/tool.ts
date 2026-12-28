@@ -27,18 +27,18 @@ async function sent({ tools, writes }: ToolDependencies, { route, input, approva
     if (!recorded) return { reply: await tools.call(request, signal), beside: {} };
     const { reply, ...record } = await writes.send(request, context, approval, () => tools.call(request, signal), (answer) => toolOutcome(answer, rejection));
     return { reply, beside: retryChoice(record as JsonObject) };
-  } catch (error) { throw thrownError(error, effect); }
+  } catch (error) { throw thrownError(error, route); }
 }
 
 export async function callTool(dependencies: ToolDependencies, call: ToolCall): Promise<Answer> {
   const { reply, beside } = await sent(dependencies, call);
-  const { effect, rejection } = call.route.tool;
+  const { rejection } = call.route.tool;
   const outcome = beside[executionConfig.arguments.retry_confirmation] === undefined ? toolOutcome(reply, rejection) : outcomes.unknown;
   if ("content" in reply) {
     const content = reply.content as JsonValue[];
     if (!reply.is_error) return { content, beside };
-    throw failureError({ outcome, text: serviceErrorText(content, call.route.result), details: {} }, effect, beside);
+    throw failureError({ outcome, text: serviceErrorText(content, call.route.result), details: {} }, call.route, beside);
   }
   const { protocol_message: message } = reply.details;
-  throw failureError({ outcome, text: typeof message === "string" ? message : reply.message, details: shownDetails(reply.details, reply.code) }, effect, beside);
+  throw failureError({ outcome, text: typeof message === "string" ? message : reply.message, details: shownDetails(reply.details, reply.code) }, call.route, beside);
 }

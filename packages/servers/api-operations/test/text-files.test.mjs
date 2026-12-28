@@ -15,12 +15,13 @@ import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthet
 const limit = executionConfig.downloads.file_in_reply_max_bytes;
 const mediaType = "application/octet-stream";
 const shape = sourcesConfig.shape;
-const files = { 80: "log.txt", 81: "log.bin", 82: "other.txt", 83: undefined, 84: "headed.txt" };
+const files = { 80: "log.txt", 81: "unstated.txt", 82: "other.txt", 83: undefined, 84: "headed.txt" };
+const texts = ["80", "82", "84"];
 const headed = "84";
 const header = "x-ms-note";
 const contracts = Object.entries(files).map(([number, name]) => ({
   document: "operation-contract", plane: "Fabric", spotultra_id: number, operation: `Things_GetLog${number}`, method: "GET", path: `/v1/logs${number}`, host: "api.fabric.microsoft.com", execution_identity: "either",
-  response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" }, ...(name === undefined ? {} : { private_artifact_output: { maximum_bytes: limit * 100, allowed_media_types: [mediaType], logical_filename: name } }), ...(number === headed ? { headers: { members: [{ name: header, type: "string", always_present: false }] } } : {}) }] },
+  response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" }, ...(name === undefined ? {} : { private_artifact_output: { maximum_bytes: limit * 100, allowed_media_types: [mediaType], logical_filename: name, ...(texts.includes(number) ? { text: true } : {}) } }), ...(number === headed ? { headers: { members: [{ name: header, type: "string", always_present: false }] } } : {}) }] },
 }));
 
 const cause = "Error: [TABLE_OR_VIEW_NOT_FOUND] sales";
@@ -58,7 +59,7 @@ async function service(t, body, type = mediaType, headers = {}) {
 }
 
 for (const number of [80, 82]) {
-  test(`a small file that the contract names ${files[number]} is in the reply whole, whatever its media type`, async (t) => {
+  test(`a small file that the contract states to be text, ${files[number]}, is in the reply whole, whatever its media type`, async (t) => {
     const text = `first\r\n  second é\n\n${cause}`;
     for (const type of [mediaType, "text/plain", "application/json"]) {
       const { call } = await service(t, `${text}\n`, type);
@@ -72,7 +73,7 @@ for (const number of [80, 82]) {
   });
 }
 
-test("a file whose contract names another extension or no name stays out of the reply, with no handle", async (t) => {
+test("a file whose contract does not state it to be text stays out of the reply, with no handle", async (t) => {
   const { call } = await service(t, "first\nsecond");
   for (const number of [81, 83]) {
     const reply = await call(number);

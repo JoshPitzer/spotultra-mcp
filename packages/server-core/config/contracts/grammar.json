@@ -286,7 +286,8 @@
     "private_artifact_output": [
       "maximum_bytes",
       "allowed_media_types",
-      "logical_filename"
+      "logical_filename",
+      "text"
     ],
     "credential_input": [
       "mode",

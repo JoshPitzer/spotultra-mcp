@@ -318,6 +318,7 @@ export interface ResponseVariant {
     readonly maximumBytes: number;
     readonly allowedMediaTypes: readonly string[];
     readonly logicalFilename: string;
+    readonly text?: true;
   };
   readonly namesByOpening?: readonly NameByOpening[];
 }

@@ -58,9 +58,10 @@ export function composeRefused(violations: readonly RequestViolation[]): Request
     lists.set(text, known);
     return known.id;
   };
-  const shown = settled(violations).map(({ expected: takes, guarded: withheld, ...violation }): RequestViolation => {
+  const shown = settled(violations).map(({ expected: takes, guarded: withheld, says, ...stated }): RequestViolation => {
+    const violation = says === undefined ? stated : { ...stated, [reply.says]: says };
     if (takes === undefined || withheld) return violation;
-    if (!Array.isArray(takes)) return { ...violation, expected: takes };
+    if (!Array.isArray(takes)) return { ...violation, [reply.expected]: takes };
     return { ...violation, [reply.expected_list]: listed(violation.code === codes.unknown_member ? fieldTree(takes as string[]) : takes) };
   });
   const details: JsonObject = lists.size === 0 ? {} : { [reply.expected_lists]: Object.fromEntries([...lists.values()].map(({ id, entries }) => [String(id), entries])) };

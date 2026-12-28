@@ -10,7 +10,7 @@
   "lookup_incomplete": { "code": "item_lookup_failed", "message": ["The item's record has no ", ", so the statement was not run."] },
   "rejected": { "code": "statement_rejected", "message": ["The service answered with an error: ", ""] },
   "rejected_undetermined": { "code": "statement_rejected", "message": ["The service answered with an error; if the text holds several statements, earlier ones may have run: ", ""] },
-  "table_missing": ["", " In a lakehouse, a table that was written a short time ago can be missing until the metadata of its SQL analytics endpoint is refreshed: then run POST /v1/workspaces/{}/sqlEndpoints/{}/refreshMetadata (fabric/633) and send again only the statement that failed, not any before it: those may have run."],
+  "remedy": ["", " ", ": then run ", " ", " (", ") and send again only the statement that failed."],
   "not_run": { "code": "statement_not_run", "message": ["The statement was not run: ", ""] },
   "unanswered": { "code": "statement_unanswered", "message": ["No result arrived. The statement changes no data, so it can be sent again. Cause: ", ""] },
   "outcome_unknown": { "code": "statement_outcome_unknown", "message": ["It is not known whether the statement ran. Send it again only after the person agrees to retry_question. Cause: ", ""] },
