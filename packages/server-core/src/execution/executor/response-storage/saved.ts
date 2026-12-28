@@ -3,6 +3,7 @@ import { shared } from "../../../shared/config.js";
 import { itemsOf, type ResponseCollection } from "../../collection.js";
 import { executionConfig } from "../../config.js";
 import { active, OperationExecutorError } from "../../errors.js";
+import { isXmlMediaType } from "../../media-type.js";
 import { savedJson, scanSavedJson, type CollectionVisitor, type SavedDownloadReader } from "../../saved-json.js";
 import { executorConfig } from "../config.js";
 
@@ -13,10 +14,14 @@ export interface SavedBodyDependencies {
   };
 }
 
-const textFiles = executorConfig.downloads.text_files;
+const parsedFiles = executorConfig.downloads.parsed_files;
+
+export function isParsed(file: DownloadedFile): boolean {
+  return parsedFiles.some((rule) => file.media_type.includes(rule.marker));
+}
 
 function streamingJson(file: DownloadedFile): boolean {
-  return file.bytes > executionConfig.downloads.stream_json_after_bytes && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker));
+  return file.bytes > executionConfig.downloads.stream_json_after_bytes && isParsed(file);
 }
 
 function checkExplicitLimit(parts: SavedBodyDependencies, file: DownloadedFile): void {
@@ -25,8 +30,8 @@ function checkExplicitLimit(parts: SavedBodyDependencies, file: DownloadedFile):
 }
 
 export async function inline(parts: SavedBodyDependencies, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
-  const rule = textFiles.find((candidate) => file.media_type.includes(candidate.marker));
-  if (!rule) return undefined;
+  const xml = isXmlMediaType(file.media_type);
+  if (!xml && !isParsed(file)) return undefined;
   active(signal);
   checkExplicitLimit(parts, file);
   try {
@@ -34,7 +39,7 @@ export async function inline(parts: SavedBodyDependencies, file: DownloadedFile,
     const data = await parts.input.downloads.read(file);
     active(signal);
     const text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(data);
-    return rule.raw ? text : JSON.parse(text);
+    return xml ? text : JSON.parse(text);
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof TypeError && "code" in error && error.code === executionConfig.downloads.invalid_encoding_code) return undefined;
     throw error;

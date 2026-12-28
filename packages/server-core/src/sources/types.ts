@@ -395,14 +395,23 @@ export interface ValueSourceDocument {
   readonly service_refusals?: readonly ServiceRefusal[];
 }
 
-interface ServiceRefusal {
+interface ServiceRefusalFacts {
   readonly member: string;
   readonly values: readonly (string | number | boolean)[];
-  readonly http_status: number;
   readonly error_code: string;
   readonly correction: string;
   readonly evidence?: string;
 }
+
+interface AnsweredRefusal extends ServiceRefusalFacts {
+  readonly http_status: number;
+}
+
+interface AcceptedRefusal extends ServiceRefusalFacts {
+  readonly accepted_then_failed: true;
+}
+
+type ServiceRefusal = AnsweredRefusal | AcceptedRefusal;
 
 interface ContentEntry {
   readonly input: string;
@@ -474,6 +483,10 @@ export function isOmittedFrom(statement: Omission): statement is OmittedFrom {
 
 export function isOmittedEffect(statement: Omission): statement is OmittedEffect {
   return KEYS.effect in statement;
+}
+
+export function isAnsweredRefusal(refusal: ServiceRefusal): refusal is AnsweredRefusal {
+  return KEYS.http_status in refusal;
 }
 
 export function takesList(member: ValueMember): boolean {

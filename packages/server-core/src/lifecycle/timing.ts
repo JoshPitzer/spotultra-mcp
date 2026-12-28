@@ -12,7 +12,7 @@ export function active(signal?: AbortSignal): void {
   if (signal?.aborted) throw new LifecycleError(errors.operation_aborted);
 }
 
-export async function pause(milliseconds: number, services: LifecycleServices): Promise<void> {
+export async function pause(milliseconds: number, services: Pick<LifecycleServices, "signal" | "sleep">): Promise<void> {
   active(services.signal);
   try { await serviceWait(milliseconds, services.signal, services.sleep); }
   catch (error) { active(services.signal); throw error; }

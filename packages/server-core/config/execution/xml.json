@@ -4,7 +4,8 @@
     "forbidden_declaration": { "source": "<!DOCTYPE|<!ENTITY", "flags": "iu" },
     "token": { "source": "<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<[^>]+>|[^<]+", "flags": "gu" },
     "attribute": { "source": "\\s([A-Za-z_][A-Za-z0-9_.:-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "flags": "gu" },
-    "start_tag": { "source": "^<([A-Za-z_][A-Za-z0-9_.:-]*)(?:\\s[^<>]*)?\\s*\\/?>$", "flags": "u" }
+    "start_tag": { "source": "^<([A-Za-z_][A-Za-z0-9_.:-]*)(?:\\s[^<>]*)?\\s*\\/?>$", "flags": "u" },
+    "media_type": { "source": "^(?:application/xml|text/xml|[^\\s;/]+/[^\\s;]+\\+xml)$", "flags": "u" }
   },
   "character_reference": {
     "hex_prefix": "#x",

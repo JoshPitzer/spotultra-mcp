@@ -2,7 +2,7 @@ import { type JsonObject, type JsonValue } from "../shared/json.js";
 import { sourcesConfig } from "./config.js";
 import { givenValues } from "./given-values.js";
 import { KEYS } from "./shape.js";
-import { isLoaded, type ValueSourceDocument, type ValueSourceLayer } from "./types.js";
+import { isAnsweredRefusal, isLoaded, type ValueSourceDocument, type ValueSourceLayer } from "./types.js";
 
 const text = sourcesConfig.errors.service_refusal;
 
@@ -26,15 +26,19 @@ export function refusedValues(document: ValueSourceDocument, values: unknown): J
   const given = givenValues(values);
   const matched = refusals.flatMap((refusal) => {
     const at = given.get(refusal[KEYS.member]) ?? [];
-    return refusal[KEYS.values].filter((value) => at.includes(value)).map((value): JsonObject => ({
+    return refusal[KEYS.values].filter((value) => at.includes(value)).map((value) => ({ refusal, value }));
+  });
+  if (!matched.length) return undefined;
+  const { message } = matched.every(({ refusal }) => isAnsweredRefusal(refusal)) ? text : text.accepted;
+  return {
+    message,
+    refusals: matched.map(({ refusal, value }): JsonObject => ({
       member: refusal[KEYS.member],
       value,
-      basis: text.basis,
-      http_status: refusal[KEYS.http_status],
+      ...(isAnsweredRefusal(refusal) ? { basis: text.basis, http_status: refusal[KEYS.http_status] } : { basis: text.accepted.basis }),
       error_code: refusal[KEYS.error_code],
       correction: refusal[KEYS.correction],
       ...(refusal[KEYS.evidence] === undefined ? {} : { evidence: refusal[KEYS.evidence] }),
-    }));
-  });
-  return matched.length ? { message: text.message, refusals: matched } : undefined;
+    })),
+  };
 }

@@ -308,3 +308,18 @@ test("result retrieval keeps the HTTP status distinct from the producer schema a
     } else assert.equal(result.outcome, code === 400 ? "succeeded_result_unavailable" : "succeeded_result_pending");
   }
 });
+
+test("each tracking request names the read it makes, and the request itself carries only what is sent", async () => {
+  const variant = { status: 202, lifecycle: { kind: "fabric_core_lro", resultStatus: 200 } };
+  const contract = { responseVariants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" } }] };
+  const states = ["Running", "Succeeded", "Succeeded"];
+  const sent = [];
+  const { result } = await poll({ "x-ms-operation-id": operationId }, {
+    variant, contract,
+    dispatch: async (request, _signal, _intake, read) => { sent.push([request, read]); return { status: 200, headers: {}, body: { status: states.shift() } }; },
+  });
+  assert.equal(result.outcome, "completed");
+  assert.deepEqual(sent.map(([, read]) => read), [policy.status, policy.status, policy.result]);
+  const status = { method: "GET", url: `${origin}/v1/operations/${operationId}`, headers: {} };
+  assert.deepEqual(sent.map(([request]) => request), [status, status, { ...status, url: `${status.url}/result` }]);
+});

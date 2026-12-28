@@ -14,23 +14,35 @@ const composed = async (id, values) => {
 };
 const refOf = (address) => `g1/${address.replace(/^path:/u, "path_parameters:")}`;
 
-const runs = liveOperations.filter((id) => contractOf(id).job?.role === "run");
+const jobsOf = (role) => liveOperations.filter((id) => contractOf(id).job?.role === role);
+const runs = jobsOf("run");
+const schedules = jobsOf("schedule");
 const alone = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.alone !== undefined).map((member) => ({ id, member })));
+
+const plainForm = { value: { parameters: { "<name>": "<value>" } } };
+
+async function assertParameterForms(id, forms) {
+  const { inputs, job_types } = contractOf(id).job;
+  const execution = refOf(inputs.execution);
+  assert.deepEqual(Object.values(job_types).map((entry) => entry.job_type).sort(), Object.keys(forms).sort(), id);
+  assert.deepEqual((await planWith(id)).by_job, { [execution]: forms }, id);
+  for (const [jobType, form] of Object.entries(forms)) {
+    assert.deepEqual((await planWith(id, { [refOf(inputs.job_type)]: jobType })).by_job, { [execution]: { [jobType]: form } }, `${id} ${jobType}`);
+    assert.equal((await planWith(id, { [refOf(inputs.job_type)]: jobType, [execution]: form })).by_job, undefined, `${id} ${jobType}`);
+  }
+  assert.equal((await planWith(id, { [refOf(inputs.job_type)]: "Execute" })).by_job, undefined, id);
+}
 
 test("the plan shows where each job type takes its parameters, before and after the job type is given, and nothing for another", async () => {
   assert.deepEqual(runs, ["fabric/370"]);
-  for (const id of runs) {
-    const { inputs, job_types } = contractOf(id).job;
-    const execution = refOf(inputs.execution);
-    const forms = { RunNotebook: { value: { parameters: { "<name>": { value: "<value>", type: "string" } } } }, Pipeline: { value: { parameters: { "<name>": "<value>" } } } };
-    assert.deepEqual(Object.values(job_types).map((entry) => entry.job_type).sort(), Object.keys(forms).sort());
-    assert.deepEqual((await planWith(id)).by_job, { [execution]: forms });
-    for (const [jobType, form] of Object.entries(forms)) {
-      assert.deepEqual((await planWith(id, { [refOf(inputs.job_type)]: jobType })).by_job, { [execution]: { [jobType]: form } });
-      assert.equal((await planWith(id, { [refOf(inputs.job_type)]: jobType, [execution]: form })).by_job, undefined);
-    }
-    assert.equal((await planWith(id, { [refOf(inputs.job_type)]: "Execute" })).by_job, undefined);
-  }
+  const forms = { RunNotebook: { value: { parameters: { "<name>": { value: "<value>", type: "string" } } } }, Pipeline: plainForm };
+  for (const id of runs) await assertParameterForms(id, forms);
+});
+
+test("the plan shows a schedule's parameters in the form its job type takes, before and after the job type is given, and nothing for another", async () => {
+  assert.ok(schedules.length > 0);
+  const forms = { RunNotebook: { value: { parameters: [{ name: "<name>", type: "String", value: "<value>" }] } }, Pipeline: plainForm };
+  for (const id of schedules) await assertParameterForms(id, forms);
 });
 
 test("a list of parameters is refused for a job type that takes them elsewhere, in the plan and in the request, and sent for another", async () => {
@@ -163,16 +175,6 @@ test("a branch shows the values of each member it requires from a fixed list, be
     }
   }
   assert.ok(shown >= 30, String(shown));
-});
-
-test("the plan shows a schedule's parameters in the form its job type takes", async () => {
-  const api = await sharedRuntime();
-  const { run_parameters: run } = await api.planning.form("fabric/370");
-  const { parameters: _parameters, ...inputs } = run.inputs;
-  const planning = { ...api.planning, form: async (id) => ({ ...await api.planning.form(id), ...(id === "fabric/372" ? { run_parameters: { ...run, inputs } } : {}) }) };
-  const planned = async (answers) => operationHandlers.operation_plan({ ...api, planning }, { goal: { operations: ["fabric/372"] }, answers });
-  assert.deepEqual((await planned({})).by_job, { "g1/body:executionData": { RunNotebook: run.forms.RunNotebook, Pipeline: run.forms.Pipeline } });
-  assert.deepEqual((await planned({ "g1/path_parameters:jobType": { value: "Pipeline" } })).by_job, { "g1/body:executionData": { Pipeline: run.forms.Pipeline } });
 });
 
 test("a list whose members are looked up says in its refusal how it is answered", async () => {

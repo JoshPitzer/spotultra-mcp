@@ -69,6 +69,10 @@
   },
   "service_refusal": {
     "message": "Nothing was sent. The service is observed to reject a value given for an input, even where the published contract permits it. Apply each correction and compose again.",
-    "basis": "observed_service_rejection"
+    "basis": "observed_service_rejection",
+    "accepted": {
+      "message": "Nothing was sent. The service is observed not to carry out a request with a value given for an input, even where the published contract permits it. Apply each correction and compose again.",
+      "basis": "observed_failure_after_acceptance"
+    }
   }
 }

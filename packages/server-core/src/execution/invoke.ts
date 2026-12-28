@@ -110,7 +110,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     const body = stored.body;
     if (stored.file !== undefined && body === undefined && !binary) throw new OperationExecutorError(codes.api_response_invalid, { http_status: result.response.status, download: stored.file });
     const finished = options.project === undefined && !binary ? undefined : await finish(local, plan, status, result, context, signal, stored);
-    const document = finished === undefined || stored.lines === undefined ? finished : await describeStored(local, result, stored, finished, context);
+    const document = finished === undefined || stored.text === undefined ? finished : await describeStored(local, result, stored, finished, context);
     const outcome = statusOf(result);
     const continuation: InvocationContinuation | undefined = outcome === statuses.in_progress && (result.operation_id !== undefined || result.tracking !== undefined)
       ? { composed, status, ...(result.operation_id === undefined ? {} : { operation_id: result.operation_id }), ...(result.tracking === undefined ? {} : { tracking: result.tracking }) }

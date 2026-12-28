@@ -4,6 +4,7 @@ import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { active, OperationExecutorError } from "./errors.js";
+import { isXmlMediaType } from "./media-type.js";
 import { errorStatus, serviceError } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
 
@@ -98,7 +99,8 @@ export async function decodeResponse(response: Response, request: LifecycleReque
   }
   const bytes = await readBody(response, deadline);
   if (!bytes.byteLength) return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
-  const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || mediaType.includes(transport.text_media.xml_marker) || mediaType.startsWith(transport.text_media.text_prefix);
+  const xml = isXmlMediaType(mediaType);
+  const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || xml || mediaType.startsWith(transport.text_media.text_prefix);
   if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
   let text: string;
   try { text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(bytes); }
@@ -106,7 +108,7 @@ export async function decodeResponse(response: Response, request: LifecycleReque
     if (failed) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
     throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
   }
-  if (mediaType.includes(transport.text_media.xml_marker)) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
+  if (xml) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
   try { return { status: response.status, headers: resultHeaders, body: JSON.parse(text), raw_text: text, media_type: mediaType }; }
   catch {
     if (failed) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };

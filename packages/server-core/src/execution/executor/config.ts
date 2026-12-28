@@ -38,11 +38,12 @@ export const executorConfig = {
   downloads: {
     file_in_reply_max_bytes: downloads.file_in_reply_max_bytes,
     file_names: downloads.file_names,
-    text_files: downloads.text_files,
+    parsed_files: downloads.parsed_files,
     text_lines: downloads.text_lines,
     page_filename: downloads.page_filename,
     page_placeholder: downloads.page_placeholder,
     unreadable: downloads.unreadable,
+    xml_filename: downloads.xml_filename,
   },
   files: {
     address: files.address,

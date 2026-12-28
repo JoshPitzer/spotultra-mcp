@@ -2,6 +2,7 @@ import { UNLIMITED } from "../../../responses/index.js";
 import { jsonBytes, type ResponseVariant } from "../../../contracts/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
 import { valueMeets } from "../../collection.js";
+import type { SelectedContent } from "../../projection.js";
 import { savedText, type SavedDownloadReader } from "../../saved-json.js";
 import { executorConfig } from "../config.js";
 
@@ -15,12 +16,14 @@ export interface TextRequest {
   readonly maxBytes: number;
 }
 
-export interface TextPage {
-  readonly data: unknown;
+export interface TextPage extends SelectedContent {
   readonly total: number;
   readonly matched: number;
   readonly returned: number;
-  readonly cut: boolean;
+}
+
+export interface StoredText {
+  readonly lines: number;
 }
 
 export function declaresText(variant: ResponseVariant | undefined): boolean {
@@ -51,6 +54,14 @@ function fitting(line: string, budget: number): string {
   return line.slice(0, end);
 }
 
+function linesShown(shown: readonly unknown[], { search }: Pick<TextRequest, "search">): unknown {
+  return search === undefined ? shown.join(lines.separator) : shown;
+}
+
+export function noLines(request: Pick<TextRequest, "search">): SelectedContent {
+  return { data: linesShown([], request), cut: false };
+}
+
 export async function readLines(downloads: SavedDownloadReader, file: DownloadedFile, request: TextRequest, signal?: AbortSignal): Promise<TextPage> {
   const { search, offset, maxItems, maxBytes } = request;
   const shaped = (line: string, at: number): unknown => search === undefined ? line : { [offsetName]: at, [lines.text]: line };
@@ -74,10 +85,10 @@ export async function readLines(downloads: SavedDownloadReader, file: Downloaded
     left -= bytes;
     full = left <= 0 || shown.length >= maxItems;
   }
-  return { data: search === undefined ? shown.join(lines.separator) : shown, total, matched, returned: shown.length, cut };
+  return { data: linesShown(shown, request), total, matched, returned: shown.length, cut };
 }
 
-export async function receivedText(downloads: SavedDownloadReader, file: DownloadedFile, shown: boolean, signal?: AbortSignal): Promise<{ readonly body: unknown; readonly lines: number }> {
+export async function receivedText(downloads: SavedDownloadReader, file: DownloadedFile, shown: boolean, signal?: AbortSignal): Promise<{ readonly body: unknown; readonly text: StoredText }> {
   const page = await readLines(downloads, file, { offset: 0, maxItems: shown ? UNLIMITED : 0, maxBytes: UNLIMITED }, signal);
-  return { body: shown ? page.data : undefined, lines: page.total };
+  return { body: shown ? page.data : undefined, text: { lines: page.total } };
 }

@@ -15,13 +15,17 @@ import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthet
 const limit = executionConfig.downloads.file_in_reply_max_bytes;
 const mediaType = "application/octet-stream";
 const shape = sourcesConfig.shape;
-const files = { 80: "log.txt", 81: "unstated.txt", 82: "other.txt", 83: undefined, 84: "headed.txt" };
-const texts = ["80", "82", "84"];
+const files = { 80: "log.txt", 81: "unstated.txt", 82: "other.txt", 83: undefined, 84: "headed.txt", 85: "required.txt", 86: "crowded.txt" };
+const texts = ["80", "82", "84", "85", "86"];
 const headed = "84";
+const required = "85";
+const crowded = "86";
 const header = "x-ms-note";
+const crowding = ["a", "b", "c"].map((letter) => `x-${letter.repeat(80)}`);
+const headersOf = { [headed]: [header], [required]: [header], [crowded]: crowding };
 const contracts = Object.entries(files).map(([number, name]) => ({
   document: "operation-contract", plane: "Fabric", spotultra_id: number, operation: `Things_GetLog${number}`, method: "GET", path: `/v1/logs${number}`, host: "api.fabric.microsoft.com", execution_identity: "either",
-  response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" }, ...(name === undefined ? {} : { private_artifact_output: { maximum_bytes: limit * 100, allowed_media_types: [mediaType], logical_filename: name, ...(texts.includes(number) ? { text: true } : {}) } }), ...(number === headed ? { headers: { members: [{ name: header, type: "string", always_present: false }] } } : {}) }] },
+  response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" }, ...(name === undefined ? {} : { private_artifact_output: { maximum_bytes: limit * 100, allowed_media_types: [mediaType], logical_filename: name, ...(texts.includes(number) ? { text: true } : {}) } }), ...(number in headersOf ? { headers: { members: headersOf[number].map((name) => ({ name, type: "string", always_present: number === required })) } } : {}) }] },
 }));
 
 const cause = "Error: [TABLE_OR_VIEW_NOT_FOUND] sales";
@@ -186,6 +190,21 @@ test("response headers give way to the lines within max_bytes, and a reply with 
   const dropped = await (await opened("n".repeat(maxBytes)))({ max_bytes: maxBytes });
   assert.ok(dropped.items.returned > 0 && large.join("\n").startsWith(dropped.response.data), JSON.stringify(dropped));
   assert.ok(Buffer.byteLength(JSON.stringify(dropped.response)) <= maxBytes);
+});
+
+test("a reply whose left-out header names alone pass max_bytes says the preview is omitted and shows no line", async (t) => {
+  const { call, read } = await service(t, large.join("\n"), mediaType, Object.fromEntries(crowding.map((name) => [name, "n"])));
+  const { result } = await call(crowded);
+  const reply = await read(result, { max_bytes: 256 });
+  assert.deepEqual(reply.response, { data: "", headers_left_out: crowding, truncated: true, truncated_paths: [], projection_outcome: "preview_omitted" });
+  assert.deepEqual(reply.items, { total: large.length, matched: large.length, offset: 0, returned: 0, next_offset: 0 });
+});
+
+test("the lines of a file are refused when a header the contract requires was not sent", async (t) => {
+  const { call, read } = await service(t, large.join("\n"));
+  const { result } = await call(required);
+  const reply = await read(result);
+  assert.deepEqual([reply.error.code, reply.header, reply.response], ["api_response_invalid", header, undefined], JSON.stringify(reply));
 });
 
 test("bytes that are not text do not hide the rest, and the saved file keeps them", async (t) => {

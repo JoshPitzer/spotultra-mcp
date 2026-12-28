@@ -45,21 +45,15 @@
       "filename": "response.mhtml"
     }
   ],
-  "text_files": [
-    {
-      "marker": "xml",
-      "filename": "response.xml",
-      "raw": true
-    },
+  "xml_filename": "response.xml",
+  "parsed_files": [
     {
       "marker": "json",
-      "filename": "response.json",
-      "raw": false
+      "filename": "response.json"
     },
     {
       "marker": "text/",
-      "filename": "response.txt",
-      "raw": false
+      "filename": "response.txt"
     }
   ],
   "text_lines": {

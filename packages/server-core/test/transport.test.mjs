@@ -52,6 +52,14 @@ test("response representations retain media and failed-response behavior", async
   }
 });
 
+test("a successful Office body is kept as the bytes the service sent, and an XML body is text whatever the letter case and parameters of its type", async () => {
+  const packaged = Buffer.from([0x50, 0x4b, 3, 4, 0xff, 0xfe]);
+  for (const [media, content] of [["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", packaged], ["Text/XML ; charset=utf-8", "<ok/>"], ["application/Atom+XML;type=entry", "<ok/>"]]) {
+    const state = setup({ fetch: async () => new Response(content, { headers: { "content-type": media } }) });
+    assert.deepEqual((await state.dispatch(request)).body, content, media);
+  }
+});
+
 test("download ownership detaches caller cancellation and forwards stream cancellation", async () => {
   let cancelled;
   const control = new AbortController();
@@ -100,4 +108,22 @@ test("an operation that declares Accept is sent without the JSON default, and ev
   await dispatch({ ...request, headers: { accept: "application/x-rows" } }, undefined, responseOverlay(declared));
   await dispatch(request, undefined, responseOverlay(load(document)));
   assert.deepEqual(sent, [null, "application/x-rows", "application/json"]);
+});
+
+test("only the read named as the result is sent the first request's Accept, whatever intake a read passes", async () => {
+  const { resultAccept } = await import("../dist/src/execution/wire.js");
+  const contract = { headerParameters: { members: [{ name: "Accept" }] } };
+  const reads = { status: { id: "status" }, result: { id: "result" } };
+  const intake = { download: () => false, final: () => false };
+  for (const [first, expected] of [[{ Accept: "application/x-rows", "x-other": "kept" }, "application/x-rows"], [{}, null]]) {
+    const sent = [];
+    const { dispatch } = setup({ fetch: async (url, init) => { sent.push([String(url), init.method, init.body, Object.fromEntries(init.headers)]); return Response.json({}); } });
+    const tracked = resultAccept(contract, { ...request, headers: first }, reads.result, dispatch);
+    for (const given of [undefined, intake]) {
+      for (const read of [reads.status, reads.result]) await tracked(request, undefined, given, read);
+    }
+    const headers = (accept) => ({ authorization: "Bearer token", ...(accept === null ? {} : { accept }) });
+    const wire = (accept) => [request.url, request.method, request.body, headers(accept)];
+    assert.deepEqual(sent, [wire("application/json"), wire(expected), wire("application/json"), wire(expected)]);
+  }
 });

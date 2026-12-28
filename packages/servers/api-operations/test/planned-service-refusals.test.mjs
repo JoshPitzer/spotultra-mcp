@@ -80,20 +80,26 @@ test("a plan given a refused value is refused with the input, the value and the 
 test("every recorded refusal is told together with the open questions, before anything else is answered", async () => {
   const runtime = await sharedRuntime();
   let told = 0;
+  let accepted = 0;
   for (const entry of runtime.catalog.list()) {
     const loaded = runtime.sources.operation(entry.id);
     const document = isLoaded(loaded) ? loaded.document : undefined;
-    for (const { member, values, correction } of document?.service_refusals ?? []) for (const value of values) {
+    for (const { member, values, correction, accepted_then_failed: failsLater } of document?.service_refusals ?? []) for (const value of values) {
       const ref = `g1/${member}`;
       const { error } = await plan(runtime, { goal: { operations: [entry.id] }, answers: { [ref]: { value } } }).then(() => ({}), (failure) => ({ error: failure }));
       assert.equal(error?.code, "answers_refused", `${entry.id} ${value}`);
       assert.ok(error.message.includes(`${ref}: `) && error.message.includes(correction.replace(/\.$/u, "")), error.message);
       const asked = document.members.some((input) => input.required && input.member.startsWith("path_parameters:"));
       assert.equal(error.details.reply.questions !== undefined, asked, entry.id);
+      if (failsLater) {
+        assert.doesNotMatch(error.message, /refuse|reject/iu);
+        accepted += 1;
+      }
       told += 1;
     }
   }
   assert.ok(told >= 59, String(told));
+  assert.ok(accepted > 0, String(accepted));
 });
 
 test("a run whose body holds a looked-up record gives the same correction and sends no write", async (t) => {

@@ -6,16 +6,21 @@ import { openingText } from "../../../shared/opening.js";
 import { dispositionFilename } from "../../disposition.js";
 import { watchBody } from "../../download.js";
 import { active, OperationExecutorError } from "../../errors.js";
+import { isXmlMediaType } from "../../media-type.js";
 import { executorConfig } from "../config.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
 import type { ResponseTarget } from "./target.js";
 
 const codes = executorConfig.codes;
-const { file_names: fileNames, text_files: textFiles, unreadable } = executorConfig.downloads;
-const named = [...fileNames, ...textFiles];
+const { file_names: fileNames, parsed_files: parsedFiles, unreadable, xml_filename: xmlFilename } = executorConfig.downloads;
+const named = [...fileNames, ...parsedFiles];
 
 function mediaTypeOf(response: LifecycleResponse): string {
   return "media_type" in response && typeof response.media_type === "string" && response.media_type ? response.media_type : shared.http.media_types.octet_stream;
+}
+
+function filenameOf(mediaType: string): string | undefined {
+  return isXmlMediaType(mediaType) ? xmlFilename : named.find((rule) => mediaType.includes(rule.marker))?.filename;
 }
 
 export async function write(parts: ExecutorParts, plan: SendPlan, response: LifecycleResponse, filenames: readonly string[], folder?: string, signal?: AbortSignal): Promise<DownloadedFile> {
@@ -45,8 +50,7 @@ export async function save(parts: ExecutorParts, plan: SendPlan, target: Respons
   const variant = target.contract.responseVariants.find((candidate) => candidate.status === target.status);
   const declared = variant?.privateArtifactOutput?.logicalFilename;
   const { response, filename: byOpening } = variant?.namesByOpening === undefined ? { response: received, filename: undefined } : await openingNamed(received, variant.namesByOpening, signal);
-  const mediaType = mediaTypeOf(response);
-  const filenames = [dispositionFilename(response.headers), declared, byOpening, named.find((rule) => mediaType.includes(rule.marker))?.filename].filter((name): name is string => typeof name === "string");
+  const filenames = [dispositionFilename(response.headers), declared, byOpening, filenameOf(mediaTypeOf(response))].filter((name): name is string => typeof name === "string");
   return write(parts, plan, response, filenames, undefined, signal);
 }
 

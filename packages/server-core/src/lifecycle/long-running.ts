@@ -2,7 +2,7 @@ import { isBinaryRoot } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { LongRunningPolicy, LifecycleInput, LifecycleResult } from "./types.js";
+import type { LongRunningPolicy, LifecycleInput, LifecycleResult, TrackingDispatch } from "./types.js";
 import { active, delay, pause } from "./timing.js";
 import { trackingUrl } from "./urls.js";
 import { failureCode, LifecycleError } from "./errors.js";
@@ -12,7 +12,8 @@ import { readPath } from "./paths.js";
 
 const { errors, stopReasons } = lifecycleConfig;
 
-interface LongRunningInput extends LifecycleInput {
+interface LongRunningInput extends Omit<LifecycleInput, "dispatch"> {
+  readonly dispatch: TrackingDispatch;
   readonly policy: LongRunningPolicy;
   readonly operation_id?: string;
   readonly defer_polling?: boolean;
@@ -103,7 +104,7 @@ export async function pollLongRunningOperation(input: LongRunningInput): Promise
       requests += 1;
     } catch { return result(outcomes.in_progress, stopReasons.poll_unavailable, false, false); }
     try {
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal);
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal, undefined, input.policy.status);
       polls += 1;
     } catch (error) { return result(outcomes.in_progress, stopReasons.poll_unavailable, false, false, { failed_poll: failureCode(error) }); }
     if (!input.policy.status_http_statuses.includes(response.status)) return result(outcomes.in_progress, stopReasons.poll_refused, false, false, { failed_poll: { response } });
@@ -126,7 +127,7 @@ export async function pollLongRunningOperation(input: LongRunningInput): Promise
       active(input.signal);
       const url = operationUrl(input, id, true);
       requests += 1;
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal, { download, final });
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal, { download, final }, input.policy.result);
     } catch (error) { return result(outcomes.succeeded_result_pending, stopReasons.result_unavailable, true, false, { retry_after_ms: 0, failed_poll: failureCode(error) }); }
     const observed = response.status;
     if (schemaStatus(observed) !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? outcomes.succeeded_result_pending : outcomes.succeeded_result_unavailable, stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });

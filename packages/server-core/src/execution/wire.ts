@@ -1,5 +1,5 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
-import type { LifecycleDispatch, LifecycleRequest, ResponseIntake } from "../lifecycle/index.js";
+import type { LifecycleDispatch, LifecycleRequest, ResponseIntake, TrackingDispatch, TrackingRead } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
 
 export interface ResponseOverlay extends ResponseIntake {
@@ -29,11 +29,11 @@ export function responseOverlay(contract: LoadedOperationContract): ResponseOver
   return { ...overlay, media_types: (status) => contract.responseVariants.find((v) => v.status === status)?.privateArtifactOutput?.allowedMediaTypes };
 }
 
-export function resultAccept(contract: LoadedOperationContract, first: LifecycleRequest, dispatch: LifecycleDispatch): LifecycleDispatch {
+export function resultAccept(contract: LoadedOperationContract, first: LifecycleRequest, result: TrackingRead, dispatch: LifecycleDispatch): TrackingDispatch {
   if (!declaresAccept(contract)) return dispatch;
   const accept = Object.fromEntries(Object.entries(first.headers).filter(([name]) => isAccept(name)));
-  return (request, signal, intake) => {
-    if (intake === undefined) return dispatch(request, signal);
+  return (request, signal, intake, read) => {
+    if (read !== result) return dispatch(request, signal, intake);
     const overlay: ResponseOverlay = { ...intake, accept_declared: true };
     return dispatch({ ...request, headers: { ...request.headers, ...accept } }, signal, overlay);
   };
