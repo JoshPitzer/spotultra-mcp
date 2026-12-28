@@ -246,7 +246,7 @@ test("every misnamed file is named at once, a path that another part of the defi
   const definition = { document: "item-definition", id: 1, parts: [{ path: "a/{strict}.x" }, { path: "b/{strict}/{free}" }, { path: "a/{free}" }, { path: "c/{strict}" }], placeholders: [{ name: "strict", pattern: "^[a-z]+$" }] };
   const api = withDefinition(real, linkOf(id).definition_ref, { [`${folder}/definition.json`]: definition });
   for (const path of ["a/ONE.x", "a/one.x", "b/one/ANY", "other/ONE", "c/more/ONE", "c/one"]) await plan(api, [id], sending([path]));
-  await assert.rejects(plan(api, [id], sending(["b/ONE/any", "c/one", "c/TWO"])), refusedFor(pathRef, ["b/ONE/any has the name ONE where its item definition has {strict}", "it must match \"^[a-z]+$\"; the file c/TWO has the name TWO"]));
+  await assert.rejects(plan(api, [id], sending(["b/ONE/any", "c/one", "c/TWO"])), refusedFor(pathRef, ["b/ONE/any has the name ONE where its item definition has {strict}", "it must match \"^[a-z]+$\"; the file c/TWO has the name TWO", "In tests Fabric refused files with such names or could not use them"]));
 });
 
 test("a wrong file name and a wrong format are refused in one reply", async (t) => {

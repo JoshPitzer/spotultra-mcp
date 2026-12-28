@@ -38,11 +38,12 @@ Inside `server-core`, folders depend only on folders earlier in this list (type-
 
 Inside `api-operations`, folders depend on `@spotultra/server-core` and only on folders earlier in this list:
 
-1. `planning/`: the offline planner that computes backward chains from the value sources, and the reader index that finds, for each identity list, the reads that can prove an ID the list does not return (settings in `config/planning/readers.json`). Its configuration is the one home of the argument names only `api-operations` reads (`config/planning/arguments.json`), which `runs/` and `server/` read from it; the corpus value-source member names the planner reads are server-core's `config/sources/keys.json`, exported as `KEYS`
-2. `runs/`: the chain runner, its matcher and its in-memory run and token store. A run's modes are answers, confirm, continue, discard, read, status and cancel; a run whose plan repeats the goal for each record is carried outside the client's call on `server-core`'s work registry; conditions on a set, on a read goal's own list and on a list read for each record all go through one matcher
-3. `composition/` and `runtime`: build the object graph from `server-core`'s assembly, the planning corpus and the runner
-4. `server/`: the MCP tool surface
-5. `index.ts`: public exports
+1. `protocol/`: the names of a run request's members (`config/protocol/runs.json`) and the closed-runtime error, shared by the folders after it
+2. `planning/`: the offline planner that computes backward chains from the value sources, and the reader index that finds, for each identity list, the reads that can prove an ID the list does not return (settings in `config/planning/readers.json`). Its configuration is the one home of the argument names only `api-operations` reads (`config/planning/arguments.json`), which `runs/` and `server/` read from it; the corpus value-source member names the planner reads are server-core's `config/sources/keys.json`, exported as `KEYS`
+3. `runs/`: the chain runner, its matcher and its in-memory run and token store. A run's modes are answers, confirm, continue, discard, read, status and cancel; a run whose plan repeats the goal for each record is carried outside the client's call on `server-core`'s work registry; conditions on a set, on a read goal's own list and on a list read for each record all go through one matcher
+4. `composition/` and `runtime`: build the object graph from `server-core`'s assembly, the planning corpus and the runner
+5. `server/`: the MCP tool surface
+6. `index.ts`: public exports
 
 Inside the CLI server (`packages/servers/cli`), folders depend on `@spotultra/server-core` and only on folders earlier in this list:
 
@@ -52,8 +53,9 @@ Inside the CLI server (`packages/servers/cli`), folders depend on `@spotultra/se
 4. `outcomes/`: `outcome.json` and the per-subject lock
 5. `work/`: starting a run, a step's entry, the work carried on in the server, the status tools and their hold, and the answer files
 6. `tools/`: each tool's work and its check after an interruption
-7. `runtime` and `server/`: the runtime and the MCP tool surface, with the descriptor composition imports
-8. `index.ts`: public exports
+7. `dispatch.ts`: routing a tool call to its work, or a status tool's call to the step it reports
+8. `runtime` and `server/`: the runtime and the MCP tool surface, with the descriptor composition imports
+9. `index.ts`: public exports
 
 Inside the query server (`packages/servers/query`), folders depend on `@spotultra/server-core` and only on folders earlier in this list:
 

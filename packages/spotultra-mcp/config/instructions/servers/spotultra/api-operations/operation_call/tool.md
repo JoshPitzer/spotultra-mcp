@@ -26,7 +26,7 @@ Required: `id` (except with `resume_token`); `input` when the operation has requ
 | `from_file` | A body value, or part of it, is in a file: write the value as in `input`, with `{"file":"<path>"}` in place of what the file holds. | `{"body:definition.parts":[{"path":"<part path>","payload":{"file":"<path>"},"payloadType":"InlineBase64"}]}` |
 | `select` | Only some fields. | `["id","displayName"]` |
 | `max_items` | List items in this reply (default: every item). | `50` |
-| `max_bytes` | Reply size (default: no limit). | `16384` |
+| `max_bytes` | Reply size (default: no limit, but a large file is not in the reply). | `16384` |
 | `match` | The one list record with an exact value. | `{"path":"response:value[].displayName","equals":"Sales"}` |
 | `wait_for_completion` | `false`: return at once instead of waiting for long-running work. | `false` |
 | `lro_operation_id` | Following a Fabric long-running operation: with the same `id`, no `input`. | `"<operation_id>"` |
@@ -40,7 +40,7 @@ A slot goes in only one of `input`, `from_result` or `from_file`.
 | Reply shows | Do |
 |---|---|
 | `outcome: completed` | Done. The body is in `response.data`; a file is at `download.path`, and a small JSON or text file, such as a log, is in both. |
-| A text file with `items.returned` 0 | Too large for the reply: find its lines with `operation_result` and `search`. |
+| A text file with `items.returned` 0 | The text is too large for a first reply, or larger than `max_bytes`. The whole file is at `download.path`. Find its lines with `operation_result` and `search`, or read all of it there: that tool has no size limit unless you set `max_bytes`. |
 | `items.total` > `items.returned`, or `truncated: true` | The rest is saved: read it with `operation_result` and the reply's `result`. Do not call the operation again. |
 | `outcome: in_progress` | Follow with `lro_operation_id` (reply has `operation_id`) or `resume_token` (reply has one). |
 | `outcome_uncertain: true` | The write may have taken effect. Read the current state before sending anything again. |

@@ -13,8 +13,7 @@
     "blank": {
       "source": "^[\\t\\n\\r ]+",
       "flags": "u"
-    },
-    "max_bytes": 4096
+    }
   },
   "true_text": "true",
   "false_text": "false"

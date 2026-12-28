@@ -2,7 +2,7 @@ import type { LifecycleResponse } from "../../../lifecycle/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
 import type { NameByOpening } from "../../../contracts/index.js";
 import { shared } from "../../../shared/config.js";
-import { openingRead, openingText } from "../../../shared/opening.js";
+import { openingText } from "../../../shared/opening.js";
 import { dispositionFilename } from "../../disposition.js";
 import { watchBody } from "../../download.js";
 import { active, OperationExecutorError } from "../../errors.js";
@@ -35,7 +35,7 @@ export async function write(parts: ExecutorParts, plan: SendPlan, response: Life
 async function openingNamed(response: LifecycleResponse, names: readonly NameByOpening[], signal?: AbortSignal): Promise<{ readonly response: LifecycleResponse; readonly filename?: string }> {
   if (!(response.body instanceof ReadableStream)) return { response };
   const longest = Math.max(...names.map((entry) => entry.opening.length));
-  const start = await opened(response, response.body, (bytes) => openingRead(bytes) || openingText(bytes).length >= longest, signal);
+  const start = await opened(response, response.body, (bytes) => openingText(bytes).length >= longest, signal);
   const text = start === undefined ? "" : openingText(start.opening);
   const filename = names.find((entry) => text.startsWith(entry.opening))?.filename;
   return { response: { ...response, body: start?.body ?? new Blob([]).stream() }, ...(filename === undefined ? {} : { filename }) };

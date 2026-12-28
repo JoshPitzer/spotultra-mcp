@@ -138,7 +138,7 @@ function returnedRecord(document: Readonly<Record<string, unknown>> | undefined)
   const data = response[sections.data] ?? null;
   const truncated = response[sections.truncated] === true;
   const file = document?.[sections.download] === undefined || data !== null && !truncated ? {} : { [sections.download]: json(document[sections.download]) };
-  const rest = document?.[sections.next_step] === undefined ? {} : { [sections.result]: json(document[sections.result]), [sections.items]: json(document[sections.items]), [sections.next_step]: json(document[sections.next_step]) };
+  const rest = document?.[sections.next_step] === undefined ? {} : { [sections.result]: json(document[sections.result]), [sections.items]: json(document[sections.items]), [sections.truncated]: json(document[sections.truncated]), [sections.next_step]: json(document[sections.next_step]) };
   const shown = { ...(data === null ? {} : { [sections.total]: limits.singular, [sections.records]: [data] }), ...(truncated ? { [sections.truncated]: true } : {}), ...file, ...rest };
   return Object.keys(shown).length ? shown : undefined;
 }

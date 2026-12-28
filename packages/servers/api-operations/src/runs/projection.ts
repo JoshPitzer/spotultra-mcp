@@ -81,7 +81,7 @@ function repeatedReads(run: RunView): RepeatedReads {
   })) } : stepSummary(summaries, steps.at(-1));
   const others = unasked(run, steps);
   const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
-  return { per, rows, ...(result === undefined ? {} : { result: { ...result, ...(empty.length ? { [sections.without_records]: empty.slice(0, limits.max_names).map((item) => item.name), ...(empty.length > limits.max_names ? { [sections.without_records_total]: empty.length } : {}) } : {}), ...(others.length ? { [sections.other_lists]: [...others] } : {}) } }) };
+  return { per, rows, ...(result === undefined ? {} : { result: { ...result, ...(empty.length ? { [sections.without_records]: empty.map((item) => item.name) } : {}), ...(others.length ? { [sections.other_lists]: [...others] } : {}) } }) };
 }
 
 export function multiStepGoal(run: RunView): boolean {

@@ -6,7 +6,7 @@ import { valueMeets } from "../../collection.js";
 import { savedText, type SavedDownloadReader } from "../../saved-json.js";
 import { executorConfig } from "../config.js";
 
-const { file_in_reply_max_bytes: fileInReplyMaxBytes, text_lines: lines } = executorConfig.downloads;
+const { text_lines: lines } = executorConfig.downloads;
 const offsetName = executorConfig.arguments.offset;
 
 export interface TextRequest {
@@ -83,8 +83,7 @@ export async function readLines(downloads: SavedDownloadReader, file: Downloaded
   return { data: search === undefined ? shown.join(lines.separator) : shown, total, matched, returned: shown.length, cut };
 }
 
-export async function receivedText(downloads: SavedDownloadReader, file: DownloadedFile, signal?: AbortSignal): Promise<{ readonly body: unknown; readonly lines: number }> {
-  const whole = file.bytes <= fileInReplyMaxBytes;
-  const page = await readLines(downloads, file, { offset: 0, maxItems: whole ? UNLIMITED : 0, maxBytes: UNLIMITED }, signal);
-  return { body: whole ? page.data : undefined, lines: page.total };
+export async function receivedText(downloads: SavedDownloadReader, file: DownloadedFile, shown: boolean, signal?: AbortSignal): Promise<{ readonly body: unknown; readonly lines: number }> {
+  const page = await readLines(downloads, file, { offset: 0, maxItems: shown ? UNLIMITED : 0, maxBytes: UNLIMITED }, signal);
+  return { body: shown ? page.data : undefined, lines: page.total };
 }

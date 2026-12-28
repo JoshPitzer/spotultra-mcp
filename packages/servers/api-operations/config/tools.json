@@ -599,7 +599,7 @@
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "description": "{\"max_bytes\":4096}, at start only: size cap for a single (non-list) goal response, 256 or more; default no limit. Raise it or leave it out when a response arrives cut short."
+            "description": "{\"max_bytes\":4096}, at start only: size cap for a single (non-list) goal response, 256 or more; default no limit, but a large text file is not in the reply: read it with operation_result. Raise it or leave it out when a response arrives cut short."
           },
           "start_token": {
             "type": "string",
@@ -873,7 +873,7 @@
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "description": "{\"max_bytes\":4096} caps the reply size, 256 or more, together with max_items; what does not fit is left out and truncated is true. Raise it, or read the rest with operation_result. Default: no limit."
+            "description": "{\"max_bytes\":4096} caps the reply size, 256 or more, together with max_items; what does not fit is left out and truncated is true. Raise it, or read the rest with operation_result. Default: no limit, but a large text file is not in the reply: read it with operation_result."
           },
           "match": {
             "type": "object",

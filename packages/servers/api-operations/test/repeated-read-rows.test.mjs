@@ -33,7 +33,7 @@ test("a read over more parents than the reply lists rows for gives a row to each
   const run = await settledRun(api, request, signal);
   assert.deepEqual([run.status, run.item_count, run.counts.records], ["completed", count, { completed: count }]);
   assert.deepEqual(itemRows(run).map((item) => [item.id, item.total, item.records.length]), holding.map((index) => [ids[index], 1, 1]));
-  assert.deepEqual(run.result, { step: "g1", total: 2, read_for: count, records_listed: 2, without_records: ids.map((_, index) => `Parent ${index + 1}`).filter((_, index) => !holding.includes(index)).slice(0, limits.max_names), without_records_total: count - holding.length });
+  assert.deepEqual(run.result, { step: "g1", total: 2, read_for: count, records_listed: 2, without_records: ids.map((_, index) => `Parent ${index + 1}`).filter((_, index) => !holding.includes(index)) });
   const every = await settledRun(api, { run_id: run.run_id, read: { items: true, limit: limits.read_max_limit } }, signal);
   assert.equal(every.total, count, "every parent, with or without records, is still read back by name");
 });

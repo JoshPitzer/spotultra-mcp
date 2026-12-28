@@ -29,7 +29,7 @@ Required: `result`. Filtering and paging work on list responses; for a single ob
 
 - `search`: each line that holds the text, as `{"offset", "text"}` in `response.data`.
 - To read around a line, send its `offset`, less a few lines, without `search`: the lines come as one text.
-- A long part comes in several replies: send `items.next_offset` as the next `offset`. Only `truncated: true` means that a line was cut, because it is larger than the reply: the whole line is in the file at `download.path` of the first reply.
+- Without `max_items` and `max_bytes`, one reply holds everything asked for, up to the whole file. With either, a long part comes in several replies: send `items.next_offset` as the next `offset`. Only `truncated: true` means that a line was cut, because it is larger than `max_bytes`: raise it or leave it out.
 
 ## Reply → next call
 

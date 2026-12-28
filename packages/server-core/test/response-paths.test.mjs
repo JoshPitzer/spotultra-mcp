@@ -71,7 +71,7 @@ test("names by opening are taken only beside a binary body, with unique openings
   const names = [{ opening: "<", filename: "report.rdl" }, { opening: "PK", filename: "report.pbix" }];
   assert.deepEqual(plain(load(binary(names)).responseVariants[0].namesByOpening), names);
   assert.ok(load(binary([{ opening: "<Report", filename: "a.b" }, names[0]])));
-  for (const wrong of [[], [names[0], names[0]], [{ opening: "", filename: "a.b" }], [{ opening: "<", filename: "../a" }], [{ opening: " <", filename: "a.b" }], [{ opening: "\r\n<", filename: "a.b" }], [{ opening: "\u00ef\u00bb\u00bf<", filename: "a.b" }], [{ opening: "\u20ac", filename: "a.b" }], [{ opening: "x".repeat(5000), filename: "a.b" }], [names[0], { opening: "<Report", filename: "a.b" }], [{ ...names[0], extra: 1 }]]) assert.throws(() => load(binary(wrong)), { message: "Operation contract is invalid" }, JSON.stringify(wrong));
+  for (const wrong of [[], [names[0], names[0]], [{ opening: "", filename: "a.b" }], [{ opening: "<", filename: "../a" }], [{ opening: " <", filename: "a.b" }], [{ opening: "\r\n<", filename: "a.b" }], [{ opening: "\u00ef\u00bb\u00bf<", filename: "a.b" }], [{ opening: "\u20ac", filename: "a.b" }], [names[0], { opening: "<Report", filename: "a.b" }], [{ ...names[0], extra: 1 }]]) assert.throws(() => load(binary(wrong)), { message: "Operation contract is invalid" }, JSON.stringify(wrong));
   assert.throws(() => load(document([{ ...variant(200, [member("id")]), names_by_opening: names }])), { message: "Operation contract is invalid" });
 });
 

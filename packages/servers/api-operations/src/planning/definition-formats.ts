@@ -70,7 +70,7 @@ export async function checkDefinitionNames(corpus: Pick<PlanningCorpus, "itemDef
   const stated = await statedFiles(corpus, registry, context);
   if (stated === undefined) return;
   const misnamed = stated.paths.map((path) => brokenNames(stated.definition, path)).filter((says) => says !== undefined);
-  if (misnamed.length) formInvalid(stated.ref, misnamed.join(errors.reasons.definition_name.between));
+  if (misnamed.length) formInvalid(stated.ref, misnamed.join(errors.reasons.definition_name.between) + errors.reasons.definition_name.outcome);
 }
 
 export async function checkDefinitionFormats(corpus: Pick<PlanningCorpus, "itemDefinition">, registry: Pick<PlanInputRegistry, "byRef" | "replace">, context: StepContext): Promise<void> {

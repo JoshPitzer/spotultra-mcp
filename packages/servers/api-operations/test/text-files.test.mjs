@@ -31,6 +31,7 @@ const cause = "Error: [TABLE_OR_VIEW_NOT_FOUND] sales";
 const noise = Array.from({ length: 3000 }, (_, index) => `${index} INFO scheduler: task finished in stage`);
 const causeAt = 1700;
 const large = noise.toSpliced(causeAt, 1, cause);
+const handleStep = (total) => new RegExp(`\\b${total} lines\\b.*download\\.path.*operation_result`, "u");
 
 async function service(t, body, type = mediaType, headers = {}) {
   const root = await mkdtemp(join(tmpdir(), "text-corpus-"));
@@ -84,17 +85,52 @@ test("a file whose contract names another extension or no name stays out of the 
   }
 });
 
-test("a large text file is not shown, and its lines are found and read through the handle without another request", async (t) => {
+test("a text file at the size limit is in the first reply, and one byte more is not", async (t) => {
+  const atLimit = "x".repeat(limit);
+  const { response, items, truncated, next_step: next } = await (await service(t, atLimit)).call(80);
+  assert.deepEqual([response.data, items, truncated, next], [atLimit, { total: 1, returned: 1 }, false, undefined]);
+  const over = await (await service(t, `${atLimit}x`)).call(80);
+  assert.deepEqual([over.response, over.items, over.truncated], [undefined, { total: 1, returned: 0 }, true]);
+});
+
+test("a large text file is not in the first reply whatever max_bytes is, and comes whole in one reply through the handle", async (t) => {
   const text = large.join("\n");
   assert.ok(Buffer.byteLength(text) > limit);
   const { call, read, calls } = await service(t, text);
-  const reply = await call(80);
-  assert.equal(reply.response, undefined);
-  assert.equal(reply.truncated, true);
-  assert.deepEqual(reply.items, { total: large.length, returned: 0 });
-  assert.match(reply.next_step, new RegExp(`${large.length} lines.*operation_result`, "u"));
-  assert.equal(await readFile(reply.download.path, "utf8"), text);
+  const sent = [{}, { max_bytes: limit * 10 }];
+  for (const options of sent) {
+    const reply = await call(80, options);
+    assert.equal(reply.response, undefined);
+    assert.equal(reply.truncated, true);
+    assert.deepEqual(reply.items, { total: large.length, returned: 0 });
+    assert.match(reply.next_step, handleStep(large.length));
+    assert.equal(await readFile(reply.download.path, "utf8"), text);
+    for (const asked of sent) {
+      const page = await read(reply.result, asked);
+      assert.equal(page.response.data, text);
+      assert.equal(page.truncated, false);
+      assert.deepEqual(page.items, { total: large.length, matched: large.length, offset: 0, returned: large.length });
+    }
+  }
+  assert.equal(calls.length, sent.length);
+});
 
+test("a small text file larger than max_bytes is not shown and is read through the handle", async (t) => {
+  const text = noise.slice(0, 100).join("\n");
+  assert.ok(Buffer.byteLength(text) <= limit);
+  const { call, read } = await service(t, text);
+  const reply = await call(80, { max_bytes: 1000 });
+  assert.equal(reply.response.data, null);
+  assert.equal(reply.truncated, true);
+  assert.deepEqual(reply.items, { total: 100, returned: 0 });
+  assert.match(reply.next_step, handleStep(100));
+  assert.equal(await readFile(reply.download.path, "utf8"), text);
+  assert.equal((await read(reply.result)).response.data, text);
+});
+
+test("the lines of a large text file are found and read through the handle without another request", async (t) => {
+  const { call, read, calls } = await service(t, large.join("\n"));
+  const reply = await call(80);
   const found = await read(reply.result, { search: "error: [" });
   assert.deepEqual(found.response.data, [{ offset: causeAt, text: cause }]);
   assert.deepEqual(found.items, { total: large.length, matched: 1, offset: 0, returned: 1 });
@@ -106,14 +142,14 @@ test("a large text file is not shown, and its lines are found and read through t
   assert.equal(calls.length, 1);
 });
 
-test("paging through a large text file returns every line once, each reply within the size", async (t) => {
+test("paging through a large text file returns every line once, each reply within max_bytes", async (t) => {
   const { call, read } = await service(t, large.join("\n"));
   const { result } = await call(80);
-  for (const options of [{}, { max_bytes: 3000 }, { search: "9" }, { search: "9", max_bytes: 1000 }]) {
+  for (const options of [{ max_bytes: 3000 }, { max_bytes: limit * 2 }, { search: "9", max_bytes: 1000 }]) {
     const seen = [];
     for (let offset = 0; offset !== undefined;) {
       const page = await read(result, { ...options, offset });
-      assert.ok(Buffer.byteLength(JSON.stringify(page.response)) <= (options.max_bytes ?? limit), JSON.stringify(page.items));
+      assert.ok(Buffer.byteLength(JSON.stringify(page.response)) <= options.max_bytes, JSON.stringify(page.items));
       assert.equal(page.truncated, false);
       seen.push(...typeof page.response.data === "string" ? page.response.data.split("\n") : page.response.data.map((line) => line.text));
       offset = page.items.next_offset;
@@ -122,29 +158,21 @@ test("paging through a large text file returns every line once, each reply withi
   }
 });
 
-test("a text larger than max_bytes is not shown and is read through the handle", async (t) => {
-  const text = noise.slice(0, 100).join("\n");
-  const { call, read } = await service(t, text);
-  const reply = await call(80, { max_bytes: 1000 });
-  assert.equal(reply.response.data, null);
-  assert.equal(reply.truncated, true);
-  assert.deepEqual(reply.items, { total: 100, returned: 0 });
-  assert.equal((await read(reply.result)).response.data, text);
-});
-
-test("a line larger than a reply is cut and marked, and the next line follows it", async (t) => {
+test("a line larger than max_bytes is cut and marked, the next line follows it, and without max_bytes it is whole", async (t) => {
   const long = "é\"".repeat(limit);
   const { call, read } = await service(t, `before\n${long}\nafter`);
   const { result } = await call(80);
-  assert.deepEqual((await read(result)).items, { total: 3, matched: 3, offset: 0, returned: 1, next_offset: 1 });
+  assert.deepEqual((await read(result, { max_bytes: limit })).items, { total: 3, matched: 3, offset: 0, returned: 1, next_offset: 1 });
   for (const options of [{ offset: 1 }, { search: long.slice(0, 10) }]) {
-    const cut = await read(result, options);
+    const cut = await read(result, { ...options, max_bytes: limit });
     const shown = options.search === undefined ? cut.response.data : cut.response.data[0].text;
     assert.equal(cut.truncated, true);
     assert.ok(shown.length > 0 && long.startsWith(shown));
     assert.ok(Buffer.byteLength(JSON.stringify(cut.response)) <= limit);
   }
   assert.equal((await read(result, { offset: 2 })).response.data, "after");
+  const whole = await read(result, { offset: 1, max_items: 1 });
+  assert.deepEqual([whole.response.data === long, whole.truncated], [true, false]);
 });
 
 test("response headers give way to the lines within max_bytes, and a reply with no room for a line returns none", async (t) => {
@@ -186,7 +214,7 @@ test("fields and conditions are refused for a text file", async (t) => {
   for (const options of [{ select: ["text"] }, { where: [{ path: "response:text", contains: "x" }] }]) assert.notEqual((await read(result, options)).error, undefined);
 });
 
-test("a planned run shows a small text file and gives the handle for a large one", async (t) => {
+test("a planned run shows a small text file, and gives the path and handle for one that is large or larger than max_bytes", async (t) => {
   const small = await service(t, `first\n${cause}`);
   const shown = await small.run([80]);
   assert.equal(shown.status, "completed", JSON.stringify(shown));
@@ -195,16 +223,22 @@ test("a planned run shows a small text file and gives the handle for a large one
   const both = await small.run([80, 82]);
   for (const step of ["g1", "g2"]) assert.deepEqual(both.goal_results[step], { total: 1, records: [`first\n${cause}`] });
 
-  const big = await service(t, large.join("\n"));
-  const single = (await big.run([80])).result;
-  const several = await big.run([80, 82, 81]);
-  assert.equal(several.status, "completed", JSON.stringify(several));
-  const { g1, g2, g3 } = several.goal_results;
-  for (const reply of [single, g1, g2]) {
-    assert.deepEqual(reply.items, { total: large.length, returned: 0 }, JSON.stringify(reply));
-    assert.match(reply.next_step, /operation_result/u);
-    assert.notEqual(reply.download.path, undefined);
-    assert.deepEqual((await big.read(reply.result, { search: cause })).response.data, [{ offset: causeAt, text: cause }]);
+  for (const [held, options] of [[large, {}], [large, { max_bytes: limit * 10 }], [[...noise.slice(0, 100), cause], { max_bytes: 1000 }]]) {
+    const text = held.join("\n");
+    const { run, read } = await service(t, text);
+    const single = (await run([80], options)).result;
+    const several = await run([80, 82, 81], options);
+    assert.equal(several.status, "completed", JSON.stringify(several));
+    const { g1, g2, g3 } = several.goal_results;
+    for (const reply of [single, g1, g2]) {
+      assert.deepEqual(reply.items, { total: held.length, returned: 0 }, JSON.stringify(reply));
+      assert.equal(reply.truncated, true);
+      assert.equal(reply.records, undefined);
+      assert.match(reply.next_step, handleStep(held.length));
+      assert.equal(await readFile(reply.download.path, "utf8"), text);
+      assert.deepEqual((await read(reply.result, { search: cause })).response.data, [{ offset: held.indexOf(cause), text: cause }]);
+      assert.equal((await read(reply.result)).response.data, text);
+    }
+    assert.deepEqual(Object.keys(g3), ["download"]);
   }
-  assert.deepEqual(Object.keys(g3), ["download"]);
 });

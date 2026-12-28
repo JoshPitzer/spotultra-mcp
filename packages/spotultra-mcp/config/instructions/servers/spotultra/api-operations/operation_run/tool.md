@@ -50,10 +50,10 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 
 - `result`: the goal's response; with `records`, the goal's records. A run over a set has counts in `result` and each record's outcome in `items`; `read {"step":"g1"}` returns every record with its parent.
 - `result.lists[ref]`: the lists you asked for, of an operation that returns several. `other_lists` rows `[ref, total]`: the rest, null where the service returned no such list; `read {"step":"<ref>"}` gives one without a new request.
-- `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. For a text file too large for the reply, here or in `result`: `next_step`, and the `result` handle to read its lines with `operation_result`. Page with `read {"step":"<step>","offset":<next_offset>}`.
+- `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. A large text file, such as a long log, or one larger than `max_bytes`, is not in the reply, here or in `result`: `download.path` is the whole file, and `operation_result` reads its lines with the `result` handle beside `next_step`. Page with `read {"step":"<step>","offset":<next_offset>}`.
 - `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
 - `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
 - `notes`: what to know about an operation of the goal, records the run left out or could not check, and values it converted: tell the person.
-- `result.without_records`: records that were read and returned nothing. When there are more than it names, `without_records_total` counts them all.
+- `result.without_records`: records that were read and returned nothing.
 - `withheld`: records nothing was sent for, with the reason: tell the person.
 - `follow_ups` rows `[step, operation]`: `read {"step":"<step>"}` gives each record's `result_read`; call `operation_call` with each.

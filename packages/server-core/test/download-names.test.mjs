@@ -101,23 +101,18 @@ for (const [what, chunks, namesByOpening, expected, headers = {}] of [
   });
 }
 
-test("a file of white space only is searched for an opening up to a bound, however it arrives, and is saved whole", async (t) => {
-  const { max_bytes: bound } = JSON.parse(await readFile(new URL("../config/shared/text.json", import.meta.url), "utf8")).opening;
+test("an opening is found after any amount of white space, and a file of white space only is saved whole under the default name", async (t) => {
   const target = { status: 200, contract: { responseVariants: [{ status: 200, namesByOpening: names }] } };
   const plan = { operation: { entry: { provider: "power-bi", reference_id: "7" } } };
-  for (const [size, expected] of [[bound - 1, "report.rdl"], [bound, "response.bin"]]) {
-    for (const step of [1, 7, size + 1]) {
+  const blank = " \r\n\t".repeat(5000);
+  for (const [content, expected] of [[`${blank}<Report/>`, "report.rdl"], [blank, "response.bin"]]) {
+    const whole = Buffer.from(content);
+    for (const step of [1021, whole.length]) {
       const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
       t.after(() => rm(root, { recursive: true, force: true }));
-      const whole = Buffer.from(`${" ".repeat(size)}<Report/>`);
-      let read = 0;
-      let readBeforeSaving;
-      const writer = createDownloadWriter(root);
-      const downloads = { ...writer, write: (...given) => { readBeforeSaving = read; return writer.write(...given); } };
-      const body = new ReadableStream({ pull(controller) { if (read >= whole.length) controller.close(); else { controller.enqueue(whole.subarray(read, read + step)); read += step; } } }, { highWaterMark: 0 });
-      const file = await save({ input: { downloads } }, plan, target, { status: 200, headers: {}, body, media_type: "application/octet-stream" });
-      assert.equal(file.filename, expected, `${size} ${step}`);
-      assert.ok(readBeforeSaving <= bound + step, `${readBeforeSaving}`);
+      const chunks = Array.from({ length: Math.ceil(whole.length / step) }, (_, index) => whole.subarray(index * step, (index + 1) * step));
+      const file = await save({ input: { downloads: createDownloadWriter(root) } }, plan, target, { status: 200, headers: {}, body: ReadableStream.from(chunks), media_type: "application/octet-stream" });
+      assert.equal(file.filename, expected, String(step));
       assert.deepEqual(await readFile(file.path), whole);
     }
   }
