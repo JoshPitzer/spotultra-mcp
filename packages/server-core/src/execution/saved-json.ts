@@ -12,9 +12,9 @@ export type SavedDownloadReader = Pick<OperationDownloadWriter, "read" | "chunks
 
 export type CollectionVisitor = (body: unknown, records: readonly unknown[]) => void;
 
-async function* decoded(downloads: SavedDownloadReader, file: DownloadedFile, signal?: AbortSignal) {
+export async function* savedText(downloads: SavedDownloadReader, file: DownloadedFile, fatal: boolean, signal?: AbortSignal): AsyncGenerator<string> {
   const chunks = downloads.chunks ? downloads.chunks(file, signal) : [await downloads.read(file)];
-  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
+  const decoder = new TextDecoder(shared.text.decoder_label, { fatal });
   const digest = runningDigest();
   for await (const chunk of chunks) {
     active(signal);
@@ -33,7 +33,7 @@ async function parse(downloads: SavedDownloadReader, file: DownloadedFile, colle
   let records: unknown[] | undefined;
   const tokens = parser.asStream({ streamValues: false });
   try {
-    await pipeline(decoded(downloads, file, signal), tokens, async (source: AsyncIterable<Token>) => {
+    await pipeline(savedText(downloads, file, true, signal), tokens, async (source: AsyncIterable<Token>) => {
       for await (const token of source) {
         document.consume(token);
         if (collection && token.name === executionConfig.downloads.start_array && document.depth === collection.members.length + 1

@@ -39,6 +39,7 @@ export const executorConfig = {
     file_in_reply_max_bytes: downloads.file_in_reply_max_bytes,
     file_names: downloads.file_names,
     text_files: downloads.text_files,
+    text_lines: downloads.text_lines,
     page_filename: downloads.page_filename,
     page_placeholder: downloads.page_placeholder,
     unreadable: downloads.unreadable,
@@ -57,6 +58,7 @@ export const executorConfig = {
   },
   results: {
     more: results.more,
+    more_lines: results.more_lines,
     next_request: results.next_request,
     placeholders: results.placeholders,
     precondition: results.precondition,

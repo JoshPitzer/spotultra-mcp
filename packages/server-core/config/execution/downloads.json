@@ -62,6 +62,11 @@
       "raw": false
     }
   ],
+  "text_lines": {
+    "extensions": [".txt"],
+    "separator": "\n",
+    "text": "text"
+  },
   "unreadable": {
     "empty": "The service declared an empty body where JSON was expected.",
     "lost": "The service declared a body, but none was received.",

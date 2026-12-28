@@ -987,7 +987,7 @@
     {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "{\"result\":\"<result>\",\"offset\":20} reads a response operation_call saved, without calling the API again: the next page, fewer fields, matching items or a count. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
+      "description": "{\"result\":\"<result>\",\"offset\":20} reads a response operation_call saved, without calling the API again: the next page, fewer fields, matching items or a count; in a text file, such as a log, the lines that hold a text. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -998,7 +998,7 @@
           "result": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "{\"result\":\"9e09…b193\"}: the result from the operation_call reply; the same value on every read of that response."
+            "description": "{\"result\":\"9e09…b193\"}: the result from the operation_call reply, or from an operation_run reply for a text file; the same value on every read of that response."
           },
           "select": {
             "type": "array",
@@ -1061,7 +1061,7 @@
           "search": {
             "type": "string",
             "minLength": 1,
-            "description": "{\"search\":\"finance\"} keeps items with that text in any field, any case. Combines with where."
+            "description": "{\"search\":\"finance\"} keeps items with that text in any field, any case. Combines with where. In a text file it finds the lines that hold the text, each with its offset."
           },
           "offset": {
             "type": "integer",

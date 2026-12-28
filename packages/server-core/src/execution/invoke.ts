@@ -14,6 +14,7 @@ import { fileValues, type FilePreparation } from "./executor/files.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
+import { describeStored } from "./executor/stored.js";
 import { createPager, finish, store } from "./executor/result.js";
 import { operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
 import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
@@ -108,7 +109,8 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     const stored = await store(local, plan, result, signal, pages);
     const body = stored.body;
     if (stored.file !== undefined && body === undefined && !binary) throw new OperationExecutorError(codes.api_response_invalid, { http_status: result.response.status, download: stored.file });
-    const document = options.project === undefined && !binary ? undefined : await finish(local, plan, status, result, context, signal, stored);
+    const finished = options.project === undefined && !binary ? undefined : await finish(local, plan, status, result, context, signal, stored);
+    const document = finished === undefined || stored.lines === undefined ? finished : await describeStored(local, result, stored, finished, context);
     const outcome = statusOf(result);
     const continuation: InvocationContinuation | undefined = outcome === statuses.in_progress && (result.operation_id !== undefined || result.tracking !== undefined)
       ? { composed, status, ...(result.operation_id === undefined ? {} : { operation_id: result.operation_id }), ...(result.tracking === undefined ? {} : { tracking: result.tracking }) }

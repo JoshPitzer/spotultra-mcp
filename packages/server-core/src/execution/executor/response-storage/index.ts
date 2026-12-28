@@ -6,6 +6,7 @@ import { executorConfig } from "../config.js";
 import { held, received, save, unreadableBody } from "./capture.js";
 import { inline } from "./saved.js";
 import type { ResponseTarget } from "./target.js";
+import { declaresText, receivedText } from "./text.js";
 
 export type { ResponseTarget } from "./target.js";
 
@@ -31,6 +32,7 @@ export interface StoredResponse {
   readonly file?: DownloadedFile;
   readonly pages?: readonly DownloadedFile[];
   readonly set_aside?: DownloadedFile;
+  readonly lines?: number;
   readonly body: unknown;
 }
 
@@ -48,6 +50,7 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   const binary = isBinaryResponse(target.contract, target.status);
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);
+  if (declaresText(target.contract.responseVariants.find((candidate) => candidate.status === target.status))) return { target, file, ...await receivedText(parts.input.downloads, file, signal) };
   if (binary) return { target, file, body: parsedInReply(file) ? await inline(parts, file, signal) : undefined };
   const body = await inline(parts, file, signal);
   if (body === undefined && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker))) throw unreadableBody(result.response, file);

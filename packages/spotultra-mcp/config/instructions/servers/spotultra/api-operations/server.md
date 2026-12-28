@@ -46,7 +46,7 @@ For a reply key or a form not described here, read the planner's instructions wi
 | `{"tool":"operation_run","arguments":{"goal":{…},"answers":{…}}}` | Run a plan; it stops for approval before any write. |
 | `{"tool":"operation_form","arguments":{"id":"GET /v1/workspaces/{}/reports"}}` | Get an operation's input keys for `operation_call`. |
 | `{"tool":"operation_call","arguments":{"id":"GET /v1/workspaces/{}/reports","input":{"path:workspaceId":"<workspace id>"}}}` | Send one request whose values, IDs included, you have. A write is sent at once: first show the person exactly what will change and get a clear yes. |
-| `{"tool":"operation_result","arguments":{"result":"<result handle>","offset":20}}` | Read more of a saved `operation_call` response, in the session that made it. |
+| `{"tool":"operation_result","arguments":{"result":"<result handle>","offset":20}}` | Read more of a saved `operation_call` response, or find lines in a text file such as a log, in the session that made it. |
 
 ## Tool parameters
 

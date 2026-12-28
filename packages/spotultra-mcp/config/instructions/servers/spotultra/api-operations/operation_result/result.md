@@ -1,4 +1,4 @@
-The `result` of an `operation_call` reply: the handle of that saved response.
+The `result` of an `operation_call` reply, or of an `operation_run` reply for a text file: the handle of that saved response.
 
 ```json
 {"result":"<result>","offset":20}
