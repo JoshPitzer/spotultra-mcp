@@ -1,4 +1,4 @@
-import { requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanInput } from "./types.js";
@@ -98,6 +98,10 @@ export function questionsView(questions: Plan["questions"]): JsonObject {
   return { ...forms.questions(questions), ...forms.toJson() };
 }
 
+export function operationNotes({ notes }: Pick<Plan, "notes">): readonly string[] {
+  return Object.entries(notes).map(([step, note]) => interleave(texts.operation_note, [step, note]));
+}
+
 export function planView(plan: Plan): JsonObject {
   const forms = new ReplyForms();
   const questions = forms.questions(plan.questions);
@@ -114,7 +118,7 @@ export function planView(plan: Plan): JsonObject {
     ...(Object.keys(plan.if_omitted).length ? { [names.if_omitted]: { ...plan.if_omitted } } : {}),
     ...(Object.keys(plan.refused).length ? { [names.refused]: { ...plan.refused } } : {}),
     ...(Object.keys(plan.by_job).length ? { [names.by_job]: { ...plan.by_job } } : {}),
-    ...(Object.keys(plan.notes).length ? { [names.notes]: { ...plan.notes } } : {}),
+    ...(Object.keys(plan.notes).length ? { [names.notes]: [...operationNotes(plan)] } : {}),
     ...(plan.exclusive.length ? { [names.at_most_one]: plan.exclusive.map((keys) => [...keys]) } : {}),
     ...readAsView(plan.inputs),
     ...uncheckedView(plan.inputs),

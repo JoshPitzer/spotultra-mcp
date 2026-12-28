@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner } from "./support/runtime.mjs";
+import { runsConfig } from "../dist/src/runs/config.js";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
-import { executionConfig } from "@spotultra/server-core";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
 import { signal, setup, continuePaused, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
@@ -14,7 +14,7 @@ import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, rep
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
-const refusedWrite = executionConfig.invoke.refused_write_message;
+const refusedWrite = runsConfig.texts.refused_write;
 const largeSet = 256;
 
 const move = moveAnswers();

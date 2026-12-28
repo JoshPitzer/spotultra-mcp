@@ -4,7 +4,7 @@ import { fieldTree } from "../shared/field-tree.js";
 import { type JsonObject, type JsonValue } from "../shared/json.js";
 import { requestsConfig } from "./config.js";
 import { fixedValueRefusal } from "./fixed-values.js";
-import { RequestCompositionError, type RequestViolation, type ResolvedDescriptor } from "./types.js";
+import { RequestCompositionError, type CollectedViolation, type RequestViolation, type ResolvedDescriptor } from "./types.js";
 
 const { codes, reply } = requestsConfig.violations;
 const typed: readonly string[] = [codes.wrong_type, codes.missing_required];
@@ -22,27 +22,27 @@ function guarded(descriptor: Described): boolean {
   return descriptor.sensitivity !== undefined || (descriptor as ResolvedDescriptor).credential_input !== undefined || (descriptor as RequestMember).credentialInput !== undefined;
 }
 
-export function violationOf(descriptor: Described, key: string, path: string, code: string, bound?: string): RequestViolation {
+export function violationOf(descriptor: Described, key: string, path: string, code: string, bound?: string): CollectedViolation {
   const takes = expected(descriptor, code, bound);
   return { key, path, code, ...(bound === undefined ? {} : { bound }), ...(takes === undefined ? {} : { expected: takes }), ...(guarded(descriptor) ? { guarded: true as const } : {}) };
 }
 
-export function bodyViolation(contract: LoadedOperationContract, key: string, path: string, code: string): RequestViolation {
+export function bodyViolation(contract: LoadedOperationContract, key: string, path: string, code: string): CollectedViolation {
   const descriptor = requestDescriptorAt(contract.body?.members ?? [], path);
   return descriptor === null ? { key, path, code } : violationOf(descriptor, key, path, code);
 }
 
-export function unknownMember(key: string, path: string, taken: readonly string[]): RequestViolation {
+export function unknownMember(key: string, path: string, taken: readonly string[]): CollectedViolation {
   return { key, path, code: codes.unknown_member, ...(taken.length === 0 ? {} : { expected: [...taken] }) };
 }
 
-export function fixedViolation(key: string, path: string, fixed: JsonValue, given: unknown): RequestViolation | undefined {
+export function fixedViolation(key: string, path: string, fixed: JsonValue, given: unknown): CollectedViolation | undefined {
   const says = fixedValueRefusal(fixed, given);
   return says === undefined ? undefined : { key, path, code: codes.fixed_value, says };
 }
 
-function settled(violations: readonly RequestViolation[]): readonly RequestViolation[] {
-  const entries = new Map<string, RequestViolation>();
+function settled(violations: readonly CollectedViolation[]): readonly CollectedViolation[] {
+  const entries = new Map<string, CollectedViolation>();
   for (const entry of violations) {
     const id = JSON.stringify([entry.key, entry.path, entry.code, entry.bound, entry.limit]);
     entries.set(id, { ...entries.get(id), ...entry });
@@ -50,7 +50,7 @@ function settled(violations: readonly RequestViolation[]): readonly RequestViola
   return [...entries].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(([, value]) => value);
 }
 
-export function composeRefused(violations: readonly RequestViolation[]): RequestCompositionError {
+export function composeRefused(violations: readonly CollectedViolation[]): RequestCompositionError {
   const lists = new Map<string, { readonly id: number; readonly entries: JsonValue }>();
   const listed = (entries: JsonValue): number => {
     const text = JSON.stringify(entries);

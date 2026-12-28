@@ -6,12 +6,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { executionConfig, loadOperationCorpus } from "@spotultra/server-core";
+import { loadOperationCorpus } from "@spotultra/server-core";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsServer } from "../dist/src/server/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { runsConfig } from "../dist/src/runs/config.js";
 import { corpusRuntime, json, sharedRuntime, signal } from "./support/corpus.mjs";
 import { withNote } from "./support/runtime.mjs";
 import { guid } from "./support/generate.mjs";
@@ -117,7 +118,7 @@ test("every note of the corpus is in the search by path, the form and the plan o
     const { items } = await operationHandlers.operation_search(api, { path });
     assert.equal(items.find((item) => item.id === id)?.note, note, id);
     assert.equal((await operationHandlers.operation_form(api, { id })).note, note, id);
-    assert.deepEqual((await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} })).notes, { g1: note }, id);
+    assert.deepEqual((await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} })).notes, [`g1: ${note}`], id);
   }
   t.diagnostic(`${noted.length} notes`);
 });
@@ -185,7 +186,7 @@ test("every current operation of the corpus is reached by its method and path, o
 });
 
 test("a refused write says that part of its target can have changed, in a call and in a run, by the same sentence", async (t) => {
-  const says = executionConfig.invoke.refused_write_message;
+  const says = runsConfig.texts.refused_write;
   assert.match(says, /can still have changed part of its target: read the current state/u);
   const listed = { workspaces: { id: guid(1), displayName: "Sales", type: "Workspace" }, notebooks: { id: guid(2), displayName: "Load", type: "Notebook", workspaceId: guid(1) } };
   const reads = { status: 200 };

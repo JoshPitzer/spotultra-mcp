@@ -8,7 +8,7 @@ import { fixedValues } from "./fixed-values.js";
 import { dataKeys, validateJsonValue } from "./json.js";
 import { composeRefused, fixedViolation, unknownMember, violationOf } from "./refusal.js";
 import { normalizeStructure } from "./structure.js";
-import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
+import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type CollectedViolation } from "./types.js";
 import { validateValue } from "./validation.js";
 
 const errors = requestsConfig.errors;
@@ -23,7 +23,7 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   const known = new Map(slots.map((slot) => [slot.key, slot]));
   const fixed = fixedValues(input.contract, slots);
   const open = slots.filter((slot) => !slot.server_owned).map((slot) => slot.key);
-  const violations: RequestViolation[] = [];
+  const violations: CollectedViolation[] = [];
   const binaryRoot = isBinaryBody(input.contract.body);
   for (const key of supplied) {
     const slot = known.get(key);

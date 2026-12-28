@@ -55,7 +55,7 @@ export interface RequestLimits {
   readonly display_max_text_bytes: number;
 }
 
-export interface RequestViolation {
+interface ViolationFacts {
   readonly key: string;
   readonly path: string;
   readonly code: string;
@@ -63,10 +63,17 @@ export interface RequestViolation {
   readonly actual?: number;
   readonly limit?: number;
   readonly says?: string;
-  readonly expected?: JsonValue;
-  readonly expected_list?: number;
-  readonly guarded?: true;
   readonly members?: readonly string[];
+}
+
+export interface CollectedViolation extends ViolationFacts {
+  readonly expected?: JsonValue;
+  readonly guarded?: true;
+}
+
+export interface RequestViolation extends ViolationFacts {
+  readonly expected?: Exclude<JsonValue, JsonValue[]>;
+  readonly expected_list?: number;
 }
 
 export class RequestCompositionError extends Error {

@@ -401,7 +401,7 @@ test("a plan shows the note of each goal operation and never that of a lookup", 
   assert.ok(result.steps.length > 1);
   assert.deepEqual(result.notes, { g1: "Know this of fabric/2." });
   const { planView } = await import("../dist/src/planning/index.js");
-  assert.deepEqual(planView(result).notes, { g1: "Know this of fabric/2." });
+  assert.deepEqual(planView(result).notes, ["g1: Know this of fabric/2."]);
   assert.equal(Object.hasOwn(planView(await plan(goal(["fabric/2"]), answers)), "notes"), false);
 });
 

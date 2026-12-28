@@ -1,16 +1,23 @@
-import type { ProjectedCandidate, ProjectionResult } from "./types.js";
+import type { OpenObjectFilter, ProjectedCandidate, ProjectionResult } from "./types.js";
 import { deepFreeze } from "./json.js";
 import { responsesConfig } from "./config.js";
 
 const { projection } = responsesConfig;
 
-export type ProjectionAttempt = ProjectionResult | { readonly candidate: ProjectedCandidate; readonly byteLength: number } | "over_budget";
+export type ProjectionAttempt = ProjectionResult | {
+  readonly candidate: ProjectedCandidate;
+  readonly byteLength: number;
+  readonly leftOutObjects: ReadonlyMap<unknown, number>;
+} | "over_budget";
 
-export function fitsBudget(outcome: ProjectionAttempt, maxBytes: number): boolean {
+const everyOpenObject: OpenObjectFilter = () => true;
+const noOpenObject: OpenObjectFilter = () => false;
+
+function fitsBudget(outcome: ProjectionAttempt, maxBytes: number): boolean {
   return outcome !== "over_budget" && (!("candidate" in outcome) || outcome.byteLength <= maxBytes);
 }
 
-export function bisect(first: number, last: number, goesUp: (middle: number) => boolean | undefined): void {
+function bisect(first: number, last: number, goesUp: (middle: number) => boolean | undefined): void {
   let low = first;
   let high = last;
   while (low <= high) {
@@ -22,15 +29,33 @@ export function bisect(first: number, last: number, goesUp: (middle: number) => 
   }
 }
 
+function searchOpenObjects(maxBytes: number, attempt: (keeps: OpenObjectFilter) => ProjectionAttempt, holdsOpenObject: () => boolean): ProjectionAttempt {
+  const whole = attempt(everyOpenObject);
+  if (fitsBudget(whole, maxBytes) || !holdsOpenObject()) return whole;
+  const bare = attempt(noOpenObject);
+  if (bare === "over_budget" || !("candidate" in bare) || !fitsBudget(bare, maxBytes)) return bare;
+  const largest = [...bare.leftOutObjects].sort(([, first], [, second]) => second - first).map(([value]) => value);
+  let best: ProjectionAttempt = bare;
+  bisect(1, largest.length - 1, (count) => {
+    const left = new Set(largest.slice(0, count));
+    const outcome = attempt((value) => !left.has(value));
+    if (!fitsBudget(outcome, maxBytes)) return true;
+    best = outcome;
+    return false;
+  });
+  return best;
+}
+
 export function searchProjectionBudget(
   maxItems: number,
   maxBytes: number,
-  attempt: (itemLimit: number) => ProjectionAttempt,
+  attempt: (itemLimit: number, keeps: OpenObjectFilter) => ProjectionAttempt,
+  holdsOpenObject: () => boolean,
   singleCollection: (candidate: ProjectedCandidate) => boolean,
   refuseTooLarge: (overBytes: number | undefined) => ProjectionResult,
   itemCeiling: () => number,
 ): ProjectionResult {
-  const first = attempt(maxItems);
+  const first = searchOpenObjects(maxBytes, (keeps) => attempt(maxItems, keeps), holdsOpenObject);
   if (first !== "over_budget" && !("candidate" in first)) {
     return first;
   }
@@ -47,7 +72,7 @@ export function searchProjectionBudget(
   let refusal: ProjectionResult | undefined;
   let best: ProjectedCandidate | undefined;
   bisect(0, Math.min(maxItems, itemCeiling()) - 1, (itemLimit) => {
-    const outcome = attempt(itemLimit);
+    const outcome = attempt(itemLimit, noOpenObject);
     if (outcome === "over_budget") return false;
     if (!("candidate" in outcome)) {
       refusal = outcome;

@@ -4,6 +4,7 @@ import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { plannedConditions } from "../runs/condition-sentences.js";
+import { runsConfig } from "../runs/config.js";
 import { operationChain } from "../planning/chain.js";
 import { compactItems } from "./compact.js";
 import { describeView } from "./describe-view.js";
@@ -58,7 +59,7 @@ function executorReply(reply: CapabilityExecution): JsonObject {
   return {
     ...fields,
     execution_metrics: { ...reply.metrics },
-    error: { code: reply.code, message: typeof message === "string" ? message : interleave(errors.refused.message, [executionConfig.invoke.refused_write_message]) },
+    error: { code: reply.code, message: typeof message === "string" ? message : interleave(errors.refused.message, [runsConfig.texts.refused_write]) },
   };
 }
 

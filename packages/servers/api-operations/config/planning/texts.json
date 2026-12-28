@@ -1,6 +1,11 @@
 {
   "next_run": "Send this goal with your answers to operation_run, not to operation_plan: it starts when nothing is open, and otherwise returns the open questions.",
   "selection_consumer_missing": "The selected records have no binding to a goal request. Specify which goal input should receive them.",
+  "operation_note": [
+    "",
+    ": ",
+    ""
+  ],
   "relationship_ask": [
     "Which records from ",
     " go with which records from ",

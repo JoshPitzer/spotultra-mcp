@@ -2,8 +2,8 @@ import { interleave, isOmittedValue, KEYS, type ItemDefinition, type JsonValue, 
 import type { PlanInputRegistry } from "./build-state.js";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { brokenNames, placedNames } from "./definition-paths.js";
-import { definitionMembers, leaves } from "./input-facts.js";
+import { statedFiles } from "./definition-files.js";
+import { placedNames } from "./definition-paths.js";
 import { formInvalid } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { PlanningCorpus } from "./types.js";
@@ -46,31 +46,6 @@ function apart(files: readonly BoundFile[]): readonly BoundFile[] {
 
 function fileText({ path, accepted }: BoundFile): string {
   return interleave(reasons.file, [path, accepted.join(texts.list_separator)]);
-}
-
-interface StatedFiles {
-  readonly definition: ItemDefinition;
-  readonly formatMember: string;
-  readonly ref: string;
-  readonly paths: readonly string[];
-}
-
-async function statedFiles(corpus: Pick<PlanningCorpus, "itemDefinition">, registry: Pick<PlanInputRegistry, "byRef">, { key, loaded: { document } }: StepContext): Promise<StatedFiles | undefined> {
-  const content = document[KEYS.content]?.find((entry) => entry[KEYS.definition_ref] !== undefined);
-  const id = content?.[KEYS.definition_ref];
-  if (content === undefined || id === undefined) return undefined;
-  const members = definitionMembers(content[KEYS.input]);
-  const paths = registry.byRef.get(ref(key, members.path));
-  if (paths?.binding?.kind !== bindings.value) return undefined;
-  const definition = await corpus.itemDefinition(id);
-  return "problem" in definition ? undefined : { definition, formatMember: members.format, ref: paths.ref, paths: leaves(paths.binding.value).map(String) };
-}
-
-export async function checkDefinitionNames(corpus: Pick<PlanningCorpus, "itemDefinition">, registry: Pick<PlanInputRegistry, "byRef">, context: StepContext): Promise<void> {
-  const stated = await statedFiles(corpus, registry, context);
-  if (stated === undefined) return;
-  const misnamed = stated.paths.map((path) => brokenNames(stated.definition, path)).filter((says) => says !== undefined);
-  if (misnamed.length) formInvalid(stated.ref, misnamed.join(errors.reasons.definition_name.between));
 }
 
 export async function checkDefinitionFormats(corpus: Pick<PlanningCorpus, "itemDefinition">, registry: Pick<PlanInputRegistry, "byRef" | "replace">, context: StepContext): Promise<void> {

@@ -6,7 +6,7 @@ import { requestsConfig } from "./config.js";
 import { dotted, place } from "./json.js";
 import { bodyViolation, fixedViolation, unknownMember, violationOf } from "./refusal.js";
 import { safeInput } from "./slots.js";
-import type { ComposeRequestInput, RequestEnum, RequestViolation } from "./types.js";
+import type { ComposeRequestInput, RequestEnum, CollectedViolation } from "./types.js";
 import { formatHolds } from "./validation.js";
 
 const { codes, bounds } = requestsConfig.violations;
@@ -54,7 +54,7 @@ function slotRead(values: Readonly<Record<string, unknown>>): ScopeRead {
   };
 }
 
-function outsideScope(contract: LoadedOperationContract, definition: DiscriminatorDefinition, scoped: ScopeRead, read: ScopeRead, violations: RequestViolation[]): void {
+function outsideScope(contract: LoadedOperationContract, definition: DiscriminatorDefinition, scoped: ScopeRead, read: ScopeRead, violations: CollectedViolation[]): void {
   for (const member of membersOutsideScope(contract.requestDiscriminators ?? [], definition, scoped)) {
     if (read(member).present) violations.push(unknownMember(address(LOCATIONS.body, member), member, []));
   }
@@ -78,7 +78,7 @@ function unlistedPermitted(document: RequestEnum | undefined, selected: unknown)
 
 const NO_MEMBERS: Pick<DiscriminatorBranch, "members" | "required" | "memberTypes"> = Object.freeze({ members: Object.freeze([]), required: Object.freeze([]) });
 
-function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown, read: (path: string) => { present: boolean; value: unknown }, named: (path: string) => string, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
+function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown, read: (path: string) => { present: boolean; value: unknown }, named: (path: string) => string, violations: CollectedViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
   const key = address(LOCATIONS.body, definition.path);
   const listed = definition.branches.find((entry) => entry.value === selected);
   const document = selectorEnum(contract, enums, definition);
@@ -140,7 +140,7 @@ function discriminatorRequired(contract: LoadedOperationContract, definition: Di
   return containerRequired(contract, parentOf(definition.path));
 }
 
-export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
+export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, violations: CollectedViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
   const definitions = contract.requestDiscriminators ?? [];
   const scoped = slotRead(values);
   const read: ScopeRead = (path) => readOwnDataValue(values, address(LOCATIONS.body, path));
@@ -161,7 +161,7 @@ export function deriveDirectDiscriminators(contract: LoadedOperationContract, en
   }
 }
 
-export function validateNestedDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, body: unknown, known: ReadonlySet<string>, violations: RequestViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
+export function validateNestedDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, body: unknown, known: ReadonlySet<string>, violations: CollectedViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
   const definitions = contract.requestDiscriminators ?? [];
   for (const definition of definitions) {
     const key = address(LOCATIONS.body, definition.path);
@@ -197,7 +197,7 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
   }
 }
 
-export function validateMemberGroups(contract: LoadedOperationContract, body: unknown, violations: RequestViolation[]): void {
+export function validateMemberGroups(contract: LoadedOperationContract, body: unknown, violations: CollectedViolation[]): void {
   for (const group of contract.memberGroups ?? []) {
     const leaves = group.members.map((member) => ({ member, leaf: member.split(MEMBER_SEPARATOR).at(-1)! }));
     const parents = containers(body, group.members[0]!);
@@ -211,7 +211,7 @@ export function validateMemberGroups(contract: LoadedOperationContract, body: un
   }
 }
 
-export function validateWrappers(contract: LoadedOperationContract, body: unknown, violations: RequestViolation[]): void {
+export function validateWrappers(contract: LoadedOperationContract, body: unknown, violations: CollectedViolation[]): void {
   for (const wrapper of contract.requiredWrappers ?? []) {
     const key = address(LOCATIONS.body, wrapper.path);
     const parents = containers(body, wrapper.path);

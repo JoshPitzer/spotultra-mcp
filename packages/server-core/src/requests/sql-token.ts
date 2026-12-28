@@ -4,7 +4,7 @@ import { LOCATIONS, MEMBER_SEPARATOR, address, indexPath, memberPath } from "../
 import type { SqlTokenFill } from "../shared/wire.js";
 import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
-import { RequestCompositionError, type RequestSlot, type RequestViolation } from "./types.js";
+import { RequestCompositionError, type RequestSlot, type CollectedViolation } from "./types.js";
 import { validateValue } from "./validation.js";
 
 const settings = requestsConfig.sql_token;
@@ -85,7 +85,7 @@ export function planSqlToken(contract: LoadedOperationContract, values: Record<s
         const stated = readOwnDataValue(values, setKey);
         if (stated.present && stated.value !== set.value) refuse(errors.sql_token_refused, setKey, set.member, codes.sql_token_condition);
         const slot = descriptorOf(slots, setKey);
-        const violations: RequestViolation[] = [];
+        const violations: CollectedViolation[] = [];
         if (slot === undefined) refuse(errors.sql_token_refused, setKey, set.member, codes.sql_token_condition);
         validateValue(set.value, slot.descriptor, setKey, set.member, violations);
         if (violations.length) refuse(errors.sql_token_refused, setKey, set.member, codes.sql_token_condition);

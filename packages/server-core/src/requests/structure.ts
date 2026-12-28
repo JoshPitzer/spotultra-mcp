@@ -4,12 +4,12 @@ import { MEMBER_SEPARATOR, indexPath, memberPath } from "../shared/addresses.js"
 import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
 import { unknownMember, violationOf } from "./refusal.js";
-import type { RequestViolation, ResolvedDescriptor, ResolvedMember } from "./types.js";
+import type { CollectedViolation, ResolvedDescriptor, ResolvedMember } from "./types.js";
 
 const codes = requestsConfig.violations.codes;
 const memberTypes = shared.contract.member_types;
 
-export function normalizeStructure(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): unknown {
+export function normalizeStructure(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: CollectedViolation[]): unknown {
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) return value;
   if (descriptor.type === memberTypes.array && descriptor.items && Array.isArray(value)) return value.map((entry, index) => normalizeStructure(entry, descriptor.items!, key, indexPath(path, index), violations));
   if (!descriptor.members || !isPlainJsonObject(value)) return value;
@@ -26,7 +26,7 @@ export function normalizeStructure(value: unknown, descriptor: ResolvedDescripto
   return output;
 }
 
-export function validateUnknownMembers(value: object, members: readonly ResolvedMember[], key: string, path: string, violations: RequestViolation[]): void {
+export function validateUnknownMembers(value: object, members: readonly ResolvedMember[], key: string, path: string, violations: CollectedViolation[]): void {
   const branches = new Map<string, ResolvedMember[]>();
   for (const member of members) {
     const [head, ...tail] = member.name.split(MEMBER_SEPARATOR);

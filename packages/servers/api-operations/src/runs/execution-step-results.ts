@@ -34,7 +34,7 @@ export class RunStepResults {
     const acted = outcome.status === invoked.accepted && located === undefined && reader === undefined ? this.acceptedReads.readOfRecord(goal.operation) : undefined;
     const reads = located !== undefined ? interleave(texts.accepted_read_at, [located.operation.id, located.operation.name, Object.entries(located.values).map(([name, value]) => interleave(texts.accepted_read_value, [name, value])).join(texts.list_separator)]) : reader !== undefined ? interleave(texts.accepted_read_from, [reader.id, reader.name]) : acted === undefined ? "" : interleave(texts.accepted_read_record, [acted.id, acted.name]);
     const refused = goal.effect === catalogConfig.effects.write && outcome.status === invoked.failed && outcome.error !== undefined;
-    const note = refused ? executionConfig.invoke.refused_write_message : outcome.status === invoked.uncertain ? texts.uncertain : outcome.status === invoked.accepted ? outcome.ended === true ? texts.accepted_ended : texts.accepted + reads : undefined;
+    const note = refused ? texts.refused_write : outcome.status === invoked.uncertain ? texts.uncertain : outcome.status === invoked.accepted ? outcome.ended === true ? texts.accepted_ended : texts.accepted + reads : undefined;
     const carried = this.run.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
     item.steps.set(goal.key, {
       outcome: outcome.status,

@@ -1,6 +1,6 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ProjectionAttempt } from "./budget-search.js";
-import type { OpenObjects, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
+import type { OpenObjectFilter, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
 import { BudgetExhausted } from "./errors.js";
 import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
@@ -8,9 +8,9 @@ import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
 import { UNLIMITED, validProjectionLimits } from "./budget.js";
 import { jsonBytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
-import { fitsBudget, searchProjectionBudget } from "./budget-search.js";
+import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
-import { everyOpenObject, holdsOpenObject, leaveOutLargest, noOpenObject } from "./open-objects.js";
+import { holdsOpenObject } from "./open-objects.js";
 import { normalizeProjectionRequest } from "./request.js";
 import { scanResponseMatch } from "./match-scan.js";
 import { validateResponseDiscriminators } from "./discriminators.js";
@@ -127,7 +127,7 @@ export function projectOperationResponse(
     }
   }
 
-  const attempt = (itemLimit: number, openObjects: OpenObjects): ProjectionAttempt => {
+  const attempt = (itemLimit: number, keepsOpenObject: OpenObjectFilter): ProjectionAttempt => {
     const ctx: ProjectionContext = {
       selected,
       withheld,
@@ -135,7 +135,8 @@ export function projectOperationResponse(
       maxItems: itemLimit,
       maxBytes,
       truncatedSeen: new Set<string>(),
-      openObjects,
+      keepsOpenObject,
+      leftOutObjects: new Map(),
       budget: { scalarBytes: 0 },
       enums,
       branchTypes,
@@ -167,19 +168,14 @@ export function projectOperationResponse(
       ...(matchMetadataResult === undefined ? {} : { match: matchMetadataResult }),
     };
     const byteLength = maxBytes === UNLIMITED ? 0 : jsonBytes(runtime.frame === undefined ? candidate : runtime.frame(candidate));
-    return { candidate, byteLength };
+    return { candidate, byteLength, leftOutObjects: ctx.leftOutObjects };
   };
-
-  const fits = (outcome: ProjectionAttempt): boolean => fitsBudget(outcome, maxBytes);
-  const whole = attempt(maxItems, everyOpenObject());
-  const without = noOpenObject();
-  const bare = fits(whole) || !holdsOpenObject(root) ? whole : attempt(maxItems, without);
-  const shown = bare !== whole && fits(bare) ? leaveOutLargest(without, (openObjects) => attempt(maxItems, openObjects), fits) ?? bare : bare;
 
   return searchProjectionBudget(
     maxItems,
     maxBytes,
-    (itemLimit) => itemLimit === maxItems ? shown : attempt(itemLimit, noOpenObject()),
+    attempt,
+    () => holdsOpenObject(root),
     (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
     (overBytes) => tooLarge(maxBytes, overBytes),
     () => largestArrayLength(rawResponse),

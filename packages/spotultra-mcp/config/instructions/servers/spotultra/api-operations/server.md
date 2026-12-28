@@ -20,7 +20,7 @@ Tables are `{"columns":[...],"rows":[...]}`. A ref is `g<N>/<member>`, N being t
 - `values[key]`: allowed values.
 - `written_lists` rows `[ref, members, optional, by_value, files, definition]`: lists you write yourself, such as a definition's `parts`. Answer the ref with `each`, and give each element every member except those under `optional`, where an entry that is no member, such as `a[]`, is a whole part, and those `by_value` `{member: {value: [members]}}` ties to another value. A member's own ref is `<ref>[].<member>`.
 - `definitions[definition]`: the files that item takes, complete unless its `status` is `unavailable`: don't look them up elsewhere. `parts`: the paths, with each `{name}` yours to fill by `placeholders`; one with `for_file_name_in` is sent for each plain file name in that setting, one with `definition.format` only when that input is one of these values: left out, it is filled in where your files need it. `contents[path]`: what a file holds, or each element of its list with `type` `array`; leave out settings you don't need. Where one plan both creates and updates, `on_create`, `on_update` and `required_on` say which of the two a rule holds for.
-- `notes[g<N>]`: what to know about that operation before it is sent. Tell the person where it bears on what they asked.
+- `notes`: what to know about operation `g<N>` before it is sent. Tell the person where it bears on what they asked.
 - `runnable: true`: nothing is open.
 
 ## Answers

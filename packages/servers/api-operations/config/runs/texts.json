@@ -94,6 +94,7 @@
   "sign_in_paused": "The run paused because the signed-in account could not be used for its next request (the sign-in may have expired). Nothing more was sent. Have the person sign in again (spotultra_status says how), then continue the run; nothing already sent is sent again.",
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
   "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
+  "refused_write": "A refused write can still have changed part of its target: read the current state before you tell the person that nothing changed.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
   "accepted_ended": "The service accepted the request, and the work it was about has ended. The state it ended in does not tell whether this request took effect, and nothing more is waited for. If the operation has a note, it says how to find out.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
@@ -254,11 +255,6 @@
   "unknown_status": "unknown",
   "list_separator": ", ",
   "unnamed": "(unnamed)",
-  "operation_note": [
-    "",
-    ": ",
-    ""
-  ],
   "step_item": [
     "",
     " for ",

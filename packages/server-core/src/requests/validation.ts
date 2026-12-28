@@ -8,7 +8,7 @@ import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
 import { violationOf } from "./refusal.js";
 import { validateUnknownMembers } from "./structure.js";
-import type { RequestViolation, ResolvedDescriptor, StandIn } from "./types.js";
+import type { CollectedViolation, ResolvedDescriptor, StandIn } from "./types.js";
 
 const { names: formats, patterns: sharedFormatPatterns, int32 } = shared.formats;
 const formatPatterns = requestsConfig.formats.patterns;
@@ -47,7 +47,7 @@ export function formatHolds(value: unknown, format: string, standIn?: StandIn): 
   return true;
 }
 
-function contentViolations(text: string, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): void {
+function contentViolations(text: string, descriptor: ResolvedDescriptor, key: string, path: string, violations: CollectedViolation[]): void {
   if (descriptor.pattern !== undefined) {
     try { if (!new RegExp(descriptor.pattern, requestsConfig.formats.contract_pattern_flags).test(text)) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.pattern)); }
     catch { violations.push({ key, path, code: codes.malformed_value }); }
@@ -55,7 +55,7 @@ function contentViolations(text: string, descriptor: ResolvedDescriptor, key: st
   if (descriptor.format && !formatMatches(text, descriptor.format)) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.format));
 }
 
-export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], standIns?: ReadonlyMap<string, StandIn>): void {
+export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: CollectedViolation[], standIns?: ReadonlyMap<string, StandIn>): void {
   if (descriptor.metadata_header && isPlainJsonObject(value)) {
     const seen = new Set<string>();
     for (const [name, text] of Object.entries(value)) {
