@@ -136,7 +136,9 @@ test("a definition that cannot be used is named as unavailable where it is taken
   assert.deepEqual((await plan(api, [other])).definitions, (await plan(real, [other])).definitions);
 });
 
-const named = (path) => path.replaceAll(/\{[^}]+\}/gu, "x");
+const candidates = ["name", "v10", "load.py", "tools.whl", "test set", "2nd set", "1.0.0"];
+const nameExample = (form) => { const fits = (text) => form === undefined || new RegExp(form, "u").test(text); return [candidates.find(fits), candidates.find((text) => !fits(text))]; };
+const named = (path, placeholders = []) => path.replaceAll(/\{[^}]+\}/gu, (whole) => nameExample(placeholders.find(({ name }) => `{${name}}` === whole)?.pattern)[0]);
 const formatRef = "g1/body:definition.format";
 const sending = (paths, format) => ({ "g1/body:definition.parts": { each: paths.map((path) => ({ path, payload: "e30=" })) }, ...(format === undefined ? {} : { [formatRef]: { value: format } }) });
 
@@ -144,12 +146,12 @@ test("a file is sent only with a format its entry gives it: a stated wrong one i
   const api = await corpusRuntime(t, fakeService([]));
   const seen = { taken: 0, refused: 0, filled: 0, unstated: 0 };
   for (const id of linked) {
-    const { parts } = definitionFile(linkOf(id).definition_ref, "definition.json");
+    const { parts, placeholders } = definitionFile(linkOf(id).definition_ref, "definition.json");
     const formats = [...new Set(parts.flatMap((part) => part.formats ?? []))];
     const omission = valueSourceOf(id).members.find((member) => `g1/${member.member}` === formatRef)?.if_omitted?.value;
     for (const part of parts.filter((entry) => entry.formats !== undefined)) for (const format of [undefined, ...formats, formats[0].toUpperCase()]) {
       const inForce = format ?? omission;
-      const path = named(part.path);
+      const path = named(part.path, placeholders);
       const attempt = plan(api, [id], sending([path], format));
       if (format === undefined && omission !== undefined && !part.formats.includes(omission)) {
         assert.deepEqual(rowsOf((await attempt).read_as), [{ ref: formatRef, value: part.formats[0], word: path }], id);
@@ -192,9 +194,10 @@ test("files that no format takes together are refused with their formats, whatev
   const api = await corpusRuntime(t, fakeService([]));
   let pairs = 0;
   for (const id of linked) {
-    const parts = definitionFile(linkOf(id).definition_ref, "definition.json").parts.filter((part) => part.formats !== undefined);
+    const { parts: described, placeholders } = definitionFile(linkOf(id).definition_ref, "definition.json");
+    const parts = described.filter((part) => part.formats !== undefined);
     for (const [at, first] of parts.entries()) for (const second of parts.slice(at + 1).filter((part) => !part.formats.some((name) => first.formats.includes(name)))) {
-      const paths = [named(first.path), named(second.path)];
+      const paths = [named(first.path, placeholders), named(second.path, placeholders)];
       for (const format of [undefined, first.formats[0], second.formats[0]]) {
         await assert.rejects(plan(api, [id], sending(paths, format)), refusedFor("g1/body:definition.parts[].path", [`${paths[0]} (${first.formats.join(", ")})`, `${paths[1]} (${second.formats.join(", ")})`]), `${id} ${paths} ${format}`);
       }
@@ -212,4 +215,47 @@ test("files that each share a format with every other but none with all are refu
   const api = withDefinition(real, linkOf(id).definition_ref, { [`${folder}/definition.json`]: { document: "item-definition", id: 1, parts } });
   await plan(api, [id], sending(["one", "free", "two"], "B"));
   await assert.rejects(plan(api, [id], sending(["one", "two", "free", "three"], "B")), refusedFor("g1/body:definition.parts[].path", ["one (A, B), two (B, C), three (C, A)"]));
+});
+
+const pathRef = "g1/body:definition.parts[].path";
+test("a file whose name breaks the rule its item definition gives for it is refused with the file, the name and the rule, and one that keeps it is not, for every rule and operation", async (t) => {
+  const api = await corpusRuntime(t, fakeService([]));
+  const seen = new Set();
+  for (const id of linked) {
+    const { parts, placeholders = [] } = definitionFile(linkOf(id).definition_ref, "definition.json");
+    for (const { name, pattern: form, refused_extensions: extensions = [] } of placeholders.filter((entry) => entry.pattern !== undefined)) {
+      const [kept, broken] = nameExample(form);
+      assert.notEqual(kept, undefined, form);
+      for (const part of parts.filter((entry) => entry.path.includes(`{${name}}`))) {
+        const path = (text) => named(part.path.replace(`{${name}}`, text), placeholders);
+        const send = (text) => plan(api, [id], sending([path(text)], part.formats?.[0]));
+        await send(kept);
+        if (broken !== undefined) await assert.rejects(send(broken), refusedFor(pathRef, [path(broken), broken, `{${name}}`, form]), `${id} ${path(broken)}`);
+        for (const extension of extensions) await assert.rejects(send(`tools${extension}`), refusedFor(pathRef, [path(`tools${extension}`), `must not end in ${extension}`]), id);
+        if (broken !== undefined) seen.add(`${id} ${name}`);
+      }
+    }
+  }
+  t.diagnostic([...seen].join(", "));
+  assert.ok(seen.size >= 10, String(seen.size));
+});
+
+test("every misnamed file is named at once, a path that another part of the definition takes is allowed, and so is one that no part describes", async (t) => {
+  const real = await corpusRuntime(t, fakeService([]));
+  const id = linked[0];
+  const definition = { document: "item-definition", id: 1, parts: [{ path: "a/{strict}.x" }, { path: "b/{strict}/{free}" }, { path: "a/{free}" }, { path: "c/{strict}" }], placeholders: [{ name: "strict", pattern: "^[a-z]+$" }] };
+  const api = withDefinition(real, linkOf(id).definition_ref, { [`${folder}/definition.json`]: definition });
+  for (const path of ["a/ONE.x", "a/one.x", "b/one/ANY", "other/ONE", "c/more/ONE", "c/one"]) await plan(api, [id], sending([path]));
+  await assert.rejects(plan(api, [id], sending(["b/ONE/any", "c/one", "c/TWO"])), refusedFor(pathRef, ["b/ONE/any has the name ONE where its item definition has {strict}", "it must match \"^[a-z]+$\"; the file c/TWO has the name TWO"]));
+});
+
+test("a wrong file name and a wrong format are refused in one reply", async (t) => {
+  const real = await corpusRuntime(t, fakeService([]));
+  const id = linked.find((operation) => definitionFile(linkOf(operation).definition_ref, "definition.json").parts.some((part) => part.formats !== undefined));
+  const definition = { document: "item-definition", id: 1, parts: [{ path: "a/{strict}", formats: ["A"] }], placeholders: [{ name: "strict", pattern: "^[a-z]+$" }] };
+  const api = withDefinition(real, linkOf(id).definition_ref, { [`${folder}/definition.json`]: definition });
+  await assert.rejects(plan(api, [id], sending(["a/ONE"], "B")), (error) => {
+    for (const text of ["a/ONE has the name ONE", "a/ONE goes only with the format A, not with B"]) assert.ok(JSON.stringify([error.message, error.details]).includes(text), JSON.stringify([error.message, error.details]));
+    return error.code === "answers_refused";
+  });
 });

@@ -64,7 +64,10 @@ function optionalRows(plan: Pick<Plan, "optional" | "unopened" | "questions">): 
 }
 
 export function readAsView(inputs: readonly PlanInput[]): JsonObject {
-  const entries = inputs.flatMap((input) => input.mapped_from === undefined || input.binding?.kind !== bindings.value ? [] : [{ [names.ref]: input.ref, [names.value]: input.shown_as ?? input.binding.value, [names.word]: input.mapped_from }]);
+  const entries = inputs.flatMap((input) => {
+    const value = input.shown_as ?? (input.binding?.kind === bindings.value ? input.binding.value : undefined);
+    return input.mapped_from === undefined || value === undefined ? [] : [{ [names.ref]: input.ref, [names.value]: value, [names.word]: input.mapped_from }];
+  });
   return tableOf(names.read_as, entries, columns.read_as);
 }
 
@@ -111,6 +114,7 @@ export function planView(plan: Plan): JsonObject {
     ...(Object.keys(plan.if_omitted).length ? { [names.if_omitted]: { ...plan.if_omitted } } : {}),
     ...(Object.keys(plan.refused).length ? { [names.refused]: { ...plan.refused } } : {}),
     ...(Object.keys(plan.by_job).length ? { [names.by_job]: { ...plan.by_job } } : {}),
+    ...(Object.keys(plan.notes).length ? { [names.notes]: { ...plan.notes } } : {}),
     ...(plan.exclusive.length ? { [names.at_most_one]: plan.exclusive.map((keys) => [...keys]) } : {}),
     ...readAsView(plan.inputs),
     ...uncheckedView(plan.inputs),

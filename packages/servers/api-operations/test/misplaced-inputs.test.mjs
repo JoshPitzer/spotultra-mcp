@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
-import { rowsOf } from "./support/plan-groups.mjs";
+import { branchMembersOf, formOf, rowsOf } from "./support/plan-groups.mjs";
 import { refusedAs } from "./support/refusals.mjs";
 
 const planWith = async (id, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [id] }, answers });
@@ -120,6 +120,63 @@ test("a name with a stated form is asked for with its greatest length", async ()
     const contract = await (await sharedRuntime()).planning.form(id);
     assert.equal(contract.violations("body:displayName", "a".repeat(longest + 1))[0].bound, "max_length");
   }
+});
+
+test("every text the contract limits is on offer with its greatest length, also a required one beside the branch it belongs to", async () => {
+  const api = await sharedRuntime();
+  const counts = { shown: 0, in_branch: 0, after_branch: 0 };
+  for (const id of liveOperations) {
+    const contract = await api.planning.form(id);
+    const limited = valueSourceOf(id).members.filter((member) => member.kind === "person" && contract.taken(member.member)?.max_length !== undefined);
+    if (limited.length === 0) continue;
+    const bare = await planWith(id);
+    for (const { member } of limited) {
+      const ref = `g1/${member}`;
+      const longest = contract.taken(member).max_length;
+      const choice = valueSourceOf(id).choices?.find(({ branches }) => branches.some((branch) => branch.members.includes(member)));
+      const listed = choice === undefined ? undefined : branchMembersOf(bare, `g1/choice:${choice.at}`).find((entry) => entry.ref === ref);
+      if (listed?.optional === false) { assert.equal(bare.forms[listed.form]?.max_length, longest, `${id} ${member}`); counts.in_branch += 1; }
+      const shown = formOf(bare, ref);
+      if (shown !== undefined) { assert.equal(shown.max_length, longest, `${id} ${member}`); counts.shown += 1; continue; }
+      const { name, value } = choice.branches.find((branch) => branch.members.includes(member));
+      const opened = await planWith(id, { [`g1/choice:${choice.at}`]: { branch: listed?.branch ?? name ?? value } });
+      assert.equal(formOf(opened, ref)?.max_length, longest, `${id} ${member}`);
+      counts.after_branch += 1;
+    }
+  }
+  assert.ok(counts.shown >= 45 && counts.in_branch >= 3 && counts.after_branch >= 1, JSON.stringify(counts));
+});
+
+test("a branch shows the values of each member it requires from a fixed list, beside the branch and before it is chosen", async () => {
+  let shown = 0;
+  for (const id of liveOperations) {
+    const { members, choices = [] } = valueSourceOf(id);
+    const listed = choices.flatMap(({ at, branches }) => branches.flatMap((branch) => branch.required.map((member) => ({ at, member })))).filter(({ member }) => members.find((entry) => entry.member === member)?.kind === "fixed_values");
+    if (listed.length === 0) continue;
+    const bare = await planWith(id);
+    for (const { at, member } of listed) {
+      const entry = branchMembersOf(bare, `g1/choice:${at}`).find((row) => row.ref === `g1/${member}` && !row.optional);
+      if (entry === undefined) continue;
+      if (members.find((held) => held.member === member).source.fixed_value !== undefined) continue;
+      assert.ok(Array.isArray(bare.values[bare.forms[entry.form]?.values]), `${id} ${member}`);
+      shown += 1;
+    }
+  }
+  assert.ok(shown >= 30, String(shown));
+});
+
+test("the plan shows a schedule's parameters in the form its job type takes", async () => {
+  const api = await sharedRuntime();
+  const { run_parameters: run } = await api.planning.form("fabric/370");
+  const { parameters: _parameters, ...inputs } = run.inputs;
+  const planning = { ...api.planning, form: async (id) => ({ ...await api.planning.form(id), ...(id === "fabric/372" ? { run_parameters: { ...run, inputs } } : {}) }) };
+  const planned = async (answers) => operationHandlers.operation_plan({ ...api, planning }, { goal: { operations: ["fabric/372"] }, answers });
+  assert.deepEqual((await planned({})).by_job, { "g1/body:executionData": { RunNotebook: run.forms.RunNotebook, Pipeline: run.forms.Pipeline } });
+  assert.deepEqual((await planned({ "g1/path_parameters:jobType": { value: "Pipeline" } })).by_job, { "g1/body:executionData": { Pipeline: run.forms.Pipeline } });
+});
+
+test("a list whose members are looked up says in its refusal how it is answered", async () => {
+  await assert.rejects(planWith("fabric/223", { "g1/body:executionData.parameters": { each: [{ parameterName: "Region", value: "west" }] } }), /answered member by member, as <list>\[\]\.<member>: with each for the records/u);
 });
 
 test("only a full or half hour is taken where the source allows no other", async () => {

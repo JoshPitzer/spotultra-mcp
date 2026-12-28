@@ -158,7 +158,7 @@ function matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObjec
   return { [refs.replies.match_also]: by };
 }
 
-function ruleAllows(member: string, rules: RecordRules | undefined): (value: JsonValue) => boolean {
+export function ruleAllows(member: string, rules: RecordRules | undefined): (value: JsonValue) => boolean {
   const ruled = (list: readonly RecordRequirement[] | undefined) => (list ?? []).filter((rule) => rule[KEYS.member] === member).map((rule) => rule[KEYS.values].map(String));
   const requires = ruled(rules?.[KEYS.requires]);
   const excludes = ruled(rules?.[KEYS.excludes]);

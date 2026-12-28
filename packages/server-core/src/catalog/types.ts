@@ -31,6 +31,7 @@ export interface CatalogEntry {
   readonly fixed_query: Readonly<Record<string, FixedQueryValue>>;
   readonly selector?: JsonObject;
   readonly summary: string;
+  readonly note?: string;
   readonly documents: Readonly<Record<string, string>>;
   readonly retired?: RetiredView;
   readonly deprecated?: DeprecatedView;

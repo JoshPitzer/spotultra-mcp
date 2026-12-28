@@ -1,5 +1,5 @@
 import { listLabel, matchNames, namesRecord, selectSpec } from "./identity-inputs.js";
-import { checkStated, checkStatedItems, inputLabel, personQuestion, type PersonPrompt } from "./input-forms.js";
+import { checkStated, checkStatedItems, inputLabel, longestText, personQuestion, type PersonPrompt } from "./input-forms.js";
 import { elementStep, lookupListRef, pooledRef, poolSteps, ref, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type IdentitySource, type JsonObject, type ValueMember } from "@spotultra/server-core";
@@ -207,7 +207,7 @@ export class LookupBindings {
 
   async answerForms(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<MemberForms | undefined> {
     const lookup = member[KEYS.lookup];
-    if (lookup === undefined) return undefined;
+    if (lookup === undefined) return Object.keys(longestText(context.form, member[KEYS.member])).length ? memberForms(personQuestion(context, member)) : undefined;
     const key = ref(context.key, member[KEYS.member]);
     const levels = elementLevels(context, member);
     const found = await this.ports.sources.resolve(context, member, lookup, known, levels === 0 ? [] : firstAt(levels));

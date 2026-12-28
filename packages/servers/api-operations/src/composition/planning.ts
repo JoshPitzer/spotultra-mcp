@@ -69,6 +69,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
         ...(entry.long_running && catalog.longRunning ? { lifecycle_sha256: catalog.longRunning.sha256 } : {}),
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
         ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated.message }),
+        ...(entry.note === undefined ? {} : { note: entry.note }),
       };
     },
     valueSource: (id: string) => layer.operation(id),

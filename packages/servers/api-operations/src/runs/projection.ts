@@ -23,11 +23,16 @@ function nothingRead(run: RunView, steps: readonly PlanStep[], item: RunItemView
     && steps.filter((step) => appliesToItem(step, item)).flatMap(listKeys).every((key) => { const list = heldList(run, item, key); return list?.returned === true && list.complete && list.records.length === 0; });
 }
 
-function shownItems(run: RunView, steps: readonly PlanStep[]): readonly RunItemView[] {
+interface ShownItems {
+  readonly rows: readonly RunItemView[];
+  readonly empty: readonly RunItemView[];
+}
+
+function shownItems(run: RunView, steps: readonly PlanStep[]): ShownItems {
   const items = run.items ?? [];
   const reached = items.filter((item) => !unreachedRead(run, item));
-  const told = steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? reached : reached.filter((item) => !nothingRead(run, steps, item));
-  return told.slice(0, limits.max_names);
+  const empty = new Set(steps.length === 0 || run.recordRun !== undefined || !readOnly(run) ? [] : reached.filter((item) => nothingRead(run, steps, item)));
+  return { rows: reached.filter((item) => !empty.has(item)).slice(0, limits.max_names), empty: [...empty] };
 }
 
 function unasked(run: RunView, steps: readonly PlanStep[]): readonly string[] {
@@ -50,7 +55,7 @@ function repeatedReads(run: RunView): RepeatedReads {
   const read = new Map<RunItemView, JsonObject[]>();
   const summaries = new Map<string, JsonObject>();
   const steps = repeatedSteps(run);
-  const rows = shownItems(run, steps);
+  const { rows, empty } = shownItems(run, steps);
   const row = new Set(rows);
   for (const key of steps.flatMap(listKeys)) {
     const asked = run.projection[argumentNames.max_items];
@@ -76,7 +81,7 @@ function repeatedReads(run: RunView): RepeatedReads {
   })) } : stepSummary(summaries, steps.at(-1));
   const others = unasked(run, steps);
   const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
-  return { per, rows, ...(result === undefined ? {} : { result: { ...result, ...(others.length ? { [sections.other_lists]: [...others] } : {}) } }) };
+  return { per, rows, ...(result === undefined ? {} : { result: { ...result, ...(empty.length ? { [sections.without_records]: empty.slice(0, limits.max_names).map((item) => item.name), ...(empty.length > limits.max_names ? { [sections.without_records_total]: empty.length } : {}) } : {}), ...(others.length ? { [sections.other_lists]: [...others] } : {}) } }) };
 }
 
 export function multiStepGoal(run: RunView): boolean {

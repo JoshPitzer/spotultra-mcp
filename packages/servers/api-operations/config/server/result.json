@@ -9,7 +9,7 @@
   },
   "reply": "reply",
   "summary": {
-    "fields": ["id", "operation", "method", "path", "effect", "domain", "area", "by_name", "selector"],
+    "fields": ["id", "operation", "method", "path", "effect", "domain", "area", "by_name", "selector", "note"],
     "trimmed": { "retired": ["replaced_by", "message"] }
   }
 }

@@ -364,6 +364,47 @@ test("a value an earlier goal operation returns is handed over, with its state w
   assert.equal(handle.binding.state.operation, "power-bi/31");
 });
 
+test("an ID several earlier steps return is a question that names them, and the step answered hands it over", async () => {
+  const workspace = { match: { displayName: "ABC" } };
+  const answers = { "g1/path_parameters:workspaceId": workspace, "g1/body:displayName": { value: "One" }, "g2/path_parameters:workspaceId": workspace, "g2/body:displayName": { value: "Two" }, "g3/path_parameters:workspaceId": workspace };
+  const asked = await plan(goal(["fabric/23", "fabric/23", "fabric/24"]), answers);
+  const item = "g3/path_parameters:itemId";
+  assert.deepEqual([asked.blocked, asked.questions.map((question) => question.ref)], [[], [item]]);
+  const [question] = asked.questions;
+  assert.deepEqual(question.answer_forms.returned, [{ step: "g1", member: "id" }, { step: "g2", member: "id" }]);
+  assert.deepEqual(question.answer_forms.match, ["displayName"]);
+  assert.match(question.note, /g1, g2/u);
+  const settled = await plan(goal(["fabric/23", "fabric/23", "fabric/24"]), { ...answers, [item]: { returned: { step: "g2", member: "id" } } });
+  assert.equal(settled.runnable, true);
+  assert.deepEqual(input(settled, item).binding, { kind: "hand_over", step: "g2", returns: "response:id" });
+});
+
+test("a handle several earlier steps return is a question that names them, and the step answered hands it over as a single one does", async () => {
+  const operations = ["power-bi/32", "power-bi/34", "power-bi/32", "power-bi/34"];
+  const answers = Object.fromEntries(["g2", "g4"].flatMap((step) => [[`${step}/path_parameters:groupId`, { match: { name: "ABC" } }], [`${step}/path_parameters:reportId`, { match: { name: "Sales" } }]]));
+  const handle = "g4/path_parameters:exportId";
+  const asked = await plan(goal(operations), answers);
+  assert.deepEqual(asked.blocked, []);
+  assert.equal(input(asked, "g2/path_parameters:exportId").binding.step, "g1");
+  assert.deepEqual(asked.questions.find((question) => question.ref === handle).answer_forms, { returned: [{ step: "g1", member: "id" }, { step: "g3", member: "id" }] });
+  const settled = await plan(goal(operations), { ...answers, [handle]: { returned: { step: "g3", member: "id" } } });
+  assert.equal(settled.runnable, true);
+  const { state, step } = input(settled, handle).binding;
+  assert.deepEqual([step, state.operation], ["g3", "power-bi/33"]);
+});
+
+test("a plan shows the note of each goal operation and never that of a lookup", async () => {
+  const base = planningCorpus();
+  const noted = { ...base, operation: (id) => ({ ...base.operation(id), note: `Know this of ${id}.` }) };
+  const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
+  const result = await buildPlan(noted, parsePlanRequest({ goal: goal(["fabric/2"]), answers }));
+  assert.ok(result.steps.length > 1);
+  assert.deepEqual(result.notes, { g1: "Know this of fabric/2." });
+  const { planView } = await import("../dist/src/planning/index.js");
+  assert.deepEqual(planView(result).notes, { g1: "Know this of fabric/2." });
+  assert.equal(Object.hasOwn(planView(await plan(goal(["fabric/2"]), answers)), "notes"), false);
+});
+
 test("a handle's producer is called on the resources its consumer names, so the person is asked once", async () => {
   const open = await plan(goal(["power-bi/32", "power-bi/34"]));
   assert.deepEqual(open.questions.map((question) => question.ref).sort(), ["g2/path_parameters:groupId", "g2/path_parameters:reportId"]);
@@ -792,7 +833,7 @@ test("a text condition stated as contains, starts_with or ends_with gives one ru
 test("a fragment refuses any other object, and a condition that is not text or is an exact value takes none", async () => {
   const form = (pattern) => (error) => error.code === "answers_refused" && pattern.test(error.message);
   for (const entry of [{ matches: "Test" }, { starts_with: "Test", ends_with: "Test" }, { contains: "" }, { contains: "  " }, { contains: 5 }, { contains: ["Test"] }, { contains: { contains: "Test" } }, { contains: "Test", or_absent: true }, {}]) {
-    await assert.rejects(workspaceSet({ displayName: entry }), form(/no wildcards or patterns\. This condition takes: starts_with, ends_with, contains/u), JSON.stringify(entry));
+    await assert.rejects(workspaceSet({ displayName: entry }), form(/An exact match is \{"<member>": "<text>"\}\. There are no wildcards or patterns\. This condition takes: starts_with, ends_with, contains/u), JSON.stringify(entry));
   }
   await assert.rejects(itemSet({ type: { contains: "Report" } }), form(/one value, or as an object with exactly one of these keys: absent, any_of, none_of/u));
   await assert.rejects(typedConnections({ [lastUsed]: { contains: "2026" } }), form(/this condition takes only: before, after, absent/u));
@@ -859,6 +900,8 @@ test("an answer on any member of the input replaces the whole proposal, and a re
   assert.deepEqual(stated.proposed, []);
   assert.equal(input(stated, "g2/body:definition.format").state, "stated");
   assert.equal(input(stated, "g2/body:definition.parts[].payload").state, "left_out");
+  const own = await plan(goal(["fabric/365", "fabric/344"]), { ...sourceItem, ...target("g2"), "g2/body:definition.parts": { each: [{ path: "a.json", payload: "e30=", payloadType: "InlineBase64" }] } });
+  assert.deepEqual([own.proposed, input(own, "g2/body:definition")], [[], undefined]);
   const alone = await plan(goal(["fabric/344"]), target("g1"));
   assert.deepEqual(alone.proposed, []);
   const [written] = alone.written_lists;

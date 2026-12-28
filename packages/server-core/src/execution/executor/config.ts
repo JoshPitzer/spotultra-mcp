@@ -37,6 +37,7 @@ export const executorConfig = {
   },
   downloads: {
     file_in_reply_max_bytes: downloads.file_in_reply_max_bytes,
+    file_names: downloads.file_names,
     text_files: downloads.text_files,
     page_filename: downloads.page_filename,
     page_placeholder: downloads.page_placeholder,

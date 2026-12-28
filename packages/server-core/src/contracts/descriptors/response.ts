@@ -217,7 +217,7 @@ export function loadMemberArray(
       members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, members: Object.freeze(nested), ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
       continue;
     }
-    members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
+    members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, ...(cutAtRecursion ? { recursive: true as const } : {}), ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
   }
   const acceptedNames = new Set<string>();
   for (const member of members) {

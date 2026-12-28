@@ -93,3 +93,23 @@ test("binary reads use their actual statuses and append remains accepted without
   }
   assert.deepEqual(variantsOf("onelake/49").map((v) => [v.status, v.lifecycle.kind]), [[202, "accepted_untrackable"]]);
 });
+
+test("work found through its Location is named in the reply when the call does not wait, for every operation that follows one", async (t) => {
+  const followed = liveOperations.flatMap((id) => contractOf(id).response.variants.flatMap(({ status, lifecycle }) => (lifecycle.reads ?? [lifecycle.read]).filter((read) => read?.completion !== undefined && read.target?.header === "Location" && read.target.origin === undefined).map((read) => ({ id, status, read }))));
+  const named = [];
+  for (const { id, status, read } of followed) {
+    const linked = contractOf(`${read.plane === "Fabric" ? "fabric" : "power-bi"}/${read.spotultra_id}`);
+    const location = `https://${linked.host}${linked.path.replace(/\{(\w+)\}/gu, (_whole, name) => read.bindings.some((binding) => binding.to === `path:${name}`) ? guid(1) : guid(9))}`;
+    const api = await corpusRuntime(t, async () => new Response(null, { status, headers: { location } }));
+    const made = await prepared(api, id);
+    for (const key of Object.keys(made.input ?? {})) if (key.startsWith("path:") && /Id$/u.test(key)) made.input[key] = guid(1);
+    const reply = await send(api, made);
+    if (reply.resume_token === undefined) continue;
+    assert.equal(reply.status_read?.id.split("/")[1], read.spotultra_id, `${id}: ${JSON.stringify(reply).slice(0, 300)}`);
+    const given = [...linked.path.matchAll(/\{(\w+)\}/gu)].every(([, name]) => read.bindings.some((binding) => binding.to === `path:${name}`));
+    assert.equal(Object.values(reply.status_read.input).includes(guid(9)), !given, id);
+    named.push(id);
+  }
+  t.diagnostic(named.join(", "));
+  assert.ok(named.length >= 8, named.join(", "));
+});

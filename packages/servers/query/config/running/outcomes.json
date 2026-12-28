@@ -16,6 +16,10 @@
       400
     ]
   },
+  "table_missing": {
+    "source": "Invalid object name",
+    "flags": "iu"
+  },
   "shown_details": [
     "resource",
     "retry_after_ms",

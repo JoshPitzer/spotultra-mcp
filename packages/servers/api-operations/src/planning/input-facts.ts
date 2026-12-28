@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isObject, isUnder, requestAddress, shortMember, sourcesConfig, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { KEYS, addressParts, isObject, isUnder, requestAddress, shortMember, sourcesConfig, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
 import { states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { InputState, PlanInput } from "./types.js";
@@ -11,6 +11,10 @@ const { refs } = planningConfig;
 
 export function bodyAddress(path: string): string {
   return refs.body_section + sourcesConfig.addresses.separator + path;
+}
+
+export function shortReturned(returns: string): string {
+  return addressParts(returns).path;
 }
 
 export function definitionMembers(input: string): { readonly format: string; readonly path: string } {

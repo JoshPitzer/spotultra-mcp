@@ -95,6 +95,11 @@ export interface NormalizedProjectionRequest {
   readonly maxBytes: number;
 }
 
+export interface OpenObjects {
+  readonly kept: (value: unknown) => boolean;
+  readonly leftOut: Map<unknown, number>;
+}
+
 interface ProjectionBudget {
   scalarBytes: number;
 }
@@ -106,6 +111,7 @@ export interface ProjectionContext {
   readonly maxItems: number;
   readonly maxBytes: number;
   readonly truncatedSeen: Set<string>;
+  readonly openObjects: OpenObjects;
   readonly budget: ProjectionBudget;
   readonly enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
   readonly branchTypes: WeakMap<object, ReadonlyMap<string, DiscriminatorMemberType>>;

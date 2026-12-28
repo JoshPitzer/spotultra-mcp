@@ -126,8 +126,23 @@ test("a rejected SQL statement is an answer: its own code, no confirmation, and 
     const error = await failure(run("sql", "INSERT INTO T VALUES (1); SELECT x"));
     assert.deepEqual(facts(error), [errors.rejected.code, ...plain]);
     assert.match(error.message, /several statements, earlier ones may have run.*Invalid column name 'x'\./u);
+    assert.ok(error.message.endsWith("Invalid column name 'x'."));
   }
   assert.equal(calls.length, 2);
+});
+
+test("a table the service does not know is refused with the refresh that shows a table just written, and no other error is", async (t) => {
+  let reply;
+  const { run } = await harness(t, { answer: () => reply });
+  for (reply of [texts("Error -32002: Invalid object name 'dbo.new'.", true), lost({ protocol_code: -32002, protocol_message: "Invalid object name 'dbo.new'." })]) {
+    for (const query of ["SELECT * FROM dbo.new", "INSERT INTO T VALUES (1); SELECT * FROM dbo.new"]) {
+      const error = await failure(run("sql", query));
+      assert.equal(error.code, errors.rejected.code);
+      assert.match(error.message, /Invalid object name 'dbo\.new'\. In a lakehouse, a table that was written a short time ago can be missing until .* refreshed: then run POST \/v1\/workspaces\/\{\}\/sqlEndpoints\/\{\}\/refreshMetadata \(fabric\/633\) and send again only the statement that failed, not any before it: those may have run\.$/u);
+    }
+  }
+  reply = texts("Error -32002: Column 'x' is invalid in the select list.", true);
+  assert.doesNotMatch((await failure(run("sql", "SELECT x, COUNT(*) FROM T"))).message, /refreshMetadata/u);
 });
 
 test("an error text settles a SQL statement only with a code known to mean the statement was rejected", async (t) => {

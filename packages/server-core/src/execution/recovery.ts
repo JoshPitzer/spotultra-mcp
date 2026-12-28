@@ -39,7 +39,7 @@ export async function recoverWrite(parts: RecoveryDependencies, ticket: Composed
     const status = readPath(reply.body, read.completion.path).value;
     const variant = linked.contract.responseVariants.find(candidate => candidate.status === reply.status);
     if (!variant || typeof status !== "string" || !status.trim()) return undefined;
-    if (!followsItself(linked.contract, variant.lifecycle) && ![...read.completion.succeededValues, ...read.completion.failedValues, ...read.completion.pendingValues].includes(status)) return undefined;
+    if (!followsItself(linked.contract, variant.lifecycle) && ![...read.completion.succeededValues, ...read.completion.failedValues, ...read.completion.endedValues, ...read.completion.pendingValues].includes(status)) return undefined;
     const accepted: TransportResponse = { status: acceptedStatus, headers: { ...headers, [read.target.header.toLowerCase()]: request.url }, body: null, media_type: shared.http.media_types.json };
     return { accepted, observed: reply, url: request.url };
   } catch { return undefined; }

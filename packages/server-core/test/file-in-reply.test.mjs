@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { corpusExecutor } from "./support/corpus-executor.mjs";
@@ -34,6 +34,15 @@ async function send(t, { entry, contract }, body, mediaType, extra = {}) {
   const result = JSON.parse(reply.text);
   assert.deepEqual(await readFile(result.download.path), Buffer.from(body));
   return { result, executor };
+}
+
+const office = "application/vnd.openxmlformats-officedocument.";
+for (const [mediaType, ending] of [[`${office}spreadsheetml.sheet`, ".xlsx"], [`${office}wordprocessingml.document`, ".docx"], [`${office}presentationml.presentation`, ".pptx"], ["application/pdf", ".pdf"], ["text/csv", ".csv"], ["multipart/related; boundary=part", ".mhtml"], ["application/xml", ".xml"], ["application/octet-stream", ".bin"]]) {
+  test(`a file sent as ${mediaType} is saved with the ending ${ending} and stays out of the reply`, async (t) => {
+    const { result } = await send(t, fileReads[0], "content", mediaType);
+    assert.equal(extname(result.download.path), ending);
+    assert.equal(result.response, undefined);
+  });
 }
 
 test("the corpus has several operations that declare a file", () => {

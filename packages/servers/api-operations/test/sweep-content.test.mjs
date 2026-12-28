@@ -38,6 +38,8 @@ test("every content pair of the corpus is proposed by a plan that names the read
     if (pair.carries !== undefined) carried += 1;
     assert.ok(!rowsOf(reply.questions).some((question) => question.ref.startsWith(`g2/${pair.input}`)), `${label}: still asks for the content`);
     assert.equal(reply.proposed, undefined, label);
+    assert.ok(![...rowsOf(reply.written_lists), ...plan.unopened].some((offer) => offer.ref.replace("/choice:", "/").startsWith(`g2/${pair.input}`)), `${label}: still offers the content to write`);
+    assert.equal(reply.definitions, undefined, label);
   }
   assert.ok(pairs.length >= 100 && carried >= 50, `${pairs.length} pairs, ${carried} carried`);
 });

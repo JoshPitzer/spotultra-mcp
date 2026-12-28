@@ -243,6 +243,7 @@ export interface InvocationOutcome {
   readonly headers?: Readonly<Record<string, string>>;
   readonly located?: Readonly<Record<string, unknown>>;
   readonly complete?: boolean;
+  readonly ended?: boolean;
   readonly retry_after_ms?: number;
   readonly result?: Readonly<Record<string, unknown>>;
   readonly error?: Readonly<Record<string, unknown>>;

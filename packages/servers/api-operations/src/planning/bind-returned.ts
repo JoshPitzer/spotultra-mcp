@@ -1,5 +1,5 @@
-import { KEYS, interleave, isIdentitySource, resolveSelect, returnedFields, type ValueMember } from "@spotultra/server-core";
-import { bindings, states } from "./codes.js";
+import { KEYS, interleave, isIdentitySource, resolveSelect, returnedFields, type RuntimeSource, type ValueMember } from "@spotultra/server-core";
+import { bindings, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { baseInput } from "./input-facts.js";
 import { formInvalid } from "./request.js";
@@ -8,6 +8,7 @@ import type { FileFill, FileUse, PlanningCorpus, ReturnedField } from "./types.j
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
+import type { RuntimeBindings } from "./bind-runtime.js";
 import type { SourceSupply } from "./source-supply.js";
 import type { PlanFeedback, PlanInputRegistry } from "./build-state.js";
 
@@ -22,26 +23,27 @@ interface ReturnedBindingsContext {
   readonly answers: Pick<PlanAnswers, "given">;
   readonly feedback: Pick<PlanFeedback, "attempt">;
   readonly supply: Pick<SourceSupply, "handOver" | "returnedBy">;
+  readonly runtime: Pick<RuntimeBindings, "handOver" | "returnedBy">;
 }
 
 export class ReturnedBindings {
-  private readonly prepared = new Map<string, readonly FileUse[]>();
+  private readonly prepared = new Map<string, readonly (FileUse | undefined)[]>();
 
   constructor(private readonly ports: ReturnedBindingsContext) {}
 
   async prepare(context: StepContext): Promise<void> {
     for (const [key, answer] of Object.entries(this.ports.answers.given)) {
       const uses = answer.files ?? (answer.file === undefined ? [] : [answer.file]);
-      if (!key.startsWith(ref(context.key, "")) || !uses.some((use) => use.fill !== undefined)) continue;
+      if (!key.startsWith(ref(context.key, "")) || !uses.some((use) => use?.fill !== undefined)) continue;
       await this.ports.feedback.attempt(async () => {
-        const files: FileUse[] = [];
-        for (const { path, fill } of uses) files.push({ path, ...(fill === undefined ? {} : { fill: await this.fills(context, key, fill) }) });
+        const files: (FileUse | undefined)[] = [];
+        for (const use of uses) files.push(use && { path: use.path, ...(use.fill === undefined ? {} : { fill: await this.fills(context, key, use.fill) }) });
         this.prepared.set(key, files);
       });
     }
   }
 
-  files(key: string): readonly FileUse[] | undefined {
+  files(key: string): readonly (FileUse | undefined)[] | undefined {
     return this.prepared.get(key);
   }
 
@@ -52,6 +54,8 @@ export class ReturnedBindings {
     this.earlier(context, key, field);
     const declared = isIdentitySource(source) ? this.ports.supply.returnedBy(source, field) : undefined;
     if (declared !== undefined) { this.ports.supply.handOver(context, member, required, field.step, declared); return; }
+    const handle = member[KEYS.kind] === valueKinds.runtime ? this.ports.runtime.returnedBy(source as RuntimeSource, field) : undefined;
+    if (handle !== undefined) { this.ports.runtime.handOver(context, member, required, field.step, handle); return; }
     const { step, returns } = await this.resolved(context, key, field);
     this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns } }));
   }

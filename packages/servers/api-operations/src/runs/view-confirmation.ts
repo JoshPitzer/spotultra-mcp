@@ -113,7 +113,7 @@ export function stepTarget(run: RunView, step: string): JsonObject {
   const found = [...byRef.values()].reverse().find((rows) => rows.length === 1)?.[0];
   if (found === undefined) return {};
   const { name, id } = found;
-  return { ...(name === undefined ? {} : { name }), ...(id === undefined ? {} : { id }) };
+  return { ...(name === undefined ? {} : { [sections.target_name]: name }), ...(id === undefined ? {} : { [sections.target_id]: id }) };
 }
 
 function lookedUpRows(run: RunView, steps: ReadonlySet<string>): JsonObject[] {

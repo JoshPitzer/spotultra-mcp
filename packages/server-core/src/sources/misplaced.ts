@@ -29,6 +29,7 @@ function besideAlone(given: GivenValues, member: ValueMember): readonly Misplace
 }
 
 function besideRun(given: GivenValues, { inputs, forms }: RunParameters): readonly MisplacedInput[] {
+  if (inputs.parameters === undefined) return [];
   const list = requestMember(inputs.parameters);
   const jobType = given.get(requestMember(inputs.job_type))?.find((value): value is string => typeof value === "string" && Object.hasOwn(forms, value));
   if (jobType === undefined || ![...given.keys()].some((member) => isUnder(member, list))) return [];

@@ -14,6 +14,8 @@ import { settledRun } from "./support/runs.mjs";
 import { formOf, inputEntries, optionalEntries, rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 import { refusedAs } from "./support/refusals.mjs";
+import { sharedRuntime } from "./support/corpus.mjs";
+import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -404,4 +406,26 @@ test("an uncached plan form reads one verified contract and a changed digest yie
   const publicRefusal = await executor.form(request);
   assert.equal(result.reply.text, publicRefusal.text);
   assert.equal(publicRefusal.code, executionConfig.codes.contract_changed);
+});
+
+test("a member that selects a branch, answered with branch, is refused with the choice that takes it, and that choice does take it, for every operation", async (t) => {
+  const runtime = await sharedRuntime();
+  let selectors = 0;
+  for (const id of liveOperations) {
+    const { choices = [] } = valueSourceOf(id);
+    const plan = (answers) => operationHandlers.operation_plan(runtime, { goal: { operations: [id] }, answers }, signal).then(() => "", (error) => error.message);
+    for (const choice of choices.filter((entry) => entry.selected_by?.ownership === "person_owned")) {
+      const { member: selector } = choice.selected_by;
+      const own = `g1/choice:${choice.at}`;
+      const around = choice.scope === undefined ? {} : { [`g1/${choice.scope.member}`]: { value: choice.scope.values[0] } };
+      const answer = { branch: choice.branches[0].value };
+      const refused = await plan({ ...around, [`g1/${selector}`]: answer });
+      assert.ok(refused.includes(`g1/${selector}: this input is answered with value, not with branch.`) && refused.includes(`as ${own}.`), `${id} ${selector}: ${refused}`);
+      const taken = await plan({ ...around, [own]: answer });
+      assert.ok(!taken.includes(`${own}:`), `${id}: ${taken}`);
+      selectors += 1;
+    }
+  }
+  t.diagnostic(String(selectors));
+  assert.ok(selectors > 0);
 });

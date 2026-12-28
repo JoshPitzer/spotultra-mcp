@@ -53,7 +53,9 @@
       "flags": "gu"
     },
     "escape_with": "\\$&",
-    "name": "[^/]+",
+    "opened": "{",
+    "closed": "}",
+    "name": "([^/]+)",
     "start": "^",
     "end": "$",
     "flags": "u"

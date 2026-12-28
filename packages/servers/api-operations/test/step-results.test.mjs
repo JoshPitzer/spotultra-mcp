@@ -8,8 +8,8 @@ const signal = new AbortController().signal;
 const download = { path: "/downloads/file.bin", filename: "file.bin", media_type: "application/octet-stream", sha256: "0", bytes: 3 };
 const returned = (data, extra = {}, response = {}) => completed(data, { result: { response: { data, ...response }, ...extra } });
 
-function setup(handlers) {
-  const corpus = planningCorpus();
+function setup(handlers, change = (corpus) => corpus) {
+  const corpus = change(planningCorpus());
   const invoker = fakeInvoker(listHandlers(handlers));
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
   return { invoker, call: (request) => runner.handle(request, context, signal) };
@@ -48,6 +48,24 @@ test("a run of several writes returns the records they made, once it ends", asyn
   const done = await finish(call, request);
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.deepEqual(done.goal_results, { g1: { total: 1, records: [{ id: "made-1" }] }, g2: { total: 1, records: [{ id: "made-2" }] } });
+});
+
+test("a run says what to know about its operations before the approval and after it", async () => {
+  const noted = (corpus) => ({ ...corpus, operation: (id) => ({ ...corpus.operation(id), ...(id === "fabric/8" ? { note: "Permanent: it cannot be restored." } : {}) }) });
+  const { call } = setup({ "fabric/8": () => returned({ id: "made-1" }) }, noted);
+  const request = { goal: { operations: ["fabric/8"] }, answers: { "g1/body:displayName": { value: "P" } } };
+  const waiting = await call(request);
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting));
+  assert.deepEqual(waiting.notes, ["g1: Permanent: it cannot be restored."]);
+  assert.deepEqual((await finish(call, request)).notes, ["g1: Permanent: it cannot be restored."]);
+});
+
+test("a failed run names the work it was following", async () => {
+  const located = { "path:jobInstanceId": "run-7" };
+  const { call } = setup({ "fabric/60": () => ({ status: "failed", sent: true, http_status: 200, located, result: { operation_error: { error_code: "UserError", message: "It failed." } } }) });
+  const done = await finish(call, { goal: { operations: ["fabric/60"] }, answers: {} });
+  assert.equal(done.status, "failed", JSON.stringify(done));
+  assert.deepEqual(done.outcome.failures.map((failure) => failure.located), [located]);
 });
 
 test("a run that stops after a step completed still returns what that step returned", async () => {

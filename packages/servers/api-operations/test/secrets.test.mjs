@@ -25,6 +25,7 @@ const cloud = (credentialType, extra = {}) => ({
 });
 const update = (credentialType) => ({ "path:connectionId": id, "body:connectivityType": "ShareableCloud", "body:credentialDetails.credentials.credentialType": credentialType });
 const shortcut = { "path:workspaceId": id, "body:displayName": "Mirror", "body:creationPayload.databaseType": "Shortcut", "body:creationPayload.parentEventhouseItemId": id, "body:creationPayload.sourceClusterUri": "https://example.kusto.windows.net", "body:creationPayload.sourceDatabaseName": "Sales" };
+const plainFile = { "body:fileUrl": "https://store.blob.core.windows.net/c/big.pbix" };
 const importInGroup = { "path:groupId": id, "query:datasetDisplayName": "big.pbix" };
 const importOwn = { "query:datasetDisplayName": "big.pbix" };
 
@@ -36,8 +37,8 @@ const shapes = [
   { label: "a secret member outside its scope", id: "fabric/16", base: { ...cloud("Key"), "body:connectivityType": "OnPremisesGateway" }, secret: { "body:credentialDetails.credentials.key": SECRET }, key: "body:credentialDetails.credentials.key", unchecked: true },
   { label: "a secret member of an update", id: "fabric/20", base: update("SharedAccessSignature"), secret: { "body:credentialDetails.credentials.token": SECRET }, key: "body:credentialDetails.credentials.token" },
   { label: "a top-level secret member of another operation", id: "fabric/393", base: shortcut, secret: { "body:creationPayload.invitationToken": SECRET }, key: "body:creationPayload.invitationToken" },
-  { label: "an address with a query", id: "power-bi/195", base: importInGroup, secret: { "body:fileUrl": `https://store.blob.core.windows.net/c/big.pbix?sv=2024&sig=${SECRET}` }, key: "body:fileUrl" },
-  { label: "an address with a user and password", id: "power-bi/249", base: importOwn, secret: { "body:fileUrl": `https://reader:${SECRET}@store.blob.core.windows.net/c/big.pbix` }, key: "body:fileUrl" },
+  { label: "an address with a query", id: "power-bi/195", base: { ...importInGroup, ...plainFile }, secret: { "body:fileUrl": `https://store.blob.core.windows.net/c/big.pbix?sv=2024&sig=${SECRET}` }, key: "body:fileUrl" },
+  { label: "an address with a user and password", id: "power-bi/249", base: { ...importOwn, ...plainFile }, secret: { "body:fileUrl": `https://reader:${SECRET}@store.blob.core.windows.net/c/big.pbix` }, key: "body:fileUrl" },
 ];
 
 async function setup(t) {

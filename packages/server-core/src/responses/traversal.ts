@@ -1,6 +1,6 @@
 import type { ProjectionContext } from "./types.js";
 import type { ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
-import { isScalarLeaf } from "../contracts/index.js";
+import { isOpenObject, isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
 import { isRawJsonArray } from "./json.js";
@@ -9,6 +9,7 @@ import { branchType } from "./discriminators.js";
 import { readOwnDataValue } from "../contracts/index.js";
 import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarOrNull, projectScalarValue } from "./scalars.js";
 import { projectDeclaredObject } from "./objects.js";
+import { projectOpenObject } from "./open-objects.js";
 import { ARRAY_SUFFIX, INDEX_CLOSE, INDEX_OPEN, RESPONSE_PREFIX, RESPONSE_ROOT } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 
@@ -76,6 +77,9 @@ function projectDescriptorAsElement(
   if (descriptor.type === memberTypes.object && descriptor.members) {
     return projectDeclaredObject(prefix, descriptor, rawValue, ctx, projectMember);
   }
+  if (isOpenObject(descriptor)) {
+    return projectOpenObject(prefix, rawValue, ctx) ?? null;
+  }
   throw new ContractViolation();
 }
 
@@ -102,6 +106,9 @@ function projectMember(
   }
   if (member.type === memberTypes.object && member.members !== undefined) {
     return projectDeclaredObject(prefix, member, rawValue, ctx, projectMember);
+  }
+  if (isOpenObject(member)) {
+    return projectOpenObject(prefix, rawValue, ctx);
   }
   if (member.type === memberTypes.discriminated_scalar) {
     const concreteType = branchType(container, member, ctx)?.type;

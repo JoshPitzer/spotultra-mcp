@@ -116,6 +116,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     const readStop = result.pages_fetched !== undefined && !result.complete ? stopOf(local.input, result) : undefined;
     return {
       status: outcome, sent: true, http_status: result.response.status, body, headers: result.response.headers, complete: result.complete,
+      ...(outcome === statuses.accepted && result.operation_complete ? { ended: true } : {}),
       ...(result.retry_after_ms === undefined ? {} : { retry_after_ms: result.retry_after_ms }),
       ...(result.located === undefined ? {} : { located: result.located }),
       ...(document === undefined ? {} : { result: document }),
@@ -190,7 +191,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, false, local.dispatcher);
         const tracking = continuation.tracking as ReconciliationTracking | undefined;
-        const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
+        const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: ticket.request.headers };
         const response = { status: continuation.status, headers: {}, body: null };
         const result = await operationLifecycle(local.input, local.resolver, operation, request, response, {}, dispatch, {
           follow: true, ...(signal ? { signal } : {}), ...(continuation.operation_id === undefined ? {} : { operation_id: continuation.operation_id }), ...(tracking === undefined ? {} : { resume: tracking }),

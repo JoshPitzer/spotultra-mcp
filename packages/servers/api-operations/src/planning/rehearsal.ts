@@ -1,8 +1,8 @@
-import { isUnder, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isUnder, shared, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 import type { PlanFeedback } from "./build-state.js";
 import { bindings, roles } from "./codes.js";
 import { held } from "./element-answers.js";
-import { ref } from "./references.js";
+import { isWritten, ref } from "./references.js";
 import { formInvalid } from "./request.js";
 import type { Plan, PlanningCorpus, RehearsalEntry } from "./types.js";
 
@@ -10,6 +10,11 @@ const files: readonly string[] = [bindings.file, bindings.files];
 
 function listed(member: string, value: JsonValue): JsonValue {
   return member.split(sourcesConfig.addresses.array_marker).slice(1).reduce<JsonValue>((held) => [held], value);
+}
+
+function elementAt(member: string, index: number): string {
+  const { index_open: open, index_close: close } = shared.addresses;
+  return member.replace(sourcesConfig.addresses.array_marker, open + String(index) + close);
 }
 
 function inputNamed(plan: Plan, step: string, member: string): string {
@@ -30,8 +35,10 @@ export async function rehearsePlan(corpus: PlanningCorpus, plan: Plan, feedback:
       if (input.binding.kind === bindings.value) { entries.push({ member: input.member, value: held(input.binding.value, input.absent ?? []) }); continue; }
       const standIn = form.standIn(input.member);
       if (standIn === undefined) { complete = false; break; }
-      entries.push({ member: input.member, value: listed(input.member, standIn) });
-      (files.includes(input.binding.kind) ? placed : substituted).push(input.member);
+      const mixed = input.binding.kind === bindings.files && input.binding.files.some(isWritten) ? input.binding.files : undefined;
+      entries.push({ member: input.member, value: mixed?.map((use) => isWritten(use) ? use.content : standIn) ?? listed(input.member, standIn) });
+      if (mixed !== undefined) placed.push(...mixed.flatMap((use, index) => isWritten(use) ? [] : [elementAt(input.member, index)]));
+      else (files.includes(input.binding.kind) ? placed : substituted).push(input.member);
     }
     if (!complete) continue;
     const refused = await corpus.rehearse(step.operation, entries, substituted, placed);

@@ -1,5 +1,5 @@
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
-import { isPlainJsonObject } from "../contracts/index.js";
+import { isOpenObject, isPlainJsonObject } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
 import { branchType } from "./discriminators.js";
 import { readMemberWithAliases } from "./members.js";
@@ -46,13 +46,13 @@ export function projectDeclaredObject(
       if (member.type === memberTypes.discriminated_scalar && branchType(rawValue, member, context) === undefined) {
         continue;
       }
-      if (member.alwaysPresent === true) {
+      if (member.alwaysPresent === true && !isOpenObject(member)) {
         throw new ContractViolation(memberPrefix);
       }
       continue;
     }
     const projected = projectAtPath(memberPrefix, () => projectMember(memberPrefix, member, raw.value, rawValue, context));
-    if (!credentialWithheld(memberPrefix, context.withheld)) {
+    if (projected !== undefined && !credentialWithheld(memberPrefix, context.withheld)) {
       emitMember(output, member, projected);
     }
   }

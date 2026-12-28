@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { executorSettings } from "../dist/src/index.js";
-import { loadOperationContractJson } from "../dist/src/contracts/index.js";
+import { loadOperationContractJson, runParameters } from "../dist/src/contracts/index.js";
 
 const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
 const root = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
@@ -45,6 +45,37 @@ test("job role, nested fields and item mappings have closed shapes", () => {
     change(contract.job);
     assert.throws(() => load(JSON.stringify(contract)), { message: "Operation contract is invalid" }, String(change));
   }
+});
+
+const schedule = () => {
+  const contract = read(372);
+  const { job_types, inputs: { job_type, execution: at }, execution } = read(370).job;
+  contract.job = { role: "schedule", job_types, inputs: { job_type, execution: at }, execution };
+  return contract;
+};
+
+test("a schedule declares the form of its parameters like a run, without a list of its own", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(runParameters(load(JSON.stringify(schedule())).sourceDocument).forms)), JSON.parse(JSON.stringify(runParameters(load(JSON.stringify(read(370))).sourceDocument).forms)));
+  for (const change of [(job) => { job.inputs.parameters = "body:parameters"; }, (job) => { delete job.inputs.execution; }, (job) => { job.inputs.execution = "body:nothing"; }]) {
+    const contract = schedule();
+    change(contract.job);
+    assert.throws(() => load(JSON.stringify(contract)), { message: "Operation contract is invalid" }, String(change));
+  }
+});
+
+test("a scheduled job type that names the member for a parameter's name takes its parameters as a list, and any other as an object", () => {
+  const contract = schedule();
+  contract.job.job_types.Notebook = { job_type: "RunNotebook", parameter_type: "String", parameter_name: "name" };
+  const forms = (value) => JSON.parse(JSON.stringify(runParameters(load(JSON.stringify(value)).sourceDocument).forms));
+  assert.deepEqual(forms(contract), { RunNotebook: { parameters: [{ name: "<name>", type: "String", value: "<value>" }] }, Pipeline: { parameters: { "<name>": "<value>" } } });
+  assert.deepEqual(forms(schedule()).RunNotebook, { parameters: { "<name>": { value: "<value>", type: "string" } } });
+  for (const wrong of ["value", "type", "", "prototype", 5, null]) {
+    contract.job.job_types.Notebook.parameter_name = wrong;
+    assert.throws(() => load(JSON.stringify(contract)), { message: "Operation contract is invalid" }, String(wrong));
+  }
+  const run = read(370);
+  run.job.job_types.Notebook.parameter_name = "name";
+  assert.throws(() => load(JSON.stringify(run)), { message: "Operation contract is invalid" });
 });
 
 test("repeated keys cannot override job metadata at any level", () => {

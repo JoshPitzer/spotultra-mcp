@@ -15,6 +15,7 @@ interface Shared {
   readonly lists: Map<string, number>;
   readonly followers: Map<string, unknown>;
   readonly selectors: Map<string, unknown>;
+  readonly notes: Map<string, unknown>;
   readonly retired: Map<string, unknown>;
   readonly byName: Map<string, unknown>;
 }
@@ -78,6 +79,7 @@ function itemFields(shared: Shared): Fields {
     const followers = linksOf(item.produced_for, shared);
     if (followers !== undefined) shared.followers.set(String(id), followers);
     if (item.selector !== undefined) shared.selectors.set(String(id), item.selector);
+    if (item.note !== undefined) shared.notes.set(String(id), item.note);
     if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired));
     if (item.by_name !== undefined) shared.byName.set(String(id), item.by_name);
     return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
@@ -106,12 +108,13 @@ function linkedOperation(linked: Linked): unknown {
 
 export function compactItems(reply: JsonObject): JsonObject {
   if (!Array.isArray(reply.items)) return reply;
-  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), retired: new Map(), byName: new Map() };
+  const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), notes: new Map(), retired: new Map(), byName: new Map() };
   const items = table(reply.items, itemFields(shared));
   const deprecated_matches = reply.deprecated_matches === undefined ? undefined : deprecatedMatches(reply.deprecated_matches, shared);
   const source_lists = lookup(shared.lists, (lists) => Object.fromEntries([...lists].map(([key, ref]) => [ref, JSON.parse(key)])));
   const produced_for = lookup(shared.followers, Object.fromEntries);
   const selectors = lookup(shared.selectors, Object.fromEntries);
+  const notes = lookup(shared.notes, Object.fromEntries);
   const retired = lookup(shared.retired, Object.fromEntries);
   const by_name = lookup(shared.byName, Object.fromEntries);
   const linked = new Map([...shared.names].filter(([id]) => !shared.rows.has(id)));
@@ -122,5 +125,5 @@ export function compactItems(reply: JsonObject): JsonObject {
     ...(offset === 0 ? {} : { [compactNames.offset]: offset }),
     ...(next === null ? {} : { [compactNames.next_offset]: next }),
   };
-  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
+  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, notes, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
 }

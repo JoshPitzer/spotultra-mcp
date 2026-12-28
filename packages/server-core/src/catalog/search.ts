@@ -37,6 +37,7 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
     method: entry.method, path: entry.path, host: entry.host, effect: entry.effect, execution_identity: entry.execution_identity,
     fixed_query: { ...entry.fixed_query },
     ...(entry.selector === undefined ? {} : { selector: entry.selector }),
+    ...(entry.note === undefined ? {} : { note: entry.note }),
     ...(entry.retired === undefined ? {} : { retired: entry.retired as unknown as JsonObject }),
     ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated as unknown as JsonObject }),
   };

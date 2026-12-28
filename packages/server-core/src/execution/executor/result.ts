@@ -62,10 +62,11 @@ function nextOf(next: LifecycleResult["next_read"], names: typeof results.result
 }
 
 function statusReadOf(tracking: LifecycleResult["tracking"], text: string): Readonly<Record<string, unknown>> {
-  if (tracking?.reference === undefined || tracking.values === undefined) return {};
+  const values = tracking?.values ?? tracking?.located;
+  if (tracking?.reference === undefined || values === undefined) return {};
   const names = results.status_read;
   const expected = tracking.identity_at === undefined ? {} : { [names.expects]: { [tracking.identity_at]: tracking.identity } };
-  return { [names.member]: { [names.id]: tracking.reference, [names.input]: tracking.values, ...expected, [names.instruction]: text } };
+  return { [names.member]: { [names.id]: tracking.reference, [names.input]: values, ...expected, [names.instruction]: text } };
 }
 
 function preconditionOf(plan: SendPlan): Readonly<Record<string, unknown>> {

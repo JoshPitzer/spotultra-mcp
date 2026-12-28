@@ -53,9 +53,11 @@
     "refresh_correlation": ["case_sensitive", "without_request_id", "plain_types", "full_types"],
     "job_run": ["role", "job_types", "inputs", "execution"],
     "job_inputs": ["job_type", "execution", "parameters"],
+    "job_schedule_inputs": ["job_type", "execution"],
     "job_list": ["role", "start", "unqualified_start_suffix"],
     "job_detail": ["role", "id", "failure_message"],
     "job_type": ["job_type", "parameter_type"],
+    "job_schedule_type": ["job_type", "parameter_type", "parameter_name"],
     "job_execution": ["parameters", "value", "type"],
     "workspace": ["personal"],
     "workspace_personal": ["member", "value"],
@@ -76,6 +78,7 @@
       "nullable_containers",
       "result_collection",
       "private_artifact_output",
+      "names_by_opening",
       "headers",
       "wire_format",
       "media_type"
@@ -276,6 +279,10 @@
       "allowed_extensions",
       "allowed_media_types"
     ],
+    "name_by_opening": [
+      "opening",
+      "filename"
+    ],
     "private_artifact_output": [
       "maximum_bytes",
       "allowed_media_types",
@@ -433,7 +440,8 @@
       "path",
       "pending_values",
       "succeeded_values",
-      "failed_values"
+      "failed_values",
+      "ended_values"
     ],
     "reconciliation_candidate": [
       "plane",
@@ -532,7 +540,7 @@
     "token": "token",
     "json_text": "json_text"
   },
-  "job_roles": { "run": "run", "list": "list", "detail": "detail" },
+  "job_roles": { "run": "run", "schedule": "schedule", "list": "list", "detail": "detail" },
   "refresh_roles": { "model": "model", "start": "start", "history": "history" },
   "read_effect": "read",
   "coercions": {

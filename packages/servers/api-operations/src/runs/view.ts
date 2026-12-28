@@ -9,12 +9,12 @@ import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
 import { itemOutcomes, outcomeOf } from "./progress.js";
 import { ended } from "./codes.js";
 import { heldList, listKeys } from "./run-facts.js";
-import { catalogConfig, executionConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { conditionsView } from "./condition-sentences.js";
 import type { RunState } from "./types.js";
 
-const { codes, limits, members } = runsConfig;
+const { codes, limits, members, texts } = runsConfig;
 const statuses = codes.statuses;
 const phases = codes.phases;
 const effects = catalogConfig.effects;
@@ -108,6 +108,10 @@ function stepsView(run: RunView): JsonObject {
   return tableOf(sections.steps, rows, columns.steps, keys.step);
 }
 
+function operationNotes(run: RunView): readonly string[] {
+  return Object.entries(run.plan.notes).map(([step, note]) => interleave(texts.operation_note, [step, note]));
+}
+
 function followUps(run: RunView): JsonObject {
   return tableOf(sections.follow_ups, run.plan.follow_ups.map((entry) => ({ [keys.step]: entry.step, [sections.operation]: entry.result_operation })), columns.follow_ups, keys.step);
 }
@@ -182,7 +186,7 @@ export function runView(run: RunView, read?: unknown): JsonObject {
     ...readAs(run),
     ...withheldView(run),
     ...(result === undefined ? {} : { result }),
-    ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
+    ...(operationNotes(run).length || run.notes.length ? { notes: [...operationNotes(run), ...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
     ...followUps(run),
   };
 }

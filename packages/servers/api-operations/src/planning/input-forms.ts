@@ -3,7 +3,7 @@ import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, offeredMembers } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
-import type { Question, Remedy, ValueViolation } from "./types.js";
+import type { PlanningForm, Question, Remedy, ValueViolation } from "./types.js";
 import { blank, mapAllowedValue } from "./words.js";
 
 const { errors, refs, texts } = planningConfig;
@@ -39,11 +39,15 @@ function personNote(context: StepContext, member: ValueMember, prompt: PersonPro
   return note === undefined ? {} : { note };
 }
 
+export function longestText(form: Pick<PlanningForm, "taken">, member: string): JsonObject {
+  const longest = form.taken(member)?.max_length;
+  return longest === undefined ? {} : { [refs.form_view.max_length]: longest };
+}
+
 export function personQuestion(context: StepContext, member: ValueMember, why?: string, prompt?: PersonPrompt): Question {
   const credential = context.form.credential(member[KEYS.member]);
   const instruction = credential === undefined ? undefined : context.form.credentialInstruction(member[KEYS.member]);
   const personForm = member[KEYS.form];
-  const longest = context.form.taken(member[KEYS.member])?.max_length;
   const accepts = member[KEYS.accepts];
   const credentialAsk = credential === undefined ? undefined : interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]);
   return {
@@ -59,7 +63,7 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
       ...(takesFile(context, member) ? { file: true } : {}),
       ...(takesFileSet(context, member) ? { set_of_files: true } : {}),
       ...(personForm === undefined ? {} : { form: { ...personForm } }),
-      ...(personForm?.named === undefined || longest === undefined ? {} : { [refs.form_view.max_length]: longest }),
+      ...longestText(context.form, member[KEYS.member]),
       ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
       ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
       ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),

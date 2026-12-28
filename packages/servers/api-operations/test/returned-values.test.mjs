@@ -253,6 +253,39 @@ test("a field the step does not return is refused with every field it does retur
   });
 });
 
+test("files and inline objects stand in one list: each reaches the request as its own payload, in order, with a file's texts filled", async (t) => {
+  const { runtime, sent, run } = await setup(t);
+  const settings = { note: "Größe", variables: [] };
+  const inline = (path, payload) => ({ path, payload, payloadType: "InlineBase64" });
+  const parts = [inline("settings.json", settings), part("variables.json", { path: fixture("variables.json"), fill: { "<WORKSPACE>": returned("g1") } }), inline("notes.txt", Buffer.from("typed").toString("base64")), part("copy.json", fixture("variables.json"))];
+  const request = { ...twoCreates, answers: { ...names, "g2/body:definition.parts": { each: parts } } };
+  const plan = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.equal(plan.runnable, true, JSON.stringify(plan));
+  assert.deepEqual(tableRows(plan.read_as).filter((row) => row.ref.endsWith("payload")).map((row) => [row.value, row.word]), [["JSON", ["settings.json"]]]);
+  const { done } = await confirmed(run, request);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const written = sent.at(-1).body.definition.parts;
+  assert.deepEqual(written.map((entry) => entry.path), parts.map((entry) => entry.path));
+  assert.deepEqual(JSON.parse(decoded(written[0])), settings);
+  assert.equal(decoded(written[1]), (await readFile(fixture("variables.json"), "utf8")).replaceAll("<WORKSPACE>", made(1)));
+  assert.equal(decoded(written[2]), "typed");
+  assert.equal(decoded(written[3]), await readFile(fixture("variables.json"), "utf8"));
+});
+
+test("an inline value beside a file is held to the same checks as in a list without files", async (t) => {
+  const { runtime, sent } = await setup(t);
+  const beside = [[], [part("variables.json", fixture("variables.json"))]];
+  for (const [path, payload] of [["a.txt", "not base64!"], ["a.txt", { variables: [] }], ["a.json", { match: { displayName: "Sales" } }], ["a.json", { returned: returned("g1") }], ["a.json", 5], ["a.json", null]]) {
+    const refusals = [];
+    for (const files of beside) await assert.rejects(operationHandlers.operation_plan(runtime, { ...twoCreates, answers: { ...names, "g2/body:definition.parts": { each: [{ path, payload, payloadType: "InlineBase64" }, ...files] } } }, signal), (error) => refusals.push([error.code, error.message.replaceAll(/\s*\[?null\]?/gu, "")]) > 0, JSON.stringify(payload));
+    assert.deepEqual(refusals[1], refusals[0]);
+  }
+  for (const each of [[{ path: "a.json", payloadType: "InlineBase64" }, part("variables.json", fixture("variables.json"))], [{ path: { file: fixture("variables.json") }, payload: "e30=", payloadType: "InlineBase64" }]]) {
+    await assert.rejects(operationHandlers.operation_plan(runtime, { ...twoCreates, answers: { ...names, "g2/body:definition.parts": { each } } }, signal), /only for a member that takes one.*each as a file or as its content/u);
+  }
+  assert.equal(sent.length, 0);
+});
+
 const twoCreates = { goal: { operations: ["fabric/107", "fabric/646"] } };
 const names = { "g1/body:displayName": value("Home"), "g2/body:displayName": value("Settings") };
 for (const [name, answers, says] of [
@@ -261,6 +294,7 @@ for (const [name, answers, says] of [
   ["a field the step does not return", { "g2/body:description": { returned: returned("g1", "owner") } }, /owner is not one field that g1 returns/u],
   ["a member inside a written list", { "g2/body:definition.parts": { each: [{ path: "variables.json", payload: { returned: returned("g1") }, payloadType: "InlineBase64" }] } }, /not a member inside a list/u],
   ["a file form without texts to fill", { "g2/body:definition.parts": { each: [part("variables.json", { path: fixture("variables.json"), fill: {} })] } }, /a file is given as its path/u],
+  ["a file's content under file", { "g2/body:definition.parts": { each: [part("variables.json", { variables: [] })] } }, /content inline, as the object in the member's own place, without file/u],
 ]) {
   test(`returned is refused, with the reason, for ${name}`, async (t) => {
     const { runtime, sent } = await setup(t);

@@ -1,6 +1,6 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ProjectionAttempt } from "./budget-search.js";
-import type { ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
+import type { OpenObjects, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
 import { BudgetExhausted } from "./errors.js";
 import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
@@ -10,6 +10,7 @@ import { utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
 import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
+import { everyOpenObject, holdsOpenObject, leaveOutLargest, noOpenObject } from "./open-objects.js";
 import { normalizeProjectionRequest } from "./request.js";
 import { scanResponseMatch } from "./match-scan.js";
 import { validateResponseDiscriminators } from "./discriminators.js";
@@ -126,7 +127,7 @@ export function projectOperationResponse(
     }
   }
 
-  const attempt = (itemLimit: number): ProjectionAttempt => {
+  const attempt = (itemLimit: number, openObjects: OpenObjects): ProjectionAttempt => {
     const ctx: ProjectionContext = {
       selected,
       withheld,
@@ -134,6 +135,7 @@ export function projectOperationResponse(
       maxItems: itemLimit,
       maxBytes,
       truncatedSeen: new Set<string>(),
+      openObjects,
       budget: { scalarBytes: 0 },
       enums,
       branchTypes,
@@ -168,10 +170,16 @@ export function projectOperationResponse(
     return { candidate, byteLength };
   };
 
+  const fits = (outcome: ProjectionAttempt): boolean => outcome !== "over_budget" && (!("candidate" in outcome) || outcome.byteLength <= maxBytes);
+  const whole = attempt(maxItems, everyOpenObject());
+  const without = noOpenObject();
+  const bare = fits(whole) || !holdsOpenObject(root) ? whole : attempt(maxItems, without);
+  const shown = bare !== whole && fits(bare) ? leaveOutLargest(without, (openObjects) => attempt(maxItems, openObjects), fits) ?? bare : bare;
+
   return searchProjectionBudget(
     maxItems,
     maxBytes,
-    attempt,
+    (itemLimit) => itemLimit === maxItems ? shown : attempt(itemLimit, noOpenObject()),
     (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
     (overBytes) => tooLarge(maxBytes, overBytes),
     () => largestArrayLength(rawResponse),

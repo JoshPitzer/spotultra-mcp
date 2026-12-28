@@ -13,5 +13,5 @@ export function fixedValues(contract: LoadedOperationContract, slots: readonly P
 }
 
 export function fixedValueRefusal(fixed: JsonValue, given: unknown): string | undefined {
-  return sameJson(given, fixed) ? undefined : interleave(requestsConfig.fixed_values.refused, [JSON.stringify(fixed)]);
+  return sameJson(given, fixed) ? undefined : interleave(requestsConfig.fixed_values.refused, [JSON.stringify(fixed), typeof fixed]);
 }

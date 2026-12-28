@@ -1,5 +1,5 @@
 import { contractsConfig } from "../contracts/config.js";
-import type { LoadedOperationContract, ResponseDescriptor, ResponseMember } from "../contracts/index.js";
+import { isOpenObject, type LoadedOperationContract, type ResponseDescriptor, type ResponseMember } from "../contracts/index.js";
 import { MEMBER_SEPARATOR, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
@@ -130,12 +130,27 @@ interface XmlLayout {
   readonly texts: ReadonlySet<string>;
 }
 
+function openContent(node: XmlNode): unknown {
+  if (!node.children.length && (!node.attributes.size || node.text.trim())) return node.text;
+  const found = new Map<string, unknown[]>([...node.attributes].map(([name, value]) => [name, [value]]));
+  for (const child of node.children) found.set(localName(child), [...found.get(localName(child)) ?? [], openContent(child)]);
+  const result = Object.create(null) as Record<string, unknown>;
+  for (const [name, values] of found) Object.defineProperty(result, name, { value: values.length === 1 ? values[0] : values, enumerable: true, writable: true, configurable: true });
+  return result;
+}
+
+function openObject(node: XmlNode): unknown {
+  const content = openContent(node);
+  return typeof content === "string" && !content.trim() ? {} : content;
+}
+
 function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember, layout: XmlLayout, path: string): unknown {
   if (!isContainer(descriptor)) return scalar(node, descriptor);
   if (descriptor.type === types.array) {
     if (!descriptor.items) throw invalid();
     return node.children.map((child) => convert(child, descriptor.items!, layout, path));
   }
+  if (isOpenObject(descriptor)) return openObject(node);
   const members = "members" in descriptor ? descriptor.members : undefined;
   const result: Record<string, unknown> = {};
   for (const member of members ?? []) {

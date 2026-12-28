@@ -2,7 +2,7 @@ import type { RunView } from "./state.js";
 import { KEYS, shortMember, type JsonObject } from "@spotultra/server-core";
 import { bindings, stepSpec, type Binding, type PlanStep } from "../planning/execution-contract.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
-import { shownRecords } from "./match.js";
+import { namedBy, shownRecords } from "./match.js";
 import { inputOf } from "./run-facts.js";
 import type { Selection } from "./types.js";
 
@@ -37,7 +37,7 @@ export function targetsOf(run: Pick<RunView, "matched" | "plan">, step: PlanStep
       name, id: selection.identities[index] ?? null,
       ...(fallback.length ? { coalesce: fallback } : {}),
       ...(Object.keys(show).length ? { show } : {}),
-      ...(naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], naming.member) } : {}),
+      ...namedBy(source, naming, name),
       ...(record !== null && typeof record === "object" && run.matched.has(record) ? { matched_in: run.matched.get(record)!.map((entry) => ({ ...entry, records: [...entry.records] })) } : {}),
     });
   });

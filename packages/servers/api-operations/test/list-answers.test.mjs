@@ -276,3 +276,20 @@ test("a container listing with no containers is returned with an empty list of c
   assert.equal(result.code, undefined, JSON.stringify(result.diagnostic));
   assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Containers)), []);
 });
+
+test("an object the XML answer describes without members is shown with its content, and never as empty when it has some", async (t) => {
+  const container = (name, metadata) => `<Container><Name>${name}</Name><Properties><Last-Modified>Thu, 15 Jan 2026 10:00:00 GMT</Last-Modified></Properties>${metadata}</Container>`;
+  const cases = [
+    ["<Metadata><owner>Ann &amp; Bo</owner><stage>test</stage></Metadata>", { owner: "Ann & Bo", stage: "test" }],
+    ["<Metadata><tag>a</tag><tag>b</tag><empty/><nested><deep>1</deep></nested></Metadata>", { tag: ["a", "b"], empty: "", nested: { deep: "1" } }],
+    ["<Metadata Encrypted=\"true\" />", { Encrypted: "true" }],
+    ["<Metadata>plain</Metadata>", "plain"],
+    ["<Metadata />", {}],
+    ["<Metadata>\n  </Metadata>", {}],
+    ["", undefined],
+  ];
+  const body = `<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/"><Containers>${cases.map(([metadata], index) => container(`w${index}`, metadata)).join("")}</Containers></EnumerationResults>`;
+  const api = await corpusRuntime(t, async () => new Response(body, { status: 200, headers: { "content-type": "application/xml" } }));
+  const result = await call(api, "onelake/83", xmlAnswers["onelake/83"].input);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Containers.map((entry) => entry.Metadata ?? null))), cases.map(([, shown]) => shown ?? null));
+});

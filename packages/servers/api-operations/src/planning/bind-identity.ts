@@ -1,9 +1,11 @@
-import { identityAnswer, identityQuestion } from "./identity-inputs.js";
+import { identityAnswer, identityQuestion, ruleAllows } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, shortMember, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Binding, MemberForms, PlanningCorpus, Question } from "./types.js";
+import { formInvalid } from "./request.js";
+import { mapAllowedValue } from "./words.js";
+import type { Binding, MemberForms, PlanningCorpus, Question, SelectSpec } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -25,7 +27,7 @@ interface IdentityBindingsContext {
   readonly answers: Pick<PlanAnswers, "answer" | "given">;
   readonly feedback: Pick<PlanFeedback, "ask" | "block">;
   readonly relations: Pick<PlanInputRelations, "deferRecordMember" | "deferSameAs">;
-  readonly supply: Pick<SourceSupply, "selectSet" | "suppliable" | "supplied">;
+  readonly supply: Pick<SourceSupply, "offered" | "selectSet" | "suppliable" | "supplied">;
 }
 
 export interface AwaitedIdentity {
@@ -45,7 +47,7 @@ export class IdentityBindings {
     if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
       if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
-      const carried = await this.carriedParent(context, member, source);
+      const carried = required && this.ports.supply.offered(key) ? undefined : await this.carriedParent(context, member, source);
       if (carried !== undefined) {
         this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: carried.anchor, record_member: carried.record_member } }));
         this.ports.graph.unfilter(carried.anchor, carried.input);
@@ -73,8 +75,19 @@ export class IdentityBindings {
       await this.ports.supply.selectSet(context, member, required, source, binding.where, member[KEYS.many] !== undefined);
       return;
     }
+    for (const spec of binding.kind === bindings.each ? binding.elements : [binding]) await this.checkRecordRules(key, member, source, spec);
     this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding }));
     if (binding.kind === bindings.each || binding.token === undefined) this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, source, role: roles.lookup });
+  }
+
+  private async checkRecordRules(key: string, member: ValueMember, source: IdentitySource, { match }: SelectSpec): Promise<void> {
+    for (const entry of source[KEYS.select_by] ?? []) {
+      const stated = match?.[entry[KEYS.member]];
+      if (stated === undefined) continue;
+      const { values, deprecated_values: deprecated } = await this.ports.corpus.enumChoices(entry[KEYS.enum_ref]);
+      const value = mapAllowedValue(stated, [...values, ...(deprecated ?? []).map((held) => held.value)]);
+      if (value !== undefined && !ruleAllows(entry[KEYS.member], member[KEYS.records])(value)) formInvalid(key, interleave(planningConfig.errors.reasons.record_type_refused, [shortMember(source[KEYS.records], entry[KEYS.member]), JSON.stringify(value)]));
+    }
   }
 
   async searched(context: StepContext, member: ValueMember, required: boolean, binding: Extract<Binding, { readonly kind: "searched" }>): Promise<void> {

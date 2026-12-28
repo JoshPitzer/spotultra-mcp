@@ -1,5 +1,5 @@
 import { absentValue, orderedReading, fieldOperand, absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type OwnSource, type SetCondition } from "../planning/execution-contract.js";
-import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonObject, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
@@ -123,6 +123,13 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
   const value = memberValue(record, source[KEYS.records], fallback);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
   return { name, member: fallback, unnamed: nameMember !== null };
+}
+
+export function namedBy(source: Named, { name, member, unnamed }: RecordNaming, label: string): JsonObject {
+  if (label !== name) return {};
+  const named_by = shortMember(source[KEYS.records], member);
+  if (unnamed) return { no_name: true, named_by };
+  return source[KEYS.name] === null && member !== (source.label ?? source[KEYS.identity]) ? { named_by } : {};
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {

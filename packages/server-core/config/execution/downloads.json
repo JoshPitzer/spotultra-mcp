@@ -19,6 +19,32 @@
   "quoted_escape_replacement": "$1",
   "page_filename": "page-{page}.json",
   "page_placeholder": "{page}",
+  "file_names": [
+    {
+      "marker": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "filename": "response.xlsx"
+    },
+    {
+      "marker": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "filename": "response.docx"
+    },
+    {
+      "marker": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "filename": "response.pptx"
+    },
+    {
+      "marker": "application/pdf",
+      "filename": "response.pdf"
+    },
+    {
+      "marker": "text/csv",
+      "filename": "response.csv"
+    },
+    {
+      "marker": "multipart/related",
+      "filename": "response.mhtml"
+    }
+  ],
   "text_files": [
     {
       "marker": "xml",

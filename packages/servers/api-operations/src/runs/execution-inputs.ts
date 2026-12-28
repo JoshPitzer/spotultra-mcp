@@ -1,4 +1,4 @@
-import { atIndex, held, inputReference, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { atIndex, held, inputReference, isWritten, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
@@ -140,7 +140,7 @@ export class RunInputs {
       case bindings.value: return binding.value;
       case bindings.token: return this.tokens.token(binding.token, input.ref).value;
       case bindings.file: return this.fileReference(input, binding, item, evaluation);
-      case bindings.files: return binding.files.map((use) => this.fileReference(input, use, item, evaluation));
+      case bindings.files: return binding.files.map((use) => isWritten(use) ? use.content : this.fileReference(input, use, item, evaluation));
       case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input, binding.step)).value;
       case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : this.selections.selectedAt(input.ref, item)?.identities;
       case bindings.elements: case bindings.defaulted: return this.elements(input, binding.value, binding.lookups, item);

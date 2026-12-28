@@ -1,10 +1,10 @@
 import { checkEncoded, checkStated, checkStatedElements, personQuestion, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, type ValueMember } from "@spotultra/server-core";
+import { KEYS, type ValueMember, type JsonValue } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet } from "./request.js";
-import type { FileUse, LookupAdvice, PlanInput, Question, UncheckedValue } from "./types.js";
+import type { Binding, FileAnswer, FileUse, LookupAdvice, PlanInput, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
@@ -28,7 +28,7 @@ interface PersonBindingsContext {
   readonly answers: Pick<PlanAnswers, "answer">;
   readonly sets: Pick<PlanSets, "select">;
   readonly relations: Pick<PlanInputRelations, "deferFromRecord" | "deferQualifier">;
-  readonly filled: (key: string) => readonly FileUse[] | undefined;
+  readonly filled: (key: string) => readonly (FileUse | undefined)[] | undefined;
   readonly personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[];
 }
 
@@ -52,14 +52,15 @@ export class PersonBindings {
         this.ports.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named } }));
         return;
       }
-      if (answer.files !== undefined) {
-        if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, files: this.ports.filled(key) ?? answer.files.map(({ path }) => ({ path })) } }));
-        return;
-      }
+      const { files } = answer;
+      if (files !== undefined && (exact || !takesFile(context, member))) formInvalid(key, reasons.file_not_allowed);
       if (answer.file !== undefined) {
         if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
         this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, ...this.ports.filled(key)?.[0] ?? { path: answer.file.path } } }));
+        return;
+      }
+      if (files !== undefined && answer.value === undefined) {
+        this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: this.fileList(key, files, []) }));
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -67,12 +68,17 @@ export class PersonBindings {
       checkStated(context, member, key, answer.value, stated, exact, options.remedy);
       checkStatedElements(context, member, key, answer.value, options.remedy);
       checkEncoded(member, key, answer.value, (other) => this.ports.answers.answer(ref(context.key, other))?.value);
-      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...uncheckedInput(member, options) }));
+      this.ports.registry.record(baseInput(context, member, required, states.stated, { binding: files === undefined ? { kind: bindings.value, value: answer.value } : this.fileList(key, files, Array.isArray(answer.value) ? answer.value : []), ...uncheckedInput(member, options) }));
       return;
     }
     if (member[KEYS.qualifies] !== undefined) this.ports.relations.deferQualifier({ ref: key, context, member, prompt: options });
     if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
     this.ports.registry.record(baseInput(context, member, required, states.unresolved));
     this.ports.personQuestions.push({ ref: key, step: context.key, question: personQuestion(context, member, undefined, options) });
+  }
+
+  private fileList(key: string, files: readonly (FileAnswer | undefined)[], written: readonly JsonValue[]): Binding {
+    const filled = this.ports.filled(key);
+    return { kind: bindings.files, files: files.map((use, index) => filled?.[index] ?? (use === undefined ? { content: written[index] ?? null } : { path: use.path })) };
   }
 }

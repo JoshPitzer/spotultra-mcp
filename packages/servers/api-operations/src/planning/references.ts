@@ -1,7 +1,7 @@
 import { KEYS, type DefaultPart, type IdentitySource } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { bindings } from "./codes.js";
-import type { Binding, DefaultedBinding, ElementLookup, FileFill, FileUse, PlanStep, SelectSpec } from "./types.js";
+import type { Binding, DefaultedBinding, ElementLookup, FileFill, FileUse, PlanStep, SelectSpec, WrittenContent } from "./types.js";
 
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
@@ -25,8 +25,12 @@ export function defaultWaits(binding: DefaultedBinding): string[] {
 
 type FileBinding = Extract<Binding, { readonly kind: "file" | "files" }>;
 
+export function isWritten(use: FileUse | WrittenContent): use is WrittenContent {
+  return "content" in use;
+}
+
 export function fileUses(binding: FileBinding): readonly FileUse[] {
-  return binding.kind === bindings.file ? [binding] : binding.files;
+  return binding.kind === bindings.file ? [binding] : binding.files.filter((use): use is FileUse => !isWritten(use));
 }
 
 export function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {

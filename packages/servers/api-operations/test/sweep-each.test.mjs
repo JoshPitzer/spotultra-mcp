@@ -6,7 +6,7 @@ import { fakeService } from "./support/service.mjs";
 import { formOf, inputEntries, planOf } from "./support/plan-groups.mjs";
 import { planView } from "../dist/src/planning/index.js";
 
-test("every form a question offers for a list of records is accepted: each with one answer for each record, and one record named for a plain list as its single element", async (t) => {
+test("every form a question offers for a list of records is accepted: each with one answer for each record, and one record named for a list as its single element", async (t) => {
   const api = await corpusRuntime(t, fakeService());
   const counts = { questions: 0, each: 0, single: 0 };
   for (const id of liveOperations) {
@@ -25,7 +25,6 @@ test("every form a question offers for a list of records is accepted: each with 
         assert.deepEqual([input.state, input.binding.kind, input.binding.elements.map((element) => element.id)], ["each", "each", [guid(1), guid(2)]], `${question.ref} of ${id}`);
       }
       counts.each += 1;
-      if (question.ref.includes("[]")) continue;
       const one = await planOf(api, { goal, answers: { [question.ref]: { id: guid(1) } } });
       const input = inputEntries(one).find((entry) => entry.ref === question.ref);
       assert.deepEqual([input.binding.kind, input.binding.elements?.length], ["each", 1], `${question.ref} of ${id}: one record named for a list is one element`);

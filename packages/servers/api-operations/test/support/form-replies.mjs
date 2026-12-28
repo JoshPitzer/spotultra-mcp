@@ -4,7 +4,7 @@ import { KEYS, requestAddress, shared, sourcesConfig } from "@spotultra/server-c
 export const settings = JSON.parse(readFileSync(new URL("../../config/server/form.json", import.meta.url), "utf8"));
 const names = settings.form;
 const sources = settings.value_sources;
-const keyed = { [KEYS.paging]: sources.pagings, [KEYS.context]: sources.contexts, [KEYS.meanings]: sources.meaning_lists };
+const keyed = { [KEYS.paging]: sources.pagings, [KEYS.context]: sources.contexts, [KEYS.meanings]: sources.meaning_lists, [KEYS.reason]: sources.reasons };
 const tables = new Set([sources.source_operations, ...Object.values(keyed)]);
 
 export function rowsOf(table, key) {

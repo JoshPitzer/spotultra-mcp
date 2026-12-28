@@ -1,11 +1,12 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import type { RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import type { NameByOpening, RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { shared } from "../../shared/config.js";
+import { canOpen } from "../../shared/opening.js";
 import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
-import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import type { ContractLimits } from "../validation/options.js";
 
 export function isPrivateArtifactFilename(value: unknown, explicitLimits: Pick<ContractLimits, "maxPrivateFilenameLength">): value is string {
@@ -83,6 +84,20 @@ export function loadPrivateMultipartFile(
     allowedExtensions,
     allowedMediaTypes,
   });
+}
+
+export function loadNamesByOpening(context: ContractValidationContext, raw: unknown, root: ResponseDescriptor | null): readonly NameByOpening[] {
+  if (root?.type !== TYPES.binary || !isPlainJsonArray(raw, context.limits.maxPrivateFileNames) || raw.length === 0) {fail();}
+  const names = raw.map((entry) => {
+    if (!isPlainJsonObject(entry)) {fail();}
+    requireClosedKeys(entry, CLOSED_KEYS.name_by_opening);
+    const opening = requireString(entry, KEYS.opening);
+    const filename = requireString(entry, KEYS.filename);
+    if (!isNonblankString(opening) || !canOpen(opening) || !isPrivateArtifactFilename(filename, context.limits)) {fail();}
+    return Object.freeze({ opening, filename });
+  });
+  if (names.some((entry, index) => names.slice(0, index).some((earlier) => entry.opening.startsWith(earlier.opening)))) {fail();}
+  return Object.freeze(names);
 }
 
 export function loadPrivateArtifactOutput(

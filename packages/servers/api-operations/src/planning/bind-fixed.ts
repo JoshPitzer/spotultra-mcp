@@ -1,20 +1,20 @@
 import { aloneView, inputReason, inputLabel, takesEachElement } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, fixedValueRefusal, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, fixedValueRefusal, interleave, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
-import type { Question } from "./types.js";
+import type { MemberForms, Question } from "./types.js";
 import { fittingValues, mapAllowedValue, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
-import { clarifyNote } from "./question-shape.js";
+import { clarifyNote, memberForms } from "./question-shape.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanElements } from "./build-elements.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { leaves, reshaped, baseInput } from "./input-facts.js";
 
-const { errors } = planningConfig;
+const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 
 interface FixedBindingsContext {
@@ -50,7 +50,7 @@ export class FixedBindings {
     const instruction = context.form.instruction(member[KEYS.member]);
     const question = (): Question => this.ports.forms.fixedQuestion(context, member, source, shown, instruction);
     if (answer !== undefined) {
-      if (answer.value === undefined) formInvalid(key, reasons.value_required);
+      if (answer.value === undefined) formInvalid(key, answer.branch === undefined ? reasons.value_required : this.branchRefusal(context, member));
       const given = answer.value;
       const listed = (takesEachElement(member, source) || answer.per_element === true) && Array.isArray(given);
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
@@ -86,6 +86,19 @@ export class FixedBindings {
       return;
     }
     this.ask(context, member, required, question());
+  }
+
+  async answerForms(context: StepContext, member: ValueMember): Promise<MemberForms | undefined> {
+    const source = member[KEYS.source] as FixedSource;
+    if (source[KEYS.fixed_value] !== undefined) return undefined;
+    const refused = memberRefusals(context.loaded.document, member[KEYS.member]).map(({ value }) => value);
+    const shown = await this.ports.forms.offeredValues(source, refused);
+    return shown.current.length > 1 ? memberForms(this.ports.forms.fixedQuestion(context, member, source, shown, context.form.instruction(member[KEYS.member]))) : undefined;
+  }
+
+  private branchRefusal(context: StepContext, member: ValueMember): string {
+    const choices = (context.loaded.document[KEYS.choices] ?? []).filter(({ [KEYS.selected_by]: by }) => typeof by === "object" && by[KEYS.member] === member[KEYS.member]);
+    return choices.length ? interleave(reasons.selector_branch, [choices.map((choice) => ref(context.key, refs.choice_marker + choice[KEYS.at])).join(texts.list_separator)]) : reasons.value_required;
   }
 
   private ask(context: StepContext, member: ValueMember, required: boolean, question: Question): void {

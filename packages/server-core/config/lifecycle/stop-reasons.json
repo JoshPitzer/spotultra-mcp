@@ -16,6 +16,7 @@
   "poll_refused": "poll_refused",
   "poll_response_invalid": "poll_response_invalid",
   "operation_failed": "operation_failed",
+  "ended_undecided": "ended_undecided",
   "succeeded": "succeeded",
   "succeeded_no_result": "succeeded_no_result",
   "result_unavailable": "result_unavailable",

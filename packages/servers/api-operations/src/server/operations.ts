@@ -1,4 +1,4 @@
-import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, interleave, isLoaded, isObject, lifecycleConfig, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -58,13 +58,27 @@ function executorReply(reply: CapabilityExecution): JsonObject {
   return {
     ...fields,
     execution_metrics: { ...reply.metrics },
-    error: { code: reply.code, message: typeof message === "string" ? message : errors.refused.message },
+    error: { code: reply.code, message: typeof message === "string" ? message : interleave(errors.refused.message, [executionConfig.invoke.refused_write_message]) },
   };
 }
 
+function calledEntry(runtime: ApiOperationsRuntime, reply: JsonObject, id?: unknown): CatalogEntry | undefined {
+  return typeof id === "string" ? runtime.catalog.entry(id) : runtime.catalog.list().find((entry) => entry.provider === reply.plane && entry.reference_id === reply.id);
+}
+
 function withDeprecation(runtime: ApiOperationsRuntime, reply: JsonObject, id?: unknown): JsonObject {
-  const found = typeof id === "string" ? runtime.catalog.entry(id) : runtime.catalog.list().find((entry) => entry.provider === reply.plane && entry.reference_id === reply.id);
+  const found = calledEntry(runtime, reply, id);
   return found?.deprecated === undefined ? reply : { ...reply, deprecated: found.deprecated as unknown as JsonObject };
+}
+
+function withOutcomeNote(runtime: ApiOperationsRuntime, reply: JsonObject, id?: unknown): JsonObject {
+  if (!isObject(reply.error) && reply.outcome !== lifecycleConfig.outcomes.failed && reply.stop_reason !== lifecycleConfig.stopReasons.ended_undecided) return reply;
+  const note = calledEntry(runtime, reply, id)?.note;
+  return note === undefined ? reply : { ...reply, note };
+}
+
+function withNote({ note }: CatalogEntry, reply: JsonObject): JsonObject {
+  return note === undefined || isObject(reply.error) ? reply : { ...reply, note };
 }
 
 async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply: JsonObject): Promise<JsonObject> {
@@ -100,7 +114,8 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return runtime.catalog.hierarchy(request as CatalogFilters);
   },
   async operation_form(runtime, request) {
-    return formView(await withValueSources(runtime, live(runtime, request).id, executorReply(await runtime.executor.form(operation(runtime, request)))));
+    const selected = live(runtime, request);
+    return formView(withNote(selected, await withValueSources(runtime, selected.id, executorReply(await runtime.executor.form(operation(runtime, request))))));
   },
   async operation_describe(runtime, request) {
     const selected = entry(runtime, request);
@@ -126,6 +141,8 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     const target = resume_token !== undefined
       ? { [executorNames.resume_token]: resume_token }
       : { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };
-    return withDeprecation(runtime, executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal)), resume_token === undefined ? id : undefined);
+    const called = resume_token === undefined ? id : undefined;
+    const reply = executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
+    return withOutcomeNote(runtime, withDeprecation(runtime, reply, called), called);
   },
 };

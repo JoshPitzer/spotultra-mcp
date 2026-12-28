@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { readFileSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { itemRows, settledRun, writeRows } from "./support/runs.mjs";
@@ -180,4 +182,72 @@ test("the confirmation of every accepted-only write names its step under starts_
     counts[only ? "accepted" : "other"] += 1;
   }
   assert.ok(counts.accepted >= 3 && counts.other >= 40, JSON.stringify(counts));
+});
+
+async function cancelCorpus(t, ended) {
+  const root = await mkdtemp(join(tmpdir(), "cancel-corpus-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "fabric"));
+  for (const folder of ["", "fabric"]) for (const entry of await readdir(join(corpusRoot, folder))) if (!["fabric", "369"].includes(entry)) await symlink(join(corpusRoot, folder, entry), join(root, folder, entry));
+  await cp(join(corpusRoot, "fabric/369"), join(root, "fabric/369"), { recursive: true });
+  const path = join(root, "fabric/369/operation-contract/operation-contract.json");
+  const contract = JSON.parse(readFileSync(path, "utf8"));
+  const { completion } = contract.response.variants.find((variant) => variant.lifecycle.read !== undefined).lifecycle.read;
+  completion.failed_values = completion.failed_values.filter((value) => value !== "Completed");
+  delete completion.ended_values;
+  if (ended) completion.ended_values = ["Completed"];
+  await writeFile(path, JSON.stringify(contract));
+  return root;
+}
+
+test("a cancel whose run ends in a state that does not decide it is over, in a call and in a run, and without that list in the contract it stays in progress", async (t) => {
+  const instance = "ffffffff-0000-4000-8000-000000000001";
+  const input = { "path:workspaceId": workspace, "path:itemId": item, "path:jobInstanceId": instance };
+  const place = `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`;
+  for (const ended of [true, false]) {
+    const calls = [];
+    const api = await corpusRuntime(t, async (url, init) => {
+      calls.push(init.method);
+      if (init.method === "POST") return json(undefined, 202, { location: place, "retry-after": "0" });
+      const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: calls.includes("POST") ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", endTimeUtc: "2027-01-01T00:01:00", failureReason: null };
+      const lists = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run };
+      const listed = lists[new URL(url).pathname.split("/").at(-1)];
+      return json(listed === undefined ? run : { value: [listed] });
+    }, { corpus_root: await cancelCorpus(t, ended), sleep: async () => {}, wait: async () => {} });
+    const reply = await send(api, "fabric/369", input);
+    assert.deepEqual([reply.outcome, reply.stop_reason, reply.operation_complete, typeof reply.resume_token], ended ? ["accepted_untrackable", "ended_undecided", true, "undefined"] : ["in_progress", "poll_response_invalid", false, "string"], JSON.stringify(reply));
+    assert.deepEqual(calls, ["POST", "GET"]);
+    if (ended) assert.equal(reply.response.data.status, "Completed");
+    const noted = { ...api, catalog: { ...api.catalog, entry: (id) => ({ ...api.catalog.entry(id), note: "Read the session." }) } };
+    assert.equal((await send(noted, "fabric/369", input)).note, ended ? "Read the session." : undefined);
+    calls.length = 0;
+    const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => [`g1/${key.replace("path:", "path_parameters:")}`, { value }]));
+    const pending = await settledRun(api, { goal: { operations: ["fabric/369"] }, answers }, signal);
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
+    const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+    assert.equal(done.status === "completed", ended, JSON.stringify(done));
+    assert.equal(JSON.stringify(done).includes("does not tell whether this request took effect"), ended, JSON.stringify(done));
+    assert.equal(JSON.stringify(done).includes("cannot see when it finishes"), false);
+  }
+});
+
+test("a step after a cancel that ended undecided is not sent, for the reason that is true", async (t) => {
+  const instance = "ffffffff-0000-4000-8000-000000000001";
+  let cancelled = false;
+  const sent = [];
+  const api = await corpusRuntime(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (init.method === "POST") { sent.push(path); cancelled = true; return json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`, "retry-after": "0" }); }
+    const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: cancelled ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", failureReason: null };
+    const listed = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run }[path.split("/").at(-1)];
+    return json(listed === undefined ? run : { value: [listed] });
+  }, { corpus_root: await cancelCorpus(t, true), sleep: async () => {}, wait: async () => {} });
+  const place = (step) => ({ [`${step}/path_parameters:workspaceId`]: { value: workspace }, [`${step}/path_parameters:itemId`]: { value: item } });
+  const pending = await settledRun(api, { goal: { operations: ["fabric/369", "fabric/370"] }, answers: { ...place("g1"), "g1/path_parameters:jobInstanceId": { value: instance }, ...place("g2"), "g2/path_parameters:jobType": { value: "RunNotebook" } } }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.deepEqual([done.status, sent.length], ["stopped", 1], JSON.stringify(done));
+  const text = JSON.stringify(done);
+  assert.match(text, /only accepted by the service and it is not known whether it took effect/u);
+  assert.doesNotMatch(text, /cannot see when it finishes/u);
 });

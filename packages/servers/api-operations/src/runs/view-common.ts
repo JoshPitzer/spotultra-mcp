@@ -7,7 +7,7 @@ import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
-import type { PendingWrite, RecordRun, Returned, ReviewedWrite, ListRead, Selection } from "./types.js";
+import type { PendingWrite, RecordRun, Returned, ReviewedWrite, ListRead, Selection, StepResult } from "./types.js";
 
 const { limits, members, texts } = runsConfig;
 const sections = members.sections;
@@ -75,7 +75,7 @@ export function pendingItem(run: RunView, write: PendingWrite): RunItemView | un
 export function itemView(run: RunView, item: RunItemView, targets: Targets, reads?: ReadonlyMap<RunItemView, JsonObject>): JsonObject {
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
-  const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
+  const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error), ...locatedView(result) }));
   const failures = reasons(item).filter((failure) => !errorsSeen.some((seen) => seen.step === failure.step));
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
     const response = result.result?.response;
@@ -90,6 +90,10 @@ export function itemView(run: RunView, item: RunItemView, targets: Targets, read
   };
 }
 
+function locatedView({ located }: Readonly<StepResult>): JsonObject {
+  return located === undefined ? {} : { [sections.located]: json(located) };
+}
+
 function reasons(item: RunItemView): JsonObject[] {
   return [...item.steps.entries()].flatMap(([step, result]) => {
     if (result.outcome === invoked.completed) return [];
@@ -97,7 +101,7 @@ function reasons(item: RunItemView): JsonObject[] {
     const source = result.error ?? (isObject(reported) ? reported : undefined);
     if (source === undefined) return [];
     const stated = Object.fromEntries(reasonMembers.filter((member) => source[member] !== undefined).map((member) => [member, json(source[member])]));
-    return [{ step, ...(result.http_status === undefined ? {} : { http_status: result.http_status }), ...stated }];
+    return [{ step, ...(result.http_status === undefined ? {} : { http_status: result.http_status }), ...stated, ...locatedView(result) }];
   });
 }
 

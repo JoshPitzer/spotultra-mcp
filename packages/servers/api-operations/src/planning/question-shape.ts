@@ -1,8 +1,8 @@
-import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { ref } from "./references.js";
-import type { MemberForms, Question } from "./types.js";
+import type { MemberForms, Question, ReturnedField } from "./types.js";
 
 const { answers: names, refs, texts } = planningConfig;
 
@@ -28,6 +28,12 @@ export function optionalMembers(members: readonly string[], required: readonly s
 
 export function memberForms({ ask, answer_forms }: Question): MemberForms {
   return { ask, answer_forms };
+}
+
+export function returnedQuestion(question: Question, offered: readonly ReturnedField[] | undefined): Question {
+  if (offered === undefined) return question;
+  const says = interleave(texts.returned_by_several, [offered.map((entry) => entry.step).join(texts.list_separator)]);
+  return { ...question, note: question.note === undefined ? says : says + texts.sentence_separator + question.note, answer_forms: { ...question.answer_forms, [names.modes.returned]: offered.map((entry) => ({ ...entry })) } };
 }
 
 export function groupRefs(question: Question): readonly string[] {

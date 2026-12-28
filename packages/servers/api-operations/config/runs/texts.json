@@ -95,13 +95,14 @@
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
   "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
+  "accepted_ended": "The service accepted the request, and the work it was about has ended. The state it ended in does not tell whether this request took effect, and nothing more is waited for. If the operation has a note, it says how to find out.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
   "steps_after_accepted": [
     "",
     " of ",
-    " records have a later step that was not sent, because an earlier step for the record was only accepted by the service and this server cannot see when it finishes. Each such record is shown with the step that was not sent. The other records are done and nothing was sent twice."
+    " records have a later step that was not sent, because an earlier step for the record was only accepted by the service and it is not known whether it took effect. Each such record is shown with the step that was not sent. The other records are done and nothing was sent twice."
   ],
-  "after_accepted": "Not sent, because an earlier step for this record was only accepted by the service and this server cannot see when it finishes.",
+  "after_accepted": "Not sent, because an earlier step for this record was only accepted by the service and it is not known whether it took effect.",
   "state_undetermined": [
     "The job's state ",
     " is not one the corpus describes, so completion cannot be determined."
@@ -253,6 +254,11 @@
   "unknown_status": "unknown",
   "list_separator": ", ",
   "unnamed": "(unnamed)",
+  "operation_note": [
+    "",
+    ": ",
+    ""
+  ],
   "step_item": [
     "",
     " for ",

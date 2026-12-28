@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { save } from "../dist/src/execution/executor/response-storage/capture.js";
 import { createDownloadWriter } from "../dist/src/storage/downloads.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/storage/downloads.json", import.meta.url), "utf8"));
@@ -70,4 +71,54 @@ test("a name taken twice gets a suffix within the limit, and the service's name 
 test("a name with nothing left after cleaning falls back to the next candidate, then to the default", async (t) => {
   assert.equal((await saved(t, ["...", "response.json"])).file.filename, "response.json");
   assert.equal((await saved(t, [])).file.filename, settings.default_filename);
+});
+
+const names = [{ opening: "<", filename: "report.rdl" }, { opening: "PK", filename: "report.pbix" }];
+const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
+for (const [what, chunks, namesByOpening, expected, headers = {}] of [
+  ["an XML file", ["<?xml version=\"1.0\"?><Report/>"], names, "report.rdl"],
+  ["an XML file after a byte order mark and a line break", [Buffer.concat([byteOrderMark, Buffer.from("\r\n<Report/>")])], names, "report.rdl"],
+  ["an XML file whose byte order mark arrives byte by byte", [...byteOrderMark, "<", "R/>"].map((part) => typeof part === "number" ? Buffer.from([part]) : part), names, "report.rdl"],
+  ["an XML file whose byte order mark is split after its second byte", [byteOrderMark.subarray(0, 2), Buffer.concat([byteOrderMark.subarray(2), Buffer.from("<Report/>")])], names, "report.rdl"],
+  ["a package after a byte order mark split after its second byte", [byteOrderMark.subarray(0, 2), byteOrderMark.subarray(2), "PK"], names, "report.pbix"],
+  ["a file that ends inside a byte order mark", [byteOrderMark.subarray(0, 2)], names, "response.bin"],
+  ["an XML file that arrives byte by byte", ["", "<", "R", "/>"], names, "report.rdl"],
+  ["a package that arrives byte by byte", ["P", "K", "\u0003\u0004"], names, "report.pbix"],
+  ["a file that matches no opening", ["plain"], names, "response.bin"],
+  ["a file shorter than an opening", ["P"], names, "response.bin"],
+  ["an empty file", [], names, "response.bin"],
+  ["an XML file of an operation without openings", ["<Report/>"], undefined, "response.bin"],
+  ["a file the service names", ["<Report/>"], names, "Sales.rdl", { "content-disposition": "attachment; filename=\"Sales.rdl\"" }],
+]) {
+  test(`${what} is saved as ${expected}, byte for byte`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const bytes = chunks.map((chunk) => Buffer.from(chunk));
+    const body = ReadableStream.from(bytes);
+    const file = await save({ input: { downloads: createDownloadWriter(root) } }, { operation: { entry: { provider: "power-bi", reference_id: "7" } } }, { status: 200, contract: { responseVariants: [{ status: 200, ...(namesByOpening && { namesByOpening }) }] } }, { status: 200, headers, body, media_type: "application/octet-stream" });
+    assert.equal(file.filename, expected);
+    assert.deepEqual(await readFile(file.path), Buffer.concat(bytes));
+  });
+}
+
+test("a file of white space only is searched for an opening up to a bound, however it arrives, and is saved whole", async (t) => {
+  const { max_bytes: bound } = JSON.parse(await readFile(new URL("../config/shared/text.json", import.meta.url), "utf8")).opening;
+  const target = { status: 200, contract: { responseVariants: [{ status: 200, namesByOpening: names }] } };
+  const plan = { operation: { entry: { provider: "power-bi", reference_id: "7" } } };
+  for (const [size, expected] of [[bound - 1, "report.rdl"], [bound, "response.bin"]]) {
+    for (const step of [1, 7, size + 1]) {
+      const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
+      t.after(() => rm(root, { recursive: true, force: true }));
+      const whole = Buffer.from(`${" ".repeat(size)}<Report/>`);
+      let read = 0;
+      let readBeforeSaving;
+      const writer = createDownloadWriter(root);
+      const downloads = { ...writer, write: (...given) => { readBeforeSaving = read; return writer.write(...given); } };
+      const body = new ReadableStream({ pull(controller) { if (read >= whole.length) controller.close(); else { controller.enqueue(whole.subarray(read, read + step)); read += step; } } }, { highWaterMark: 0 });
+      const file = await save({ input: { downloads } }, plan, target, { status: 200, headers: {}, body, media_type: "application/octet-stream" });
+      assert.equal(file.filename, expected, `${size} ${step}`);
+      assert.ok(readBeforeSaving <= bound + step, `${readBeforeSaving}`);
+      assert.deepEqual(await readFile(file.path), whole);
+    }
+  }
 });

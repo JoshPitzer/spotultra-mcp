@@ -71,14 +71,14 @@ export class PlanInputPlanner {
 
   constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "form" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "reopen" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierGoals" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "memberGroupQuestion" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "close" | "credentials" | "dormant" | "elementLists" | "elements" | "given" | "lookupKind" | "markUsed" | "opens" | "peek" | "read" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "attempt" | "block" | "questions" | "removeAt" | "replaceAt" | "wrong">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
-    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
+    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
     this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
     this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, elements: answers.elements, feedback, unanswerable: this._unanswerable, fixedOptions: this._fixedOptions });
-    this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, feedback, supply: this.supply });
     this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, filled: (key) => this.returnedBindings.files(key), personQuestions: this._personQuestions });
     this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
     this.optionBindings = new OptionBindings({ registry, answers, person: this.personBindings.person.bind(this.personBindings) });
-    this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, offers: this._offers, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, feedback, supply: this.supply, runtime: this.runtimeBindings });
     this.lookupBindings = new LookupBindings({ registry, answers, catalog, graph, feedback, sets, relations: this.relations, supply: this.supply, sources: new LookupSources({ corpus, answers, catalog }), person: this.personBindings.person.bind(this.personBindings) });
     this.fromInputsBindings = new FromInputsBindings({ registry, answers, unanswerable: this._unanswerable });
     this.defaultBindings = new DefaultBindings({ corpus, registry, graph, answers, sets });
@@ -192,6 +192,7 @@ export class PlanInputPlanner {
 
   private async memberForms(context: StepContext, member: ValueMember, known: Known, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
     if (member[KEYS.kind] === valueKinds.identity) return this.identityBindings.answerForms(context, member, earlier);
+    if (member[KEYS.kind] === valueKinds.fixed_values) return this.fixedBindings.answerForms(context, member);
     return this.looksUp(member) ? this.lookupBindings.answerForms(context, member, true, known) : undefined;
   }
 
@@ -311,6 +312,7 @@ export class PlanInputPlanner {
         this.feedback.block(key, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
         continue;
       }
+      this.answers.close(context.key, entry[KEYS.input]);
       const step = producers[0]!;
       const handOver = entry[KEYS.handed_over_by].find((candidate) => candidate[KEYS.operation] === this.graph.steps.get(step)!.operation)!;
       const returns = handOver[KEYS.returns];

@@ -12,7 +12,7 @@ import { refusedAs } from "./support/refusals.mjs";
 
 const { codes } = requestsConfig.violations;
 const { reasons } = planningConfig.errors;
-const says = (value) => requestsConfig.fixed_values.refused.join(JSON.stringify(value));
+const says = (value) => { const [before, between, after] = requestsConfig.fixed_values.refused; return before + JSON.stringify(value) + between + typeof value + after; };
 const other = (value) => typeof value === "boolean" ? !value : `${value}-other`;
 const sections = { host: "host_parameters", path: "path_parameters", query: "query_parameters", header: "header_parameters", body: "body" };
 

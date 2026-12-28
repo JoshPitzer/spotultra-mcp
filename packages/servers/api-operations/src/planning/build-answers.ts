@@ -270,15 +270,16 @@ export class PlanAnswers {
       if (values.some((value) => value !== undefined && soleForm(value as JsonValue)?.form === planningConfig.answers.modes.returned)) formInvalid(key, reasons.returned_in_list);
       const uses = values.map((value) => this.elementFile(key, value));
       const leaf = ref(context.key, member[KEYS.member]);
-      if (uses.some((use) => use !== undefined)) {
-        if (!uses.every((use) => use !== undefined) || !files.includes(member)) formInvalid(key, reasons.elements_file, offeredMembers(files.map((entry) => shortIn(list, entry))));
-        this.setGiven(leaf, { files: uses as FileAnswer[] });
+      const filed = uses.some((use) => use !== undefined);
+      if (filed && (values.some((value) => value === undefined) || !files.includes(member))) formInvalid(key, reasons.elements_file, offeredMembers(files.map((entry) => shortIn(list, entry))));
+      if (filed && uses.every((use) => use !== undefined)) {
+        this.setGiven(leaf, { files: uses });
         continue;
       }
-      const placed = matchLeaves(key, values, []);
+      const placed = matchLeaves(key, values.map((value, index) => uses[index] === undefined ? value : null), []);
       const { matches, absent } = placed;
       if (matches.length && member[KEYS.lookup] === undefined) formInvalid(key, reasons.match_no_lookup);
-      this.setGiven(leaf, { value: placed.value, per_element: true, ...(word === undefined ? {} : { word }), ...(shown === undefined ? {} : { shown }), ...(matches.length ? { matches } : {}), ...(absent.length ? { absent } : {}) });
+      this.setGiven(leaf, { value: placed.value, per_element: true, ...(filed ? { files: uses } : {}), ...(word === undefined ? {} : { word }), ...(shown === undefined ? {} : { shown }), ...(matches.length ? { matches } : {}), ...(absent.length ? { absent } : {}) });
     }
   }
 

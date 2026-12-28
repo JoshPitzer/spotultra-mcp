@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, addressParts, interleave, isArrayMember, isUnder, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isArrayMember, isUnder, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ProposedBinding, ReturnedField } from "./types.js";
@@ -8,17 +8,11 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
-import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput } from "./input-facts.js";
+import type { PlanInputRegistry } from "./build-state.js";
+import { baseInput, shortReturned } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 
-const { texts } = planningConfig;
-
 type HandOver = NonNullable<IdentitySource["handed_over_by"]>[number];
-
-function shortReturned(handOver: HandOver): string {
-  return addressParts(handOver[KEYS.returns]).path;
-}
 
 interface Producing {
   readonly usable: readonly HandOver[];
@@ -31,7 +25,6 @@ interface SourceSupplyContext {
   readonly sets: Pick<PlanSets, "select">;
   readonly catalog: Pick<PlanCatalog, "listOf">;
   readonly answers: Pick<PlanAnswers, "dormant">;
-  readonly feedback: Pick<PlanFeedback, "block">;
   readonly compiler: Pick<PlanConditions, "conditions">;
   readonly relations: Pick<PlanInputRelations, "deferHandOverContext">;
   readonly proposals: ProposedBinding[];
@@ -58,24 +51,25 @@ export class SourceSupply {
     if (handOverContext !== undefined) this.ports.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
   }
 
+  offered(key: string): boolean {
+    return this.ports.offers.has(key);
+  }
+
   returnedBy(source: IdentitySource, { step, member }: ReturnedField): HandOver | undefined {
-    return (source[KEYS.handed_over_by] ?? []).find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)?.operation && [entry[KEYS.returns], shortReturned(entry)].includes(member) && (entry[KEYS.unbound] ?? []).length === 0);
+    return (source[KEYS.handed_over_by] ?? []).find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)?.operation && [entry[KEYS.returns], shortReturned(entry[KEYS.returns])].includes(member) && (entry[KEYS.unbound] ?? []).length === 0);
   }
 
   async supplied(context: StepContext, member: ValueMember, required: boolean, source: IdentitySource, acceptsList: boolean, fills: boolean): Promise<boolean> {
     const key = ref(context.key, member[KEYS.member]);
     const { usable, producers } = this.producing(context, member, required, source, acceptsList);
-    if (!required && producers.length) {
-      if (!member[KEYS.member].includes(planningConfig.refs.element_list_marker)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!) })));
+    if (producers.length > 1 || !required && producers.length) {
+      if (required || !member[KEYS.member].includes(planningConfig.refs.element_list_marker)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)![KEYS.returns]) })));
+      if (required) return false;
     } else if (producers.length === 1) {
       const step = producers[0]!;
       const handOver = usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)!;
       this.handOver(context, member, required, step, handOver);
       this.ports.proposals.push({ ref: key, step });
-      return true;
-    } else if (producers.length > 1) {
-      this.ports.registry.record(baseInput(context, member, required, states.blocked));
-      this.ports.feedback.block(key, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
       return true;
     }
     const holder = await this.ports.graph.holder(context, source);

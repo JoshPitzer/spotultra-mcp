@@ -17,7 +17,7 @@ export interface Answer {
   readonly branch?: JsonValue;
   readonly from_record?: { readonly set: string; readonly member: string };
   readonly file?: FileAnswer;
-  readonly files?: readonly FileAnswer[];
+  readonly files?: readonly (FileAnswer | undefined)[];
   readonly returned?: ReturnedField;
   readonly raw?: JsonValue;
   readonly word?: JsonValue;
@@ -45,6 +45,10 @@ export interface FileFill {
 export interface FileUse {
   readonly path: string;
   readonly fill?: Readonly<Record<string, FileFill>>;
+}
+
+export interface WrittenContent {
+  readonly content: JsonValue;
 }
 
 export interface ElementMatch {
@@ -166,7 +170,7 @@ export type Binding =
   | ContextBinding
   | { readonly kind: "token"; readonly token: string }
   | ({ readonly kind: "file" } & FileUse)
-  | { readonly kind: "files"; readonly files: readonly FileUse[] }
+  | { readonly kind: "files"; readonly files: readonly (FileUse | WrittenContent)[] }
   | { readonly kind: "record_member"; readonly member: string }
   | { readonly kind: "runtime" };
 
@@ -359,6 +363,7 @@ export interface Plan {
   readonly if_omitted: Readonly<Record<string, JsonObject>>;
   readonly refused: Readonly<Record<string, JsonObject>>;
   readonly by_job: Readonly<Record<string, JsonObject>>;
+  readonly notes: Readonly<Record<string, string>>;
   readonly exclusive: readonly (readonly string[])[];
   readonly lists: Readonly<Record<string, JsonObject>>;
   readonly shown_lists: readonly string[];
@@ -386,6 +391,7 @@ export interface PlanningOperation {
   readonly lifecycle_sha256?: string;
   readonly retired?: string;
   readonly deprecated?: string;
+  readonly note?: string;
 }
 
 export interface ValueViolation {

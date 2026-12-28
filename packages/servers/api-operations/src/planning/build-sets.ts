@@ -216,13 +216,16 @@ export class PlanSets {
       const scope = chain.findLast((candidate) => targets.some((target) => target.ref === candidate.ref || target.ref === candidate.source_ref));
       if (!scope) continue;
       this.graph.repeat(step.key, scope.ref);
-      const input = this.registry.byRef.get(step.serves!);
-      if (input?.binding?.kind !== bindings.select || !this._listInputs.has(input.ref)) continue;
+    }
+  }
+
+  fillSingleRecords(): void {
+    for (const input of this.registry.inputs) {
+      if (input.binding?.kind !== bindings.select || input.binding.token !== undefined || !this._listInputs.has(input.ref)) continue;
       const end = input.member.lastIndexOf(refs.array_marker);
       const row = input.member.slice(0, end + refs.array_marker.length);
-      if (!this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) {
-        this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
-      }
+      if (this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) continue;
+      this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
     }
   }
 

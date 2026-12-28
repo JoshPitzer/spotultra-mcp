@@ -61,6 +61,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
   const tracking = Array.isArray(variants) ? variants.find(v => v?.lifecycle?.kind === contractsConfig.grammar.lifecycle_kinds.fabric_core_lro)?.lifecycle : undefined;
   const description = parseMarkdown(decodeText(overview));
   const capability = description.fields[markdown.keys.capability] ?? "";
+  const note = description.fields[markdown.keys.note];
   const [domain = "", area = "", action = ""] = capability.split(derivation.capability_separator);
   return {
     id, provider: reference.provider, plane: contract[contractKeys.plane], reference_id: reference.reference_id,
@@ -71,7 +72,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     ...(Object.hasOwn(contract, contractKeys.lifecycle_tracking) ? { lifecycle_tracking: true } : {}),
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
-    summary: summaryOf(description),
+    summary: summaryOf(description), ...(note === undefined ? {} : { note }),
     documents: Object.fromEntries(Object.entries(layout.documents).map(([kind, name]) => [kind, file(name)])),
     ...(selector === undefined ? {} : { selector }),
   };

@@ -32,7 +32,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 
 ## needs_confirmation
 
-- `targets` rows `[ref, name, id, records_read]`: the only record that fit each ref, among that many read to the list's end. Check each is the one the person meant, case included.
+- `targets` rows `[ref, name, id, records_read]`: the only record that fit each ref, among that many read to the list's end. Check each is the one the person meant, case included. `named_by`: the record has no name of its own, and `name` is the value of that field, which several records can share: go by `id` and `show`.
 - `defaulted` rows `[ref, value, from]`: tell the person these were filled by default from that record.
 - `set`, or `sets` with one entry per set: the records the write goes to (`count`, `sent_to`, `targets`, or `groups` by parent) and those left out with why (`excluded`, `gone`, `unreadable`, `undecided`, `unverified`): show them.
 - `unchecked` rows `[ref, value, lists]`: values used unchecked, as in `operation_plan`: confirm them with the person.
@@ -53,6 +53,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. Page with `read {"step":"<step>","offset":<next_offset>}`.
 - `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
 - `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
-- `notes`: records the run left out or could not check, and values it converted: tell the person.
+- `notes`: what to know about an operation of the goal, records the run left out or could not check, and values it converted: tell the person.
+- `result.without_records`: records that were read and returned nothing. When there are more than it names, `without_records_total` counts them all.
 - `withheld`: records nothing was sent for, with the reason: tell the person.
 - `follow_ups` rows `[step, operation]`: `read {"step":"<step>"}` gives each record's `result_read`; call `operation_call` with each.

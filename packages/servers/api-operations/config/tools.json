@@ -247,7 +247,7 @@
                         "folder": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder's full path, or its path inside the default folder files_to_send. One request per file in it and its subfolders."
+                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send). One request per file in it and its subfolders."
                         }
                       }
                     },
@@ -265,7 +265,7 @@
                             "type": "string",
                             "minLength": 1
                           },
-                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, full file paths, or paths inside the default folder files_to_send. One request per file."
+                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, full file paths, or paths inside the default folder for files to send (spotultra_status shows it under files_to_send). One request per file."
                         }
                       }
                     }
@@ -313,7 +313,7 @@
                       }
                     }
                   ],
-                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder files_to_send, whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
                   "type": "object",
@@ -537,7 +537,7 @@
                       }
                     }
                   ],
-                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder files_to_send, whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
                   "type": "object",
@@ -824,7 +824,7 @@
           },
           "from_file": {
             "type": "object",
-            "description": "{\"from_file\":{\"body:definition.parts\":[{\"path\":\"<part path>\",\"payload\":{\"file\":\"<path>\"},\"payloadType\":\"InlineBase64\"}]}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each part to read from a file, at any depth. A file becomes what that input takes: its UTF-8 text, or, for a list, object, number or true/false, the JSON it holds. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you. The path is the file's full path, or its path inside the default folder files_to_send.",
+            "description": "{\"from_file\":{\"body:definition.parts\":[{\"path\":\"<part path>\",\"payload\":{\"file\":\"<path>\"},\"payloadType\":\"InlineBase64\"}]}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each part to read from a file, at any depth. A file becomes what that input takes: its UTF-8 text, or, for a list, object, number or true/false, the JSON it holds. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you. The path is the file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send).",
             "additionalProperties": {}
           },
           "retry_confirmation": {

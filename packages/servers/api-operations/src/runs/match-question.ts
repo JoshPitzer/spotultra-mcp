@@ -2,7 +2,7 @@ import { answerModes, recordForms, goalReason, listLabel, questionRef, valueKind
 import { KEYS, interleave, shortMember, type IdentitySource, type JsonObject, type JsonValue, type ValueKind } from "@spotultra/server-core";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { kinComplete, memberValue, shownRecords } from "./match.js";
+import { kinComplete, memberValue, namedBy, shownRecords } from "./match.js";
 import type { ListRead, ProbeRead } from "./types.js";
 import type { PooledList } from "./selection-questions.js";
 
@@ -119,7 +119,7 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
   const listed = shown.map(({ token, name, id }, index) => ({
     token, name, id,
     ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
-    ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], shows[index]!.naming.member) } : {}),
+    ...namedBy(source, shows[index]!.naming, name),
   }));
   const ref = questionRef(step);
   const preview = Math.min(offeredCount, limits.candidate_preview_size);

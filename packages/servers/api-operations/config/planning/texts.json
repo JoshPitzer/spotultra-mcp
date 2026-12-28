@@ -126,6 +126,10 @@
     "Several earlier goal operations return this value: ",
     ""
   ],
+  "returned_by_several": [
+    "Several earlier steps return this value: ",
+    ". To use one of them, answer returned with that step."
+  ],
   "blocked_resource_gap": [
     "The condition's resource is not listed by any operation (gap ",
     ")."

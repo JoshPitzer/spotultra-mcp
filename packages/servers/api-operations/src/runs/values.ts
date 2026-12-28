@@ -102,7 +102,7 @@ export function violationMember(violation: Readonly<Record<string, unknown>>): s
 export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>, placed: Iterable<string> = []): T[] {
   const stood = new Set([...substituted].flatMap((member) => [slotKeyOf(member, slotKeys) ?? member, ...slotKeysWithin(member, slotKeys).map((inner) => inner.key)]));
   const held = [...placed].flatMap((member) => { const address = requestAddress(member); return address === undefined ? [] : [address.path]; });
-  return violations.filter((violation) => !stood.has(String(violation.key ?? "")) && !held.some((path) => isUnder(unindexed(String(violation.path ?? "")), path)));
+  return violations.filter((violation) => !stood.has(String(violation.key ?? "")) && !held.some((path) => [String(violation.path ?? ""), unindexed(String(violation.path ?? ""))].some((found) => isUnder(found, path))));
 }
 
 export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>, unplaced: string[] = []): Record<string, unknown> {

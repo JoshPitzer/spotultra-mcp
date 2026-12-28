@@ -17,12 +17,12 @@ function field(context: ContractValidationContext, value: unknown): string {
 
 type InputResolver = (address: string) => boolean;
 
-function validateRun(context: ContractValidationContext, job: Record<string, unknown>, resolves: InputResolver): void {
+function validateParameters(context: ContractValidationContext, job: Record<string, unknown>, inputKeys: ReadonlySet<string>, typeKeys: ReadonlySet<string>, resolves: InputResolver): void {
   requireClosedKeys(job, CLOSED_KEYS.job_run);
   const { job_types, inputs, execution } = job;
   if (!isPlainJsonObject(job_types) || !isPlainJsonObject(inputs) || !isPlainJsonObject(execution)) fail();
-  requireClosedKeys(inputs, CLOSED_KEYS.job_inputs);
-  if (!Object.values(inputs).every((input) => typeof input === "string" && resolves(input))) fail();
+  requireClosedKeys(inputs, inputKeys);
+  if (Object.keys(inputs).length !== inputKeys.size || !Object.values(inputs).every((input) => typeof input === "string" && resolves(input))) fail();
   requireClosedKeys(execution, CLOSED_KEYS.job_execution);
   field(context, execution.parameters);
   if (field(context, execution.type) === field(context, execution.value)) fail();
@@ -32,11 +32,12 @@ function validateRun(context: ContractValidationContext, job: Record<string, unk
   for (const [item, mapping] of entries) {
     field(context, item);
     if (!isPlainJsonObject(mapping)) fail();
-    requireClosedKeys(mapping, CLOSED_KEYS.job_type);
+    requireClosedKeys(mapping, typeKeys);
     const type = field(context, mapping.job_type);
     if (types.has(type)) fail();
     types.add(type);
     if (mapping.parameter_type !== null) field(context, mapping.parameter_type);
+    if (mapping.parameter_name !== undefined && [execution.value, execution.type].includes(field(context, mapping.parameter_name))) fail();
   }
 }
 
@@ -46,7 +47,12 @@ export function validateJob(context: ContractValidationContext, document: Readon
   if (!isPlainJsonObject(job) || document[KEYS.refresh] !== undefined || document[KEYS.lifecycle_tracking] !== undefined) fail();
   if (job.role === roles.run) {
     if (method !== shared.http.methods.post) fail();
-    validateRun(context, job, resolves);
+    validateParameters(context, job, CLOSED_KEYS.job_inputs, CLOSED_KEYS.job_type, resolves);
+    return;
+  }
+  if (job.role === roles.schedule) {
+    if (method !== shared.http.methods.post && method !== shared.http.methods.patch) fail();
+    validateParameters(context, job, CLOSED_KEYS.job_schedule_inputs, CLOSED_KEYS.job_schedule_type, resolves);
     return;
   }
   if (method !== shared.http.methods.get) fail();

@@ -12,7 +12,7 @@ const inputs = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((
 const planWith = async (id, answers) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [id] }, answers });
 
 test("a time given in the zone beside it is asked for in that form, taken as given and refused with a zone of its own or on a day that does not exist", async () => {
-  assert.deepEqual([...new Set(inputs.map(({ id }) => id))].sort(), ["fabric/884", "fabric/894"]);
+  assert.deepEqual([...new Set(inputs.map(({ id }) => id))].sort(), ["fabric/197", "fabric/209", "fabric/212", "fabric/222", "fabric/224", "fabric/372", "fabric/375", "fabric/417", "fabric/419", "fabric/798", "fabric/816", "fabric/884", "fabric/894"]);
   for (const { id, member, ref } of inputs) {
     const reply = await planWith(id, {});
     assert.ok(rowsOf(reply.questions).some((question) => question.ref === ref), ref);

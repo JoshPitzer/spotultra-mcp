@@ -126,7 +126,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
-    if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
+    if (!headers.has(http.headers.accept) && overlay.accept_declared !== true) headers.set(http.headers.accept, http.media_types.json);
     const streamed = isStreamed(body) ? body : undefined;
     if (streamed !== undefined) await unchanged(input, streamed);
     const sending: Sending = { changed: false, bytes: 0 };

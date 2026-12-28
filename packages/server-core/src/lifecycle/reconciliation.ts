@@ -99,13 +99,14 @@ async function followSelected(input: ReconciliationInput, selected: SelectedRead
     if (!given.present || given.value === "" || given.value === null) return untrackable(stopReasons.accepted_handle_missing);
     identity = given.value;
   }
-  const settle = async (succeeded: boolean): Promise<LifecycleResult> => {
+  const settle = async (succeeded: boolean | null): Promise<LifecycleResult> => {
     const next = succeeded ? await nextRead(input, selected) : undefined;
     const settled = { response, contract: selected.operation.contract, operation_complete: true, follow_up_requests: requests, retry_safe: false as const, polls_fetched: polls, retry_after_ms: 0 };
+    if (succeeded === null) return { ...settled, complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.ended_undecided };
     if (next !== undefined) return { ...settled, complete: false, result_complete: false, outcome: next === null ? outcomes.succeeded_result_unavailable : outcomes.succeeded_result_pending, stop_reason: next === null ? stopReasons.result_contract_unavailable : stopReasons.succeeded, ...(next === null ? {} : { next_read: next }) };
     return { ...settled, complete: true, result_complete: true, outcome: succeeded ? outcomes.completed : outcomes.failed, stop_reason: succeeded ? stopReasons.succeeded : stopReasons.operation_failed };
   };
-  const decided = (value: unknown): boolean | undefined => expected.succeededValues.some((entry) => entry === value) ? true : expected.failedValues.some((entry) => entry === value) ? false : undefined;
+  const decided = (value: unknown): boolean | null | undefined => expected.succeededValues.some((entry) => entry === value) ? true : expected.failedValues.some((entry) => entry === value) ? false : expected.endedValues.some((entry) => entry === value) ? null : undefined;
   const initial = "initial" in definition && input.resume === undefined && definition.initial !== undefined ? returned(input.response, definition.initial) : { present: false };
   const already = initial.present ? decided(initial.value) : undefined;
   if (already !== undefined) {

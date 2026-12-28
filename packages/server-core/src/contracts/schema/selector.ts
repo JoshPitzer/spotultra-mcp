@@ -13,6 +13,10 @@ function condition(value: unknown): boolean {
     : exact(value, selector.keys.presence) && text(value.operator) && selector.presence.includes(value.operator);
 }
 
+export function sendsNoFlag(value: JsonObject | undefined): boolean {
+  return value !== undefined && exact(value, selector.keys.flag) && value.value === null;
+}
+
 export function validSelector(value: unknown): value is JsonObject {
   if (!isObject(value)) return false;
   if (exact(value, selector.keys.conditional)) return Array.isArray(value.conditions) && value.conditions.every(condition);
