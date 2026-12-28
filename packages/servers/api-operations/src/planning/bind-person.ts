@@ -1,10 +1,11 @@
-import { checkEncoded, checkStated, checkStatedElements, personQuestion, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
+import { checkEncoded, checkStated, checkStatedElements, personQuestion, statesForm, takesFile, takesFileSet, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, type ValueMember, type JsonValue } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet } from "./request.js";
-import type { Binding, FileAnswer, FileUse, LookupAdvice, PlanInput, Question, UncheckedValue } from "./types.js";
+import { memberForms } from "./question-shape.js";
+import type { Binding, FileAnswer, FileUse, LookupAdvice, MemberForms, PlanInput, Question, UncheckedValue } from "./types.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
@@ -75,6 +76,10 @@ export class PersonBindings {
     if (!required) { this.ports.registry.record(baseInput(context, member, required, states.left_out)); return; }
     this.ports.registry.record(baseInput(context, member, required, states.unresolved));
     this.ports.personQuestions.push({ ref: key, step: context.key, question: personQuestion(context, member, undefined, options) });
+  }
+
+  answerForms(context: StepContext, member: ValueMember): MemberForms | undefined {
+    return statesForm(context, member) ? memberForms(personQuestion(context, member)) : undefined;
   }
 
   private fileList(key: string, files: readonly (FileAnswer | undefined)[], written: readonly JsonValue[]): Binding {

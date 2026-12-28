@@ -194,7 +194,9 @@ export class PlanInputPlanner {
   private async memberForms(context: StepContext, member: ValueMember, known: Known, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
     if (member[KEYS.kind] === valueKinds.identity) return this.identityBindings.answerForms(context, member, earlier);
     if (member[KEYS.kind] === valueKinds.fixed_values) return this.fixedBindings.answerForms(context, member);
-    return this.looksUp(member) ? this.lookupBindings.answerForms(context, member, true, known) : undefined;
+    if (!this.asksPerson(member)) return undefined;
+    const lookup = member[KEYS.lookup];
+    return lookup === undefined ? this.personBindings.answerForms(context, member) : this.lookupBindings.answerForms(context, member, true, lookup, known);
   }
 
   private withBranchForms(context: StepContext, forms: ReadonlyMap<string, MemberForms>): void {
@@ -327,7 +329,7 @@ export class PlanInputPlanner {
     return slotKeyOf(member[KEYS.member], context.form.slot_keys) !== undefined || slotKeysWithin(member[KEYS.member], context.form.slot_keys).length > 0;
   }
 
-  private looksUp(member: ValueMember): boolean {
+  private asksPerson(member: ValueMember): boolean {
     return member[KEYS.kind] === valueKinds.person || member[KEYS.kind] === valueKinds.gap && isExternalGap(member);
   }
 

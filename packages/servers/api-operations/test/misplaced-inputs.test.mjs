@@ -159,6 +159,35 @@ test("every text the contract limits is on offer with its greatest length, also 
   assert.ok(counts.shown >= 45 && counts.in_branch >= 3 && counts.after_branch >= 1, JSON.stringify(counts));
 });
 
+test("a member a branch requires that is not looked up shows the form of its later question beside the branch when it has a greatest length or a named format, and none otherwise", async () => {
+  const api = await sharedRuntime();
+  const counts = { named: 0, limited: 0, plain: 0 };
+  for (const id of liveOperations) {
+    const { members, choices = [] } = valueSourceOf(id);
+    const typed = new Map(members.filter((member) => ["person", "gap"].includes(member.kind) && member.lookup === undefined).map((member) => [`g1/${member.member}`, member]));
+    if (choices.length === 0) continue;
+    const contract = await api.planning.form(id);
+    const bare = await planWith(id);
+    for (const { at } of choices) {
+      const choice = `g1/choice:${at}`;
+      for (const { ref, branch, form, optional } of branchMembersOf(bare, choice)) {
+        const member = typed.get(ref);
+        if (member === undefined || optional) continue;
+        const named = member.form?.named;
+        const longest = contract.taken(member.member)?.max_length;
+        if (named === undefined && longest === undefined) { assert.equal(form, undefined, `${id} ${ref}`); counts.plain += 1; continue; }
+        const shown = bare.forms[form];
+        assert.deepEqual([shown?.format, shown?.max_length], [named, longest], `${id} ${ref}`);
+        const { written_list: list, ...later } = formOf(await planWith(id, { [choice]: { branch } }), ref);
+        assert.deepEqual(shown, later, `${id} ${ref}`);
+        if (list !== undefined) assert.ok(rowsOf(bare.written_lists).some((row) => row.ref === list && ref.startsWith(`${list}[].`)), `${id} ${ref}`);
+        counts[named === undefined ? "limited" : "named"] += 1;
+      }
+    }
+  }
+  assert.ok(counts.named >= 40 && counts.limited >= 3 && counts.plain >= 40, JSON.stringify(counts));
+});
+
 test("a branch shows the values of each member it requires from a fixed list, beside the branch and before it is chosen", async () => {
   let shown = 0;
   for (const id of liveOperations) {

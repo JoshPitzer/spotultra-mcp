@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { digestHex, loadOperationCorpus } from "@spotultra/server-core";
+import { digestHex, executorSettings, loadOperationCorpus } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadRefreshPolicy } from "../dist/src/operations/refresh-policy.js";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
@@ -14,6 +14,8 @@ const old = row(5, "old");
 const wanted = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 const { read_model: model, start_refresh: start, refresh_history: history } = checked.operations;
+const statedDelay = checked.resolved.get(start.workspace.id).contract.recovery.read.pollDelaySeconds * work.second_ms;
+const unmatchedWaits = delay => Array(Math.ceil(work.refresh_unmatched_wait_ms / delay)).fill(delay);
 const invalid = { code: errors.refresh_policy_invalid.code };
 
 function fixture(id, change) {
@@ -115,9 +117,10 @@ test("each start must track its own execution details and matching completion st
   }
 });
 
-async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override, sleep }) {
+async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override }) {
   const ids = personal ? ["power-bi/93", "power-bi/110", "power-bi/111"] : ["power-bi/164", "power-bi/183", "power-bi/184"];
   let reads = 0;
+  const waits = [];
   const fake = tenant({
     "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: "Test", type: personal ? "Personal" : "Workspace" })),
     [ids[0]]: () => json(bodyOf(ids[0], 200, { id: item, isRefreshable: reported, name: "Test" })),
@@ -134,11 +137,11 @@ async function setup(t, { personal = false, pages, baseline = [old], header = wa
     const entry = { tool: "refresh_model", status: "running", files: [], values: {}, handle: { workspace, item, ...handle }, status_tool: "refresh_status", wait_seconds: 10 };
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "interrupted", steps: { 1: entry } });
   }
-  const { call, settle, runtime } = await server(t, fake, data, undefined, sleep);
+  const { call, settle, runtime } = await server(t, fake, data, undefined, async delay => { waits.push(delay); });
   if (override) runtime.environment.refreshPolicy = await loadRefreshPolicy(corpus, override);
   const first = handle ? await call("refresh_status", { subject, step: 1, run_id: "interrupted" }) : await call("refresh_model", args);
   const result = await settle(first, args);
-  return { result, reads, sent: fake.of(ids[2]), history: fake.of(ids[1]) };
+  return { result, reads, waits, sent: fake.of(ids[2]), history: fake.of(ids[1]) };
 }
 
 for (const personal of [true, false]) {
@@ -169,11 +172,31 @@ test("a start whose reply names no usable refresh falls back to the one new API 
 });
 
 test("an unmatched request times out without attaching an unrelated result or starting a full refresh", async t => {
-  const { result, sent, reads } = await setup(t, { pages: [[row(6, "other")]], full: true });
+  const { result, sent, reads, waits } = await setup(t, { pages: [[row(6, "other")]], full: true });
   assert.equal(result.status, "uncertain");
-  assert.equal(reads, work.refresh_unmatched_polls);
+  assert.deepEqual(waits, unmatchedWaits(statedDelay));
+  assert.equal(reads, waits.length);
   assert.equal(sent.length, 1);
   assert.deepEqual(result.files, []);
+});
+
+test("the time an unmatched request is looked for holds at any delay between reads, stated by the contract or not", async t => {
+  for (const [seconds, delay] of [[1, work.second_ms], [undefined, executorSettings.lifecycle.default_delay_ms]]) {
+    const override = fixture(start.workspace.id, (_, contract) => { contract.recovery.read.pollDelaySeconds = seconds; });
+    const { result, reads, waits } = await setup(t, { override, pages: [[row(6, "other")]] });
+    assert.equal(result.status, "uncertain");
+    assert.deepEqual(waits, unmatchedWaits(delay));
+    assert.equal(reads, waits.length);
+    assert.ok(reads > unmatchedWaits(statedDelay).length);
+  }
+});
+
+test("a refresh seen in the history starts the time an unmatched request is looked for again", async t => {
+  const other = [row(6, "other")];
+  const { result, reads, waits } = await setup(t, { pages: [other, [row(7, wanted, "Unknown")], other] });
+  assert.equal(result.status, "uncertain");
+  assert.deepEqual(waits, [statedDelay, statedDelay, ...unmatchedWaits(statedDelay)]);
+  assert.equal(reads, waits.length);
 });
 
 test("ambiguous, unbounded or unknown evidence cannot trigger another refresh", async t => {
@@ -192,12 +215,10 @@ test("ambiguous, unbounded or unknown evidence cannot trigger another refresh", 
 });
 
 test("the refresh history is read at the delay the start contract states", async t => {
-  const waits = [];
-  const { result, reads } = await setup(t, { pages: [[row(6, wanted, "Unknown")], [row(6, wanted)]], sleep: async delay => { waits.push(delay); } });
+  const { result, reads, waits } = await setup(t, { pages: [[row(6, wanted, "Unknown")], [row(6, wanted)]] });
   assert.equal(result.status, "completed");
   assert.equal(reads, 2);
-  const seconds = checked.resolved.get(start.workspace.id).contract.recovery.read.pollDelaySeconds;
-  assert.deepEqual(waits.filter(delay => delay === seconds * work.second_ms).length, 2, waits.join(", "));
+  assert.deepEqual(waits, [statedDelay, statedDelay]);
 });
 
 test("headerless polling keeps its selected run when another API refresh appears", async t => {

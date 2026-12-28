@@ -39,8 +39,16 @@ function personNote(context: StepContext, member: ValueMember, prompt: PersonPro
   return note === undefined ? {} : { note };
 }
 
+function greatestLength(form: Pick<PlanningForm, "taken">, member: string): number | undefined {
+  return form.taken(member)?.max_length;
+}
+
+export function statesForm(context: StepContext, member: ValueMember): boolean {
+  return greatestLength(context.form, member[KEYS.member]) !== undefined || member[KEYS.form]?.named !== undefined;
+}
+
 export function longestText(form: Pick<PlanningForm, "taken">, member: string): JsonObject {
-  const longest = form.taken(member)?.max_length;
+  const longest = greatestLength(form, member);
   return longest === undefined ? {} : { [refs.form_view.max_length]: longest };
 }
 
