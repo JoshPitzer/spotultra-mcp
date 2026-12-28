@@ -22,7 +22,7 @@ interface IdentityBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly graph: Pick<PlanGraph, "defer" | "unfilter">;
   readonly sets: Pick<PlanSets, "compatible" | "registerIdentity" | "registerListInput" | "sameAsCandidates">;
-  readonly catalog: Pick<PlanCatalog, "listOf">;
+  readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf">;
   readonly forms: Pick<PlanForms, "answeredConditions" | "listConditions">;
   readonly answers: Pick<PlanAnswers, "answer" | "given">;
   readonly feedback: Pick<PlanFeedback, "ask" | "block">;
@@ -84,8 +84,7 @@ export class IdentityBindings {
     for (const entry of source[KEYS.select_by] ?? []) {
       const stated = match?.[entry[KEYS.member]];
       if (stated === undefined) continue;
-      const { values, deprecated_values: deprecated } = await this.ports.corpus.enumChoices(entry[KEYS.enum_ref]);
-      const value = mapAllowedValue(stated, [...values, ...(deprecated ?? []).map((held) => held.value)]);
+      const value = mapAllowedValue(stated, await this.ports.catalog.allowedValues(entry));
       if (value !== undefined && !ruleAllows(entry[KEYS.member], member[KEYS.records])(value)) formInvalid(key, interleave(planningConfig.errors.reasons.record_type_refused, [shortMember(source[KEYS.records], entry[KEYS.member]), JSON.stringify(value)]));
     }
   }

@@ -111,6 +111,10 @@ interface RecordNaming {
   readonly unnamed: boolean;
 }
 
+function fallbackMember(source: Named): string {
+  return source.label ?? source[KEYS.identity];
+}
+
 export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[]): RecordNaming {
   const nameMember = source[KEYS.name];
   const members = [...(nameMember === null ? [] : [nameMember]), ...(source[KEYS.match_on] ?? []), ...selectedBy];
@@ -119,7 +123,7 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
     const value = memberValue(record, source[KEYS.records], member);
     if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
   }
-  const fallback = source.label ?? source[KEYS.identity];
+  const fallback = fallbackMember(source);
   const value = memberValue(record, source[KEYS.records], fallback);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
   return { name, member: fallback, unnamed: nameMember !== null };
@@ -129,7 +133,7 @@ export function namedBy(source: Named, { name, member, unnamed }: RecordNaming, 
   if (label !== name) return {};
   const named_by = shortMember(source[KEYS.records], member);
   if (unnamed) return { no_name: true, named_by };
-  return source[KEYS.name] === null && member !== (source.label ?? source[KEYS.identity]) ? { named_by } : {};
+  return source[KEYS.name] === null && member !== fallbackMember(source) ? { named_by } : {};
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {

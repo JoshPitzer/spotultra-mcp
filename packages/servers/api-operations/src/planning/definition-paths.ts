@@ -6,13 +6,14 @@ const { definition_name: reasons } = errors.reasons;
 const { definition_path: pathForm } = formats;
 const names = refs.replies;
 const { name: placeholderName } = refs.form_view;
-const placeholder = pattern(pathForm.placeholder);
 const escaped = pattern(pathForm.escaped);
+const literal = (text: string): string => text.replace(escaped, pathForm.escape_with);
+const placeholder = pattern({ ...pathForm.placeholder, source: literal(pathForm.opened) + pathForm.placeholder.source + literal(pathForm.closed) });
 
 type PlacedNames = readonly (readonly [string, string])[];
 
 export function placedNames(template: string, path: string): PlacedNames | undefined {
-  const literals = template.split(placeholder).map((literal) => literal.replace(escaped, pathForm.escape_with));
+  const literals = template.split(placeholder).map(literal);
   const found = new RegExp(pathForm.start + literals.join(pathForm.name) + pathForm.end, pathForm.flags).exec(path);
   return found === null ? undefined : (template.match(placeholder) ?? []).map((name, index) => [name, found[index + 1]!]);
 }

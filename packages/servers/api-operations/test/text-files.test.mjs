@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { rulesDocument } from "./fixtures/rules.mjs";
 import { context, signal } from "./support/fixtures.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
@@ -14,11 +15,6 @@ import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthet
 const limit = executionConfig.downloads.file_in_reply_max_bytes;
 const mediaType = "application/octet-stream";
 const shape = sourcesConfig.shape;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-};
 const files = { 80: "log.txt", 81: "log.bin", 82: "other.txt", 83: undefined, 84: "headed.txt" };
 const headed = "84";
 const header = "x-ms-note";
@@ -46,7 +42,7 @@ async function service(t, body, type = mediaType, headers = {}) {
     await put(root, `${folder}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: "Fabric", spotultra_id: contract.spotultra_id, rules: "value-source-rules.json", members: [] });
   }
   await copyServiceDiagnostics(root);
-  await put(root, sourcesConfig.layout.rules_file, rules);
+  await put(root, sourcesConfig.layout.rules_file, rulesDocument());
   const calls = [];
   const api = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" },

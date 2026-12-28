@@ -6,7 +6,7 @@ import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/execution-contract.js";
 import { RunStop } from "./run-errors.js";
 import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import { executionConfig, interleave, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { executionConfig, interleave, runningDigest, randomHex, shared, digestHex, isObject, jsonBytes, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, PendingWrite, ReviewedStage, ReviewedWrite } from "./types.js";
 import { targetsOf } from "./target-evidence.js";
@@ -164,7 +164,7 @@ export class RunReview {
     const preview = { ...(body === undefined ? {} : { body }), ...(isObject(headers) && Object.keys(headers).length ? { headers } : {}) };
     const request = {
       method: method as JsonValue, url: url as JsonValue,
-      ...(Buffer.byteLength(JSON.stringify(preview)) <= (records ? limits.record_batch.review_preview_bytes : limits.file_batch.review_preview_bytes) ? preview as JsonObject : { preview_omitted: true }),
+      ...(jsonBytes(preview) <= (records ? limits.record_batch.review_preview_bytes : limits.file_batch.review_preview_bytes) ? preview as JsonObject : { preview_omitted: true }),
     };
     return {
       step: write.step, item: write.item, sha256: write.composed.sha256, review_sha256: write.composed.review_sha256 ?? write.composed.sha256,
@@ -182,7 +182,7 @@ export class RunReview {
     const max = limits.file_batch.confirmation_files_bytes;
     for (const file of write.files) {
       if (files.fileSampleBytes >= max) break;
-      files.fileSampleBytes += Buffer.byteLength(JSON.stringify(file)) + 1;
+      files.fileSampleBytes += jsonBytes(file) + 1;
       if (files.fileSampleBytes < max) files.fileSample.push({ file });
     }
   }

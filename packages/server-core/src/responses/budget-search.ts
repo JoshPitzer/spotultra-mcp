@@ -6,6 +6,22 @@ const { projection } = responsesConfig;
 
 export type ProjectionAttempt = ProjectionResult | { readonly candidate: ProjectedCandidate; readonly byteLength: number } | "over_budget";
 
+export function fitsBudget(outcome: ProjectionAttempt, maxBytes: number): boolean {
+  return outcome !== "over_budget" && (!("candidate" in outcome) || outcome.byteLength <= maxBytes);
+}
+
+export function bisect(first: number, last: number, goesUp: (middle: number) => boolean | undefined): void {
+  let low = first;
+  let high = last;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / projection.search_divisor);
+    const up = goesUp(middle);
+    if (up === undefined) return;
+    if (up) low = middle + 1;
+    else high = middle - 1;
+  }
+}
+
 export function searchProjectionBudget(
   maxItems: number,
   maxBytes: number,
@@ -18,7 +34,7 @@ export function searchProjectionBudget(
   if (first !== "over_budget" && !("candidate" in first)) {
     return first;
   }
-  if (first !== "over_budget" && first.byteLength <= maxBytes) {
+  if (first !== "over_budget" && fitsBudget(first, maxBytes)) {
     return deepFreeze(first.candidate);
   }
   const overBytes = first === "over_budget" ? undefined : first.byteLength;
@@ -28,22 +44,18 @@ export function searchProjectionBudget(
     return tooLarge();
   }
 
-  let low = 0;
-  let high = Math.min(maxItems, itemCeiling()) - 1;
-  let best: ProjectedCandidate | null = null;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / projection.item_limit_search_divisor);
-    const outcome = attempt(middle);
-    if (outcome !== "over_budget" && !("candidate" in outcome)) {
-      return outcome;
+  let refusal: ProjectionResult | undefined;
+  let best: ProjectedCandidate | undefined;
+  bisect(0, Math.min(maxItems, itemCeiling()) - 1, (itemLimit) => {
+    const outcome = attempt(itemLimit);
+    if (outcome === "over_budget") return false;
+    if (!("candidate" in outcome)) {
+      refusal = outcome;
+      return undefined;
     }
-    const fits = outcome !== "over_budget" && outcome.byteLength <= maxBytes && singleCollection(outcome.candidate);
-    if (fits) {
-      best = (outcome as { candidate: ProjectedCandidate }).candidate;
-      low = middle + 1;
-      continue;
-    }
-    high = middle - 1;
-  }
-  return best === null ? tooLarge() : deepFreeze(best);
+    const fits = fitsBudget(outcome, maxBytes) && singleCollection(outcome.candidate);
+    if (fits) best = outcome.candidate;
+    return fits;
+  });
+  return refusal ?? (best === undefined ? tooLarge() : deepFreeze(best));
 }

@@ -9,6 +9,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
+import { valueAt as at } from "./support/list-elements.mjs";
 import { fakeService } from "./support/service.mjs";
 import { executionConfig, storageConfig } from "@spotultra/server-core";
 import { settledRun, writeRows } from "./support/runs.mjs";
@@ -233,7 +234,7 @@ test("a file for an input the corpus says a sibling encodes is streamed into the
       assert.equal(sent.length, before + 1, `${id} ${size}: ${JSON.stringify(reply.violations ?? reply.error)}`);
       const wire = sent.at(-1);
       assert.ok(wire.streamed && wire.length === String(Buffer.byteLength(wire.text)), `${id} ${size}`);
-      assert.equal(list.split(".").reduce((value, key) => value?.[key], JSON.parse(wire.text))[0][leaf], encoded, `${id} ${size}`);
+      assert.equal(at(JSON.parse(wire.text), list)[0][leaf], encoded, `${id} ${size}`);
     }
     proven += 1;
     if (proven === 3) break;

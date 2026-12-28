@@ -1,6 +1,6 @@
 export type { ScalarType, ScalarCoercion, JsonScalar, ExecutionIdentity, RequestDescriptor, RequestMember, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, GroupRule, MemberDeprecation, NameByOpening, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenField } from './model/types.js';
 export { OperationContractError } from './validation/errors.js';
-export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
+export { isNonblankString, isPlainJsonObject, isPlainJsonArray, jsonBytes, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { requestDescriptorAt, responseDescriptorAt } from './controls/paths.js';
 export { contextRead, discriminatorApplies, enclosingPaths, heldMembers, membersOutsideScope } from './controls/scopes.js';
 export type { ScopeLookup, ScopeRead } from './controls/scopes.js';

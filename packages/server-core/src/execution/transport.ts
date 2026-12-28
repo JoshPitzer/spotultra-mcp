@@ -9,7 +9,7 @@ import { pattern } from "../shared/pattern.js";
 import type { GrantedScopes, InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { isStreamed } from "./content.js";
-import { active, OperationExecutorError } from "./errors.js";
+import { active, fileChanged, OperationExecutorError } from "./errors.js";
 import { fileBody, readerOf, type Sending } from "./file-body.js";
 import { admitsOrigin } from "./origins.js";
 import { errorStatus } from "./service-error.js";
@@ -83,7 +83,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   for (const part of body.parts) {
     if (part instanceof Uint8Array) continue;
     const found = await readerOf(input, part).find(part.location).catch(() => undefined);
-    if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
+    if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) fileChanged();
   }
 }
 

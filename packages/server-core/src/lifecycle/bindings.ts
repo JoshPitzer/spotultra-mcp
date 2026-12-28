@@ -81,11 +81,9 @@ export interface LocatedRead {
   readonly located: Readonly<Record<string, unknown>>;
 }
 
-export async function composeBound(operation: LinkedOperation, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], compose: LinkedComposer, response: LifecycleResponse): Promise<LocatedRead | null> {
-  try {
-    const located = linkedValues(values, bindings, response);
-    return { request: await compose(operation, located), located };
-  } catch { return null; }
+export async function composeBound(operation: LinkedOperation, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], compose: LinkedComposer, response: LifecycleResponse): Promise<LocatedRead> {
+  const located = linkedValues(values, bindings, response);
+  return { request: await compose(operation, located), located };
 }
 
 export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LocatedRead | null> {

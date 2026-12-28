@@ -1,4 +1,4 @@
-import { digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { digestHex, executionConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { body, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
@@ -13,7 +13,7 @@ import { refreshable } from "./model-refreshability.js";
 import { errorCode } from "./codes.js";
 import { endOf } from "./ends.js";
 
-const { status_read: statusRead } = operationsConfig;
+const { status_read: statusRead } = executionConfig.results;
 
 interface RefreshHandle {
   readonly last_refresh_id?: JsonValue;

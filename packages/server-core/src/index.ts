@@ -6,7 +6,7 @@ export { corpusChange, corpusRevision } from "./catalog/revision.js";
 export { retiredError } from "./catalog/retired.js";
 export { contractsConfig } from "./contracts/config.js";
 export { requestDescriptorAt } from "./contracts/controls/paths.js";
-export { discriminatorApplies, enclosingPaths, membersOutsideScope, runParameters, type RunParameters, type DiscriminatorDefinition, type LoadedOperationContract, type ScopeLookup } from "./contracts/index.js";
+export { discriminatorApplies, enclosingPaths, jsonBytes, membersOutsideScope, runParameters, type RunParameters, type DiscriminatorDefinition, type LoadedOperationContract, type ScopeLookup } from "./contracts/index.js";
 export { valueMeets } from "./execution/collection.js";
 export { executionConfig } from "./execution/config.js";
 export { lifecycleConfig } from "./lifecycle/config.js";

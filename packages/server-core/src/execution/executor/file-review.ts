@@ -3,10 +3,10 @@ import type { BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { shared } from "../../shared/config.js";
 import { runningDigest } from "../../shared/digest.js";
-import { contentWriter, fillingWriter, type ContentWriter, type FillingWriter, type WrittenPiece } from "../content.js";
-import { OperationExecutorError } from "../errors.js";
+import { chosenWriter, type ContentWriter, type FillingWriter, type WrittenPiece } from "../content.js";
+import { fileChanged, OperationExecutorError } from "../errors.js";
 import { executorConfig } from "./config.js";
-import { changed, refuseAbsent, refuseRead } from "./file-refusals.js";
+import { refuseAbsent, refuseRead } from "./file-refusals.js";
 
 const codes = executorConfig.codes;
 const files = executorConfig.files;
@@ -98,22 +98,21 @@ export async function held(reader: OperationFileReader, slot: string, reference:
   const key = JSON.stringify([slot, reference, written, ...(fill === undefined ? [] : [Object.entries(fill)])]);
   let progress = review?.preparation.get(key);
   if (progress === undefined) {
-    const filling = fill === undefined ? undefined : fillingWriter(written, fill);
     progress = {
-      source: file, whole: runningDigest(), content: runningDigest(), writing: filling ?? contentWriter(written), ...(filling === undefined ? {} : { filling }), read: 0, text: 0, wire: 0,
+      source: file, whole: runningDigest(), content: runningDigest(), ...chosenWriter(written, fill), read: 0, text: 0, wire: 0,
       ...(counted ? { units: 0, marks: { carry: Buffer.alloc(0), count: 0 } } : {}),
       ...(review?.request.authenticateBlocks === true ? { blocks: { hash: runningDigest(), digests: [] } } : {}),
     };
     review?.preparation.set(key, progress);
   }
-  if (!sameFile(progress.source, file)) changed();
+  if (!sameFile(progress.source, file)) fileChanged();
   checkBudget(review);
   if (progress.ready !== undefined) return progress.ready;
   const signal = review?.request.signal;
   try {
     for await (const chunk of reader.chunks(file.location, signal, review === undefined ? undefined : progress.read, review === undefined ? undefined : file.revision)) {
       if (review === undefined) { addBytes(progress, chunk); continue; }
-      if (progress.read + chunk.byteLength > file.bytes) changed();
+      if (progress.read + chunk.byteLength > file.bytes) fileChanged();
       for (let offset = 0; offset < chunk.byteLength;) {
         checkBudget(review);
         const room = files.authentication_block_bytes - progress.read % files.authentication_block_bytes;
@@ -124,8 +123,8 @@ export async function held(reader: OperationFileReader, slot: string, reference:
       checkBudget(review);
     }
     if (review !== undefined) {
-      const found = await reader.find(reference).catch(() => changed());
-      if (!sameFile(file, found) || progress.read !== file.bytes) changed();
+      const found = await reader.find(reference).catch(() => fileChanged());
+      if (!sameFile(file, found) || progress.read !== file.bytes) fileChanged();
     }
     take(progress, progress.writing.end());
   } catch (error) {

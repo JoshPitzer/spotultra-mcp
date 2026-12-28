@@ -7,6 +7,7 @@ import { executionConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, corpusSweep, signal } from "./support/corpus.mjs";
 import { liveOperations, sample, sampleFor, setDotted, valueSourceOf } from "./support/generate.mjs";
+import { valueAt as at } from "./support/list-elements.mjs";
 import { fakeService } from "./support/service.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
@@ -64,7 +65,7 @@ test("every input the corpus says a sibling encodes takes a file's bytes as base
     const elsewhere = (marked.violations ?? []).length > 0 && marked.violations.every((violation) => violation.key !== slot.key);
     if (marked.error !== undefined && elsewhere) { ungenerated.push(id); continue; }
     assert.equal(marked.error, undefined, `${id}: ${JSON.stringify(marked.message ?? marked.violations ?? marked.error)}`);
-    assert.equal(list.split(".").reduce((value, key) => value?.[key], JSON.parse(written[0].body))[0][leaf], bytes.toString("base64"), id);
+    assert.equal(at(JSON.parse(written[0].body), list)[0][leaf], bytes.toString("base64"), id);
     const { reply: unmarked, sent: refused } = await call(id, input, { [slot.key]: [element(leaf, sibling, "SomethingElse", { file: "part.bin" })] });
     assert.match(String(unmarked.message ?? unmarked.error?.message), /not valid UTF-8 text|allowed/u, id);
     assert.deepEqual(refused, [], `${id}: the refused request was sent`);

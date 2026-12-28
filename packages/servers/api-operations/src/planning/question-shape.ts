@@ -30,10 +30,14 @@ export function memberForms({ ask, answer_forms }: Question): MemberForms {
   return { ask, answer_forms };
 }
 
+export function returnedForm(offered: readonly ReturnedField[]): JsonObject {
+  return { [names.modes.returned]: offered.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) };
+}
+
 export function returnedQuestion(question: Question, offered: readonly ReturnedField[] | undefined): Question {
   if (offered === undefined) return question;
   const says = interleave(texts.returned_by_several, [offered.map((entry) => entry.step).join(texts.list_separator)]);
-  return { ...question, note: question.note === undefined ? says : says + texts.sentence_separator + question.note, answer_forms: { ...question.answer_forms, [names.modes.returned]: offered.map((entry) => ({ ...entry })) } };
+  return { ...question, note: question.note === undefined ? says : says + texts.sentence_separator + question.note, answer_forms: { ...question.answer_forms, ...returnedForm(offered) } };
 }
 
 export function groupRefs(question: Question): readonly string[] {

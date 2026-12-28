@@ -15,6 +15,7 @@ import { ownSource } from "./identity-inputs.js";
 import { inputLabel, isExternalGap } from "./input-forms.js";
 import { placeLabel } from "./own-lists.js";
 import { choiceMembers } from "./question-shape.js";
+import { choiceRefAt } from "./references.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, choiceStatuses, groupRules, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
@@ -301,7 +302,7 @@ export class PlanInputPlanner {
       const known = (member: ValueMember): boolean => Object.hasOwn(this.answers.given, ref(context.key, member[KEYS.member])) || context.bound.has(member[KEYS.member]) || presets.has(member[KEYS.member]);
       const excluded = context.form.member_groups.filter((group) => group.addresses.some((address) => isUnder(entry[KEYS.input], address))).flatMap((group) => group.addresses).filter((address) => !isUnder(entry[KEYS.input], address));
       const stated = under.some(known) || context.loaded.document[KEYS.members].some((member) => excluded.some((address) => isWithin(member[KEYS.member], address)) && known(member));
-      const within = (context.loaded.document[KEYS.choices] ?? []).filter((choice) => isUnder(choice[KEYS.at], entry[KEYS.input]) || isUnder(entry[KEYS.input], choice[KEYS.at])).map((choice) => ref(context.key, refs.choice_marker + choice[KEYS.at]));
+      const within = (context.loaded.document[KEYS.choices] ?? []).filter((choice) => isUnder(choice[KEYS.at], entry[KEYS.input]) || isUnder(entry[KEYS.input], choice[KEYS.at])).map((choice) => choiceRefAt(context.key, choice[KEYS.at]));
       if (stated || within.some((choiceRef) => Object.hasOwn(this.answers.given, choiceRef))) continue;
       for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (within.includes(this.feedback.questions[index]!.ref)) this.feedback.removeAt(index);
       for (const member of under) carried.add(member[KEYS.member]);

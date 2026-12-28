@@ -3,9 +3,8 @@ import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideSco
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
-import { fixedValueRefusal } from "./fixed-values.js";
 import { dotted, place } from "./json.js";
-import { bodyViolation, unknownMember, violationOf } from "./refusal.js";
+import { bodyViolation, fixedViolation, unknownMember, violationOf } from "./refusal.js";
 import { safeInput } from "./slots.js";
 import type { ComposeRequestInput, RequestEnum, RequestViolation } from "./types.js";
 import { formatHolds } from "./validation.js";
@@ -57,7 +56,7 @@ function slotRead(values: Readonly<Record<string, unknown>>): ScopeRead {
 
 function outsideScope(contract: LoadedOperationContract, definition: DiscriminatorDefinition, scoped: ScopeRead, read: ScopeRead, violations: RequestViolation[]): void {
   for (const member of membersOutsideScope(contract.requestDiscriminators ?? [], definition, scoped)) {
-    if (read(member).present) violations.push({ key: address(LOCATIONS.body, member), path: member, code: codes.unknown_member });
+    if (read(member).present) violations.push(unknownMember(address(LOCATIONS.body, member), member, []));
   }
 }
 
@@ -121,6 +120,11 @@ function parentOf(path: string): string | undefined {
   return end < 0 ? undefined : path.slice(0, end);
 }
 
+function relativePath(parent: string, path: string): string | undefined {
+  const prefix = parent + MEMBER_SEPARATOR;
+  return parent && path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+}
+
 function containerRequired(contract: LoadedOperationContract, path: string | undefined): boolean {
   if (path === undefined) return true;
   if (path.endsWith(ARRAY_SUFFIX)) return false;
@@ -170,12 +174,15 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
       continue;
     }
     for (const { container, elements } of found) {
-      const read: ScopeRead = (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? dotted(container, path.slice(parentPath.length + MEMBER_SEPARATOR.length)) : dotted(body, path);
+      const read: ScopeRead = (path) => {
+        const relative = relativePath(parentPath, path);
+        return relative === undefined ? dotted(body, path) : dotted(container, relative);
+      };
       const scoped = contextRead(body, elements, dotted);
       let selected = readOwnDataValue(container, leaf);
       if (definition.derivedValue !== undefined && selected.present) {
-        const says = fixedValueRefusal(definition.derivedValue, selected.value);
-        if (says !== undefined) { violations.push({ key, path: definition.path, code: codes.fixed_value, says }); continue; }
+        const violation = fixedViolation(key, definition.path, definition.derivedValue, selected.value);
+        if (violation !== undefined) { violations.push(violation); continue; }
         delete container[leaf];
         selected = readOwnDataValue(container, leaf);
       }
@@ -185,7 +192,7 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
         selected = { present: true, value: definition.derivedValue };
       }
       if (!selected.present) { violations.push(bodyViolation(contract, key, definition.path, codes.missing_required)); continue; }
-      branchValues(contract, enums, definition, selected.value, read, (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? path.slice(parentPath.length + MEMBER_SEPARATOR.length) : path, violations, standIns);
+      branchValues(contract, enums, definition, selected.value, read, (path) => relativePath(parentPath, path) ?? path, violations, standIns);
     }
   }
 }

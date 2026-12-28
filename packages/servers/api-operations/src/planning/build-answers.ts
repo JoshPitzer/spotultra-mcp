@@ -3,6 +3,7 @@ import { ref, type StepContext } from "./step-context.js";
 import { KEYS, fixedValueRefusal, isObject, isUnder, requestAddress, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceApplies, choiceRules, choiceStatuses, ownerships, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
+import { choiceRefAt } from "./references.js";
 import { branchConflict, fileAnswer, formInvalid, offeredMembers } from "./request.js";
 import type { Answer, FileAnswer, PlanRequest, WrittenList, Question, UnopenedChoice } from "./types.js";
 import { fittingValues, mapAllowedValue } from "./words.js";
@@ -53,7 +54,7 @@ export class PlanAnswers {
 
   opens(key: string): boolean { return this.unopened.some((choice) => choice.members.some((member) => ref(choice.step, member) === key)); }
 
-  dormant(step: string, at: string): boolean { return this._unopened.get(ref(step, refs.choice_marker + at))?.dormant === true; }
+  dormant(step: string, at: string): boolean { return this._unopened.get(choiceRefAt(step, at))?.dormant === true; }
 
   close(step: string, address: string): void {
     const under = (key: string, prefix: string): boolean => key.startsWith(prefix) && isWithin(key.slice(prefix.length), address);
@@ -167,7 +168,7 @@ export class PlanAnswers {
     for (const choice of [...context.loaded.document[KEYS.choices] ?? []].sort((left, right) => depth(left) - depth(right))) {
       const settled = await this.feedback.attempt(() => {
         if (this.elements.written(context, choice[KEYS.at])) return;
-        const choiceRef = ref(context.key, refs.choice_marker + choice[KEYS.at]);
+        const choiceRef = choiceRefAt(context.key, choice[KEYS.at]);
         const all = choice[KEYS.branches].flatMap((branch) => branch[KEYS.members]);
         const answerable = context.loaded.document[KEYS.members].filter((member) => all.includes(member[KEYS.member]) && (member[KEYS.kind] !== valueKinds.gap || isExternalGap(member))).map((member) => member[KEYS.member]);
         const names = branchNames(choice);

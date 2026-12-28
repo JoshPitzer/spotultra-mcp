@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
+import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { itemRows, settledRun } from "./support/runs.mjs";
 import { answerBody, fakeService, routeFor } from "./support/service.mjs";
 
-const runs = liveOperations.flatMap((consumer) => readCorpusJson(consumer, "operation-contract", "operation-contract-value-source.json").members.flatMap((entry) =>
+const runs = liveOperations.flatMap((consumer) => valueSourceOf(consumer).members.flatMap((entry) =>
   (entry.source?.handed_over_by ?? []).filter((handed) => handed.returns === "header:Location" && (handed.unbound ?? []).length === 0).map((handed) => ({ producer: handed.operation, consumer, member: entry.member }))));
 
 const followed = contractOf("fabric/368");

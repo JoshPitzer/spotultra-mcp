@@ -11,7 +11,7 @@ import { isObject } from "../../shared/json.js";
 import { executorConfig } from "./config.js";
 import { held, type FileReview, type HeldFile } from "./file-review.js";
 import { jsonValue } from "./json-file.js";
-import { OperationExecutorError } from "../errors.js";
+import { fileChanged, OperationExecutorError } from "../errors.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ExecutorParts } from "./parts.js";
 
@@ -122,11 +122,11 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     const { path, fill } = named;
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
-      if (path === expected?.path) throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+      if (path === expected?.path) fileChanged();
       return error instanceof ApiOperationsError ? refuse(place.slot, error.message, error.details) : refuse(place.slot, files.messages.form);
     });
     if (expected !== undefined && path === expected.path && (file.location !== expected.location || file.path !== expected.path || file.bytes !== expected.bytes)) {
-      throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+      fileChanged();
     }
     if (takesJson(operation, place)) return jsonValue(parts.input.files, place.slot, file, fill);
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));

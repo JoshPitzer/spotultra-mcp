@@ -73,9 +73,17 @@ test("a name with nothing left after cleaning falls back to the next candidate, 
   assert.equal((await saved(t, [])).file.filename, settings.default_filename);
 });
 
+async function savedByOpening(t, chunks, namesByOpening, headers = {}) {
+  const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const plan = { operation: { entry: { provider: "power-bi", reference_id: "7" } } };
+  const target = { status: 200, contract: { responseVariants: [{ status: 200, ...(namesByOpening && { namesByOpening }) }] } };
+  return save({ input: { downloads: createDownloadWriter(root) } }, plan, target, { status: 200, headers, body: ReadableStream.from(chunks), media_type: "application/octet-stream" });
+}
+
 const names = [{ opening: "<", filename: "report.rdl" }, { opening: "PK", filename: "report.pbix" }];
 const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
-for (const [what, chunks, namesByOpening, expected, headers = {}] of [
+for (const [what, chunks, namesByOpening, expected, headers] of [
   ["an XML file", ["<?xml version=\"1.0\"?><Report/>"], names, "report.rdl"],
   ["an XML file after a byte order mark and a line break", [Buffer.concat([byteOrderMark, Buffer.from("\r\n<Report/>")])], names, "report.rdl"],
   ["an XML file whose byte order mark arrives byte by byte", [...byteOrderMark, "<", "R/>"].map((part) => typeof part === "number" ? Buffer.from([part]) : part), names, "report.rdl"],
@@ -91,27 +99,20 @@ for (const [what, chunks, namesByOpening, expected, headers = {}] of [
   ["a file the service names", ["<Report/>"], names, "Sales.rdl", { "content-disposition": "attachment; filename=\"Sales.rdl\"" }],
 ]) {
   test(`${what} is saved as ${expected}, byte for byte`, async (t) => {
-    const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
     const bytes = chunks.map((chunk) => Buffer.from(chunk));
-    const body = ReadableStream.from(bytes);
-    const file = await save({ input: { downloads: createDownloadWriter(root) } }, { operation: { entry: { provider: "power-bi", reference_id: "7" } } }, { status: 200, contract: { responseVariants: [{ status: 200, ...(namesByOpening && { namesByOpening }) }] } }, { status: 200, headers, body, media_type: "application/octet-stream" });
+    const file = await savedByOpening(t, bytes, namesByOpening, headers);
     assert.equal(file.filename, expected);
     assert.deepEqual(await readFile(file.path), Buffer.concat(bytes));
   });
 }
 
 test("an opening is found after any amount of white space, and a file of white space only is saved whole under the default name", async (t) => {
-  const target = { status: 200, contract: { responseVariants: [{ status: 200, namesByOpening: names }] } };
-  const plan = { operation: { entry: { provider: "power-bi", reference_id: "7" } } };
   const blank = " \r\n\t".repeat(5000);
   for (const [content, expected] of [[`${blank}<Report/>`, "report.rdl"], [blank, "response.bin"]]) {
     const whole = Buffer.from(content);
     for (const step of [1021, whole.length]) {
-      const root = await mkdtemp(join(tmpdir(), "names-by-opening-"));
-      t.after(() => rm(root, { recursive: true, force: true }));
       const chunks = Array.from({ length: Math.ceil(whole.length / step) }, (_, index) => whole.subarray(index * step, (index + 1) * step));
-      const file = await save({ input: { downloads: createDownloadWriter(root) } }, plan, target, { status: 200, headers: {}, body: ReadableStream.from(chunks), media_type: "application/octet-stream" });
+      const file = await savedByOpening(t, chunks, names);
       assert.equal(file.filename, expected, String(step));
       assert.deepEqual(await readFile(file.path), whole);
     }

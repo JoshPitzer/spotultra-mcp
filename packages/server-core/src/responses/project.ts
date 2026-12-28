@@ -6,9 +6,9 @@ import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
 import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
 import { UNLIMITED, validProjectionLimits } from "./budget.js";
-import { utf8Bytes } from "../contracts/index.js";
+import { jsonBytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
-import { searchProjectionBudget } from "./budget-search.js";
+import { fitsBudget, searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
 import { everyOpenObject, holdsOpenObject, leaveOutLargest, noOpenObject } from "./open-objects.js";
 import { normalizeProjectionRequest } from "./request.js";
@@ -32,7 +32,7 @@ function tooLarge(limit: number, overBytes?: number): ProjectionResult {
 
 function wholeBody(data: unknown, maxBytes: number, runtime: ProjectionRuntimeOptions): ProjectionResult {
   const candidate = { outcome: outcomes.projected, data, truncated: [] };
-  const bytes = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
+  const bytes = maxBytes === UNLIMITED ? 0 : jsonBytes(runtime.frame === undefined ? candidate : runtime.frame(candidate));
   return bytes > maxBytes ? tooLarge(maxBytes, bytes) : deepFreeze(candidate);
 }
 
@@ -166,11 +166,11 @@ export function projectOperationResponse(
       ...(withheldPaths.length === 0 ? {} : { credentialMaterialWithheld: withheldPaths }),
       ...(matchMetadataResult === undefined ? {} : { match: matchMetadataResult }),
     };
-    const byteLength = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
+    const byteLength = maxBytes === UNLIMITED ? 0 : jsonBytes(runtime.frame === undefined ? candidate : runtime.frame(candidate));
     return { candidate, byteLength };
   };
 
-  const fits = (outcome: ProjectionAttempt): boolean => outcome !== "over_budget" && (!("candidate" in outcome) || outcome.byteLength <= maxBytes);
+  const fits = (outcome: ProjectionAttempt): boolean => fitsBudget(outcome, maxBytes);
   const whole = attempt(maxItems, everyOpenObject());
   const without = noOpenObject();
   const bare = fits(whole) || !holdsOpenObject(root) ? whole : attempt(maxItems, without);

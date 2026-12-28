@@ -45,13 +45,12 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
     if (definition.target !== undefined) {
       const location = header(input.response, definition.target.header);
       const scoped = definition.target.origin === contracted;
-      const found = location === undefined ? scoped ? await composeBound(operation, input.values, definition.bindings, input.compose, input.response) : null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
+      const found = location === undefined ? scoped ? await composeBound(operation, input.values, definition.bindings, input.compose, input.response).catch(() => null) : null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
       if (found === null && scoped) throw new LifecycleError(errors.accepted_handle_missing);
-      if (found !== null) selected.push({ definition, operation, ...found, ...(scoped ? { values: found.located } : {}) });
+      if (found !== null) selected.push({ definition, operation, ...found });
       continue;
     }
-    const values = linkedValues(input.values, definition.bindings, input.response);
-    const request = await input.compose(operation, values);
+    const { request, located: values } = await composeBound(operation, input.values, definition.bindings, input.compose, input.response);
     selected.push({ definition, operation, request, values });
   }
   if (selected.length > 1) throw new LifecycleError(errors.ambiguous_reconciliation_target);

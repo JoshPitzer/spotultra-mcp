@@ -1,7 +1,7 @@
 import type { RunView, RunItemView, StateView } from "./state.js";
 import { conditionSays, conditionsView, setConditions, type ReadAs, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
-import { KEYS, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, executionConfig, interleave, isObject, jsonBytes, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
@@ -136,9 +136,9 @@ export function pageBytes(run: RunView): number {
 
 export function bytePage<T>(entries: readonly T[], maxBytes: number): T[] {
   const page: T[] = [];
-  let bytes = Buffer.byteLength(JSON.stringify(page));
+  let bytes = jsonBytes(page);
   for (const entry of entries) {
-    const length = Buffer.byteLength(JSON.stringify(entry)) + 1;
+    const length = jsonBytes(entry) + 1;
     if (bytes + length > maxBytes) {
       if (page.length === 0) page.push(entry);
       break;

@@ -8,6 +8,7 @@ import type { PlanFeedback } from "./build-state.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import { atIndex, completed, elementLevels, held, matchLeaves, nesting, placedValue, type Held } from "./element-answers.js";
 import { bodyAddress, branchIndex, isWithin, rowOf } from "./input-facts.js";
+import { choiceRefAt } from "./references.js";
 import { formInvalid } from "./request.js";
 import type { Answer, MemberNeed, PlanRequest, WrittenList } from "./types.js";
 import { mapAllowedValue } from "./words.js";
@@ -136,7 +137,7 @@ export class PlanElements {
     if (!alone && !this.written(context, member[KEYS.member])) return own?.value === undefined || Array.isArray(own.value) ? [] : [{ key, value: own.value, read }];
     const branches = (context.loaded.document[KEYS.choices] ?? []).flatMap((choice) => {
       const selector = choice[KEYS.selected_by];
-      const choiceRef = ref(context.key, refs.choice_marker + choice[KEYS.at]);
+      const choiceRef = choiceRefAt(context.key, choice[KEYS.at]);
       const branch = typeof selector === "object" && selector[KEYS.member] === member[KEYS.member] ? this.ports.answers.peek(choiceRef)?.branch : undefined;
       return branch === undefined ? [] : [{ key: choiceRef, value: choice[KEYS.branches][branchIndex(choice, branch)]?.[KEYS.value] ?? branch, read }];
     });

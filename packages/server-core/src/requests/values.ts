@@ -4,9 +4,9 @@ import { isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { refuseSecrets } from "./credential-refusals.js";
 import { deriveDirectDiscriminators } from "./discriminators.js";
-import { fixedValueRefusal, fixedValues } from "./fixed-values.js";
+import { fixedValues } from "./fixed-values.js";
 import { dataKeys, validateJsonValue } from "./json.js";
-import { composeRefused, unknownMember, violationOf } from "./refusal.js";
+import { composeRefused, fixedViolation, unknownMember, violationOf } from "./refusal.js";
 import { normalizeStructure } from "./structure.js";
 import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
 import { validateValue } from "./validation.js";
@@ -29,8 +29,8 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     const slot = known.get(key);
     const fixedValue = slot && fixed.get(key);
     if (slot && fixedValue !== undefined) {
-      const says = fixedValueRefusal(fixedValue, readOwnDataValue(input.values, key).value);
-      if (says !== undefined) violations.push({ key, path: slot.name, code: codes.fixed_value, says });
+      const violation = fixedViolation(key, slot.name, fixedValue, readOwnDataValue(input.values, key).value);
+      if (violation !== undefined) violations.push(violation);
       continue;
     }
     if (!slot || slot.server_owned) { violations.push(unknownMember(key, slot?.name ?? ADDRESS_ROOT, open)); continue; }

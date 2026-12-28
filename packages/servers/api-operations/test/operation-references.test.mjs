@@ -13,6 +13,7 @@ import { writeFixtureOperation, writeCorpusFile as write } from "./support/synth
 import { createApiOperationsServer } from "../dist/src/server/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, sharedRuntime, signal } from "./support/corpus.mjs";
+import { withNote } from "./support/runtime.mjs";
 import { guid } from "./support/generate.mjs";
 import { settledRun } from "./support/runs.mjs";
 
@@ -80,8 +81,7 @@ test("the note of an operation is in the search by path and in its form, and an 
   assert.deepEqual(found.items.map((item) => item.note), [operations["87"].note, undefined]);
   const api = await sharedRuntime();
   const { note } = operations["87"];
-  const noted = { ...api, catalog: { ...api.catalog, entry: (id) => ({ ...api.catalog.entry(id), note }) } };
-  assert.equal((await operationHandlers.operation_form(noted, { id: "fabric/343" })).note, note);
+  assert.equal((await operationHandlers.operation_form(withNote(api, note), { id: "fabric/343" })).note, note);
   assert.equal(Object.hasOwn(await operationHandlers.operation_form(api, { id: "fabric/343" }), "note"), false);
 });
 
@@ -93,12 +93,11 @@ test("a failed call shows the note of its operation, whether the request was ref
     ? status.value === undefined ? json({ errorCode: "Refused", message: "No." }, 400) : new Response(null, { status: 202, headers: { location: `https://api.fabric.microsoft.com/v1/workspaces/${guid(1)}/items/${guid(2)}/jobs/instances/${guid(3)}`, "retry-after": "0" } })
     : json({ id: guid(3), itemId: guid(2), jobType: "RunNotebook", invokeType: "Manual", status: status.value, rootActivityId: guid(4), startTimeUtc: "2027-01-01T00:00:00", endTimeUtc: "2027-01-01T00:01:00", failureReason: null });
   const api = await corpusRuntime(t, answer, { sleep: async () => {} });
-  const withNote = (shown) => ({ ...api, catalog: { ...api.catalog, entry: (id) => { const { note: _own, ...entry } = api.catalog.entry(id); return { ...entry, ...shown }; } } });
-  const noted = withNote({ note });
+  const noted = withNote(api, note);
   const call = (runtime) => operationHandlers.operation_call(runtime, { id: "fabric/515", input: ids }, signal);
   const failed = await call(noted);
   assert.deepEqual([failed.outcome, failed.note], ["failed", note], JSON.stringify(failed));
-  assert.equal(Object.hasOwn(await call(withNote({})), "note"), false);
+  assert.equal(Object.hasOwn(await call(withNote(api)), "note"), false);
   status.value = "Completed";
   const done = await call(noted);
   assert.deepEqual([done.outcome, Object.hasOwn(done, "note")], ["completed", false], JSON.stringify(done));

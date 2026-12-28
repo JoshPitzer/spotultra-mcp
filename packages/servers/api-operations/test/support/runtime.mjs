@@ -43,3 +43,11 @@ export async function createApiOperationsRuntime({ fetch = noNetwork, sleep, wai
   const runtime = await assembleRuntime({ ...input, wait_limit: () => { settling = true; return wait_limit?.(); } });
   return Object.freeze({ ...runtime, runner: operable(runtime.runner) });
 }
+
+export function withNote(runtime, note) {
+  const entry = (id) => {
+    const { note: _own, ...rest } = runtime.catalog.entry(id);
+    return { ...rest, ...(note === undefined ? {} : { note }) };
+  };
+  return { ...runtime, catalog: { ...runtime.catalog, entry } };
+}

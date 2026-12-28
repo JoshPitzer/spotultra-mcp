@@ -16,10 +16,10 @@ import { readPrerequisites, goalsBefore } from "./graph-queries.js";
 import { longestText } from "./input-forms.js";
 import { namedForm, omittedInputs, refusedInputs } from "./unanswered-inputs.js";
 import { ref } from "./references.js";
-import { choiceOptional, groupRefs } from "./question-shape.js";
+import { choiceOptional, groupRefs, returnedForm } from "./question-shape.js";
 import { shownUnopened } from "./view.js";
 
-const { answers: names, texts } = planningConfig;
+const { texts } = planningConfig;
 
 export class PlanResultBuilder {
 
@@ -95,7 +95,7 @@ export class PlanResultBuilder {
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);
       const offers = this.inputPlanner.offers.get(input.ref);
       const listed = this.answers.writtenListOf(input.ref) !== undefined;
-      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...longestText(forms.get(input.step)!, input.member), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) }), ...(offers === undefined ? {} : { [names.modes.returned]: offers.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...longestText(forms.get(input.step)!, input.member), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) }), ...(offers === undefined ? {} : returnedForm(offers)), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
       const { ref: _ref, ...facts } = entry;
       return listed && Object.keys(facts).length === 0 ? [] : [entry];
     });

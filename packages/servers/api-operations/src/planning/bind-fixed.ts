@@ -1,8 +1,9 @@
 import { aloneView, inputReason, inputLabel, takesEachElement } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, fixedValueRefusal, interleave, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isObject, memberRefusals, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
+import { choiceRefAt } from "./references.js";
 import { formInvalid } from "./request.js";
 import type { MemberForms, Question } from "./types.js";
 import { fittingValues, mapAllowedValue, sameWritten } from "./words.js";
@@ -13,8 +14,9 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanElements } from "./build-elements.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { leaves, reshaped, baseInput } from "./input-facts.js";
+import type { OfferedValues } from "./build-types.js";
 
-const { errors, refs, texts } = planningConfig;
+const { errors, texts } = planningConfig;
 const reasons = errors.reasons;
 
 interface FixedBindingsContext {
@@ -34,21 +36,16 @@ export class FixedBindings {
   async fixed(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
     const source = member[KEYS.source] as FixedSource;
     const key = ref(context.key, member[KEYS.member]);
-    const answer = this.ports.answers.answer(key);
     const fixedValue = source[KEYS.fixed_value];
-    const meanings = member[KEYS.meanings];
     if (fixedValue !== undefined) {
-      const says = answer === undefined ? undefined : fixedValueRefusal(fixedValue, answer.value);
-      if (says !== undefined) formInvalid(key, says);
       this.ports.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: fixedValue } }));
       return;
     }
+    const answer = this.ports.answers.answer(key);
+    const meanings = member[KEYS.meanings];
     const allowed = await this.ports.catalog.allowedValues(source);
-    const refused = memberRefusals(context.loaded.document, member[KEYS.member]).map(({ value }) => value);
-    const shown = await this.ports.forms.offeredValues(source, refused);
+    const { refused, shown, instruction, question } = await this.offer(context, member, source);
     const withheld = refused.length > 0 && shown.current.length === 0;
-    const instruction = context.form.instruction(member[KEYS.member]);
-    const question = (): Question => this.ports.forms.fixedQuestion(context, member, source, shown, instruction);
     if (answer !== undefined) {
       if (answer.value === undefined) formInvalid(key, answer.branch === undefined ? reasons.value_required : this.branchRefusal(context, member));
       const given = answer.value;
@@ -91,14 +88,20 @@ export class FixedBindings {
   async answerForms(context: StepContext, member: ValueMember): Promise<MemberForms | undefined> {
     const source = member[KEYS.source] as FixedSource;
     if (source[KEYS.fixed_value] !== undefined) return undefined;
+    const { shown, question } = await this.offer(context, member, source);
+    return shown.current.length > 1 ? memberForms(question()) : undefined;
+  }
+
+  private async offer(context: StepContext, member: ValueMember, source: FixedSource): Promise<{ readonly refused: readonly JsonValue[]; readonly shown: OfferedValues; readonly instruction: string | undefined; readonly question: () => Question }> {
     const refused = memberRefusals(context.loaded.document, member[KEYS.member]).map(({ value }) => value);
     const shown = await this.ports.forms.offeredValues(source, refused);
-    return shown.current.length > 1 ? memberForms(this.ports.forms.fixedQuestion(context, member, source, shown, context.form.instruction(member[KEYS.member]))) : undefined;
+    const instruction = context.form.instruction(member[KEYS.member]);
+    return { refused, shown, instruction, question: () => this.ports.forms.fixedQuestion(context, member, source, shown, instruction) };
   }
 
   private branchRefusal(context: StepContext, member: ValueMember): string {
     const choices = (context.loaded.document[KEYS.choices] ?? []).filter(({ [KEYS.selected_by]: by }) => typeof by === "object" && by[KEYS.member] === member[KEYS.member]);
-    return choices.length ? interleave(reasons.selector_branch, [choices.map((choice) => ref(context.key, refs.choice_marker + choice[KEYS.at])).join(texts.list_separator)]) : reasons.value_required;
+    return choices.length ? interleave(reasons.selector_branch, [choices.map((choice) => choiceRefAt(context.key, choice[KEYS.at])).join(texts.list_separator)]) : reasons.value_required;
   }
 
   private ask(context: StepContext, member: ValueMember, required: boolean, question: Question): void {

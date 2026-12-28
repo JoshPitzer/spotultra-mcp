@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { contractsConfig } from "../contracts/config.js";
-import { isBinaryRoot, utf8Bytes, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
+import { isBinaryRoot, jsonBytes, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { UNLIMITED, normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type MatchCheckpoint, type MatchSlice, type ProjectionMatchMetadata, type ProjectionResult } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
@@ -139,7 +139,7 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
       await yieldToEventLoop();
     }
   };
-  const largest = Object.keys(headers).sort((first, second) => utf8Bytes(JSON.stringify(headers[second])) - utf8Bytes(JSON.stringify(headers[first])));
+  const largest = Object.keys(headers).sort((first, second) => jsonBytes(headers[second]) - jsonBytes(headers[first]));
   const tooLarge = (candidate: Awaited<ReturnType<typeof project>>): boolean => candidate.result.outcome === "refused" && candidate.result.code === refusals.projection_too_large;
   let attempt = await project([]);
   for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = await project(largest.slice(0, count));

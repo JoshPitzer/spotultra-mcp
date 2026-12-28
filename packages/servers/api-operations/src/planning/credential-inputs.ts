@@ -1,10 +1,11 @@
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, interleave, isArrayMember, isUnder, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
+import { choiceRefAt } from "./references.js";
 import { formInvalid } from "./request.js";
 import type { Answer, PlanningForm, Question } from "./types.js";
 
-const { errors, refs } = planningConfig;
+const { errors } = planningConfig;
 const reasons = errors.reasons;
 
 export class CredentialInputs {
@@ -68,7 +69,7 @@ export class CredentialInputs {
       const opened = found.filter((entry) => choice[KEYS.branches].some((branch) => branch[KEYS.members].some((member) => isUnder(entry.member, member)))).map((entry) => entry.key);
       if (!opened.length) continue;
       const selectedBy = choice[KEYS.selected_by];
-      const asked = [ref(context.key, refs.choice_marker + choice[KEYS.at]), ...(typeof selectedBy === "object" ? [ref(context.key, selectedBy[KEYS.member])] : [])];
+      const asked = [choiceRefAt(context.key, choice[KEYS.at]), ...(typeof selectedBy === "object" ? [ref(context.key, selectedBy[KEYS.member])] : [])];
       for (const key of asked) this.secretChoices.set(key, [...new Set([...this.secretChoices.get(key) ?? [], ...opened])]);
     }
   }

@@ -58,6 +58,10 @@ export function elementStep(key: string, at: readonly number[]): string {
   return ref(key, planningConfig.refs.element_marker + at.join(planningConfig.refs.element_path_joiner));
 }
 
+export function choiceRefAt(step: string, at: string): string {
+  return ref(step, planningConfig.refs.choice_marker + at);
+}
+
 export function lookupListRef(key: string): string {
   return ref(key, planningConfig.refs.lookup_list_marker);
 }

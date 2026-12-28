@@ -145,7 +145,7 @@ test("an accepted answer without its contracted Location is followed from the id
   assert.deepEqual([done.outcome, done.polls_fetched, { ...done.located }], [outcomes.completed, 2, values]);
   assert.deepEqual(calls, ["GET /v1.0/myorg/groups/g/refreshes/r1", "GET /v1.0/myorg/groups/g/refreshes/r1"]);
   const pending = await acceptRefresh({ "x-ms-request-id": "r1" }, [], [], { defer_polling: true });
-  assert.deepEqual([pending.outcome, pending.stop_reason, { ...pending.tracking.values }], [outcomes.in_progress, stopReasons.accepted_deferred, values]);
+  assert.deepEqual([pending.outcome, pending.stop_reason, { ...pending.tracking.located }], [outcomes.in_progress, stopReasons.accepted_deferred, values]);
 });
 
 test("a followed answer is read at the delay its contract states, unless a pending read states its own", async () => {

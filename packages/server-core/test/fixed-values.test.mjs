@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, requestsConfig } from "../dist/src/index.js";
+import { executorSettings, interleave, requestsConfig } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { composeRequest } from "../dist/src/requests/index.js";
 
 const { codes } = requestsConfig.violations;
 const { errors, fixed_values: fixedValues, secrets } = requestsConfig;
 const SECRET = "s3cr3t-value-never-echoed";
-const says = (value) => { const [before, between, after] = fixedValues.refused; return before + JSON.stringify(value) + between + typeof value + after; };
+const says = (value) => interleave(fixedValues.refused, [JSON.stringify(value), typeof value]);
 
 const load = (declared) => loadOperationContractJson(JSON.stringify({ document: "operation-contract", plane: "Fabric", spotultra_id: "70", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either", ...declared }), executorSettings.contract);
 const paged = load({

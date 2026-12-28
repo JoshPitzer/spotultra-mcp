@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 import { UNLIMITED } from "../../../responses/index.js";
-import { utf8Bytes, type ResponseVariant } from "../../../contracts/index.js";
+import { jsonBytes, type ResponseVariant } from "../../../contracts/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
 import { valueMeets } from "../../collection.js";
 import { savedText, type SavedDownloadReader } from "../../saved-json.js";
@@ -42,15 +42,11 @@ async function* linesOf(downloads: SavedDownloadReader, file: DownloadedFile, si
   if (open !== "") yield open;
 }
 
-function bytesOf(value: unknown): number {
-  return utf8Bytes(JSON.stringify(value));
-}
-
 function fitting(line: string, budget: number): string {
-  let bytes = bytesOf("");
+  let bytes = jsonBytes("");
   let end = 0;
   for (const character of line) {
-    bytes += bytesOf(character) - bytesOf("");
+    bytes += jsonBytes(character) - jsonBytes("");
     if (bytes > budget) break;
     end += character.length;
   }
@@ -70,11 +66,11 @@ export async function readLines(downloads: SavedDownloadReader, file: Downloaded
     const at = total++;
     if (search !== undefined && !valueMeets(line, { contains: search })) continue;
     if (matched++ < offset || full) continue;
-    const bytes = bytesOf(shaped(line, at)) + lines.separator.length;
+    const bytes = jsonBytes(shaped(line, at)) + lines.separator.length;
     if (bytes <= left) shown.push(shaped(line, at));
     else if (shown.length === 0) {
       cut = true;
-      const start = fitting(line, left - bytesOf(shaped("", at)));
+      const start = fitting(line, left - jsonBytes(shaped("", at)));
       if (start !== "") shown.push(shaped(start, at));
     }
     left -= bytes;

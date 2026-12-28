@@ -130,6 +130,12 @@ export function fillingWriter(as: string, fill: Readonly<Record<string, string>>
   };
 }
 
+export function chosenWriter(as: string, fill: Readonly<Record<string, string>> | undefined): { readonly writing: ContentWriter; readonly filling?: FillingWriter } {
+  if (fill === undefined) return { writing: contentWriter(as) };
+  const filling = fillingWriter(as, fill);
+  return { writing: filling, filling };
+}
+
 export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {
   return typeof body === "object" && !(body instanceof Uint8Array);
 }

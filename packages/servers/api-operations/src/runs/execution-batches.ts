@@ -3,9 +3,9 @@ import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, BatchesCapability, StateView, StageProgress } from "./state.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { catalogConfig, executionConfig, interleave, type FileSet } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, jsonBytes, type FileSet } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { FileRun, RecordRun, ReviewedStage } from "./types.js";
+import type { FileRun, RecordRun, ReviewedStage, StepResult } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { RunReview } from "./review.js";
 import { inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
@@ -22,6 +22,12 @@ const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 const ending: readonly string[] = [invoked.accepted];
+
+function dropResponse(result: StepResult): void {
+  delete result.body;
+  delete result.headers;
+  delete result.located;
+}
 
 export class RunBatches {
   constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: RunItems, private readonly selection: RunSelection, private readonly dispatch: RunDispatch, private readonly review: RunReview) {}
@@ -101,9 +107,7 @@ export class RunBatches {
               this.assertStageConsumed(stage, item, goals, onceStage);
               if (!onceStage && (executionFailedRecord(this.run, item) || goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))))) {
                 for (const result of item.steps.values()) {
-                  delete result.body;
-                  delete result.headers;
-                  delete result.located;
+                  dropResponse(result);
                 }
               }
             }
@@ -206,12 +210,10 @@ export class RunBatches {
 
   private compactFileResult(item: ProgressItem): void {
     for (const result of item.steps.values()) {
-      delete result.body;
-      delete result.headers;
-      delete result.located;
+      dropResponse(result);
       delete result.records;
       delete result.lists;
-      if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) {
+      if (result.result !== undefined && jsonBytes(result.result) > limits.file_batch.result_bytes) {
         const { operation_error: reported } = result.result;
         result.result = { result_omitted: true, ...(reported === undefined ? {} : { operation_error: reported }) };
       }

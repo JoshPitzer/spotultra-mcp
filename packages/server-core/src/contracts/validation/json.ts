@@ -8,6 +8,10 @@ export function utf8Bytes(value: string): number {
   return Buffer.byteLength(value, ENCODING);
 }
 
+export function jsonBytes(value: unknown): number {
+  return utf8Bytes(JSON.stringify(value));
+}
+
 export function compareUtf8(left: string, right: string): number {
   return Buffer.compare(Buffer.from(left, ENCODING), Buffer.from(right, ENCODING));
 }
@@ -186,12 +190,27 @@ export function optionalString(obj: object, key: string): string | undefined {
   return value;
 }
 
+export function optionalPositiveInteger(obj: object, key: string): number | undefined {
+  const { present, value } = readOwnDataValue(obj, key);
+  if (!present) {
+    return undefined;
+  }
+  if (!isPositiveInteger(value)) {
+    fail();
+  }
+  return value;
+}
+
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
 export function isNonnegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+export function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 export function isJsonScalar(value: unknown): boolean {

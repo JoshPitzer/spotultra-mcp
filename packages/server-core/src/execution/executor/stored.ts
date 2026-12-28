@@ -1,4 +1,4 @@
-import { utf8Bytes, type LoadedOperationContract } from "../../contracts/index.js";
+import { jsonBytes, type LoadedOperationContract } from "../../contracts/index.js";
 import type { LifecycleResult } from "../../lifecycle/index.js";
 import type { CapabilityExecution, InvocationContext } from "../../ports/index.js";
 import { isObject } from "../../shared/json.js";
@@ -96,7 +96,7 @@ function countsOf(total: number, matched: number, offset: number, returned: numb
 async function storedLines(parts: ExecutorParts, ticket: StoredTicket, contract: LoadedOperationContract, policy: ResponsePolicy, search: string | undefined, offset: number, signal?: AbortSignal): Promise<Document> {
   const file = ticket.files[0]!;
   const frame = await projectResponse(parts.input, contract, { status: ticket.status, headers: ticket.headers, body: "" }, new Map(), policy, { status: ticket.status });
-  const maxBytes = policy.maxBytes - utf8Bytes(JSON.stringify(frame));
+  const maxBytes = policy.maxBytes - jsonBytes(frame);
   const page = await readLines(parts.input.downloads, file, { ...(search === undefined ? {} : { search }), offset, maxItems: policy.maxItems, maxBytes }, signal);
   return { response: { ...frame, data: page.data, truncated: page.cut }, ...countsOf(page.total, page.matched, offset, page.returned), truncated: page.cut };
 }

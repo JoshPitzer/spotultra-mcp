@@ -7,6 +7,7 @@ import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { withNote } from "./support/runtime.mjs";
 import { itemRows, settledRun, writeRows } from "./support/runs.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -200,26 +201,29 @@ async function cancelCorpus(t, ended) {
   return root;
 }
 
+const instance = "ffffffff-0000-4000-8000-000000000001";
+
+function cancelService(sent) {
+  return async (url, init) => {
+    sent.push(init.method);
+    if (init.method === "POST") return json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`, "retry-after": "0" });
+    const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: sent.includes("POST") ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", endTimeUtc: "2027-01-01T00:01:00", failureReason: null };
+    const lists = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run };
+    const listed = lists[new URL(url).pathname.split("/").at(-1)];
+    return json(listed === undefined ? run : { value: [listed] });
+  };
+}
+
 test("a cancel whose run ends in a state that does not decide it is over, in a call and in a run, and without that list in the contract it stays in progress", async (t) => {
-  const instance = "ffffffff-0000-4000-8000-000000000001";
   const input = { "path:workspaceId": workspace, "path:itemId": item, "path:jobInstanceId": instance };
-  const place = `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`;
   for (const ended of [true, false]) {
     const calls = [];
-    const api = await corpusRuntime(t, async (url, init) => {
-      calls.push(init.method);
-      if (init.method === "POST") return json(undefined, 202, { location: place, "retry-after": "0" });
-      const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: calls.includes("POST") ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", endTimeUtc: "2027-01-01T00:01:00", failureReason: null };
-      const lists = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run };
-      const listed = lists[new URL(url).pathname.split("/").at(-1)];
-      return json(listed === undefined ? run : { value: [listed] });
-    }, { corpus_root: await cancelCorpus(t, ended), sleep: async () => {}, wait: async () => {} });
+    const api = await corpusRuntime(t, cancelService(calls), { corpus_root: await cancelCorpus(t, ended), sleep: async () => {}, wait: async () => {} });
     const reply = await send(api, "fabric/369", input);
     assert.deepEqual([reply.outcome, reply.stop_reason, reply.operation_complete, typeof reply.resume_token], ended ? ["accepted_untrackable", "ended_undecided", true, "undefined"] : ["in_progress", "poll_response_invalid", false, "string"], JSON.stringify(reply));
     assert.deepEqual(calls, ["POST", "GET"]);
     if (ended) assert.equal(reply.response.data.status, "Completed");
-    const noted = { ...api, catalog: { ...api.catalog, entry: (id) => ({ ...api.catalog.entry(id), note: "Read the session." }) } };
-    assert.equal((await send(noted, "fabric/369", input)).note, ended ? "Read the session." : undefined);
+    assert.equal((await send(withNote(api, "Read the session."), "fabric/369", input)).note, ended ? "Read the session." : undefined);
     calls.length = 0;
     const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => [`g1/${key.replace("path:", "path_parameters:")}`, { value }]));
     const pending = await settledRun(api, { goal: { operations: ["fabric/369"] }, answers }, signal);
@@ -232,21 +236,13 @@ test("a cancel whose run ends in a state that does not decide it is over, in a c
 });
 
 test("a step after a cancel that ended undecided is not sent, for the reason that is true", async (t) => {
-  const instance = "ffffffff-0000-4000-8000-000000000001";
-  let cancelled = false;
   const sent = [];
-  const api = await corpusRuntime(t, async (url, init) => {
-    const path = new URL(url).pathname;
-    if (init.method === "POST") { sent.push(path); cancelled = true; return json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`, "retry-after": "0" }); }
-    const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: cancelled ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", failureReason: null };
-    const listed = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run }[path.split("/").at(-1)];
-    return json(listed === undefined ? run : { value: [listed] });
-  }, { corpus_root: await cancelCorpus(t, true), sleep: async () => {}, wait: async () => {} });
+  const api = await corpusRuntime(t, cancelService(sent), { corpus_root: await cancelCorpus(t, true), sleep: async () => {}, wait: async () => {} });
   const place = (step) => ({ [`${step}/path_parameters:workspaceId`]: { value: workspace }, [`${step}/path_parameters:itemId`]: { value: item } });
   const pending = await settledRun(api, { goal: { operations: ["fabric/369", "fabric/370"] }, answers: { ...place("g1"), "g1/path_parameters:jobInstanceId": { value: instance }, ...place("g2"), "g2/path_parameters:jobType": { value: "RunNotebook" } } }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
-  assert.deepEqual([done.status, sent.length], ["stopped", 1], JSON.stringify(done));
+  assert.deepEqual([done.status, sent.filter((method) => method === "POST").length], ["stopped", 1], JSON.stringify(done));
   const text = JSON.stringify(done);
   assert.match(text, /only accepted by the service and it is not known whether it took effect/u);
   assert.doesNotMatch(text, /cannot see when it finishes/u);

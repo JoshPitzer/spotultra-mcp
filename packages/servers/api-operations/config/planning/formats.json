@@ -45,7 +45,7 @@
   },
   "definition_path": {
     "placeholder": {
-      "source": "\\{[^}]+\\}",
+      "source": ".+?",
       "flags": "gu"
     },
     "escaped": {

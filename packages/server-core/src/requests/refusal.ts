@@ -3,6 +3,7 @@ import { requestDescriptorAt } from "../contracts/index.js";
 import { fieldTree } from "../shared/field-tree.js";
 import { type JsonObject, type JsonValue } from "../shared/json.js";
 import { requestsConfig } from "./config.js";
+import { fixedValueRefusal } from "./fixed-values.js";
 import { RequestCompositionError, type RequestViolation, type ResolvedDescriptor } from "./types.js";
 
 const { codes, reply } = requestsConfig.violations;
@@ -33,6 +34,11 @@ export function bodyViolation(contract: LoadedOperationContract, key: string, pa
 
 export function unknownMember(key: string, path: string, taken: readonly string[]): RequestViolation {
   return { key, path, code: codes.unknown_member, ...(taken.length === 0 ? {} : { expected: [...taken] }) };
+}
+
+export function fixedViolation(key: string, path: string, fixed: JsonValue, given: unknown): RequestViolation | undefined {
+  const says = fixedValueRefusal(fixed, given);
+  return says === undefined ? undefined : { key, path, code: codes.fixed_value, says };
 }
 
 function settled(violations: readonly RequestViolation[]): readonly RequestViolation[] {

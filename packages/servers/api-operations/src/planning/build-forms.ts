@@ -2,6 +2,7 @@ import { aloneView, inputLabel, inputReason, takesEachElement } from "./input-fo
 import { type StepContext, ref } from "./step-context.js";
 import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
 import { listedValues } from "./input-facts.js";
+import { choiceRefAt } from "./references.js";
 import { branchMembers, branchRequired, clarifyNote, optionalMembers, setLists } from "./question-shape.js";
 import type { FormRow } from "./reply-tables.js";
 import { conditionName, conditionKey, inChildList, fragmentOperators, perRecord, comparisonsCompatible } from "./condition-facts.js";
@@ -149,7 +150,7 @@ export class PlanForms {
 
   choiceQuestion(context: StepContext, choice: Choice, clarify?: JsonObject): Question {
     return {
-      ref: ref(context.key, refs.choice_marker + choice[KEYS.at]), kind: questionKinds.choice, ask: interleave(texts.choice_ask, [inputLabel(context, choice[KEYS.at])]), why: inputReason(context), ...(clarify === undefined ? {} : { note: clarifyNote(clarify)! }),
+      ref: choiceRefAt(context.key, choice[KEYS.at]), kind: questionKinds.choice, ask: interleave(texts.choice_ask, [inputLabel(context, choice[KEYS.at])]), why: inputReason(context), ...(clarify === undefined ? {} : { note: clarifyNote(clarify)! }),
       answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], ...optionalMembers(branch[KEYS.members], branch[KEYS.required]) })), ...(clarify === undefined ? {} : { clarify }) },
     };
   }

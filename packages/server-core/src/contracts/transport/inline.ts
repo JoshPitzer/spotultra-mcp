@@ -5,7 +5,7 @@ import { pattern } from "../../shared/pattern.js";
 import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
-import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { isPlainJsonArray, isPlainJsonObject, isPositiveInteger, optionalPositiveInteger, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 
 const OCTET_STREAM = shared.http.media_types.octet_stream;
 const BASE64 = shared.text.base64;
@@ -15,17 +15,15 @@ const { credential_modes: MODES, sensitivity: SENSITIVITY, sql_token_encodings: 
 
 export function requireBoundedByteCap(obj: object, key: string, ceiling: number): number {
   const { present, value } = readOwnDataValue(obj, key);
-  if (!present || typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > ceiling) {
+  if (!present || !isPositiveInteger(value) || value > ceiling) {
     fail();
   }
   return value;
 }
 
 function statedByteCount(obj: object, key: string): { readonly maxDecodedBytes?: number } {
-  const { present, value } = readOwnDataValue(obj, key);
-  if (!present) return {};
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) fail();
-  return { maxDecodedBytes: value };
+  const maxDecodedBytes = optionalPositiveInteger(obj, key);
+  return maxDecodedBytes === undefined ? {} : { maxDecodedBytes };
 }
 
 export function loadInlineBinary(
