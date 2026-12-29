@@ -31,7 +31,6 @@
     "authored_composition",
     "authored_servers",
     "data_messages",
-    "downloads_notice",
     "cli",
     "onboarding",
     "tools",
@@ -1735,39 +1734,6 @@
         }
       }
     },
-    "downloads_notice": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "ready",
-        "not_set_up",
-        "missing",
-        "not_created",
-        "record_invalid"
-      ],
-      "properties": {
-        "ready": {
-          "type": "string",
-          "minLength": 1
-        },
-        "not_set_up": {
-          "type": "string",
-          "minLength": 1
-        },
-        "missing": {
-          "type": "string",
-          "minLength": 1
-        },
-        "not_created": {
-          "type": "string",
-          "minLength": 1
-        },
-        "record_invalid": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
     "authored_host": {
       "type": "object",
       "additionalProperties": false,
@@ -1853,7 +1819,6 @@
         "errors",
         "source",
         "failed_outcome",
-        "shared_downloads_root",
         "spool_root",
         "endpoint",
         "unbound_port",
@@ -1867,7 +1832,6 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "not_enabled",
             "no_factory",
             "no_authority",
             "closing",
@@ -1886,24 +1850,6 @@
             "direct_unavailable"
           ],
           "properties": {
-            "not_enabled": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "code",
-                "message"
-              ],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "message": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
             "no_factory": {
               "type": "object",
               "additionalProperties": false,
@@ -2211,10 +2157,6 @@
           "type": "string",
           "const": "rejected"
         },
-        "shared_downloads_root": {
-          "type": "string",
-          "minLength": 1
-        },
         "spool_root": {
           "type": "string",
           "minLength": 1
@@ -2264,10 +2206,7 @@
               "additionalProperties": false,
               "required": [
                 "id",
-                "name",
-                "description",
-                "keywords",
-                "requirements"
+                "name"
               ],
               "properties": {
                 "id": {
@@ -2285,22 +2224,6 @@
                 "name": {
                   "type": "string",
                   "minLength": 1
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "keywords": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "requirements": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
                 }
               }
             },

@@ -21,7 +21,6 @@ import { LOCATIONS } from "../shared/addresses.js";
 const { codes, diagnostics } = responsesConfig;
 const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
 const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
-const incompleteCollection = codes.stop_reasons.collection_incomplete as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
 
 function tooLarge(limit: number, overBytes?: number): ProjectionResult {
   return refused(refusals.projection_too_large, {
@@ -70,7 +69,6 @@ export function projectOperationResponse(
         runtime.match,
         nullableContainers,
         runtime.matchCollectionComplete ?? true,
-        runtime.matchIncompleteReason ?? incompleteCollection,
         limits,
         runtime.matchSlice,
       );

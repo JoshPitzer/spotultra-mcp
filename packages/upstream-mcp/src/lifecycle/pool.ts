@@ -34,7 +34,6 @@ export class ConnectionPool {
   private readonly retiring = new Set<Promise<void>>();
   private readonly requests: RequestQueue;
   private cleanupFailures = 0;
-  private closing: Promise<void> | undefined;
   private readonly factory: ConnectionFactory;
 
   constructor(private readonly limits: UpstreamLimits, factory: () => ConnectionFactory) {
@@ -186,11 +185,10 @@ export class ConnectionPool {
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
-    this.closing = Promise.all(disposals).then(() => this.factory.close()).then(() => {
+    return Promise.all(disposals).then(() => this.factory.close()).then(() => {
       if (this.cleanupFailures > 0) {
         throw new GatewayError(codes.cleanup_failed, messages.cleanup_failed);
       }
     });
-    return this.closing;
   }
 }

@@ -11,7 +11,7 @@ import { setupDataDirectory } from "../data/setup.js";
 import { setupLocation } from "../data/setup-location.js";
 import { findLongPathRisk } from "../data/long-paths.js";
 import { localSystem } from "../data/system.js";
-import { findSyncFolder, syncFolderAllowed } from "../data/sync-notice.js";
+import { findSyncFolder } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
 import { programFor } from "../shared/launcher.js";
 import { syncFolderRefusal } from "../presentation/sync-notice.js";
@@ -33,7 +33,7 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
   const launcher = programFor(configuration);
   const notice = { data_root: location.root, program: launcher, flags: settings.cli.flags };
   const finding = await findSyncFolder(notice);
-  if (finding !== undefined && !syncFolderAllowed(arguments_.allow_sync_folder)) throw syncFolderRefusal(finding, notice, localSystem.platform);
+  if (finding !== undefined && !arguments_.allow_sync_folder) throw syncFolderRefusal(finding, notice, localSystem.platform);
   const cli = await registeredLauncher(configuration);
   const relocation = await relocate({
     from: await recordedDataRoot(configuration),

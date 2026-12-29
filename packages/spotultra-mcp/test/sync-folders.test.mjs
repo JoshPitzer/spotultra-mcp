@@ -7,7 +7,7 @@ import { temporary } from "./corpus-fixture.mjs";
 import { localSystem } from "../dist/data/system.js";
 import { onSystem } from "./support/local-system.mjs";
 import { localFolderSuggestion, syncFolderFor } from "../dist/data/sync-folders.js";
-import { findSyncFolder, syncFolderAllowed } from "../dist/data/sync-notice.js";
+import { findSyncFolder } from "../dist/data/sync-notice.js";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const syncSettings = JSON.parse(await readFile(new URL("../config/data/sync-folders.json", import.meta.url), "utf8"));
@@ -110,11 +110,6 @@ test("the refusal and the warning are machine-readable and suggest a quoted loca
   assert.ok(warning.message.includes(flags.move_data));
   assert.ok(!warning.message.includes("npx"));
   assert.equal(await onSystem(system, () => findSyncFolder({ ...notice, data_root: `${suggested}\\spotultra-data` })), undefined);
-});
-
-test("the shipped policy refuses a sync folder unless the user allows it", () => {
-  assert.equal(syncFolderAllowed(true), true);
-  assert.equal(syncFolderAllowed(false), false);
 });
 
 test("the shared local adapter preserves the text byte limit and missing-file fallback", async (t) => {

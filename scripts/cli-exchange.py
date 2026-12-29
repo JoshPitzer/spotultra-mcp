@@ -79,11 +79,11 @@ def project(cli):
         "arguments": arguments,
         "controls": wire(tools["controls"], "subject run_id start_token step hold_seconds"),
         "statuses": wire(tools["statuses"], "completed running failed uncertain"),
-        "workspace": select(tools["workspace"], "id name state active normalization"),
+        "workspace": select(tools["workspace"], "id name"),
         "values": wire(tools["values"], "item_id created url matches capacities"),
         "kinds": select(kinds, "semantic_model report discovery probe profiling_lakehouse profiling_notebook profiling_pipeline"),
         "notebook_format": identifier(notebook["format"]),
-        "members": select(layout["members"], "workspace_name report_url report_id"),
+        "members": select(layout["members"], "report_url report_id"),
         "definition_part": select(layout["definition_part"], "path payload payload_type inline"),
         "layout": {
             "work_folder": segment(layout["project_paths"]["work"]),

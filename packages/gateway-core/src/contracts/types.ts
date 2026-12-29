@@ -7,14 +7,11 @@ export interface UpstreamDefinition {
   readonly source?: "shipped" | "user";
   readonly kind: "microsoft" | "spotultra";
   readonly name: string;
-  readonly description: string;
   readonly endpoint: string;
   readonly resource: string | null;
   readonly context: readonly string[];
   readonly discovery?: string;
-  readonly keywords: readonly string[];
   readonly used_for?: string;
-  readonly requirements: readonly string[];
   readonly search_tool?: SearchToolDeclaration;
 }
 

@@ -7,7 +7,6 @@
   "service_errors": "servers/microsoft/service-errors.json",
   "query_languages": "servers/microsoft/query-languages.json",
   "inventory_index": "index.json",
-  "item_directory": "items",
   "item_definitions": "items/definition",
   "item_definition": "definition.json",
   "item_parts": "parts",

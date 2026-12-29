@@ -29,7 +29,7 @@ export function isWritten(use: FileUse | WrittenContent): use is WrittenContent 
   return "content" in use;
 }
 
-export function fileUses(binding: FileBinding): readonly FileUse[] {
+function fileUses(binding: FileBinding): readonly FileUse[] {
   return binding.kind === bindings.file ? [binding] : binding.files.filter((use): use is FileUse => !isWritten(use));
 }
 

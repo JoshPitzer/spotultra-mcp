@@ -24,7 +24,7 @@ async function setAside(t, body, mediaType) {
   const contract = { responseVariants: [{ status: 200, lifecycle: { kind: "terminal" }, root: null }] };
   const plan = { operation: { contract, enums: new Map(), entry: { provider: "fabric", reference_id: "7" } } };
   const response = { status: 200, headers: {}, body: new Blob([body]).stream(), media_type: mediaType };
-  const stored = await store({ input: { downloads, limits: {} } }, plan, { response, response_contract_status: 200 });
+  const stored = await store({ input: { downloads } }, plan, { response, response_contract_status: 200 });
   assert.deepEqual(await readFile(stored.set_aside.path), Buffer.from(body));
   return { filename: stored.set_aside.filename, body: stored.body, reads };
 }

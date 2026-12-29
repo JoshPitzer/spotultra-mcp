@@ -1,5 +1,5 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
-import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionRuntimeOptions, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
+import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
 import { ContractViolation } from "./errors.js";
 import { isRawJsonArray, ownEnumerableDataKeys } from "./json.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
@@ -125,7 +125,6 @@ export function scanResponseMatch(
   match: NormalizedResponseMatch,
   nullableContainers: ReadonlySet<string>,
   collectionComplete: boolean,
-  incompleteReason: NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>,
   limits: ProjectionLimits,
   slice?: MatchSlice,
 ): MatchScanResult {
@@ -159,7 +158,7 @@ export function scanResponseMatch(
     return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, reason) };
   }
   if (!collectionComplete) {
-    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, incompleteReason) };
+    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, stops.collection_incomplete) };
   }
   if (matchedIndex === undefined) {
     return { kind: "result", metadata: matchMetadata(outcomes.no_match, scannedItems, true, stops.end_of_collection) };

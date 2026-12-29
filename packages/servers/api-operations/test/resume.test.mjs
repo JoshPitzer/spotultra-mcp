@@ -229,7 +229,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
   assert.ok(proven.length >= reconciled.length - 2, `${proven.length} of ${reconciled.length}`);
 });
 
-test("a follow-up resume token lasts the default lifetime and an explicit ticket lifetime is honored", async (t) => {
+test("a follow-up resume token lasts the default lifetime", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const input = { "path:workspaceId": guid(1), "path:dataBuildToolJobId": guid(2) };
@@ -247,13 +247,5 @@ test("a follow-up resume token lasts the default lifetime and an explicit ticket
   now += 900000;
   const expired = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
   assert.equal(expired.error?.code, "resume_token_unknown_or_expired");
-
-  t.mock.property(settings, "limits", { ...settings.limits, ticket_ttl_ms: 2000 });
-  const timed = await corpusRuntime(t, accepted);
-  const started = await operationHandlers.operation_call(timed, { ...request, input: { ...input, "path:dataBuildToolJobId": guid(4) } }, signal);
-  assert.ok(started.resume_token, JSON.stringify(started.error));
-  now += 2000;
-  const refused = await operationHandlers.operation_call(timed, { resume_token: started.resume_token, wait_for_completion: false }, signal);
-  assert.equal(refused.error?.code, "resume_token_unknown_or_expired");
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 1);
 });

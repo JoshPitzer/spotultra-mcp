@@ -10,7 +10,7 @@ import { createSpool, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusVersion } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { dataLocationState } from "../data/status.js";
-import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
+import { dataStatus } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { queryServer } from "@spotultra/server-query";
@@ -80,7 +80,6 @@ export async function createApplication(configuration: ApplicationConfiguration,
     if (metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id)) hosted.set(metadata.id, { package: selected, metadata });
   }
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
-  const notice = downloadsNotice(configuration, await dataLocationState(configuration));
   const registration = await cliRegistration(configuration);
   const registeredCli = registration.state === "registered" ? registration.cli : undefined;
   const instructions = registeredCli === undefined ? configuration.instructions
@@ -97,10 +96,9 @@ export async function createApplication(configuration: ApplicationConfiguration,
     if ("gateway" in metadata) continue;
     const parts = searchParts(selected, { schema: searchRequired.search_schema_missing, compaction: searchRequired.search_compaction_missing });
     search ??= parts;
-    const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
     const { exposed_as: exposedAs, instructions: _instructions, ...described } = metadata;
     if (exposedAs !== undefined) exposedTools.push(exposedTool(selected, metadata.id, exposedAs, failures.no_exposed_tool));
-    definitions.push({ ...described, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
+    definitions.push({ ...described, source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
   }
   if (search === undefined) throw new GatewayError(searchRequired.search_schema_missing.code, searchRequired.search_schema_missing.message);
   const { dimensions_schema: dimensionsSchema, compactSearch } = search;

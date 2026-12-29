@@ -101,7 +101,7 @@ export function takesFileSet(context: StepContext, member: ValueMember): boolean
   return context.goalIndex !== undefined && !isArrayMember(member[KEYS.member]) && takesFile(context, member);
 }
 
-export function checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
+function checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
   const known: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.accepted_forms;
   const forms = member[KEYS.accepts] ?? [];
   if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry[KEYS.form]))) return;

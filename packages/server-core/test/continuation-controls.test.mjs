@@ -9,8 +9,8 @@ const url = "https://api.fabric.microsoft.com/v1/items";
 const original = { url, method: "GET", headers: {} };
 const declaration = { collectionPath: "value", continuationTokenPath: "token", continuationUriPath: "link", tokenQueryParameter: "cursor" };
 const long = "c".repeat(20000);
-function next(body, spec = declaration, request = original, policy = limits) {
-  return nextPageRequest(continuationControls(body, spec, policy), {}, spec, request, policy);
+function next(body, spec = declaration, request = original) {
+  return nextPageRequest(continuationControls(body, spec), {}, spec, request, limits);
 }
 
 test("a long read-only POST cursor is carried in the body with the correct byte count", () => {
@@ -43,8 +43,6 @@ test("paging link admission still checks the endpoint, names, and values", () =>
   assert.equal(next({ link: link("$skiptoken=" + long) }, odata).url, link("$skiptoken=" + long));
 });
 
-test("operation tracking and explicit caller paging bounds retain their independent policies", () => {
+test("operation tracking bounds the length of its URL", () => {
   assert.throws(() => trackingUrl(url + "?cursor=" + long, limits), { code: "unsafe_lifecycle_url" });
-  assert.throws(() => next({ token: long }, declaration, original, { ...limits, max_continuation_token_bytes: 64 }), { code: "invalid_continuation_control" });
-  assert.throws(() => next({ token: long }, declaration, original, { ...limits, max_continuation_uri_bytes: 512 }), { code: "unsafe_lifecycle_url" });
 });

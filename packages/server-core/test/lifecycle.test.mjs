@@ -22,7 +22,7 @@ const operationId = "62e06905-da1b-44c4-81f5-9cc23cdfcaf0";
 const otherId = "11111111-2222-4333-8444-555555555555";
 const limits = {
   max_pages: 10, max_items: 100, max_response_bytes: 1048576, min_delay_ms: 0, default_delay_ms: 0,
-  max_continuation_uri_bytes: 2048, max_continuation_token_bytes: 2048, max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
+  max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
 };
 
 function poll(headers, options = {}) {

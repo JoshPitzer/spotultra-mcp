@@ -19,30 +19,30 @@ interface ContinuationControls {
   readonly token: string | null;
 }
 
-function control(body: unknown, path: string | undefined, maximum?: number): string | null {
+function control(body: unknown, path: string | undefined): string | null {
   if (path === undefined) return null;
   const member = readPath(body, path);
   if (!member.present || member.value === null || member.value === "") return null;
-  if (!boundedText(member.value, maximum)) throw new LifecycleError(errors.invalid_continuation_control);
+  if (!boundedText(member.value)) throw new LifecycleError(errors.invalid_continuation_control);
   return member.value;
 }
 
-export function continuationControls(body: unknown, declaration: PaginationDeclaration, limits: LifecycleLimits): ContinuationControls {
+export function continuationControls(body: unknown, declaration: PaginationDeclaration): ContinuationControls {
   return {
-    uri: control(body, declaration.continuationUriPath, limits.max_continuation_uri_bytes),
-    token: control(body, declaration.continuationTokenPath, limits.max_continuation_token_bytes),
+    uri: control(body, declaration.continuationUriPath),
+    token: control(body, declaration.continuationTokenPath),
   };
 }
 
 function admittedUri(value: string, original: URL, contract: LoadedOperationContract, declaration: PaginationDeclaration, limits: LifecycleLimits): string {
-  const target = cleanHttps(value, limits.max_continuation_uri_bytes);
+  const target = cleanHttps(value);
   if (target.origin !== original.origin || target.pathname !== original.pathname) throw new LifecycleError(errors.cross_operation_continuation);
   const queryNames = new Set(contract.queryParameters?.members.map((member) => member.name) ?? []);
   const seen = new Set<string>();
   const entries = target.searchParams;
   if (!entries.size || entries.size > limits.max_continuation_query_names) throw new LifecycleError(errors.invalid_continuation_query);
   for (const [name, query] of entries) {
-    if (!boundedText(name, limits.max_continuation_query_name_bytes) || !boundedText(query, limits.max_continuation_token_bytes) || seen.has(name)) throw new LifecycleError(errors.invalid_continuation_query);
+    if (!boundedText(name, limits.max_continuation_query_name_bytes) || !boundedText(query) || seen.has(name)) throw new LifecycleError(errors.invalid_continuation_query);
     if (declaration.tokenQueryParameter !== undefined && name !== declaration.tokenQueryParameter && !queryNames.has(name)) throw new LifecycleError(errors.undeclared_continuation_query);
     seen.add(name);
   }
@@ -50,13 +50,12 @@ function admittedUri(value: string, original: URL, contract: LoadedOperationCont
   return target.href;
 }
 
-function transformedToken(value: string, declaration: PaginationDeclaration, limits: LifecycleLimits): string {
+function transformedToken(value: string, declaration: PaginationDeclaration): string {
   if (declaration.tokenTransform !== paging.token_transform) return value;
   let decoded: string;
   try { decoded = decodeURIComponent(value.replaceAll(continuation.form_encoded_space, continuation.decoded_space)); } catch { throw new LifecycleError(errors.invalid_continuation_token); }
-  const quoted = continuation.token_quote + decoded + continuation.token_quote;
-  if (!decoded || decoded.trim() !== decoded || quotedTokenForbidden.test(decoded) || (limits.max_continuation_token_bytes !== undefined && Buffer.byteLength(quoted) > limits.max_continuation_token_bytes)) throw new LifecycleError(errors.invalid_continuation_token);
-  return quoted;
+  if (!decoded || decoded.trim() !== decoded || quotedTokenForbidden.test(decoded)) throw new LifecycleError(errors.invalid_continuation_token);
+  return continuation.token_quote + decoded + continuation.token_quote;
 }
 
 export function nextPageRequest(controls: ContinuationControls, contract: LoadedOperationContract, declaration: PaginationDeclaration, original: LifecycleRequest, limits: LifecycleLimits, tokenOnlyBody = false): LifecycleRequest | null {
@@ -77,7 +76,7 @@ export function nextPageRequest(controls: ContinuationControls, contract: Loaded
     if (declaration.continuationMode === paging.continuation_mode) {
       next.search = "";
     }
-    next.searchParams.set(declaration.tokenQueryParameter, transformedToken(controls.token, declaration, limits));
+    next.searchParams.set(declaration.tokenQueryParameter, transformedToken(controls.token, declaration));
     return { ...original, url: admittedUri(next.href, initial, contract, declaration, limits) };
   }
   if (declaration.tokenBodyMember === undefined || typeof original.body !== "string") throw advisory ?? new LifecycleError(errors.continuation_binding_missing);

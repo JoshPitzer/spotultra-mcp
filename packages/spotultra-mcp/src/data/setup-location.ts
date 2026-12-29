@@ -8,7 +8,7 @@ import { dataSourceLabel } from "./status.js";
 import { localFolderSuggestion } from "./sync-folders.js";
 import { localSystem } from "./system.js";
 
-export interface SetupLocation {
+interface SetupLocation {
   readonly root: string;
   readonly source: string;
   readonly chosen_with: string;

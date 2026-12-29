@@ -4,5 +4,5 @@ import { createSavedResultStore } from "../../dist/src/storage/results.js";
 import { createUncertainWrites } from "../../dist/src/storage/uncertain-writes.js";
 
 export function createOperationExecutor(input, uncertainRoot) {
-  return assembleExecutor(input, requestMember, createSavedResultStore(input.limits), createUncertainWrites(uncertainRoot));
+  return assembleExecutor(input, requestMember, createSavedResultStore(), createUncertainWrites(uncertainRoot));
 }

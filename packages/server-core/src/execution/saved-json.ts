@@ -13,7 +13,7 @@ export type SavedDownloadReader = Pick<OperationDownloadWriter, "read" | "chunks
 export type CollectionVisitor = (body: unknown, records: readonly unknown[]) => void;
 
 export async function* savedText(downloads: SavedDownloadReader, file: DownloadedFile, fatal: boolean, signal?: AbortSignal): AsyncGenerator<string> {
-  const chunks = downloads.chunks ? downloads.chunks(file, signal) : [await downloads.read(file)];
+  const chunks = downloads.chunks(file, signal);
   const decoder = new TextDecoder(shared.text.decoder_label, { fatal });
   const digest = runningDigest();
   for await (const chunk of chunks) {

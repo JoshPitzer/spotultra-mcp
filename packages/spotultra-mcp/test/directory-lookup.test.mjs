@@ -35,10 +35,8 @@ test("the directory lookup permissions are optional: they are not counted with t
   const values = permissionValues(apis);
   const always = apis.filter((api) => api.optional === undefined);
   assert.equal(values.user_permission_count, String(always.reduce((sum, api) => sum + api.scopes.user.length, 0)));
-  assert.equal(values.permission_count, String(always.reduce((sum, api) => sum + api.scopes.user.length + api.scopes.admin.length, 0)));
   assert.equal(values.graph_count, String(graph.scopes.user.length + graph.scopes.admin.length));
   assert.equal(values.graph_users_names, "`User.ReadBasic.All`");
-  assert.equal(values.graph_kinds, "users,groups,service_principals");
 });
 
 test("a sign-in without the lookup has no Graph resource and asks consent for no Graph permission", () => {

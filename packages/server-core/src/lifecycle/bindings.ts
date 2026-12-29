@@ -76,7 +76,7 @@ function scalar(value: string, member: RequestMember): unknown {
   throw new LifecycleError(errors.invalid_location_scalar);
 }
 
-export interface LocatedRead {
+interface LocatedRead {
   readonly request: LifecycleRequest;
   readonly located: Readonly<Record<string, unknown>>;
 }

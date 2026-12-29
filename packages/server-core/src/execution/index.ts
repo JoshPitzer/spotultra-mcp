@@ -12,12 +12,11 @@ import { createOperationInvoker } from "./invoke.js";
 import type { UncertainWrites } from "./uncertain.js";
 
 export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore<StoredTicket>, uncertain: UncertainWrites): OperationExecutor & OperationFormResolver {
-  const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const resumes = createTicketStore<ResumeTicket>({
-    ...settings,
-    ttl_ms: settings.ttl_ms ?? executionConfig.tickets.resume_ttl_ms,
-    max_entries: settings.max_entries ?? executionConfig.tickets.max_resume_tickets,
+    ttl_ms: executionConfig.tickets.resume_ttl_ms,
+    max_entries: executionConfig.tickets.max_resume_tickets,
+    ...(input.now ? { now: input.now } : {}),
   });
   const transport = acquireDispatcher();
   const parts: ExecutorParts = {

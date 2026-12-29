@@ -1,7 +1,6 @@
 export { createCorpusExecutor, corpusRequestInputs, createWriteRecord, loadOperationCorpus, openCorpusCatalog, type OperationCorpus } from "./assembly/index.js";
 export { type CatalogEntry, type CatalogFilters, type OperationCatalog } from "./catalog/index.js";
 export { catalogConfig } from "./catalog/config.js";
-export { readInventory } from "./catalog/indexes.js";
 export { corpusChange, corpusRevision } from "./catalog/revision.js";
 export { retiredError } from "./catalog/retired.js";
 export { contractsConfig } from "./contracts/config.js";

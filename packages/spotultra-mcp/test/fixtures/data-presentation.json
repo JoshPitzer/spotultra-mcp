@@ -9,8 +9,7 @@
       "state": "not_set_up",
       "recorded_in": "/state/data-location.json",
       "next_step": "spotultra-data is not set up, so Spotultra MCP does not work. Run node /installed/cli.mjs setup to create it in its default place in the home folder, or add --data-home <path> to choose another place."
-    },
-    "notice": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: run node /installed/cli.mjs setup yourself, which creates it in its default place in the home folder, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    }
   },
   {
     "kind": "status",
@@ -22,8 +21,7 @@
       "state": "record_invalid",
       "recorded_in": "/state/data-location.json",
       "next_step": "The spotultra-data location recorded in /state/data-location.json could not be read, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home <path> again to record a location."
-    },
-    "notice": "Spotultra MCP does not work because the spotultra-data location recorded in /state/data-location.json could not be read. Recording it again is your task, not the user's: ask the user only where the spotultra-data folder should live, then run node /installed/cli.mjs setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    }
   },
   {
     "kind": "status",
@@ -39,8 +37,7 @@
       "source": "record",
       "recorded_in": "/state/data-location.json",
       "next_step": "The recorded spotultra-data folder /local/spotultra-data no longer exists, so Spotultra MCP does not work. Run node /installed/cli.mjs setup --data-home /local/spotultra-data to create it again, or give another path to choose another place."
-    },
-    "notice": "Spotultra MCP does not work because the recorded spotultra-data folder /local/spotultra-data is missing. Restoring it is your task, not the user's: run node /installed/cli.mjs setup --data-home /local/spotultra-data yourself to recreate it, or ask the user for another location, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    }
   },
   {
     "kind": "status",
@@ -56,8 +53,7 @@
       "source": "record",
       "recorded_in": "/state/data-location.json",
       "next_step": "The spotultra-data folder /local/spotultra-data named by record does not exist, so Spotultra MCP does not work. Run node /installed/cli.mjs setup with the same record value to create it; setup also records that location for later launches."
-    },
-    "notice": "Spotultra MCP does not work because the spotultra-data folder /local/spotultra-data named by record does not exist. Creating it is your task, not the user's: run node /installed/cli.mjs setup with the same record value yourself, which creates it and records that location for later launches, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    }
   },
   {
     "kind": "status",
@@ -77,8 +73,7 @@
       "source": "record",
       "recorded_in": "/state/data-location.json",
       "next_step": "The body of every answer an API operation returns (a file, or a JSON, XML or text answer) is saved under /local/spotultra-data/downloads. A file to send in a request is read only from /local/spotultra-data/files. To move spotultra-data and its contents, run node /installed/cli.mjs setup --data-home <path> --move-data."
-    },
-    "notice": "An API operation saves the body of its answer under /local/spotultra-data/downloads and returns its path: a file it returns, and also a JSON, XML or text answer; tell the user where a file they asked for was saved. A file to send in a request body is read only from /local/spotultra-data/files: the user puts it there, and it stays until the user removes it."
+    }
   },
   {
     "kind": "location_warning",

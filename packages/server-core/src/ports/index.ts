@@ -48,11 +48,6 @@ export interface ProviderPolicy {
 export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
-  readonly response_max_bytes?: number;
-  readonly ticket_ttl_ms?: number;
-  readonly result_ttl_ms?: number;
-  readonly max_results?: number;
-  readonly max_tickets?: number;
   readonly json_max_depth: number;
   readonly requests: RequestLimits;
   readonly projection: ProjectionLimits;
@@ -79,7 +74,7 @@ export interface DownloadedFile {
 export interface OperationDownloadWriter {
   write(request: DownloadRequest, signal?: AbortSignal): Promise<DownloadedFile>;
   read(file: DownloadedFile): Promise<Uint8Array>;
-  chunks?(file: DownloadedFile, signal?: AbortSignal): AsyncIterable<Uint8Array>;
+  chunks(file: DownloadedFile, signal?: AbortSignal): AsyncIterable<Uint8Array>;
 }
 
 export interface LocalFile {

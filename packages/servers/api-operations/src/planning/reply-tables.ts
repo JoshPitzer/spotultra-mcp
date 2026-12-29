@@ -154,7 +154,7 @@ export class ReplyForms {
 
   private condition(row: JsonObject): JsonObject {
     const listed = row[view.values];
-    const kept = Object.entries(row).filter(([key]) => !conditionDropped.includes(key) && key !== view.values).map(([key, value]) => [key, key === view.lookup && isObject(value) ? withoutSays(value) : value]);
+    const kept = Object.entries(row).filter(([key]) => !conditionDropped.includes(key) && key !== view.values);
     const offered = row[view.operators];
     return { ...Object.fromEntries(kept), ...(Array.isArray(offered) ? { [view.operators]: this.operators(offered) } : {}), ...(Array.isArray(listed) ? { [names.values]: this.values(listed) } : {}) };
   }
@@ -207,11 +207,6 @@ export class ReplyForms {
     const shown = table(rows, columns.branch, keys.branch, columns.branch) ?? {};
     return { ...(under.length ? { [names.under]: under } : {}), ...shown };
   }
-}
-
-function withoutSays(value: JsonObject): JsonObject {
-  const { [names.says]: _says, ...rest } = value;
-  return rest;
 }
 
 function questionRow(question: Question): FormRow {

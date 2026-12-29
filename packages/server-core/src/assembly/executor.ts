@@ -26,7 +26,7 @@ interface CorpusExecutorInput {
 }
 
 function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
-  return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(input.limits, input.now), createUncertainWrites(uncertainRoot));
+  return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(), createUncertainWrites(uncertainRoot));
 }
 
 function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput, "providers" | "limits" | "catalog" | "contract" | "longRunning" | "lifecycle"> {

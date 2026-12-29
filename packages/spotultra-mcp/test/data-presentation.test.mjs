@@ -108,8 +108,8 @@ test("diagnostic storage is factual while its adapter preserves the home-require
   assert.deepEqual(JSON.parse(await fs.readFile(path, "utf8")), { finding: "fixture" });
 });
 
-test("complete data status, notices and platform guidance match the committed presentation fixtures", async () => {
-  const { dataStatus, downloadsNotice, dataLocationWarning } = await import("../dist/presentation/data-status.js");
+test("complete data status and platform guidance match the committed presentation fixtures", async () => {
+  const { dataStatus, dataLocationWarning } = await import("../dist/presentation/data-status.js");
   const { syncFolderWarning, syncFolderRefusal } = await import("../dist/presentation/sync-notice.js");
   const { longPathWarning } = await import("../dist/presentation/long-paths.js");
   const configuration = { settings, entry_path: "/installed/cli.mjs", data_location_path: "/state/data-location.json" };
@@ -117,7 +117,6 @@ test("complete data status, notices and platform guidance match the committed pr
   for (const fixture of cases) {
     if (fixture.kind === "status") {
       assert.deepEqual(dataStatus(configuration, fixture.location), fixture.expected);
-      assert.equal(downloadsNotice(configuration, fixture.location), fixture.notice);
     } else if (fixture.kind === "location_warning") {
       assert.deepEqual(dataLocationWarning(configuration), fixture.expected);
     } else {

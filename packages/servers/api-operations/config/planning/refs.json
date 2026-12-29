@@ -7,7 +7,6 @@
     "optional": "optional",
     "match_by_list": "match_by_list",
     "unchecked": "unchecked",
-    "says": "says",
     "ref": "ref",
     "value": "value",
     "lists": "lists",
@@ -228,8 +227,7 @@
     "compare": "compare",
     "answer_forms": "answer_forms",
     "condition_dropped": [
-      "deprecated_values",
-      "says"
+      "deprecated_values"
     ],
     "expanded_kept": [
       "operators",
@@ -237,7 +235,6 @@
       "distinct_by",
       "ordering",
       "coverage"
-    ],
-    "lookup": "lookup"
+    ]
   }
 }

@@ -15,7 +15,7 @@ installComposeMock(origin);
 const { preconditionRequest } = await import("../dist/src/execution/lifecycle.js");
 const { evidence } = await import("../dist/src/execution/executor/result.js");
 
-const limits = { max_continuation_token_bytes: 2048 };
+const limits = { max_etag_bytes: 2048 };
 const values = { "path:workspaceId": "w1", "path:itemId": "i1" };
 const workspace = [{ from: "path:workspaceId", to: "path:workspaceId" }];
 const item = [...workspace, { from: "path:itemId", to: "path:itemId" }];

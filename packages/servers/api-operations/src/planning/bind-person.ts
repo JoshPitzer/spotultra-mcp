@@ -15,7 +15,7 @@ import type { PlanInputRelations } from "./build-input-relations.js";
 const { errors } = planningConfig;
 const reasons = errors.reasons;
 
-export type PersonOptions = PersonPrompt & Partial<LookupAdvice>;
+type PersonOptions = PersonPrompt & Partial<LookupAdvice>;
 
 export function uncheckedInput(member: ValueMember, options: Partial<UncheckedValue>): Pick<PlanInput, "unchecked"> {
   if (member[KEYS.lookup] === undefined && member[KEYS.existing] === undefined) return {};

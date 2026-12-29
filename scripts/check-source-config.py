@@ -7,7 +7,7 @@ import yaml
 
 root = Path(__file__).resolve().parents[1]
 count = 0
-for folder in [root / "src", root / "scripts"]:
+for folder in [root / "scripts"]:
     if not folder.exists():
         continue
     for path in folder.rglob("*.py"):
@@ -17,9 +17,6 @@ for folder in [root / "src", root / "scripts"]:
             feature_version=(3, 10),
         )
         count += 1
-if (root / "setup.py").exists():
-    ast.parse((root / "setup.py").read_text(), feature_version=(3, 10))
-    count += 1
 for folder in [
     root / ".github",
     root / "packages/spotultra-mcp/config",
@@ -37,7 +34,7 @@ for folder in [
         else:
             continue
         count += 1
-for path in [root / "pyproject.toml", root / ".gitleaks.toml"]:
+for path in [root / ".gitleaks.toml"]:
     if path.exists():
         tomllib.loads(path.read_text())
         count += 1
