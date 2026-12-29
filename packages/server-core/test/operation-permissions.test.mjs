@@ -127,3 +127,40 @@ test("an account that holds the documented scopes is told so once, without the s
   assert.deepEqual(unchecked.required_scopes, group.any_of);
   assert.equal(typeof unchecked.scope_hint, "string");
 });
+
+test("a refusal names Microsoft's reason instead of a missing permission when the account holds the documented scopes", () => {
+  const documented = (...groups) => requiredScopes({ delegated_scopes: { kind: "required", all_of: groups.map((any_of) => ({ any_of })) } }, 403, {});
+  const details = { http_status: 403, error_code: "DMTS_PowerBIDataMovementGatewayNotSupportedError", ...documented(["Dataset.ReadWrite.All"]) };
+  const held = scopeAdvice(details, ["https://analysis.windows.net/powerbi/api/Dataset.ReadWrite.All", "https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
+  assert.deepEqual(Object.keys(held).sort(), ["scope_hint", "scope_requirements_met"]);
+  assert.equal(held.scope_requirements_met, true);
+  assert.match(held.scope_hint, /^Microsoft's reason for this refusal is DMTS_PowerBIDataMovementGatewayNotSupportedError, which does not name a permission, and the signed-in account holds the scopes/u);
+  const lacking = { ...details, error_code: "InsufficientScopes" };
+  const none = scopeAdvice(lacking, ["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
+  assert.deepEqual(none.not_granted, ["Dataset.ReadWrite.All"]);
+  assert.match(none.scope_hint, /lacks a grant in one or more required groups/u);
+  const reports = ["https://analysis.windows.net/powerbi/api/Report.ReadWrite.All"];
+  const alternative = scopeAdvice({ ...lacking, ...documented(["Report.ReadWrite.All", "Report.Read.All"]) }, reports);
+  assert.equal(alternative.scope_requirements_met, true);
+  assert.match(alternative.scope_hint, /meets the documented/u);
+  const some = scopeAdvice({ ...lacking, ...documented(["Report.ReadWrite.All"], ["Dataset.ReadWrite.All"]) }, reports);
+  assert.deepEqual([some.granted_scopes, some.not_granted, some.missing_scope_groups], [["Report.ReadWrite.All"], ["Dataset.ReadWrite.All"], [["Dataset.ReadWrite.All"]]]);
+  assert.match(some.scope_hint, /lacks a grant in one or more required groups/u);
+  const unknown = scopeAdvice(lacking, undefined);
+  assert.match(unknown.scope_hint, /the app may lack them.*could not be checked/u);
+  const { error_code: _code, ...unexplained } = details;
+  assert.match(scopeAdvice(unexplained, []).scope_hint, /lacks a grant in one or more required groups/u);
+  assert.match(scopeAdvice(unexplained, undefined).scope_hint, /the app may lack them/u);
+  for (const code of ["FeatureNotAvailable", "DMTS_PowerBIDataMovementGatewayNotSupportedError", "CapacityNotActive", "ItemNotFound"]) {
+    for (const held of [["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"], [], undefined]) {
+      const other = scopeAdvice({ ...details, error_code: code }, held);
+      assert.match(other.scope_hint, new RegExp(`^Microsoft's reason for this refusal is ${code}, which does not name a permission`, "u"), `${code} ${JSON.stringify(held)}`);
+      assert.doesNotMatch(other.scope_hint, /may lack|consent/u);
+    }
+  }
+  for (const code of ["InsufficientScopes", "InsufficientPrivileges", "Unauthorized", "PowerBINotAuthorizedException", "AccessDenied", "Forbidden"]) {
+    assert.match(scopeAdvice({ ...details, error_code: code }, []).scope_hint, /lacks a grant in one or more required groups/u, code);
+    assert.match(scopeAdvice({ ...details, error_code: code }, undefined).scope_hint, /the app may lack them/u, code);
+  }
+  assert.deepEqual(scopeAdvice({ http_status: 403 }, []), {});
+});

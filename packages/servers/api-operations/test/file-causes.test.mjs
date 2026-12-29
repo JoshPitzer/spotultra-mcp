@@ -32,7 +32,6 @@ mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ..
 const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
 const { rulesDocument } = await import("./fixtures/rules.mjs");
 const { writeCorpusFile: write, writeFixtureOperation } = await import("./support/synthetic-corpus.mjs");
-const { createFileReader } = await import("../../../server-core/dist/src/storage/local.js");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 
 const signal = new AbortController().signal;
@@ -74,7 +73,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const call = (file) => operationHandlers.operation_call(runtime, {
     id: "fabric/344", input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
   }, signal);
-  return { call, fetched, data: join(dataRoot, "files"), files, outside };
+  return { call, fetched, data: join(dataRoot, "files"), outside };
 }
 
 function refusal(reply) {
@@ -183,28 +182,4 @@ test("a file replaced after it was found is refused as changed", async (t) => {
   const reply = refusal(await call(location));
   assert.equal(reply.code, "file_changed", reply.text);
   assert.deepEqual(fetched, []);
-});
-
-async function listed(reader, folder) {
-  const found = [];
-  for await (const file of reader.list(folder)) if (file !== undefined) found.push([file.path, file.destination]);
-  return found.sort();
-}
-
-test("a listed folder names its files inside the default folder by their path in it, and those of another folder by full path with a destination that starts at that folder", async (t) => {
-  const { files, data, outside } = await setup(t);
-  await write(data, "exports/deep/a.csv", "a");
-  await write(outside, "exports/deep/a.csv", "a");
-  await write(outside, "exports/b.csv", "b");
-  const reader = createFileReader(files);
-  assert.deepEqual(await listed(reader, "exports"), [["exports/deep/a.csv", "exports/deep/a.csv"]]);
-  assert.deepEqual(await listed(reader, join(outside, "exports")), [
-    [join(outside, "exports/b.csv"), "exports/b.csv"],
-    [join(outside, "exports/deep/a.csv"), "exports/deep/a.csv"],
-  ].sort());
-  const single = await reader.find(join(outside, "exports/deep/a.csv"));
-  assert.deepEqual([single.path, single.destination], [join(outside, "exports/deep/a.csv"), "a.csv"]);
-  for (const missing of ["absent", join(outside, "absent"), join(outside, "exports/b.csv")]) {
-    await assert.rejects(listed(reader, missing), (error) => error.code === "file_reference_invalid" && error.details.reason === "not_found" && /The folder .* does not exist, or is not a folder/u.test(error.message));
-  }
 });

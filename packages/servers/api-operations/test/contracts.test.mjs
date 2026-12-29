@@ -15,13 +15,9 @@ import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { enumChoicesView, executionConfig, requestDescriptorAt, requestsConfig, sourcesConfig } from "@spotultra/server-core";
-import { requiredWrapperResolves } from "../../../server-core/dist/src/contracts/controls/paths.js";
 import { descriptorsConfig } from "../../../server-core/dist/src/contracts/descriptors/config.js";
 import { validationConfig } from "../../../server-core/dist/src/contracts/validation/config.js";
 import { responsesConfig } from "../../../server-core/dist/src/responses/config.js";
-import { heldBody } from "../../../server-core/dist/src/execution/transport.js";
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { slotsOf } from "./support/form-replies.mjs";
 
 const checks = validationConfig.codes.checks;
@@ -163,18 +159,6 @@ test("a discriminator with one branch loads, and an enum value with no listed br
   assert.deepEqual((await compose({ "body:scopeType": "Tenant", "body:capacityId": "c-1" })).violations.map((violation) => violation.code), ["unknown_member"]);
   assert.deepEqual((await compose({ "body:scopeType": "Capacity" })).violations.map((violation) => violation.code), ["missing_required"]);
   assert.ok((await compose({ "body:scopeType": "Elsewhere" })).violations.every((violation) => violation.code === "value_not_permitted"));
-});
-
-test("a required wrapper resolves through flattened member names at any depth", () => {
-  const flat = [{ name: "creationPayload.scope.type", type: "string" }, { name: "creationPayload.scope.id", type: "string" }];
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.other"), false);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type.kind"), false);
-  const nested = [{ name: "a", type: "object", members: [{ name: "b.c", type: "string" }] }];
-  assert.equal(requiredWrapperResolves(nested, "a.b"), true);
-  assert.equal(requiredWrapperResolves(nested, "a.d"), false);
 });
 
 function wrapped(when) {
@@ -613,20 +597,6 @@ test("a body declared but not received is refused as lost, and an unpaged unread
   assert.equal(bare.reason, unreadable.empty);
   const whole = await bodyReply(t, unpaged, () => new Response(JSON.stringify({ value: [{ id: "a" }] }), { status: 200, headers: { "content-type": "application/json" } }));
   assert.deepEqual(whole.response.data.value, [{ id: "a" }]);
-});
-
-test("a downloaded body keeps its Response reachable until the body is read", async () => {
-  setFlagsFromString("--expose-gc");
-  const collect = runInNewContext("gc");
-  let reference;
-  const body = (() => {
-    const response = new Response(JSON.stringify({ value: [1, 2, 3] }));
-    reference = new WeakRef(response);
-    return heldBody(response);
-  })();
-  for (let round = 0; round < 3; round += 1) { collect(); await new Promise((resolve) => setImmediate(resolve)); }
-  assert.notEqual(reference.deref(), undefined);
-  assert.deepEqual(JSON.parse(await new Response(body).text()), { value: [1, 2, 3] });
 });
 
 test("a malformed or unmatchable match is refused with the reason", async (t) => {

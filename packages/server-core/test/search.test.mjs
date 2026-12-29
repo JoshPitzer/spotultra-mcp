@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCatalogSearch } from "../../../server-core/dist/src/catalog/search.js";
+import { createCatalogSearch } from "../dist/src/catalog/search.js";
 
 const entry = (id, operation, summary, path) => ({ id, provider: "fabric", plane: "Fabric", reference_id: id, domain: "d", area: "a", action: "x", capability: "c", operation, method: "POST", path, host: "h", effect: "write", execution_identity: "delegated", contract_path: "", contract_sha256: "", fixed_query: {}, summary, documents: {} });
 

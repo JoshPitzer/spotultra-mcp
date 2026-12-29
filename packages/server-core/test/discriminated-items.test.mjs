@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { corpusRoot } from "../../../test/support/corpus.mjs";
-import { executorSettings } from "../dist/src/index.js";
+import { contractsConfig, executorSettings } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
 
 const corpusJson = (...names) => JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
+const { grammar } = contractsConfig;
 const limits = executorSettings.limits.projection;
 const refused = (error) => error.message === "Operation contract is invalid";
 
@@ -103,4 +104,50 @@ test("the published topology and source reads hold every filter operator to its 
       }
     }
   }
+});
+
+function contract(operation) {
+  return corpusJson("power-bi", operation, "operation-contract", "operation-contract.json");
+}
+
+function loads(document) {
+  try { loadOperationContractJson(JSON.stringify(document), executorSettings.contract); return true; } catch { return false; }
+}
+
+function identityBlob(document, list) {
+  return document.body.members.find((member) => member.name === list).items.members.find((member) => member.name === "identityBlob.value");
+}
+
+test("control 1: the loader takes a sql_token declaration only where the format allows it", () => {
+  const exportContract = contract("207");
+  assert.equal(loads(exportContract), true);
+  const credentials = contract("127");
+  assert.equal(loads(credentials), true);
+  const noTemplateToken = structuredClone(credentials);
+  noTemplateToken.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.template = { credentialData: [] };
+  assert.equal(loads(noTemplateToken), false);
+  const twoTokens = structuredClone(credentials);
+  twoTokens.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.template = { a: grammar.sql_token_template_token, b: grammar.sql_token_template_token };
+  assert.equal(loads(twoTokens), false);
+  const missingSet = structuredClone(credentials);
+  missingSet.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.sets.push({ member: "credentialDetails.noSuchMember", value: true });
+  assert.equal(loads(missingSet), false);
+  const wrongType = structuredClone(credentials);
+  wrongType.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.sets[0].value = true;
+  assert.equal(loads(wrongType), false);
+  const missingAbsent = structuredClone(exportContract);
+  identityBlob(missingAbsent, "powerBIReportConfiguration.identities").credential_input.sql_token.absent = ["noSuchMember"];
+  assert.equal(loads(missingAbsent), false);
+  const withoutDeclaration = structuredClone(exportContract);
+  delete identityBlob(withoutDeclaration, "paginatedReportConfiguration.identities").credential_input.sql_token;
+  assert.equal(loads(withoutDeclaration), false);
+  const withoutSensitivity = structuredClone(exportContract);
+  delete identityBlob(withoutSensitivity, "paginatedReportConfiguration.identities").sensitivity;
+  assert.equal(loads(withoutSensitivity), false);
+  const unknownKey = structuredClone(exportContract);
+  identityBlob(unknownKey, "paginatedReportConfiguration.identities").credential_input.sql_token.host = "example.com";
+  assert.equal(loads(unknownKey), false);
+  const inPath = structuredClone(exportContract);
+  inPath.path_parameters.members[0] = { ...inPath.path_parameters.members[0], sensitivity: { kind: "credential", when: "always" }, credential_input: { mode: "sql_token", max_decoded_bytes: 4096, sql_token: { encoding: "token" } } };
+  assert.equal(loads(inPath), false);
 });

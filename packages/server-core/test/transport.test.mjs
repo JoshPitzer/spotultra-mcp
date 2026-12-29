@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { Agent } from "undici";
 import test, { after } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { ApiOperationsError } from "../dist/src/index.js";
 import { createOperationTransport, heldBody } from "../dist/src/execution/transport.js";
 
@@ -126,4 +128,18 @@ test("only the read named as the result is sent the first request's Accept, what
     const wire = (accept) => [request.url, request.method, request.body, headers(accept)];
     assert.deepEqual(sent, [wire("application/json"), wire(expected), wire("application/json"), wire(expected)]);
   }
+});
+
+test("a downloaded body keeps its Response reachable until the body is read", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  let reference;
+  const body = (() => {
+    const response = new Response(JSON.stringify({ value: [1, 2, 3] }));
+    reference = new WeakRef(response);
+    return heldBody(response);
+  })();
+  for (let round = 0; round < 3; round += 1) { collect(); await new Promise((resolve) => setImmediate(resolve)); }
+  assert.notEqual(reference.deref(), undefined);
+  assert.deepEqual(JSON.parse(await new Response(body).text()), { value: [1, 2, 3] });
 });

@@ -2,23 +2,19 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { corpusRoot, requireCorpus } from "../../../../../test/support/corpus.mjs";
+import { corpusRoot, readCorpusJson, requireCorpus } from "../../../../../test/support/corpus.mjs";
 import { createApiOperationsRuntime } from "./runtime.mjs";
 
 import { context, json, sleep } from "./fixtures.mjs";
 
 export { context, json, signal, sleep } from "./fixtures.mjs";
-export { corpusRoot };
+export { corpusRoot, readCorpusJson };
 
 requireCorpus();
 
 const settings = JSON.parse(readFileSync(new URL("./settings.json", import.meta.url), "utf8"));
 
 export const corpusSweep = { timeout: settings.corpus_sweep_timeout_ms };
-
-export function readCorpusJson(...names) {
-  return JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
-}
 
 async function runtimeWithDownloads(fetch, extra = {}) {
   const downloads = await mkdtemp(join(tmpdir(), "corpus-downloads-"));
