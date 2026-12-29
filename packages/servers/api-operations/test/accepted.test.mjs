@@ -15,8 +15,6 @@ const item = "bbbbbbbb-0000-4000-8000-000000000001";
 const capacity = "cccccccc-0000-4000-8000-000000000001";
 const datasets = [{ id: "dddddddd-0000-4000-8000-000000000001", name: "Sales" }, { id: "dddddddd-0000-4000-8000-000000000002", name: "Costs" }];
 
-const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/operation-contract/operation-contract.json"), "utf8")).response.variants.some((variant) => variant.lifecycle.kind === "accepted_with_reconciliation_read");
-
 async function send(api, id, input, wait) {
   return operationHandlers.operation_call(api, { id, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
@@ -32,10 +30,9 @@ test("an accepted answer shows the headers its contract declares, through the re
   const answers = [{ requestid: "eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { "x-request-id": "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
   const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" }, false);
-  if (refreshTracked) assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
-  else assert.deepEqual([enhanced.outcome, enhanced.response.headers["x-ms-request-id"]], ["accepted_untrackable", "eeeeeeee-0000-4000-8000-000000000009"]);
+  assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
   const plain = await send(api, "power-bi/111", { "path:datasetId": datasets[1].id });
-  assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", refreshTracked ? "accepted_handle_missing" : "accepted_untrackable"]);
+  assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", "accepted_handle_missing"]);
   assert.equal(plain.response.headers, undefined);
   assert.deepEqual(plain.response.headers_not_sent, ["location", "requestid", "x-ms-request-id"]);
   assert.equal(JSON.stringify(plain).includes("not-declared"), false);
@@ -71,7 +68,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(api, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
-  assert.deepEqual(pending.confirmation.starts_work, refreshTracked ? undefined : ["g1"]);
+  assert.deepEqual(pending.confirmation.starts_work, undefined);
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(sent, 2);

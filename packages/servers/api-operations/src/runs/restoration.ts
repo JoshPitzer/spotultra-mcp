@@ -46,7 +46,6 @@ export function createRunRestoration(deps: RunnerDependencies, now: () => number
     try { restored = await execution.restore(progress); }
     finally { new RunLifecycle(run).busy(false); }
     new RunLifecycle(run).settleLoaded(record, replayed, restored);
-    if (run.sent && run.status === statuses.needs_answer) new RunLifecycle(run).questions(await Promise.all(run.questions.map((question) => execution.restoreChoices(question))));
     return adoptRestored(run, record);
   }
 

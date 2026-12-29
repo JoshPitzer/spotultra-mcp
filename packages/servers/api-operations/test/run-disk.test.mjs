@@ -296,40 +296,29 @@ test("a run that waited for its confirmation when the server ended builds a new 
   assert.equal(sentTo(invoker, "power-bi/12").length, 0);
 });
 
-for (const previouslyOfferedNone of [false, true]) {
-  const source = previouslyOfferedNone ? "a saved question that offered zero candidates" : "a saved preview";
-  test(`a corrected ID after restart resolves a late choice from ${source}`, async (t) => {
-    const root = await folder(t);
-    const records = Array.from({ length: 24 }, (_, i) => ({ id: `row-${i}`, displayName: `Record ${i}` }));
-    const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new" }), "fabric/9": () => completed({ value: records }), "fabric/10": () => completed(null) }));
-    const first = await instance(root, invoker);
-    const ref = "g2/path_parameters:stageId";
-    const initial = await first.start({ operations: ["fabric/8", "fabric/10"] }, {
-      "g1/body:displayName": { value: "Release" },
-      "g2/body:workspaceId": { match: { displayName: "ABC" } },
-      [ref]: { match: { displayName: "Staging" } },
-    });
-    const request = { run_id: initial.run_id };
-    assert.equal((await first.call({ ...request, confirm: initial.confirmation.digest })).status, "needs_answer");
-    await shutDown(first);
-    if (previouslyOfferedNone) {
-      const saved = await record(root, initial.run_id);
-      const question = saved.questions[0];
-      delete question.lookup;
-      question.answer_forms = { match: ["displayName"], token: false };
-      question.facts = { list_complete: true, records_read: records.length, read: { step: ref } };
-      await writeFile(join(root, initial.run_id, disk.run_file), JSON.stringify(saved));
-    }
-    const second = await instance(root, invoker);
-    assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
-    const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
-    assert.equal(picked.status, "needs_confirmation");
-    assert.equal(writeRows(picked)[0].body["path:stageId"], "row-23");
-    assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
-    for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(sentTo(invoker, id).length, 1);
-    await shutDown(second);
+test("a corrected ID after restart resolves a late choice from a saved preview", async (t) => {
+  const root = await folder(t);
+  const records = Array.from({ length: 24 }, (_, i) => ({ id: `row-${i}`, displayName: `Record ${i}` }));
+  const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new" }), "fabric/9": () => completed({ value: records }), "fabric/10": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const ref = "g2/path_parameters:stageId";
+  const initial = await first.start({ operations: ["fabric/8", "fabric/10"] }, {
+    "g1/body:displayName": { value: "Release" },
+    "g2/body:workspaceId": { match: { displayName: "ABC" } },
+    [ref]: { match: { displayName: "Staging" } },
   });
-}
+  const request = { run_id: initial.run_id };
+  assert.equal((await first.call({ ...request, confirm: initial.confirmation.digest })).status, "needs_answer");
+  await shutDown(first);
+  const second = await instance(root, invoker);
+  assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
+  const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
+  assert.equal(picked.status, "needs_confirmation");
+  assert.equal(writeRows(picked)[0].body["path:stageId"], "row-23");
+  assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
+  for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(sentTo(invoker, id).length, 1);
+  await shutDown(second);
+});
 
 test("the person's pick after a write is kept on disk, so the new server goes on with it, asks only for a new confirmation and sends nothing twice", async (t) => {
   const root = await folder(t);

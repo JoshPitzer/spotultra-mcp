@@ -3,8 +3,8 @@ import { RunSelectionTraversal } from "./selection-traversal.js";
 import type { SelectionCapability, RunSelectionState, RunItemView } from "./state.js";
 
 import { listLabel, conditionLeaves, conditionMembers, absentOnly, bindings, matchNames, noListFits, questionRef, roles, goalsBefore, outerScopes, selectSpec, stepSpec, valueKinds, type Answer, type PlanInput, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
-import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, stepSourceKey, poolMembers, readElsewhere, readOnly, recordDependent, sourceRef, runsOnce, planScopes, planStep } from "./run-facts.js";
+import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, interleave, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { appliesToItem, choiceScope, stepSourceKey, poolMembers, readElsewhere, readOnly, recordDependent, sourceRef, runsOnce, planScopes, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
@@ -221,23 +221,6 @@ export class RunSelection {
 
   async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
     return this.traversals.nestedSelection(inner, outer);
-  }
-
-  async restoreChoices(question: Question): Promise<Question> {
-    const previousRead = question.facts?.read;
-    if (question.lookup !== undefined || !isObject(previousRead) || typeof previousRead.step !== "string" || question.facts?.list_complete !== true) return question;
-    const step = planStep(this.run, previousRead.step);
-    const binding = executionInput(this.run, step?.serves ?? question.ref)?.binding;
-    const own = binding?.kind === bindings.each ? binding.elements[0] ?? {} : stepSpec(binding, step?.key ?? question.ref);
-    if (step?.source === undefined || own === undefined) return question;
-    const item = this.state.item(choiceItem(this.run, question));
-    const matching = await this.recordMatcher(step, step.source, item);
-    const stated = question.facts?.selection_spec;
-    const selection = isObject(stated) ? { ...(isObject(stated.match) ? { match: stated.match } : {}), ...(typeof stated.id === "string" ? { id: stated.id } : {}) } : own;
-    const read = await this.lookups.read(step, step.source, item, (records) => matching(records, selection).length > 0);
-    const restored = this.matchQuestion(step, step.source, read, matching(read.records, selection), selection, item, undefined, question);
-    await this.tokens.written();
-    return restored.question ?? question;
   }
 
   private selectedName(record: unknown, source: IdentitySource): string {

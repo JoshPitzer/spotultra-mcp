@@ -75,10 +75,6 @@ export class Execution {
     return this.recovery.result();
   }
 
-  async restoreChoices(question: Question): Promise<Question> {
-    return this.selection.restoreChoices(question);
-  }
-
   async advance(): Promise<void> {
     this.lifecycle.beginAdvance();
     await this.prepare();
