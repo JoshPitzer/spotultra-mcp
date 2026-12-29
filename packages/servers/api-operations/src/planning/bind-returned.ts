@@ -1,7 +1,7 @@
 import { KEYS, interleave, isIdentitySource, resolveSelect, returnedFields, type RuntimeSource, type ValueMember } from "@spotultra/server-core";
-import { bindings, states, valueKinds } from "./codes.js";
+import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { baseInput } from "./input-facts.js";
+import { acceptsList, listInRow, oneOf, suppliedInput, unindexed } from "./input-facts.js";
 import { formInvalid } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { FileFill, FileUse, PlanningCorpus, ReturnedField } from "./types.js";
@@ -26,6 +26,10 @@ interface ReturnedBindingsContext {
   readonly runtime: Pick<RuntimeBindings, "handOver" | "returnedBy">;
 }
 
+function anyRecord({ step, member }: ReturnedField): ReturnedField {
+  return { step, member: unindexed(member) };
+}
+
 export class ReturnedBindings {
   private readonly prepared = new Map<string, readonly (FileUse | undefined)[]>();
 
@@ -47,22 +51,27 @@ export class ReturnedBindings {
     return this.prepared.get(key);
   }
 
-  async bind(context: StepContext, member: ValueMember, required: boolean, field: ReturnedField): Promise<void> {
+  async bind(context: StepContext, member: ValueMember, required: boolean, given: ReturnedField): Promise<void> {
     const key = ref(context.key, member[KEYS.member]);
     const source = member[KEYS.source];
+    const field = acceptsList(context, member) ? given : anyRecord(given);
     if (isIdentitySource(source)) this.ports.sets.registerIdentity(key, source);
     this.earlier(context, key, field);
+    if (listInRow(context, member)) formInvalid(key, isIdentitySource(source) ? texts.blocked_list_in_row : texts.returned_list_in_row);
     const declared = isIdentitySource(source) ? this.ports.supply.returnedBy(source, field) : undefined;
     if (declared !== undefined) { this.ports.supply.handOver(context, member, required, field.step, declared); return; }
     const handle = member[KEYS.kind] === valueKinds.runtime ? this.ports.runtime.returnedBy(source as RuntimeSource, field) : undefined;
     if (handle !== undefined) { this.ports.runtime.handOver(context, member, required, field.step, handle); return; }
     const { step, returns } = await this.resolved(context, key, field);
-    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns } }));
+    this.ports.registry.record(suppliedInput(context, member, required, step, returns));
   }
 
   private async fills(context: StepContext, key: string, fill: Readonly<Record<string, ReturnedField>>): Promise<Record<string, FileFill>> {
     const filled: Record<string, FileFill> = {};
-    for (const [text, field] of Object.entries(fill)) filled[text] = await this.resolved(context, key, field);
+    for (const [text, field] of Object.entries(fill)) {
+      const given = await this.resolved(context, key, anyRecord(field));
+      filled[text] = { ...given, ...oneOf(given.returns) };
+    }
     return filled;
   }
 

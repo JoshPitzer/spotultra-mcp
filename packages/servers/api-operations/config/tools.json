@@ -309,7 +309,7 @@
                       "minLength": 1
                     }
                   },
-                  "description": "{\"returned\":{\"step\":\"g1\",\"member\":\"id\"}}: the value an earlier operation of this goal returns, for any input: its step and the field it returns."
+                  "description": "{\"returned\":{\"step\":\"g1\",\"member\":\"id\"}}: the value an earlier operation of this goal returns, for any input: its step and the field it returns. A field in a list, such as value[].id, gives a list input every value and any other input the value of one record; when several fit, the run asks which."
                 },
                 "branch": {
                   "description": "{\"branch\":\"<name>\"}: for a ref g<N>/choice:<input>, where the request has alternative shapes, the branch of one row of the form's branch table that fits the request. That row's members, under the table's under prefix with {branch} replaced, are the inputs to answer next; they can go in the same call."
@@ -564,7 +564,7 @@
           "run_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$",
-            "description": "{\"run_id\":\"<run id>\"} on every call after the start, with the one action the last status calls for: running→wait, needs_answer→answers, needs_confirmation→confirm or discard, paused→continue. completed, stopped and failed are final: read still works, and a retry is a new run."
+            "description": "{\"run_id\":\"<run id>\"} on every call after the start, with the one action the last status calls for: running→wait, needs_answer→answers, needs_confirmation→confirm or discard, paused→continue, or answers when error.message asks for values. completed, stopped and failed are final: read still works, and a retry is a new run."
           },
           "confirm": {
             "type": "string",
@@ -573,7 +573,7 @@
           },
           "continue": {
             "const": true,
-            "description": "{\"run_id\":\"<run id>\",\"continue\":true} at paused. If error.message names a problem, such as access or a missing item, fix it outside the run first. Writes already sent are not resent."
+            "description": "{\"run_id\":\"<run id>\",\"continue\":true} at paused. If error.message names a problem, such as access or a missing item, fix it outside the run first. After returned_nothing it reads that step again. Writes already sent are not resent."
           },
           "discard": {
             "const": true,

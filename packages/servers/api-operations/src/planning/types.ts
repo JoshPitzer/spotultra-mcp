@@ -37,9 +37,12 @@ export interface FileAnswer {
   readonly fill?: Readonly<Record<string, ReturnedField>>;
 }
 
+export type HandedShape = "one" | "list";
+
 export interface FileFill {
   readonly step: string;
   readonly returns: string;
+  readonly takes?: HandedShape;
 }
 
 export interface FileUse {
@@ -165,7 +168,7 @@ export type Binding =
   | { readonly kind: "searched"; readonly step: string; readonly first_value?: string }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
-  | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
+  | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly takes?: HandedShape; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
   | { readonly kind: "same_record"; readonly anchor: string; readonly record_member: string; readonly allowed?: number }
   | ContextBinding
   | { readonly kind: "token"; readonly token: string }

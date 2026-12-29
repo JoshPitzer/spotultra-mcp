@@ -191,6 +191,9 @@ export interface StepResult {
   list_complete?: boolean;
   lists?: Readonly<Record<string, StepList>>;
   returned?: readonly Returned[];
+  collected?: readonly string[];
+  undecided?: readonly Undecided[];
+  lacking?: readonly Lacking[];
 }
 
 export interface StepList {
@@ -199,6 +202,26 @@ export interface StepList {
   readonly complete: boolean;
   readonly returned: boolean;
   readonly records_read?: number;
+}
+
+export interface Undecided {
+  readonly ref: string;
+  readonly read: number;
+  readonly gone: boolean;
+  readonly tokens: readonly string[];
+}
+
+export interface ReturnedNothing {
+  readonly step: string;
+  readonly inputs: readonly string[];
+  readonly lists: readonly string[];
+  readonly steps: readonly string[];
+}
+
+export interface Lacking {
+  readonly refs: readonly string[];
+  readonly says: string;
+  readonly seen?: string;
 }
 
 export interface Returned {

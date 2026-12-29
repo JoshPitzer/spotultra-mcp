@@ -176,7 +176,7 @@ test("a write takes every ID of a list the run has read, or of the records of it
 
 test("a write takes nothing from a list that could not be read to its end", async (t) => {
   const { stops, done, moved } = await movedFrom(t, (address) => address.searchParams.has("continuationToken") ? json({ errorCode: "InsufficientPrivileges", message: "Not allowed." }, 403) : json({ value: [report(7, "First")], continuationToken: "next", continuationUri: `${address.href}?continuationToken=next` }));
-  assert.deepEqual([stops, moved, done.status], [[], [], "stopped"], JSON.stringify(done));
+  assert.deepEqual([stops, moved, done.status], [[], [], "paused"], JSON.stringify(done));
   assert.match(done.error.message, /could not be read to its end/u);
 });
 

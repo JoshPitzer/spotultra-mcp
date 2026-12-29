@@ -33,9 +33,13 @@ function fileUses(binding: FileBinding): readonly FileUse[] {
   return binding.kind === bindings.file ? [binding] : binding.files.filter((use): use is FileUse => !isWritten(use));
 }
 
-export function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {
+function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {
   if (binding?.kind !== bindings.file && binding?.kind !== bindings.files) return [];
   return fileUses(binding).flatMap((use) => Object.entries(use.fill ?? {}).map(([text, fill]) => ({ text, ...fill })));
+}
+
+export function handedFields(binding: Binding | undefined): readonly (FileFill & { readonly text?: string })[] {
+  return binding?.kind === bindings.hand_over ? [binding] : fileFills(binding);
 }
 
 export function fillSteps(binding: Binding): string[] {

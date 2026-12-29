@@ -1,8 +1,8 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, addressParts, isObject, isUnder, requestAddress, shortMember, ARRAY_MEMBER_PREFIX, shared, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
-import { states } from "./codes.js";
+import { KEYS, addressParts, isObject, isArrayMember, isUnder, requestAddress, shortMember, takesList, ARRAY_MEMBER_PREFIX, shared, type Choice, type IdentitySource, type JsonObject, type JobState, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { bindings, states, takes } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { InputState, PlanInput } from "./types.js";
+import type { FileFill, InputState, PlanInput } from "./types.js";
 import type { OfferedValues } from "./build-types.js";
 import { mapAllowedValue } from "./words.js";
 import { presentList, type Held } from "./element-answers.js";
@@ -93,6 +93,36 @@ export function baseInput(context: StepContext, member: ValueMember, required: b
     const deprecated = context.form.deprecated(member[KEYS.member]);
     return { ref: ref(context.key, member[KEYS.member]), step: context.key, member: member[KEYS.member], kind: member[KEYS.kind], required, state, ...(deprecated === undefined ? {} : { deprecated }), ...extra };
   }
+
+export function unindexed(path: string): string {
+  const { index_open: open, index_close: close } = shared.addresses;
+  return path.split(open).map((part, at) => at === 0 ? part : part.slice(part.indexOf(close))).join(open);
+}
+
+export function acceptsList(context: StepContext, member: ValueMember): boolean {
+  return takesList(member) || context.form.takesArray(member[KEYS.member]);
+}
+
+function inRow(member: ValueMember): boolean {
+  return member[KEYS.member].includes(ARRAY_MEMBER_PREFIX);
+}
+
+export function listInRow(context: StepContext, member: ValueMember): boolean {
+  return inRow(member) && context.form.takesArray(member[KEYS.member]);
+}
+
+export function oneOf(returns: string): Pick<FileFill, "takes"> {
+  return isArrayMember(returns) ? { takes: takes.one } : {};
+}
+
+function shapeFor(context: StepContext, member: ValueMember, returns: string): Pick<FileFill, "takes"> {
+  if (!acceptsList(context, member)) return oneOf(returns);
+  return inRow(member) || isArrayMember(returns) ? {} : { takes: takes.list };
+}
+
+export function suppliedInput(context: StepContext, member: ValueMember, required: boolean, step: string, returns: string, state?: JobState): PlanInput {
+  return baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns, ...shapeFor(context, member, returns), ...(state === undefined ? {} : { state }) } });
+}
 
 export function branchNames(choice: Choice): JsonValue[] {
   return choice[KEYS.branches].map((branch) => branch[KEYS.name] ?? branch[KEYS.value] ?? null);

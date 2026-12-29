@@ -1,4 +1,4 @@
-import { atIndex, held, inputReference, isWritten, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { atIndex, held, inputReference, isWritten, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileFill, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, takesList, ARRAY_MEMBER_PREFIX, shared, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
@@ -190,7 +190,7 @@ export class RunInputs {
         return item?.record === undefined ? undefined : this.bound(item.record, set.source[KEYS.records], binding.member, input.ref);
       }
 
-      case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item, evaluation), item, evaluation);
+      case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding, binding.state, item, evaluation), item, evaluation);
       case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item, evaluation));
       default: return undefined;
     }
@@ -290,15 +290,16 @@ export class RunInputs {
 
   private fileReference(input: PlanInput, { path, fill }: FileUse, item: RunItemView | undefined, evaluation: InputEvaluation): FileReference {
     if (fill === undefined) return new FileReference(path);
-    return new FileReference(path, Object.fromEntries(Object.entries(fill).map(([text, { step, returns }]) => {
-      const value = this.handedOver(input, step, returns, undefined, item, evaluation, text);
+    return new FileReference(path, Object.fromEntries(Object.entries(fill).map(([text, handed]) => {
+      const value = this.handedOver(input, handed, undefined, item, evaluation, text);
       if (value instanceof StandIn) return [text, text];
-      if (!handedScalar(value)) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_not_text, [JSON.stringify(text), input.ref, step]));
+      if (!handedScalar(value)) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_not_text, [JSON.stringify(text), input.ref, handed.step]));
       return [text, String(value)];
     })));
   }
 
-  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation, text?: string): Resolved {
+  private handedOver(input: PlanInput, handed: FileFill, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation, text?: string): Resolved {
+    const { step: producer, returns } = handed;
     const result = executionHeld(this.run, item, producer);
     if (evaluation instanceof StandInEvaluation && evaluation.awaits(producer, result)) {
       evaluation.awaited(producer, returns, text);
@@ -307,7 +308,7 @@ export class RunInputs {
     const saved = result?.returned?.find((entry) => entry.ref === input.ref && entry.text === text);
     if (saved !== undefined) return saved.value;
     if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting();
-    return this.tokens.extract(input, producer, returns, result);
+    return this.tokens.extract(input, handed, result);
   }
 
   private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {

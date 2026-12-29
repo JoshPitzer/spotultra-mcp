@@ -41,11 +41,11 @@ test("a run reads the definition without asking, stops once for confirmation and
   assert.equal(writes(invoker, "fabric/365").length, 1);
 });
 
-test("a read that returns no content stops the run before anything is written", async () => {
+test("a read that returns no content leaves the run waiting before anything is written", async () => {
   const { invoker, start } = setup(copyHandlers({ "fabric/365": () => completed({}) }));
   const stopped = await start(copyGoal, copyOne);
-  assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.error.code, "handed_value_missing");
+  assert.equal(stopped.status, "paused");
+  assert.equal(stopped.error.code, "returned_nothing");
   assert.match(stopped.error.message, /g2\/body:definition/u);
   assert.equal(writes(invoker, "fabric/344").length, 0);
 });

@@ -1,6 +1,6 @@
 import { catalogConfig, contractsConfig, sourcesConfig, type AbsenceRule, type AppliedMode, type BranchOwnership, type ChoiceApplies, type ChoiceRule, type GroupRule, type ManyFill, type MatchAbsenceRule, type ValueKind } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
-import type { Answer, Binding, DefinitionCase, InputState, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
+import type { Answer, Binding, DefinitionCase, HandedShape, InputState, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
 import type { ChoiceStatus } from "./build-types.js";
 
 type Named<T extends string> = { readonly [K in T]: K };
@@ -15,6 +15,7 @@ const { vocabularies } = sourcesConfig.shape;
 export const states = codes.states as Named<InputState>;
 export const answerableStates: ReadonlySet<string> = new Set(codes.answerable_states);
 export const bindings = codes.bindings as Named<Binding["kind"]>;
+export const takes = codes.takes as Named<HandedShape>;
 export const roles = codes.roles as Named<StepRole>;
 export const choiceStatuses = codes.choices as Named<ChoiceStatus>;
 export const questionKinds = codes.questions as Named<Exclude<Question["kind"], ValueKind>>;

@@ -143,6 +143,7 @@
     "The list ",
     " read for each record is not described in the corpus, so its conditions cannot be stated."
   ],
+  "returned_list_in_row": "returned cannot fill a list inside each element of a list. Give this input with value, one list for each element.",
   "blocked_list_in_row": "This input takes a list of records inside each element of a list, and a plan cannot build that. Make the request with operation_call, with the IDs written out.",
   "blocked_search_each": [
     "The corpus has ",

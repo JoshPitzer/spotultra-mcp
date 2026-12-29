@@ -51,10 +51,19 @@ function readKey(operation: string, records: string, values: Readonly<Record<str
   return canonicalJson([operation, records, values]);
 }
 
+function readOperation(key: string): string {
+  const [operation] = JSON.parse(key) as readonly [string, string, Readonly<Record<string, unknown>>];
+  return operation;
+}
+
 type KinReportBuilder = { -readonly [K in keyof KinReport]: K extends "failures" ? KinFailure[] : KinReport[K] };
 
 export class RunLists {
   constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: ListsCapability, private readonly signal: AbortSignal, private readonly catalog: Pick<RunCatalog, "form" | "listEntry" | "lists" | "slots">, private readonly transport: Pick<RunTransport, "read">) {}
+
+  forget(operation: string): void {
+    for (const kept of [this.run.reads, this.run.unions]) for (const key of [...kept.keys()]) if (readOperation(key) === operation) kept.delete(key);
+  }
 
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};

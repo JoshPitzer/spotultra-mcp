@@ -2,7 +2,7 @@ import { digestGroup, digestIndex, planScopes, recordDigest, sourceRef } from ".
 import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, ownListPrefix, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { bindings, ownListPrefix, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type Plan, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { RunState, GoneParent, OuterRecord, RecordOrigin, RecordToken, StepList } from "./types.js";
 import { hasIdentity } from "./match.js";
@@ -114,6 +114,10 @@ export function progressPlace(run: Pick<RunView, "once">, item: RunItemView, ste
     ...(digest === undefined ? {} : { record_digest: digest }),
     ...(complex ? { target_digest: digestHex(canonicalJson([item.batch?.identities ?? null, item.outer?.identity ?? null, ...item.batches === undefined ? [] : [[...item.batches].map(([ref, selection]) => [ref, selection.identities])]])) } : {}),
   };
+}
+
+export function repetition(plan: Plan): string {
+  return canonicalJson([plan.set?.ref ?? null, (plan.sets ?? []).map(({ ref }) => ref), plan.steps.filter(({ role }) => role === roles.goal).map(({ key, repeat }) => [key, repeat ?? null])]);
 }
 
 export function runsOnce(run: Pick<RunView, "plan">, key: string): boolean {

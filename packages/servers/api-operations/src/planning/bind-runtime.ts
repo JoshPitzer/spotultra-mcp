@@ -7,7 +7,7 @@ import { planningConfig } from "./config.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput, shortReturned } from "./input-facts.js";
+import { baseInput, shortReturned, suppliedInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { PersonBinding } from "./bind-person.js";
 import type { ReturnedField } from "./types.js";
@@ -35,7 +35,7 @@ export class RuntimeBindings {
 
   handOver(context: StepContext, member: ValueMember, required: boolean, step: string, returns: string): void {
     const source = member[KEYS.source] as RuntimeSource;
-    this.ports.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns, ...(source[KEYS.state] === undefined ? {} : { state: source[KEYS.state] }) } }));
+    this.ports.registry.record(suppliedInput(context, member, required, step, returns, source[KEYS.state]));
     const producerContext = source[KEYS.context];
     if (producerContext !== undefined) this.ports.relations.deferProducerContext({ consumer: context.key, producer: step, context: producerContext });
   }

@@ -28,6 +28,7 @@
     "compose_refused": "compose_refused",
     "token_unknown": "token_unknown",
     "handed_value_missing": "handed_value_missing",
+    "returned_nothing": "returned_nothing",
     "lookup_after_write": "lookup_after_write",
     "list_incomplete": "list_incomplete",
     "no_match": "no_match",
@@ -65,7 +66,8 @@
   },
   "token_kinds": {
     "record": "record",
-    "handle": "handle"
+    "handle": "handle",
+    "choice": "choice"
   },
   "joined_parts": {
     "text": "text",

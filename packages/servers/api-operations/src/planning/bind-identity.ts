@@ -1,6 +1,6 @@
 import { identityAnswer, identityQuestion, ruleAllows } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isIdentitySource, isLoaded, shortMember, takesList, ARRAY_MEMBER_PREFIX, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isIdentitySource, isLoaded, shortMember, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -12,7 +12,7 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput } from "./input-facts.js";
+import { acceptsList, baseInput, listInRow } from "./input-facts.js";
 import { listedResource } from "./condition-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
@@ -45,9 +45,9 @@ export class IdentityBindings {
     this.ports.sets.registerIdentity(key, source);
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
-    if (member[KEYS.member].includes(ARRAY_MEMBER_PREFIX) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
+    if (listInRow(context, member) && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
-      if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
+      if (await this.ports.supply.supplied(context, member, required, source, acceptsList(context, member), member[KEYS.many] !== undefined)) return;
       const carried = required && this.ports.supply.offered(key) ? undefined : await this.carriedParent(context, member, source);
       if (carried !== undefined) {
         this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: carried.anchor, record_member: carried.record_member } }));
@@ -105,7 +105,7 @@ export class IdentityBindings {
 
   async answerForms(context: StepContext, member: ValueMember, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
     const source = member[KEYS.source] as IdentitySource;
-    if (this.ports.supply.suppliable(context, member, true, source, takesList(member)) || await this.carriedParent(context, member, source) !== undefined) return undefined;
+    if (this.ports.supply.suppliable(context, member, true, source, acceptsList(context, member)) || await this.carriedParent(context, member, source) !== undefined) return undefined;
     return memberForms(await this.question(context, member, source, earlier));
   }
 

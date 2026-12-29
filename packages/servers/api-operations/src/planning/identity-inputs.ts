@@ -125,7 +125,7 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
   return { kind: bindings.select, ...selectSpec(key, answer, source, listFor) };
 }
 
-export function recordMembersFor(anchor: IdentitySource, list: ListEntry | undefined, source: IdentitySource): string[] {
+export function recordMembersFor(anchor: Pick<IdentitySource, "operation" | "records">, list: ListEntry | undefined, source: IdentitySource): string[] {
   return (list?.[KEYS.conditions] ?? []).filter((condition) => {
     const resource = listedResource(condition, source);
     return resource !== undefined

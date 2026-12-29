@@ -1,4 +1,5 @@
 import { isObject, isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, addressParts, type JsonValue } from "@spotultra/server-core";
+import { unindexed } from "../planning/execution-contract.js";
 
 const { addresses } = shared;
 
@@ -86,11 +87,6 @@ export function placed(target: Readonly<Record<string, unknown>>, path: readonly
   const [head, ...rest] = path;
   const inner = target[head!];
   return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
-}
-
-export function unindexed(path: string): string {
-  const { index_open: open, index_close: close } = shared.addresses;
-  return path.split(open).map((part, at) => at === 0 ? part : part.slice(part.indexOf(close))).join(open);
 }
 
 export function violationMember(violation: Readonly<Record<string, unknown>>): string | undefined {

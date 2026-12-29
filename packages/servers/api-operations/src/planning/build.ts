@@ -5,7 +5,7 @@ import { planningConfig } from "./config.js";
 import { openQuestions, opensUnder, refusedAnswers, standing } from "./refused-answers.js";
 import type { FormRow } from "./reply-tables.js";
 import { formInvalid, refuse } from "./request.js";
-import { PlanRefusal, type Plan, type PlanningCorpus, type PlanRequest } from "./types.js";
+import { PlanRefusal, type Plan, type PlanningCorpus, type PlanRequest, type Question } from "./types.js";
 import { PlanCatalog } from "./build-catalog.js";
 import { PlanForms } from "./build-forms.js";
 import { PlanAnswers } from "./build-answers.js";
@@ -19,7 +19,7 @@ import { checkDefinitionFormats } from "./definition-formats.js";
 import { checkDefinitionNames } from "./definition-names.js";
 import { checkMisplacedInputs } from "./misplaced-inputs.js";
 import { ownPlaces } from "./own-lists.js";
-import { returnedQuestion } from "./question-shape.js";
+import { listedQuestion, returnedQuestion } from "./question-shape.js";
 import { tokenBound } from "./references.js";
 import { questionsView, validRefsView } from "./view.js";
 import { checkRefusedValues } from "./refused-values.js";
@@ -94,7 +94,7 @@ class Planner {
     for (const pending of this.inputPlanner.personQuestions) this.feedback.ask(this.forms.withRecordForm(pending.question, this.sets.groupOf(pending.step)));
     for (const context of contexts) await checkRefusedValues(this.registry, this.feedback, context);
     for (const context of contexts) this.inputPlanner.withdraw(await checkMisplacedInputs(this.registry, this.feedback, Object.keys(this.request.answers), context));
-    for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, returnedQuestion(this.answers.writtenListQuestion(question), this.inputPlanner.offers.get(question.ref)));
+    for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, this.withOffers(this.answers.writtenListQuestion(question)));
     const unused = this.answers.unused;
     const unknown = Object.keys(this.request.answers).filter((key) => !this.answers.wasUsed(key) && !unused.includes(key) && !opensUnder(key, this.feedback.refused));
     for (const key of unknown) await this.feedback.attempt(() => formInvalid(key, errors.reasons.ref_unknown));
@@ -104,6 +104,11 @@ class Planner {
     await rehearsePlan(this.corpus, plan, this.feedback);
     if (this.feedback.refused.length) this.refuse([]);
     return plan;
+  }
+
+  private withOffers(question: Question): Question {
+    const offers = this.inputPlanner.offers.get(question.ref);
+    return offers === undefined ? listedQuestion(question, this.inputPlanner.listedBefore(question.ref)) : returnedQuestion(question, offers);
   }
 
   private refuse(others: readonly FormRow[], plan?: Plan): never {

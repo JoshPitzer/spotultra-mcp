@@ -60,8 +60,7 @@ export class RunLifecycle {
         if (result.outcome === outcomes.awaiting_confirmation || result.outcome === outcomes.not_sent && result.note === texts.not_sent) { result.outcome = outcomes.not_sent; result.note = texts.not_sent_cancelled; }
       }
     }
-    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
-    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+    this.clearStages();
     this.dropUnfinishedSelection();
     delete this.run.in_flight;
     this.run.questions = [];
@@ -97,6 +96,22 @@ export class RunLifecycle {
     delete this.run.stop;
   }
 
+  valuesGiven(computed: Computed, producer: string, steps: readonly string[], release: Release): void {
+    this.run.request = computed.request;
+    this.run.plan = computed.plan;
+    for (const [key, write] of this.run.confirmed) {
+      if (!steps.includes(write.step) && !write.pending_values?.some(({ step }) => step === producer)) continue;
+      release(write.composed);
+      this.run.confirmed.delete(key);
+    }
+    this.clearStages();
+  }
+
+  private clearStages(): void {
+    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
+    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+  }
+
   private dropUnfinishedSelection(): void {
     delete this.run.nestedSelection;
     delete this.run.childMatches;
@@ -122,8 +137,7 @@ export class RunLifecycle {
     for (const item of runItems(this.run)) for (const result of item.steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = texts.discarded_note; }
     this.run.status = statuses.stopped;
     this.run.discarded = confirmation.reviewed?.length ?? confirmation.writes.length;
-    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
-    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+    this.clearStages();
     stopped();
     this.run.stop = { reason: limits.discarded_reason, detail: this.run.sent ? texts.discarded_after_writes : texts.discarded };
   }

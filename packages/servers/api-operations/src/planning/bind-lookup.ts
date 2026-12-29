@@ -2,7 +2,7 @@ import { listLabel, matchNames, namesRecord, selectSpec } from "./identity-input
 import { checkStated, checkStatedItems, inputLabel, personQuestion, type PersonPrompt } from "./input-forms.js";
 import { elementStep, lookupListRef, pooledRef, poolSteps, ref, sourceKey } from "./references.js";
 import type { StepContext } from "./step-context.js";
-import { KEYS, interleave, isAnyOfLookup, isSourceLookup, takesList, type IdentitySource, type JsonObject, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isAnyOfLookup, isSourceLookup, type IdentitySource, type JsonObject, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceStatuses, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, selectedSet, setWhere } from "./request.js";
@@ -14,7 +14,7 @@ import type { PlanFeedback, PlanInputRegistry } from "./build-state.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
-import { baseInput } from "./input-facts.js";
+import { acceptsList, baseInput } from "./input-facts.js";
 import type { Known } from "./build-types.js";
 import { uncheckedInput, type PersonBinding } from "./bind-person.js";
 import { elementLevels, elementLookupAnswer, firstAt, statedLeaves, withAt, type ElementAnswer } from "./element-answers.js";
@@ -139,18 +139,14 @@ export class LookupBindings {
   }
 
   private async supplied(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, found: Resolution, fills: boolean): Promise<boolean> {
-    const acceptsList = this.acceptsList(context, member);
-    for (const source of this.supplySources(lookup, found)) if (await this.ports.supply.supplied(context, member, required, source, acceptsList, fills)) return true;
+    const takesMany = acceptsList(context, member);
+    for (const source of this.supplySources(lookup, found)) if (await this.ports.supply.supplied(context, member, required, source, takesMany, fills)) return true;
     return false;
   }
 
   private suppliable(context: StepContext, member: ValueMember, required: boolean, lookup: MemberLookup, found: Resolution): boolean {
-    const acceptsList = this.acceptsList(context, member);
-    return this.supplySources(lookup, found).some((source) => this.ports.supply.suppliable(context, member, required, source, acceptsList));
-  }
-
-  private acceptsList(context: StepContext, member: ValueMember): boolean {
-    return takesList(member) || context.form.takesArray(member[KEYS.member]) === true;
+    const takesMany = acceptsList(context, member);
+    return this.supplySources(lookup, found).some((source) => this.ports.supply.suppliable(context, member, required, source, takesMany));
   }
 
   private supplySources(lookup: MemberLookup, found: Resolution): readonly IdentitySource[] {

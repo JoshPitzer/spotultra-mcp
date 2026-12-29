@@ -24,10 +24,13 @@ export class PlanCatalog {
     return { operation, loaded: entry, form };
   }
 
+  listsOf(operation: string): readonly ListEntry[] {
+    const entry = this.corpus.valueSource(operation);
+    return isLoaded(entry) ? entry.document[KEYS.lists] ?? [] : [];
+  }
+
   listOf(source: Pick<IdentitySource, "operation" | "records">): ListEntry | undefined {
-    const entry = this.corpus.valueSource(source[KEYS.operation]);
-    const list = isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records]) : undefined;
-    return list === undefined ? undefined : list;
+    return this.listsOf(source[KEYS.operation]).find((list) => list[KEYS.records] === source[KEYS.records]);
   }
 
   definitions(lists: readonly WrittenList[]): Promise<readonly PlannedDefinition[]> {

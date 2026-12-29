@@ -63,6 +63,10 @@
     "awaiting_choice",
     "unresolved"
   ],
+  "takes": {
+    "one": "one",
+    "list": "list"
+  },
   "choices": {
     "free": "free",
     "required": "required",

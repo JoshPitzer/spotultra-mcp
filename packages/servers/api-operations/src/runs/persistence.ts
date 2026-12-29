@@ -15,6 +15,7 @@ import type { createRunFactory } from "./run-creation.js";
 import { createRunRestoration } from "./restoration.js";
 
 const { codes, errors, limits } = runsConfig;
+const tokenKinds = codes.token_kinds;
 const statuses = codes.statuses;
 const running = limits.running_status;
 
@@ -60,7 +61,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
         await disk.release(id);
         return undefined;
       }
-      for (const [key, token] of Object.entries(current.tokens)) deps.store.keep(key, token, owner);
+      for (const [key, token] of Object.entries(current.tokens)) if (token.kind !== tokenKinds.choice) deps.store.keep(key, token, owner);
       return await restore(current.record, current.tokens, current.reads, replay(current.lines), context);
     }
     catch (error) {

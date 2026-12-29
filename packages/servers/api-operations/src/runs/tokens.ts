@@ -1,13 +1,13 @@
-import { inputReference, bindings, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { inputReference, bindings, takes, type FileFill, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunTokenState, RunItemView } from "./state.js";
 import { stepSourceKey, listedIn } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, returnedValue, shared, slotKeyOf, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, addressParts, addressValue, addressValues, headerValue, interleave, listAddress, randomHex, returnedValue, shared, slotKeyOf, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { RecordToken, Selection, StepResult } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
-const { codes, texts } = runsConfig;
+const { codes, limits, texts } = runsConfig;
 const { addresses } = sourcesConfig;
 const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
@@ -51,6 +51,12 @@ export class RunTokens {
     return key;
   }
 
+  offer(value: RecordToken): string {
+    const key = randomHex(limits.random_bytes);
+    this.state.keep(key, value);
+    return key;
+  }
+
   save(): void {
     if (this.deps.disk !== undefined) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
   }
@@ -77,7 +83,7 @@ export class RunTokens {
 
   private held(key: string, ref: string, fits: ((token: RecordToken) => boolean) | undefined, rechecking: boolean): RecordToken {
     const local = this.run.tokens.get(key);
-    const token = local && (rechecking || local.kind === tokenKinds.record) ? local : this.deps.store.resolve(key, this.run.owner);
+    const token = local && (rechecking || local.kind !== tokenKinds.handle) ? local : this.deps.store.resolve(key, this.run.owner);
     if (token === undefined || fits !== undefined && (token.kind !== tokenKinds.record || !fits(token))) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
     if (fits !== undefined && !this.run.tokens.has(key)) {
       this.state.keep(key, token);
@@ -86,15 +92,14 @@ export class RunTokens {
     return token;
   }
 
-  extract(input: PlanInput, producer: string, returns: string, result: StepResult): unknown {
+  extract(input: PlanInput, { step: producer, returns, takes: shape }: FileFill, result: StepResult): unknown {
     const { section, path } = addressParts(returns);
     let value: unknown;
     if (section === addresses.response_section) value = handedValue(result.body, path);
     else value = this.headerValue(result, path, input.member);
-    if (value !== undefined && value !== null) return value;
+    if (value !== undefined && value !== null) return shape === takes.list ? [value] : value;
     if (value === null && !input.required) return undefined;
-    const incomplete = listAddress(path) && (result.list_complete === false || Object.values(result.lists ?? {}).some((list) => !list.complete));
-    throw new RunStop(stops.handed_value_missing, interleave(incomplete ? texts.handed_list_incomplete : texts.handed_value_missing, [input.ref, producer]));
+    throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
   }
 
   headerValue(result: StepResult | undefined, name: string, memberAddress: string): unknown {
@@ -114,7 +119,7 @@ export class RunTokens {
     for (const input of this.run.plan.inputs) {
       if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
       try {
-        const value = this.extract(input, goal.key, input.binding.returns, result);
+        const value = this.extract(input, input.binding, result);
         if (value === undefined) continue;
         tokens[input.ref] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: Array.isArray(value) ? value.join(texts.list_separator) : String(value) });
       } catch { continue; }

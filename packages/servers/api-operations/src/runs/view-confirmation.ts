@@ -1,5 +1,5 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, fileFills, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, handedFields, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, canonicalJson, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
@@ -48,7 +48,7 @@ function filledBy(run: RunView, writes: ReadonlySet<string>): JsonObject {
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
     if (!steps.has(input.step)) return [];
-    return (binding?.kind === bindings.hand_over ? [binding] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
+    return handedFields(binding).flatMap((handed) => filledRow(run, input, handed));
   });
   const producers = run.plan.steps.filter((step) => filled.some((row) => row[sections.returned_by] === step.key));
   return {

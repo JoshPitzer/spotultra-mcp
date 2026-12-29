@@ -19,7 +19,7 @@ Runs a plan: its operations, repeated per record where the plan says, stopping f
 | `running` | `"wait":true`: returns when the run stops running, or after about 50 s: wait again. A start, `answers`, `confirm` or `continue` may also reply `running`. |
 | `needs_answer` | `"answers":{...}` for the `questions` refs. |
 | `needs_confirmation` | Show the person the confirmation; `"confirm":"<digest>"` if they approve, `"discard":true` if not. |
-| `paused` | Fix what `error.message` names, then `"continue":true`. Sent writes are not resent. |
+| `paused` | Fix what `error.message` names, then `"continue":true`. `returned_nothing`: a step returned no value for the inputs named; `"continue":true` reads it again, or `"answers":{...}` gives those inputs. Sent writes are not resent. |
 | `completed`, `stopped`, `failed` | Final; `error` says why a run stopped. Start a new run to retry. |
 
 At any status: `"read":{...}` (parameter `read`), `"status":true` (no waiting), `"cancel":true` (the only way to stop a run; a lost call does not; done writes stay).

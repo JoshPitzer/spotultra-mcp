@@ -48,6 +48,10 @@ export class PlanGraph {
     return context.goalIndex === undefined ? [] : this._goalSteps.slice(0, context.goalIndex);
   }
 
+  earlierSteps(step: string): readonly string[] {
+    return this._goalSteps.slice(0, Math.max(this._goalSteps.indexOf(step), 0));
+  }
+
   earlierProducer(context: StepContext, operations: readonly string[]): string[] {
     return this.earlierGoals(context).filter((key) => operations.includes(this._steps.get(key)!.operation));
   }

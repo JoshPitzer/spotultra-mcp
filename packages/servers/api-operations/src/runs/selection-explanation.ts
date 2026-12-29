@@ -8,7 +8,7 @@ import type { Matching, ObservedCondition, UnmatchedCondition } from "./selectio
 
 const { limits, texts } = runsConfig;
 
-function valuesSeen(member: string, values: readonly string[]): string {
+export function valuesSeen(member: string, values: readonly string[]): string {
   return values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
 }
 
