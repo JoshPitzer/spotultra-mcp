@@ -258,6 +258,26 @@ test("a JSON text block is returned without spacing between its values and witho
   }
 });
 
+test("a list the server's definition names for a tool is returned as a table: a field all entries share stands once beside columns and rows, and expanding it gives the list back", async () => {
+  const definition = { ...defaultDefinition, tables: { [cases.tool.name]: ["Files"] } };
+  const reply = async (value) => {
+    const { gateway } = fixture({ definitions: [definition], callTool: () => ({ content: [textBlock(value)] }) });
+    return (await gateway.execute(callRequest(target()))).content[0].text;
+  };
+  const files = [{ Name: "a.md", Size: 1, Tag: null, Owner: "one" }, { Name: "b.md", Size: 2, Tag: "x", Owner: "one" }];
+  const others = [{ Name: "a" }, { Name: "b" }];
+  const shown = JSON.parse(await reply(JSON.stringify({ Files: files, Others: others, Next: null }, null, 2)));
+  assert.deepEqual(shown, { Files: { Owner: "one", columns: ["Name", "Size", "Tag"], rows: [["a.md", 1, null], ["b.md", 2, "x"]] }, Others: others, Next: null });
+  const { columns, rows, ...shared } = shown.Files;
+  assert.deepEqual(rows.map((row) => ({ ...Object.fromEntries(columns.map((column, index) => [column, row[index]])), ...shared })), files);
+  for (const kept of [
+    { Files: [] }, { Files: files.slice(0, 1) }, { Files: [files[0], { Name: "b.md" }] }, { Files: [{ rows: 1 }, { rows: 2 }] }, { Files: ["a", "b"] }, { Files: "a" }, { Others: others }, files,
+  ]) assert.equal(await reply(kept), JSON.stringify(kept));
+  const exact = '{"Files":[{"Size":12345678901234567890},{"Size":1.0}]}';
+  assert.equal(await reply(exact), exact);
+  assert.equal((await callResult({ content: [textBlock({ Files: files })] })).content[0].text, JSON.stringify({ Files: files }));
+});
+
 test("text that is not a JSON object or list, and content that is not text, is returned as the upstream wrote it", async () => {
   const content = [textBlock("# Title\n\n  indented"), textBlock('{ "cut": '), textBlock(' "a  b" '), textBlock("  12  "), textBlock('{ "a": 1 }\nRequestId: fixture'), { type: "image", data: "AAAA", mimeType: "image/png" }, { type: "resource", resource: { uri: "fabric://a.json", text: '{ "a": 1 }' } }];
   assert.deepEqual(await callResult({ content }), { isError: false, content });

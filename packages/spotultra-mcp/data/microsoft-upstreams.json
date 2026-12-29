@@ -131,7 +131,8 @@
       "endpoint": "https://onelake.dfs.fabric.microsoft.com/v1.0/workspaces/{workspaceId}/items/{itemId}/mcp",
       "resource": "onelake",
       "context": ["workspaceId", "itemId"],
-      "discovery": "onelake"
+      "discovery": "onelake",
+      "tables": { "onelake_list_files": ["Paths"] }
     },
     {
       "id": "microsoft/learn",

@@ -33,7 +33,7 @@ export async function callTool(input: CallToolInput): Promise<CallReply> {
     throw attempted(typed(error, input.signal, { cancelled: messages.call_interrupted, failed: messages.call_unestablished }));
   }
   try {
-    const reply = callReply(result);
+    const reply = callReply(result, input.target.definition.tables?.[input.tool.name] ?? []);
     return input.finish(reply.isError ? await diagnosticReply(reply, { server: input.target.definition.id, tool: input.tool.name }, input.limits, input.services.diagnostics) : reply);
   } catch (error) {
     throw completed(typed(error, input.signal, { cancelled: contractsConfig.errors.messages.request_cancelled, failed: messages.upstream_failed }));

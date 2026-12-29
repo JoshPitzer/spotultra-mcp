@@ -24,5 +24,10 @@
     "type": "type",
     "text": "text"
   },
-  "text_type": "text"
+  "text_type": "text",
+  "table": {
+    "columns": "columns",
+    "rows": "rows",
+    "min_rows": 2
+  }
 }

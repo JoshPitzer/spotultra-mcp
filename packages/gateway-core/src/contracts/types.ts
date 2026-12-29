@@ -13,6 +13,7 @@ export interface UpstreamDefinition {
   readonly discovery?: string;
   readonly used_for?: string;
   readonly search_tool?: SearchToolDeclaration;
+  readonly tables?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface SearchToolDeclaration {
