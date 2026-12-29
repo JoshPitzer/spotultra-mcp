@@ -3,9 +3,10 @@ import { contractsConfig } from "./config.js";
 import { GatewayError } from "./errors.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
-const { code_suffixes: suffixes, messages, digest, encoding: configuredEncoding, canonical } = contractsConfig.json;
+const { code_suffixes: suffixes, messages, digest, encoding: configuredEncoding, canonical, text: { quote, escape, spacing } } = contractsConfig.json;
 const digestEncoding = digest.encoding as BinaryToTextEncoding;
 const encoding = configuredEncoding as BufferEncoding;
+const spacingPattern = new RegExp(spacing.source, spacing.flags);
 const quoteBytes = Buffer.byteLength(JSON.stringify(""), encoding);
 const separatorBytes = Buffer.byteLength(canonical.item_separator, encoding);
 const keySeparatorBytes = Buffer.byteLength(canonical.key_separator, encoding);
@@ -89,6 +90,30 @@ export function parsed(text: string): JsonValue | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isEscaped(text: string, at: number): boolean {
+  let escaped = false;
+  for (let before = at - 1; text[before] === escape; before -= 1) escaped = !escaped;
+  return escaped;
+}
+
+function closingQuote(text: string, open: number): number {
+  let close = text.indexOf(quote, open + quote.length);
+  while (isEscaped(text, close)) close = text.indexOf(quote, close + quote.length);
+  return close;
+}
+
+export function compactJson(text: string): string {
+  if (parsed(text) === undefined) return text;
+  const parts: string[] = [];
+  let at = 0;
+  for (let open = text.indexOf(quote); open !== -1; open = text.indexOf(quote, at)) {
+    const end = closingQuote(text, open) + quote.length;
+    parts.push(text.slice(at, open).replace(spacingPattern, ""), JSON.stringify(JSON.parse(text.slice(open, end))));
+    at = end;
+  }
+  return parts.join("") + text.slice(at).replace(spacingPattern, "");
 }
 
 export function digestJson(value: JsonValue): string {

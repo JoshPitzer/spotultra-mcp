@@ -242,6 +242,33 @@ test("a successful call's reply content is the upstream content blocks themselve
   assert.deepEqual(JSON.parse(reply.content[0].text), answer);
 });
 
+test("a JSON text block is returned without spacing between its values and without needless escapes, and every value, key and number stays as the upstream wrote it", async () => {
+  const cases = [
+    ['{\n  "Paths": [\n    { "Name": "a b.md", "Size": 1 }\n  ],\r\n\t"Next": null\n}\n', '{"Paths":[{"Name":"a b.md","Size":1}],"Next":null}'],
+    ['{ "code": "\\u0060x\\u0060 \\u003Cb\\u003E \\u0022q\\u0022 \\/" }', '{"code":"`x` <b> \\"q\\" /"}'],
+    ['{ "id": 12345678901234567890, "rate": 1.0, "far": 1E400, "zero": -0.0 }', '{"id":12345678901234567890,"rate":1.0,"far":1E400,"zero":-0.0}'],
+    ['{ "2": "b", "1": "a", "2": "c" }', '{"2":"b","1":"a","2":"c"}'],
+    ['{ "text": "  two  spaces\\n\\tand a tab ", "path": "C:\\\\", "half": "\\uD800" }', '{"text":"  two  spaces\\n\\tand a tab ","path":"C:\\\\","half":"\\ud800"}'],
+    ["[ ]", "[]"],
+  ];
+  for (const [given, expected] of cases) {
+    const { content: [block] } = await callResult({ content: [{ type: "text", text: given, annotations: { audience: ["user"] } }] });
+    assert.deepEqual(block, { type: "text", text: expected, annotations: { audience: ["user"] } });
+    assert.deepEqual(JSON.parse(block.text), JSON.parse(given));
+  }
+});
+
+test("text that is not a JSON object or list, and content that is not text, is returned as the upstream wrote it", async () => {
+  const content = [textBlock("# Title\n\n  indented"), textBlock('{ "cut": '), textBlock(' "a  b" '), textBlock("  12  "), textBlock('{ "a": 1 }\nRequestId: fixture'), { type: "image", data: "AAAA", mimeType: "image/png" }, { type: "resource", resource: { uri: "fabric://a.json", text: '{ "a": 1 }' } }];
+  assert.deepEqual(await callResult({ content }), { isError: false, content });
+});
+
+test("a JSON text block with millions of escapes in one value is returned whole", async () => {
+  const given = `{ "value": "${"\\u0060\\n".repeat(5_000_000)}" }`;
+  const { content: [{ text }] } = await callResult({ content: [textBlock(given)] });
+  assert.ok(text === `{"value":"${"`\\n".repeat(5_000_000)}"}`);
+});
+
 test("a call result with any text block that is the exact JSON copy of structuredContent, in any key order, is returned as its upstream blocks alone", async () => {
   const restated = [
     { structuredContent: structured, content: [textBlock(structured)] },

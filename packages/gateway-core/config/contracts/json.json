@@ -24,5 +24,10 @@
     "object": { "open": "{", "close": "}" },
     "item_separator": ",",
     "key_separator": ":"
+  },
+  "text": {
+    "quote": "\"",
+    "escape": "\\",
+    "spacing": { "source": "[ \\t\\n\\r]+", "flags": "gu" }
   }
 }
