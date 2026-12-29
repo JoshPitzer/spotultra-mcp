@@ -18,6 +18,10 @@ export function stepError(error: ErrorDefinition, ...values: readonly string[]):
   return { code: error.code, message: typeof error.message === "string" ? error.message : interleave(error.message, values) };
 }
 
+export function stepErrorOf(error: unknown): StepError {
+  return error instanceof ApiOperationsError ? { code: error.code, message: error.message } : stepError(errors.unavailable);
+}
+
 export function refuse(error: ErrorDefinition, ...values: readonly string[]): never {
   const known = stepError(error, ...values);
   throw new ApiOperationsError(known.code, known.message);

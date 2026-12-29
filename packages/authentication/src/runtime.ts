@@ -6,6 +6,7 @@ import type { AuthenticationIdentity, AuthenticationInput } from "./types.js";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection } from "./configuration.js";
 import { refusal } from "./errors.js";
+import { loggerOptions } from "./msal-logging.js";
 
 const { errors, files, platforms } = authenticationConfig;
 
@@ -20,7 +21,6 @@ export async function createRuntime(input: AuthenticationInput, identity: Authen
   try {
     const [msal, extensions] = await Promise.all([import("@azure/msal-node"), import("@azure/msal-node-extensions")]);
     await mkdir(identity.directory, { recursive: true, mode: files.directory_mode });
-    const loggerOptions = { loggerCallback: () => undefined, piiLoggingEnabled: false };
     const persistence = process.platform === platforms.names.macos
       ? await extensions.KeychainPersistence.create(join(identity.directory, input.settings.cache.signal_file), input.settings.cache.service, identity.partition, loggerOptions)
       : await extensions.FilePersistenceWithDataProtection.create(join(identity.directory, input.settings.cache.windows_file), extensions.DataProtectionScope.CurrentUser, undefined, loggerOptions);

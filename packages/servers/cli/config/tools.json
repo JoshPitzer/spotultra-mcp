@@ -8,51 +8,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -79,51 +37,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {}
         },
         "required": []
@@ -211,51 +127,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -289,51 +163,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -416,51 +248,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -517,39 +307,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -563,10 +321,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -589,51 +344,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -667,51 +380,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -775,39 +446,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -821,10 +460,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -847,51 +483,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -933,39 +527,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -979,10 +541,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -1005,51 +564,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1083,51 +600,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1161,51 +636,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1276,39 +709,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -1322,10 +723,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -1348,51 +746,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1426,51 +782,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1504,51 +818,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1582,39 +854,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -1628,10 +868,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -1654,51 +891,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1753,39 +948,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -1799,10 +962,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -1825,51 +985,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -1917,39 +1035,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -1963,10 +1049,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -1989,51 +1072,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -2075,51 +1116,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
-          "run_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
+          "subject": {},
+          "run_id": {},
+          "start_token": {},
           "step": {},
           "workspace": {
             "type": "string",
@@ -2173,39 +1172,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -2219,10 +1186,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",
@@ -2245,39 +1209,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "subject": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "project",
-                  "connection",
-                  "template-preview"
-                ]
-              },
-              "project_kind": {
-                "type": "string",
-                "enum": [
-                  "semantic-models",
-                  "interactive-reports"
-                ]
-              },
-              "project": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-              }
-            }
-          },
+          "subject": {},
           "run_id": {
             "type": "string",
             "minLength": 1,
@@ -2291,10 +1223,7 @@
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
-          "hold_seconds": {
-            "type": "integer",
-            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
-          }
+          "hold_seconds": {}
         },
         "required": [
           "subject",

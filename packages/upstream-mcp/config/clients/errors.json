@@ -1,6 +1,5 @@
 {
   "codes": {
-    "result_invalid": "upstream_result_invalid",
     "catalog_too_large": "upstream_catalog_too_large",
     "catalog_cycle": "upstream_catalog_cycle",
     "interaction_required": "upstream_interaction_required"

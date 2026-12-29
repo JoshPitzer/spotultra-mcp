@@ -8,7 +8,7 @@ export function evaluateManifestGraph(packages, messages, failures) {
     if (visited.has(name)) return;
     visiting.add(name);
     const info = packages.get(name);
-    for (const dependency of Object.keys({ ...info.manifest.dependencies, ...info.manifest.devDependencies })) if (packages.has(dependency)) visit(dependency);
+    for (const dependency of Object.keys(info.declared)) if (packages.has(dependency)) visit(dependency);
     visiting.delete(name);
     visited.add(name);
   }

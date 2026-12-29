@@ -5,7 +5,7 @@ import { fileAnswer } from "../work/answers.js";
 import { completed, failed, type Final, type StepContext } from "../work/steps.js";
 import { failureOf } from "../operations/call.js";
 import { guidArgument, readFor, target } from "./common.js";
-import { fileFailure, fileItem } from "./file-answers.js";
+import { fileFailure, fileItem, fileSharedList, fileSharedRefusal } from "./file-answers.js";
 import { operationsConfig } from "../operations/config.js";
 
 export async function readWorkspace(step: StepContext): Promise<Final> {
@@ -14,30 +14,19 @@ export async function readWorkspace(step: StepContext): Promise<Final> {
     const operation = operationFor(call.operations.read_workspace, false);
     const answer = await read(call, operation, slotValues(operation, { workspace }));
     const place = workspacePlace(workspace);
-    const inStep = place.slice(-1);
     if (!answer.ok) {
-      const error = failureOf(answer);
-      await fileAnswer(step, inStep, place, { error: error.message });
-      return failed(error);
+      await fileSharedRefusal(step, place, answer);
+      return failed(failureOf(answer));
     }
-    await fileAnswer(step, inStep, place, { answer: await body(call, answer) });
+    await fileAnswer(step, place.slice(-1), place, { answer: await body(call, answer) });
     return completed();
   });
 }
 
 export async function readConnections(step: StepContext): Promise<Final> {
   return withCall(step.environment, undefined, async (call) => {
-    const operation = operationFor(call.operations.list_connections, false);
-    const answer = await read(call, operation, {});
-    const place = connectionListPlace();
-    const inStep = place.slice(-1);
-    if (!answer.ok) {
-      const error = failureOf(answer);
-      await fileAnswer(step, inStep, place, { error: error.message });
-      return failed(error);
-    }
-    await fileAnswer(step, inStep, place, { answer: await list(call, answer) });
-    return completed();
+    const found = await fileSharedList(step, call, call.operations.list_connections, connectionListPlace(), true);
+    return "refused" in found ? failed(failureOf(found.refused)) : completed();
   });
 }
 

@@ -1,5 +1,6 @@
 import { lstat, readFile, unlink } from "node:fs/promises";
 import { GatewayError } from "@spotultra/gateway-core";
+import { absent } from "./absent.js";
 import { authenticationConfig } from "./config.js";
 import { refusal } from "./errors.js";
 import { writeJson } from "./json-writer.js";
@@ -7,10 +8,6 @@ import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
 const { errors, files } = authenticationConfig;
 const selectionKeys: Readonly<Record<keyof AccountSelection, true>> = { homeAccountId: true, tenantId: true, clientId: true, authority: true, username: true };
-
-function absent(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === files.missing_error;
-}
 
 function isSelection(value: unknown, identity: AuthenticationIdentity): value is AccountSelection {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;

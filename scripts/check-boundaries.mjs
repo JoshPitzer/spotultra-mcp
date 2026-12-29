@@ -19,11 +19,11 @@ for (const [name, allowed] of Object.entries(policy.packages)) {
   const path = resolve(root, policy.packagesFolder, directory);
   const manifest = JSON.parse(await readFile(join(path, "package.json"), policy.encoding));
   if (manifest.name !== name) failures.push(interleave(messages.identity, [directory]));
-  packages.set(name, { path, manifest, allowed });
+  packages.set(name, { path, manifest, declared: { ...manifest.dependencies, ...manifest.devDependencies }, allowed });
 }
 
 for (const [name, info] of packages) {
-  const declared = { ...info.manifest.dependencies, ...info.manifest.devDependencies };
+  const { declared } = info;
   evaluateManifestRules(name, info, declared, packages, messages, failures);
   const sourceRoot = join(info.path, policy.sourceFolder);
   const context = { root, policy, packages, name, info, declared, sourceRoot };

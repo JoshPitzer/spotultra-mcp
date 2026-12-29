@@ -19,6 +19,12 @@ permissions:
 concurrency:
   group: npm-${{ github.ref }}
   cancel-in-progress: false
+env:
+  ATTESTATION_POLICY: >-
+    --repo ${{ github.repository }}
+    --signer-workflow ${{ github.repository }}/.github/workflows/publish-npm.yml
+    --source-ref refs/heads/main
+    --deny-self-hosted-runners
 jobs:
   build:
     if: ${{ !inputs.publish || inputs.verify_only }}
@@ -103,8 +109,7 @@ jobs:
           jq -c . "$BUNDLE" > provenance.intoto.jsonl
           for package in release/*.tgz; do
             gh attestation verify "$package" --bundle provenance.intoto.jsonl \
-              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-npm.yml" \
-              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+              --source-digest "$GITHUB_SHA" $ATTESTATION_POLICY
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -142,8 +147,7 @@ jobs:
           test "$source_commit" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
           for package in dist/*; do
             gh attestation verify "$package" --bundle reviewed/provenance.intoto.jsonl \
-              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-npm.yml" \
-              --source-ref refs/heads/main --source-digest "$source_commit" --deny-self-hosted-runners
+              --source-digest "$source_commit" $ATTESTATION_POLICY
           done
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:

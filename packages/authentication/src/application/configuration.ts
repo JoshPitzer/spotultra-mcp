@@ -1,11 +1,11 @@
 import { isAbsolute } from "node:path";
+import { authorityOrigin, tenantAuthority } from "../authority.js";
 import { authenticationConfig } from "../config.js";
 import { refusal } from "../errors.js";
 import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationConfiguration, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./types.js";
 
 const { errors, patterns } = applicationConfig;
-const authority = authenticationConfig.authority;
 const uuid = new RegExp(authenticationConfig.patterns.uuid.source, authenticationConfig.patterns.uuid.flags);
 const controlCharacters = new RegExp(patterns.control_characters.source, patterns.control_characters.flags);
 
@@ -26,14 +26,12 @@ export function applicationIdentity(input: ApplicationAuthenticationInput): Appl
     const value = configuration.certificate!;
     if (!isAbsolute(value.private_key_file) || controlCharacters.test(value.private_key_file)) invalid();
   }
-  let origin: URL;
-  try { origin = new URL(input.settings.authority_origin); }
-  catch { invalid(); }
-  if (origin.protocol !== authority.protocol || origin.username || origin.password || origin.pathname !== authority.root_path || origin.search || origin.hash) invalid();
+  const origin = authorityOrigin(input.settings.authority_origin);
+  if (!origin) invalid();
   return Object.freeze({
     tenant_id: configuration.tenant_id.toLowerCase(),
     client_id: configuration.client_id.toLowerCase(),
-    authority: new URL(configuration.tenant_id.toLowerCase(), origin).href,
+    authority: tenantAuthority(origin, configuration.tenant_id),
   });
 }
 

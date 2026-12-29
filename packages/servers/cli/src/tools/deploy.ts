@@ -7,8 +7,8 @@ import { deployRoles, type DeployPolicy } from "../operations/deploy-policy.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, type Operations, operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
-import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
+import { textOf } from "../work/text.js";
 import { guidArgument, readFor } from "./common.js";
 import { fileItem } from "./file-answers.js";
 import { endOf } from "./ends.js";
@@ -42,15 +42,19 @@ interface DeployHandle {
   readonly operation_id?: JsonValue;
 }
 
+function deployChoice(args: Readonly<Record<string, unknown>>, operations: Operations, policy: DeployPolicy) {
+  const type = args[names.type];
+  const roles = typeof type === "string" ? deployRoles(operations, type, policy) : undefined;
+  return { roles, columns: args[names.item] === undefined ? roles?.create : roles?.update };
+}
+
 function deployOf(step: StepContext): Deploy {
   const workspace = guidArgument(step, names.workspace);
-  const type = step.args[names.type];
-  const roles = typeof type === "string" ? deployRoles(step.environment.operations, type, step.environment.policies.deploy) : undefined;
+  const { roles, columns } = deployChoice(step.args, step.environment.operations, step.environment.policies.deploy);
   if (roles === undefined) refuse(errors.input_invalid, names.type);
   const item = step.args[names.item] === undefined ? undefined : guidArgument(step, names.item);
-  const columns = item === undefined ? roles.create : roles.update;
   if (columns === undefined) refuse(errors.input_invalid, names.item);
-  return { workspace, type: type as string, item, operation: operationFor(columns, false), format: roles.format };
+  return { workspace, type: step.args[names.type] as string, item, operation: operationFor(columns, false), format: roles.format };
 }
 
 function definitionOf(operation: ConfiguredOperation): boolean {
@@ -59,8 +63,7 @@ function definitionOf(operation: ConfiguredOperation): boolean {
 
 export function checkDeploy(args: Readonly<Record<string, unknown>>, operations: Operations, policy: DeployPolicy): void {
   if (args[names.item] === undefined) textOf(args[names.display_name], names.display_name);
-  const roles = typeof args[names.type] === "string" ? deployRoles(operations, args[names.type] as string, policy) : undefined;
-  const columns = roles === undefined ? undefined : args[names.item] === undefined ? roles.create : roles.update;
+  const { columns } = deployChoice(args, operations, policy);
   if (columns === undefined || definitionOf(operationFor(columns, false))) payloadName(args);
 }
 

@@ -1,6 +1,5 @@
 import { layoutConfig } from "../layout/config.js";
 import { stepFolder } from "../layout/paths.js";
-import { errors, refuse } from "../shared/errors.js";
 import type { StepContext } from "./steps.js";
 
 type Answer = { readonly answer: unknown } | { readonly error: string; readonly error_code?: string | null };
@@ -20,9 +19,4 @@ export async function fileAnswer(step: StepContext, inStep: readonly string[], p
   if (step.subject !== undefined) listFile(step, await downloads.write([...stepFolder(step.subject, step.step), ...inStep], text));
   const placed = await downloads.write(place, text);
   if (step.subject === undefined) listFile(step, placed);
-}
-
-export function textOf(value: unknown, name: string): string {
-  if (typeof value !== "string" || value.length === 0) refuse(errors.input_invalid, name);
-  return value;
 }

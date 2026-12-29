@@ -1,4 +1,5 @@
 import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
+import { loginComplete } from "../completion.js";
 import { authenticationConfig } from "../config.js";
 import { configuredIdentity, requireIdentity, scopesFor } from "../configuration.js";
 import { bounded } from "../deadline.js";
@@ -84,7 +85,7 @@ export function createAzureCliWorkflows(input: AuthenticationInput, session: Azu
       await recordGrants(input, identity, selection, resources, granted);
       assertActive();
       return {
-        complete: ready.every((entry) => entry.ready === true || input.settings.resources[String(entry.resource)]?.optional === true),
+        complete: loginComplete(input.settings.resources, ready),
         account_selected: true,
         mode: input.mode,
         account: { username: selection.username, tenant_id: identity.tenantId },

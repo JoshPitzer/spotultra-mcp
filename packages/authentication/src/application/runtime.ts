@@ -1,6 +1,7 @@
 import type { ConfidentialClientApplication } from "@azure/msal-node";
 import { GatewayError } from "@spotultra/gateway-core";
 import { refusal } from "../errors.js";
+import { loggerOptions } from "../msal-logging.js";
 import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationInput } from "./types.js";
 import type { ApplicationIdentity } from "./configuration.js";
@@ -14,7 +15,7 @@ export async function createApplicationRuntime(input: ApplicationAuthenticationI
     assertActive();
     return new msal.ConfidentialClientApplication({
       auth: { clientId: identity.client_id, authority: identity.authority, ...credential },
-      system: { loggerOptions: { loggerCallback: () => undefined, piiLoggingEnabled: false } },
+      system: { loggerOptions },
     });
   } catch (error) {
     assertActive();

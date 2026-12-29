@@ -1,5 +1,6 @@
 import { isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
 import { contractsConfig, GatewayError, notStarted, type JsonObject, type UpstreamLimits, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
+import { lifecycleConfig } from "../lifecycle/config.js";
 import { ConnectionPool } from "../lifecycle/pool.js";
 import { httpConnections, type HttpTransportInput } from "../transports/streamable-http/connections.js";
 import { withCallSignal } from "../transports/streamable-http/fetch.js";
@@ -13,18 +14,19 @@ interface UpstreamProviderInput extends HttpTransportInput {
 
 const shared = contractsConfig.errors.codes;
 const { codes, messages } = clientsConfig.errors;
+const { result_invalid: resultInvalid } = lifecycleConfig.errors.codes;
 
 function objectCopy(value: unknown): JsonObject {
   const encoded = JSON.stringify(value, (_key, member: unknown) => {
     if (typeof member === "number" && !Number.isFinite(member)) {
-      throw new GatewayError(codes.result_invalid, messages.non_finite_number);
+      throw new GatewayError(resultInvalid, messages.non_finite_number);
     }
     return member;
   });
-  if (encoded === undefined) throw new GatewayError(codes.result_invalid, messages.result_not_json);
+  if (encoded === undefined) throw new GatewayError(resultInvalid, messages.result_not_json);
   const copy: unknown = JSON.parse(encoded);
   if (copy === null || typeof copy !== "object" || Array.isArray(copy)) {
-    throw new GatewayError(codes.result_invalid, messages.result_not_object);
+    throw new GatewayError(resultInvalid, messages.result_not_object);
   }
   return copy as JsonObject;
 }
