@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { queryServer } from "../dist/src/index.js";
-import { context, errors, ids, tool, view } from "./support/config.mjs";
+import { context, errors, forms, ids, offered, tool, view } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 import { csv, lost, place } from "./support/harness.mjs";
 
@@ -19,7 +20,7 @@ async function connected(t, { answer = () => csv("n\n1\n"), invocation = async (
     const { isError, content } = await client.callTool({ name: tool.name, arguments: args });
     return { isError, text: content[0].text };
   };
-  return { client, call };
+  return { client, call, home };
 }
 
 const statement = { language: "sql", ...ids, query: "SELECT 1 AS n" };
@@ -53,6 +54,19 @@ test("a statement and a read are replies; a mix of the two is refused before any
   }
   assert.equal((await call({ ...statement, language: "other" })).isError, true);
   assert.equal(sent, 1);
+});
+
+test("a language is accepted in any case and by its aliases, and any other is refused before anything is sent", async (t) => {
+  let sent = 0;
+  const { call, home } = await connected(t, { answer: () => { sent += 1; return csv("n\n1\n"); } });
+  const aliases = Object.entries(forms.aliases.language);
+  assert.ok(aliases.every(([alias, language]) => !offered.includes(alias) && offered.includes(language)));
+  const accepted = ["sql", ...aliases.filter(([, language]) => language === "sql").map(([alias]) => alias)].flatMap((name) => [name, name.toUpperCase(), `${name[0].toUpperCase()}${name.slice(1)}`]);
+  for (const language of accepted) assert.equal((await call({ ...statement, language })).isError, false, language);
+  assert.deepEqual(await readdir(join(home, "query")), ["sql"]);
+  const { isError, text } = await call({ ...statement, language: "other" });
+  assert.deepEqual([isError, JSON.parse(text).error.code], [true, errors.language_unknown.code]);
+  assert.equal(sent, accepted.length);
 });
 
 test("an error names its code and message, with the retry question and confirmation beside it", async (t) => {

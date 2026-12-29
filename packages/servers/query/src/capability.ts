@@ -1,4 +1,5 @@
 import { createWriteRecord, retainOperationDispatcher, type InvocationContext, type JsonObject } from "@spotultra/server-core";
+import { languagesConfig } from "./languages/config.js";
 import { loadLanguages } from "./languages/load.js";
 import { resultsConfig } from "./results/config.js";
 import { createResultStore, type SavedResult } from "./results/store.js";
@@ -6,7 +7,6 @@ import { viewResult, type ViewRequest } from "./results/view.js";
 import type { OperationDependencies } from "./running/operation.js";
 import { runStatement, type RunRequest } from "./running/run.js";
 import type { ToolDependencies } from "./running/tool.js";
-import { sharedConfig } from "./shared/config.js";
 import { errors, QueryError, refuse } from "./shared/errors.js";
 
 export interface QueryCapabilityInput extends OperationDependencies {
@@ -27,7 +27,7 @@ export interface QueryCapability {
 
 export async function createQueryCapability(input: QueryCapabilityInput): Promise<QueryCapability> {
   const { upstream_tools: tools, ...operations } = input;
-  const languages = await loadLanguages(input.corpus.catalog, sharedConfig.languages);
+  const languages = await loadLanguages(input.corpus.catalog, languagesConfig.offered);
   const results = createResultStore(input.downloads_root);
   const writes = createWriteRecord(input.uncertain_root);
   const dispatcher = retainOperationDispatcher();

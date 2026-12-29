@@ -3,6 +3,16 @@ import { errors, queryError } from "../shared/errors.js";
 import { serverConfig } from "./config.js";
 
 const { run, run_only: runOnly, read, reply } = serverConfig.forms;
+const aliases: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map(Object.entries(serverConfig.forms.aliases).map(([name, values]) => [name, new Map(Object.entries(values))]));
+
+export function canonical(request: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(request).map(([name, value]) => {
+    const known = aliases.get(name);
+    if (known === undefined || typeof value !== "string") return [name, value];
+    const given = value.toLowerCase();
+    return [name, known.get(given) ?? given];
+  }));
+}
 
 export function readsResult(request: JsonObject): boolean {
   const given = (name: string): boolean => request[name] !== undefined;

@@ -3,6 +3,8 @@
   "effects": { "read": "read", "undetermined": "undetermined" },
   "formats": { "csv": "csv", "tables": "tables", "records": "records" },
   "document": "query-languages",
+  "offered": ["sql", "kql", "dax"],
+  "list_separator": ", ",
   "members": {
     "document": ["document", "languages"],
     "language": ["lookup", "routes"],

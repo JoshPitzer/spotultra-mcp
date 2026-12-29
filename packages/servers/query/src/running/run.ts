@@ -65,7 +65,7 @@ async function answered(dependencies: OperationDependencies, route: OperationRou
 }
 
 export async function runStatement(dependencies: RunDependencies, request: RunRequest, context: InvocationContext, signal: AbortSignal): Promise<RunResult> {
-  const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language);
+  const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language, [...dependencies.languages.keys()].join(languagesConfig.list_separator));
   const { query, retry_confirmation: approval } = request;
   const given = Object.fromEntries(Object.entries(request).filter(([name]) => languagesConfig.given.includes(name)));
   const found = language.lookup === undefined ? {} : await lookedUp(dependencies, language.lookup, given, context, signal);

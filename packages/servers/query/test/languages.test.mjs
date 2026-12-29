@@ -3,11 +3,10 @@ import test from "node:test";
 import { loadLanguages } from "../dist/src/languages/load.js";
 import { fill } from "../dist/src/languages/fill.js";
 import { routeFor } from "../dist/src/languages/route.js";
-import { errors, tool } from "./support/config.mjs";
+import { errors, offered } from "./support/config.mjs";
 import { bindings, corpus } from "./support/corpus.mjs";
 
 const file = "servers/microsoft/query-languages.json";
-const offered = tool.input_schema.properties.language.enum;
 const changed = (change) => {
   const document = structuredClone(bindings);
   change(document.languages, document);

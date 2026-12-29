@@ -4,7 +4,7 @@ import { createQueryCapability, type QueryCapability, type QueryRequest, type Re
 import { errors, refuse } from "../shared/errors.js";
 import { serverConfig } from "./config.js";
 import { errorReply } from "./errors.js";
-import { readsResult } from "./forms.js";
+import { canonical, readsResult } from "./forms.js";
 
 const { identity, result, tools, default_rows: defaultRows, default_rows_marker: defaultRowsMarker } = serverConfig;
 const contentType = result.content_type as "text";
@@ -47,7 +47,7 @@ export function createQueryServer(capability: QueryTools, invocation: Invocation
     }, async (request, context) => {
       try {
         const signal = context.mcpReq.signal;
-        return toolResult(await handle(capability, request, await caller(invocation, signal), signal), false, contentType);
+        return toolResult(await handle(capability, canonical(request), await caller(invocation, signal), signal), false, contentType);
       } catch (error) {
         return toolResult(errorReply(error), true, contentType);
       }
