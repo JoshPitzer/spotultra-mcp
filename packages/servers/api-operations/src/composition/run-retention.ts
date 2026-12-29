@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ApiOperationsError, isObject, shared, storageConfig } from "@spotultra/server-core";
-import settings from "../../config/composition/run-retention.json" with { type: "json" };
 import { runsConfig } from "../runs/config.js";
+import { compositionConfig } from "./config.js";
+
+const settings = compositionConfig.run_retention;
 
 export async function finishedRunRetentionMs(userRoot?: string): Promise<number> {
   const fallback = runsConfig.limits.finished_run_ttl_ms;

@@ -43,7 +43,7 @@ export class RunTokens {
 
   private readonly run: RunTokenState["view"];
 
-  constructor(private readonly deps: RunnerDependencies, private readonly state: RunTokenState) { this.run = state.view; }
+  constructor(private readonly deps: Pick<RunnerDependencies, "store" | "disk">, private readonly state: RunTokenState) { this.run = state.view; }
 
   register(value: RecordToken): string {
     const key = this.deps.store.token(value, this.run.owner);

@@ -23,7 +23,7 @@ interface MatchingTraversals {
 }
 
 export class RunSelectionMatching {
-  constructor(private readonly run: SelectionMatchingCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: RunTokens, private readonly traversals: MatchingTraversals) {}
+  constructor(private readonly run: SelectionMatchingCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: Pick<RunTokens, "token">, private readonly traversals: MatchingTraversals) {}
 
   async recordMatcher(step: PlanStep, source: IdentitySource, item?: RunItemView) {
     const served = step.serves === undefined ? undefined : executionInput(this.run, step.serves);

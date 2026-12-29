@@ -24,7 +24,7 @@ const effects = catalogConfig.effects;
 export class RunItems {
   private readonly fileItems = new Map<string, readonly RunItem[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: ItemsCapability, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: ItemsCapability, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: Pick<RunCatalog, "memberDocument">, private readonly inputs: Pick<RunInputs, "bound" | "listInput" | "sharedCount">, private readonly selection: Pick<RunSelection, "nestedSelection" | "relatedSelection" | "remember" | "resolve">) {}
 
   private batches(fills: string, selection: Selection, size: number, indices?: readonly number[]): RunItem[] {
     const source = planStep(this.run, sourceRef(this.run, fills))?.source;

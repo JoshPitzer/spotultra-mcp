@@ -22,7 +22,7 @@ const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 
 export class RunRecovery {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RecoveryCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RecoveryCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: Pick<RunSelection, "remember" | "resolve">, private readonly items: Pick<RunItems, "buildItems" | "loadScope" | "scopeReady">) {}
 
   async restoreProgress(replayed: Replayed): Promise<void> {
     await this.selection.resolve();

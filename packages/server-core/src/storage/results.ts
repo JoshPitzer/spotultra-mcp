@@ -1,8 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
-import statements from "../../config/storage/results.json" with { type: "json" };
 import { executionConfig } from "../execution/config.js";
 import type { SavedResultStore } from "../execution/state.js";
 import { issueToken, ownerKey, tokenPattern } from "../execution/tickets.js";
+import { storageConfig } from "./config.js";
+
+const statements = storageConfig.results;
 
 function openIndex() {
   const database = new DatabaseSync("");

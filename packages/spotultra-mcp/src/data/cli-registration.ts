@@ -5,13 +5,14 @@ import { open, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { isObject, refusal } from "@spotultra/gateway-core";
-import config from "../../config/data/cli-discovery.json" with { type: "json" };
 import { missing, writePrivateJson } from "../configuration/json.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 
 import type { CliDescriptor, RegisteredCli } from "./cli-types.js";
+import { dataConfig } from "./config.js";
 
 const run = promisify(execFile);
+const config = dataConfig.cli_discovery;
 const summaryPattern = new RegExp(config.summary_pattern, config.pattern_flags);
 const versionPattern = new RegExp(config.version_pattern, config.pattern_flags);
 

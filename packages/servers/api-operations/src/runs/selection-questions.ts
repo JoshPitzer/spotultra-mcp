@@ -85,7 +85,7 @@ function scoped(question: Question, spec: Pick<SelectSpec, "match" | "id">, fact
 }
 
 export class RunSelectionQuestions {
-  constructor(private readonly tokens: RunTokens) {}
+  constructor(private readonly tokens: Pick<RunTokens, "register" | "save">) {}
 
   unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts): RunStop {
     const question = scoped(unsendableQuestion(step, source, record, name, facts.served(), facts.needing()), spec, facts);

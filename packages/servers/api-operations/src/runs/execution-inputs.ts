@@ -114,7 +114,7 @@ export class RunInputs {
   private readonly allowed = new Map<number, readonly JsonValue[]>();
   private readonly placeholder = (input: PlanInput): Resolved => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn(input.member);
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: InputsCapability, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: InputsCapability, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: Pick<RunCatalog, "lists" | "memberDocument" | "preparedForm" | "selectSource" | "slots" | "sourceOperation">, private readonly tokens: Pick<RunTokens, "extract" | "token">) {}
 
   async prepareAllowed(): Promise<void> {
     for (const input of this.run.plan.inputs) {

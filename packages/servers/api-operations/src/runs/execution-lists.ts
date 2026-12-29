@@ -54,7 +54,7 @@ function readKey(operation: string, records: string, values: Readonly<Record<str
 type KinReportBuilder = { -readonly [K in keyof KinReport]: K extends "failures" ? KinFailure[] : KinReport[K] };
 
 export class RunLists {
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: ListsCapability, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: ListsCapability, private readonly signal: AbortSignal, private readonly catalog: Pick<RunCatalog, "form" | "listEntry" | "lists" | "slots">, private readonly transport: Pick<RunTransport, "read">) {}
 
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};

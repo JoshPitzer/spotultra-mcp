@@ -1,7 +1,8 @@
 import { isObject, type JsonObject } from "../../shared/json.js";
 import { isNonblankString } from "../validation/json.js";
-import selector from "../../../config/contracts/selector.json" with { type: "json" };
+import { schemaConfig } from "./config.js";
 
+const { selector } = schemaConfig;
 const presence: readonly string[] = Object.values(selector.presence);
 
 function exact(value: JsonObject, keys: readonly string[]): boolean {

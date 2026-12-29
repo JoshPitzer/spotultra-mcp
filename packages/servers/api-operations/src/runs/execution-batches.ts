@@ -29,7 +29,7 @@ function dropResponse(result: StepResult): void {
 }
 
 export class RunBatches {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: RunItems, private readonly selection: RunSelection, private readonly dispatch: RunDispatch, private readonly review: RunReview) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: Pick<RunItems, "afterReadsOnly" | "loadScope" | "scopeReady">, private readonly selection: Pick<RunSelection, "ownSelections" | "remember">, private readonly dispatch: Pick<RunDispatch, "nextWriteAt" | "walkRange">, private readonly review: Pick<RunReview, "changedReview" | "clearApproved" | "confirmReviewed" | "recordStage" | "reset" | "resetFile">) {}
 
   async walkFiles(named: FileSet): Promise<void> {
     const files = await inventoriedFiles(this.run, this.progress, this.deps.invoker, (ref, selection) => this.selection.remember(ref, selection), named, executionGoals(this.run), () => executionWorkBudget(this.signal));
