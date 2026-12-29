@@ -152,6 +152,20 @@ test("operation_describe loses no fact: each field it leaves out of the contract
   assert.ok(compared > 1000, `${compared} operations`);
 });
 
+test("a form states what operations have in common once: neighbours that differ only in their operation are one entry, and one alone stays as it is", async () => {
+  const runtime = await sharedRuntime();
+  const { reply, input } = await formWithInput(runtime, "fabric/370");
+  const given = input.value_sources.members.find((entry) => entry.member === "path_parameters:itemId").source;
+  const { source } = reply.value_sources.members["path_parameters:itemId"];
+  for (const list of ["handed_over_by", "held_by"]) {
+    assert.ok(given[list].length > 1, list);
+    assert.deepEqual(source[list].map((entry) => entry.operations), [given[list].map((entry) => entry.operation)], list);
+    assert.equal(source[list].some((entry) => Object.hasOwn(entry, "operation")), false, list);
+  }
+  assert.deepEqual(reply.value_sources.members["path_parameters:workspaceId"].source.handed_over_by, [{ operation: "fabric/107", returns: "response:id" }]);
+  assert.deepEqual(expandedForm(reply), input);
+});
+
 test("a form states each reason once, however many lists it stands for", async () => {
   const runtime = await sharedRuntime();
   const table = settings.value_sources.reasons;

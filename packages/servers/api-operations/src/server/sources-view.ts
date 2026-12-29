@@ -107,8 +107,31 @@ function withKeyedFields(view: JsonObject): JsonObject {
   return { ...shown, ...Object.fromEntries([...tables].map(([field, table]) => [keyedFields[field]!, Object.fromEntries([...table.values()].map((entry) => [String(entry.key), entry.value]))])) };
 }
 
+function alikeRuns(entries: readonly JsonObject[]): JsonObject[][] {
+  const runs: { readonly facts: JsonObject; readonly entries: JsonObject[] }[] = [];
+  for (const entry of entries) {
+    const { [KEYS.operation]: _operation, ...facts } = entry;
+    const last = runs.at(-1);
+    if (last !== undefined && sameJson(last.facts, facts)) last.entries.push(entry);
+    else runs.push({ facts, entries: [entry] });
+  }
+  return runs.map((run) => run.entries);
+}
+
+function withGroupedOperations(value: JsonValue): JsonValue {
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withGroupedOperations(entry)]));
+  if (!Array.isArray(value)) return value;
+  const entries = value.map(withGroupedOperations);
+  if (!entries.every((entry): entry is JsonObject => isObject(entry) && operationOf(entry) !== undefined)) return entries;
+  return alikeRuns(entries).flatMap((run) => {
+    if (run.length < sources.keyed_min_uses) return run;
+    const { [KEYS.operation]: _operation, ...facts } = run[0]!;
+    return [{ [KEYS.operations]: run.map((entry) => entry[KEYS.operation]!), ...facts }];
+  });
+}
+
 export function valueSourcesView(value: JsonValue, requiredOf: RequiredOf): JsonValue {
   if (!isObject(value) || value[sources.status] !== sourcesConfig.statuses.available) return value;
   const keyed = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === KEYS.members ? membersByInput(rowsOf(entry), requiredOf) : entry]));
-  return withKeyedFields(withReferences(keyed));
+  return withGroupedOperations(withKeyedFields(withReferences(keyed)));
 }

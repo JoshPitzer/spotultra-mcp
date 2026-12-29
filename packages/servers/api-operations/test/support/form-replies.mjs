@@ -42,8 +42,12 @@ function valueSourcesOf(form) {
   const view = form[names.value_sources];
   if (view?.status !== sourcesConfig.statuses.available || Array.isArray(view.members)) return view;
   const slots = new Map(slotsOf(form).map((slot) => [slot.key, slot]));
+  const separate = (value) => {
+    const { [KEYS.operations]: operations, ...facts } = value ?? {};
+    return Array.isArray(operations) ? operations.map((operation) => ({ [KEYS.operation]: operation, ...facts })) : [value];
+  };
   const resolved = (value) => {
-    if (Array.isArray(value)) return value.map(resolved);
+    if (Array.isArray(value)) return value.flatMap(separate).map(resolved);
     if (value === null || typeof value !== "object") return value;
     const lifted = typeof value[KEYS.operation] === "string" ? view[sources.source_operations]?.[value[KEYS.operation]] : undefined;
     const merged = lifted === undefined ? value : { ...lifted, ...value };
