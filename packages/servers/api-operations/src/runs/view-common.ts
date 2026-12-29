@@ -11,6 +11,7 @@ import type { PendingWrite, RecordRun, Returned, ReviewedWrite, ListRead, Select
 
 const { limits, members, texts } = runsConfig;
 const sections = members.sections;
+const keys = members.table_keys;
 const invoked = executionConfig.invoke.statuses;
 const ending: readonly string[] = [invoked.accepted];
 const reasonMembers: readonly string[] = [members.error.code, members.error.error_code, members.error.error_message, members.error.detail];
@@ -51,7 +52,7 @@ export function setTargets(run: RunView): Targets {
 function itemTarget(targets: Targets, item: RunItemView): JsonObject {
   const target = item.record === undefined ? undefined : targets.get(item.record);
   if (target === undefined) return {};
-  const { name: _name, ...facts } = target;
+  const { [sections.name]: _name, ...facts } = target;
   return facts;
 }
 
@@ -64,7 +65,7 @@ export function returnedEntry(entry: Returned): JsonObject {
 }
 
 function returnedView(item: RunItemView): JsonObject {
-  const returned = [...item.steps.entries()].flatMap(([step, result]) => (result.returned ?? []).map((entry) => ({ step, ...returnedEntry(entry) })));
+  const returned = [...item.steps.entries()].flatMap(([step, result]) => (result.returned ?? []).map((entry) => ({ [keys.step]: step, ...returnedEntry(entry) })));
   return returned.length ? { [sections.returned]: returned } : {};
 }
 
@@ -75,18 +76,18 @@ export function pendingItem(run: RunView, write: PendingWrite): RunItemView | un
 export function itemView(run: RunView, item: RunItemView, targets: Targets, reads?: ReadonlyMap<RunItemView, JsonObject>): JsonObject {
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
-  const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error), ...locatedView(result) }));
-  const failures = reasons(item).filter((failure) => !errorsSeen.some((seen) => seen.step === failure.step));
+  const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ [keys.step]: step, [members.error.http_status]: result.http_status ?? null, [sections.error]: json(result.error), ...locatedView(result) }));
+  const failures = reasons(item).filter((failure) => !errorsSeen.some((seen) => seen[keys.step] === failure[keys.step]));
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
     const response = result.result?.response;
     const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
     const absent = isObject(response) && Array.isArray(response.headers_not_sent) ? response.headers_not_sent : [];
-    return ending.includes(result.outcome) && (Object.keys(headers).length || absent.length) ? [{ step, http_status: result.http_status ?? null, ...(Object.keys(headers).length ? { headers: json(headers) } : {}), ...(absent.length ? { headers_not_sent: json(absent) } : {}) }] : [];
+    return ending.includes(result.outcome) && (Object.keys(headers).length || absent.length) ? [{ [keys.step]: step, [members.error.http_status]: result.http_status ?? null, ...(Object.keys(headers).length ? { [sections.headers]: json(headers) } : {}), ...(absent.length ? { [sections.headers_not_sent]: json(absent) } : {}) }] : [];
   });
   return {
-    ...(item.setRef ? { set: item.setRef } : {}), ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
+    ...(item.setRef ? { [sections.set]: item.setRef } : {}), ...(item.name.length ? { [keys.item]: item.name } : {}), ...itemTarget(targets, item), [sections.outcomes]: itemOutcomes(run, item), ...returnedView(item),
     ...reads?.get(item),
-    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(failures.length ? { failures } : {}), ...(answered.length ? { accepted: answered } : {}),
+    ...(notes.length ? { [sections.notes]: notes } : {}), ...(tokens.length ? { [sections.handle_tokens]: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { [sections.errors]: errorsSeen } : {}), ...(failures.length ? { [sections.failures]: failures } : {}), ...(answered.length ? { [sections.accepted]: answered } : {}),
   };
 }
 
@@ -101,7 +102,7 @@ function reasons(item: RunItemView): JsonObject[] {
     const source = result.error ?? (isObject(reported) ? reported : undefined);
     if (source === undefined) return [];
     const stated = Object.fromEntries(reasonMembers.filter((member) => source[member] !== undefined).map((member) => [member, json(source[member])]));
-    return [{ step, ...(result.http_status === undefined ? {} : { http_status: result.http_status }), ...stated, ...locatedView(result) }];
+    return [{ [keys.step]: step, ...(result.http_status === undefined ? {} : { [members.error.http_status]: result.http_status }), ...stated, ...locatedView(result) }];
   });
 }
 
@@ -111,7 +112,7 @@ export function unfinished(run: RunView, item: RunItemView, targets: Targets): J
   if (settled(state)) return undefined;
   const notes = [...new Set([...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined))];
   const failures = reasons(item);
-  return { item: item.name, ...(item.setRef ? { set: item.setRef } : {}), ...itemTarget(targets, item), state, outcomes, ...(notes.length ? { notes } : {}), ...(failures.length ? { failures } : {}) };
+  return { [keys.item]: item.name, ...(item.setRef ? { [sections.set]: item.setRef } : {}), ...itemTarget(targets, item), [sections.state]: state, [sections.outcomes]: outcomes, ...(notes.length ? { [sections.notes]: notes } : {}), ...(failures.length ? { [sections.failures]: failures } : {}) };
 }
 
 function shownHeader([name, value]: readonly [string, JsonValue]): boolean {
@@ -127,7 +128,7 @@ export function shownHeaders(headers: unknown): JsonObject {
 
 export function writeRequest(write: PendingWrite, item: RunItemView | undefined): JsonObject {
   const display = write.shown ?? write.composed.display;
-  return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), ...(item?.identity === undefined ? {} : { id: json(item.identity) }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...shownHeaders(display.headers) };
+  return { ...(item === undefined || item.name.length === 0 ? {} : { [keys.item]: item.name }), ...(item?.identity === undefined ? {} : { [keys.id]: json(item.identity) }), [sections.method]: json(display.method), [sections.url]: json(display.url), ...(display.body === undefined ? {} : { [sections.body]: json(display.body) }), ...shownHeaders(display.headers) };
 }
 
 export function pageBytes(run: RunView): number {
@@ -152,9 +153,9 @@ export function bytePage<T>(entries: readonly T[], maxBytes: number): T[] {
 export function reviewedRequest(run: RunView, write: ReviewedWrite): JsonObject {
   const item = runsOnce(run, write.step) ? undefined : run.items?.[write.item];
   return {
-    step: write.step, ...(item === undefined ? {} : { item: item.name, id: item.identity! }),
-    ...write.request, files: [...write.files], request_sha256: write.review_sha256,
-    ...(write.after === undefined ? {} : { after: [...write.after] }),
+    [keys.step]: write.step, ...(item === undefined ? {} : { [keys.item]: item.name, [keys.id]: item.identity! }),
+    ...write.request, [sections.files]: [...write.files], [sections.request_sha256]: write.review_sha256,
+    ...(write.after === undefined ? {} : { [sections.after]: [...write.after] }),
     ...(write.accepted_only === undefined ? {} : { [sections.starts_work]: true }),
   };
 }
@@ -162,33 +163,33 @@ export function reviewedRequest(run: RunView, write: ReviewedWrite): JsonObject 
 export function reviewedRecordRequest(run: RunView, write: ReviewedWrite, paging: boolean): JsonObject {
   const item = runsOnce(run, write.step) ? undefined : run.items?.[write.item];
   return {
-    ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }),
-    ...(item?.identity === undefined ? {} : { id: item.identity }),
-    ...(item?.setRef ? { set: item.setRef } : {}),
-    ...(item === undefined ? {} : { request_item: item.index, ...(item.batch === undefined ? {} : { record_count: item.batch.records.length }) }),
-    ...(item?.outer === undefined ? {} : { parent: { name: item.outer.name, id: item.outer.identity } }),
-    ...write.request, request_sha256: write.review_sha256,
-    ...(write.files.length ? { files: [...write.files] } : {}),
-    ...(paging && write.after !== undefined ? { after: [...write.after] } : {}),
+    ...(item === undefined || item.name.length === 0 ? {} : { [keys.item]: item.name }),
+    ...(item?.identity === undefined ? {} : { [keys.id]: item.identity }),
+    ...(item?.setRef ? { [sections.set]: item.setRef } : {}),
+    ...(item === undefined ? {} : { [sections.request_item]: item.index, ...(item.batch === undefined ? {} : { [sections.record_count]: item.batch.records.length }) }),
+    ...(item?.outer === undefined ? {} : { [sections.parent]: { [sections.name]: item.outer.name, [keys.id]: item.outer.identity } }),
+    ...write.request, [sections.request_sha256]: write.review_sha256,
+    ...(write.files.length ? { [sections.files]: [...write.files] } : {}),
+    ...(paging && write.after !== undefined ? { [sections.after]: [...write.after] } : {}),
   };
 }
 
 export function kinView(run: RunView, read: ListRead, selection: Selection): JsonObject {
-  const verification = selection.unverified?.length ? { unverified: json(selection.unverified), unverified_reason: texts.unverified_conditions } : {};
-  const uncertainty = selection.undecided === undefined ? {} : { undecided: selection.undecided.length, undecided_names: capped(selection.undecided) };
+  const verification = selection.unverified?.length ? { [sections.unverified]: json(selection.unverified), [sections.unverified_reason]: texts.unverified_conditions } : {};
+  const uncertainty = selection.undecided === undefined ? {} : { [sections.undecided]: selection.undecided.length, [sections.undecided_names]: capped(selection.undecided) };
   if (read.in_kind === undefined) return { ...verification, ...uncertainty };
   const only = selection.records.map((record, index) => origin(run, record) === undefined ? undefined : selection.names[index] ?? "").filter((name): name is string => name !== undefined);
   const reports = run.recordRun === undefined ? read.in_kind : bytePage(capped(read.in_kind), pageBytes(run));
   return {
-    ...verification, in_kind: json(reports), in_kind_complete: kinComplete(read),
-    ...(reports.length < read.in_kind.length ? { in_kind_reports: read.in_kind.length } : {}),
-    selected_in_kind_only: only.length, ...(only.length ? { in_kind_only_names: capped(only) } : {}),
+    ...verification, [sections.in_kind]: json(reports), [sections.in_kind_complete]: kinComplete(read),
+    ...(reports.length < read.in_kind.length ? { [sections.in_kind_reports]: read.in_kind.length } : {}),
+    [sections.selected_in_kind_only]: only.length, ...(only.length ? { [sections.in_kind_only_names]: capped(only) } : {}),
     ...uncertainty,
   };
 }
 
 export function outsideView(selection: Selection): JsonObject {
-  return selection.outside_list === undefined ? {} : { outside_list: json(selection.outside_list) };
+  return selection.outside_list === undefined ? {} : { [sections.outside_list]: json(selection.outside_list) };
 }
 
 export function withheldView(run: RunView): JsonObject {

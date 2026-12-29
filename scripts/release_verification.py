@@ -13,8 +13,7 @@ def verify_artifact(item, version, artifacts):
 
 def component_metadata(root):
     package = json.loads((root / "packages/spotultra-mcp/package.json").read_text())
+    identity = json.loads((root / "tooling/release-identity.json").read_text())
     version = package["version"]
-    repository = "spotultra-mcp"
-    paths = ["packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"]
-    expected = {f"spotultra-mcp-{version}.tgz"}
-    return version, repository, paths, expected
+    expected = {f"{identity['packageName']}-{version}.tgz"}
+    return version, identity["repository"], identity["reviewedPaths"], expected

@@ -5,7 +5,7 @@ import { lifecycleConfig } from "./config.js";
 import { upstreamError } from "./errors.js";
 import { RequestQueue } from "./request-queue.js";
 
-const { codes, messages, operations } = lifecycleConfig.errors;
+const { codes, members, messages, operations } = lifecycleConfig.errors;
 
 interface ConnectionFactory {
   prepare(target: ResolvedUpstream): (lifetime: AbortSignal) => { client: Client; transport: Transport };
@@ -113,7 +113,7 @@ export class ConnectionPool {
       clearTimeout(entry.idle_timer);
       if (!expected) {
         entry.failure ??= new GatewayError(codes.connection_closed, messages.connection_closed, entry.transport_error === undefined ? undefined : {
-          last_transport_error: entry.transport_error.code,
+          [members.last_transport_error]: entry.transport_error.code,
           ...entry.transport_error.details,
         });
       }

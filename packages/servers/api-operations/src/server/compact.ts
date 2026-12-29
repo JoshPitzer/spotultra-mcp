@@ -83,14 +83,14 @@ function itemFields(shared: Shared): Fields {
     if (item[noteName] !== undefined) shared.notes.set(String(id), item[noteName]);
     if (item.retired !== undefined) shared.retired.set(String(id), retiredOf(item.retired));
     if (item.by_name !== undefined) shared.byName.set(String(id), item.by_name);
-    return { id, operation, method, path, sources: sharedList(linksOf(item.sources, shared), shared) };
+    return { [compactNames.id]: id, [compactNames.operation]: operation, [compactNames.method]: method, [compactNames.path]: path, [compactNames.sources]: sharedList(linksOf(item.sources, shared), shared) };
   };
 }
 
 function deprecatedFields(shared: Shared): Fields {
   return (entry) => {
     const { id, method, path, deprecated } = entry;
-    return { id, method, path, replaced_by: isObject(deprecated) ? linksOf(deprecated.replaced_by, shared, replacementOf) : undefined };
+    return { [compactNames.id]: id, [compactNames.method]: method, [compactNames.path]: path, [compactNames.replaced_by]: isObject(deprecated) ? linksOf(deprecated.replaced_by, shared, replacementOf) : undefined };
   };
 }
 
@@ -108,10 +108,11 @@ function linkedOperation(linked: Linked): unknown {
 }
 
 export function compactItems(reply: JsonObject): JsonObject {
-  if (!Array.isArray(reply.items)) return reply;
+  const { [compactNames.items]: found, [compactNames.deprecated_matches]: matches } = reply;
+  if (!Array.isArray(found)) return reply;
   const shared: Shared = { names: new Map(), rows: new Set(), lists: new Map(), followers: new Map(), selectors: new Map(), notes: new Map(), retired: new Map(), byName: new Map() };
-  const items = table(reply.items, itemFields(shared));
-  const deprecated_matches = reply.deprecated_matches === undefined ? undefined : deprecatedMatches(reply.deprecated_matches, shared);
+  const items = table(found, itemFields(shared));
+  const deprecated_matches = matches === undefined ? undefined : deprecatedMatches(matches, shared);
   const source_lists = lookup(shared.lists, (lists) => Object.fromEntries([...lists].map(([key, ref]) => [ref, JSON.parse(key)])));
   const produced_for = lookup(shared.followers, Object.fromEntries);
   const selectors = lookup(shared.selectors, Object.fromEntries);
@@ -126,5 +127,5 @@ export function compactItems(reply: JsonObject): JsonObject {
     ...(offset === 0 ? {} : { [compactNames.offset]: offset }),
     ...(next === null ? {} : { [compactNames.next_offset]: next }),
   };
-  return { ...rest, ...defined(kept), ...defined({ items, deprecated_matches, source_lists, produced_for, selectors, [compactNames.notes]: notes, [compactNames.retired]: retired, by_name, linked_operations }) } as JsonObject;
+  return { ...rest, ...defined(kept), ...defined({ [compactNames.items]: items, [compactNames.deprecated_matches]: deprecated_matches, [compactNames.source_lists]: source_lists, [compactNames.produced_for]: produced_for, [compactNames.selectors]: selectors, [compactNames.notes]: notes, [compactNames.retired]: retired, [compactNames.by_name]: by_name, [compactNames.linked_operations]: linked_operations }) } as JsonObject;
 }

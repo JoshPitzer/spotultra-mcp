@@ -1,7 +1,8 @@
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 
-const { fields, trimmed } = serverConfig.result.summary;
+const { compact, summary } = serverConfig.result;
+const { fields, trimmed } = summary;
 
 function kept(value: JsonValue, members: readonly string[]): JsonValue {
   if (!isObject(value)) return value;
@@ -15,5 +16,6 @@ function summaryOf(item: JsonValue): JsonValue {
 }
 
 export function summaryItems(reply: JsonObject): JsonObject {
-  return Array.isArray(reply.items) ? { ...reply, items: reply.items.map(summaryOf) } : reply;
+  const items = reply[compact.items];
+  return Array.isArray(items) ? { ...reply, [compact.items]: items.map(summaryOf) } : reply;
 }

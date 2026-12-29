@@ -16,7 +16,7 @@ import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { leaves, reshaped, baseInput } from "./input-facts.js";
 import type { OfferedValues } from "./build-types.js";
 
-const { errors, texts } = planningConfig;
+const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 
 interface FixedBindingsContext {
@@ -59,7 +59,7 @@ export class FixedBindings {
         const reason = misfitReason(open, allowed, meanings);
         this.ports.registry.record(baseInput(context, member, required, states.unresolved));
         const clarified = this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed.filter((value) => !refused.includes(value)), meanings, reason, shown);
-        this.ports.feedback.ask({ ...question(), why: inputReason(context), note: clarifyNote(clarified.clarify)!, answer_forms: { ...clarified, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
+        this.ports.feedback.ask({ ...question(), why: inputReason(context), note: clarifyNote(clarified.clarify)!, answer_forms: { ...clarified, ...(takesEachElement(member, source) ? { [refs.replies.each_element]: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       if (this.ports.elements.lacks(key)) { this.ask(context, member, required, question()); return; }
@@ -78,7 +78,7 @@ export class FixedBindings {
       return;
     }
     if (!required && !this.ports.elements.lacks(key)) {
-      this.ports.fixedOptions.set(key, { view: { ...shown.view, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member) }, ...(instruction === undefined ? {} : { instruction }) });
+      this.ports.fixedOptions.set(key, { view: { ...shown.view, ...(takesEachElement(member, source) ? { [refs.replies.each_element]: true } : {}), ...aloneView(member) }, ...(instruction === undefined ? {} : { instruction }) });
       this.ports.registry.record(baseInput(context, member, required, states.left_out));
       return;
     }

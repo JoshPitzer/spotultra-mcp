@@ -14,6 +14,7 @@ const { codes, limits, members, texts } = runsConfig;
 const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
 const errorMembers = members.error;
+const keys = members.table_keys;
 
 export interface SelectionQuestionFacts {
   readonly constraints: () => { member: string; value: unknown }[];
@@ -127,7 +128,11 @@ export class RunSelectionQuestions {
     const previous = new Map<JsonValue, string>();
     const preview = previousQuestion?.facts?.candidates;
     if (Array.isArray(preview)) {
-      for (const choice of preview) if (isObject(choice) && typeof choice.token === "string" && choice.id != null) previous.set(choice.id, choice.token);
+      for (const choice of preview) {
+        if (!isObject(choice)) continue;
+        const { token, [keys.id]: id } = choice;
+        if (typeof token === "string" && id != null) previous.set(id, token);
+      }
     }
     const shown = this.shown(offered, full, previous);
     const used = Object.keys(spec.match ?? {});

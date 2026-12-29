@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { GatewayError, isObject, requestArguments, type Gateway, type JsonObject, type JsonValue } from "@spotultra/gateway-core";
+import { catalogSearchMembers, GatewayError, isObject, requestArguments, type Gateway, type JsonObject, type JsonValue } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { liveInstructions } from "./live.js";
 
@@ -81,8 +81,8 @@ export function searchTool(configuration: ApplicationConfiguration, gateway: Pic
     const { [names.mode]: _mode, ...fields } = request;
     if (mode === modes.operations) {
       const found = await gateway.operations(fields, signal);
-      const { result } = found;
-      return fields[requestArguments.dimensions] !== undefined && isObject(result) && Array.isArray(result.items) ? { ...found, result: compact(result) } : found;
+      const result = found[catalogSearchMembers.result];
+      return fields[requestArguments.dimensions] !== undefined && isObject(result) && Array.isArray(result.items) ? { ...found, [catalogSearchMembers.result]: compact(result) } : found;
     }
     const source = fields[names.source] === undefined ? sources.offline : choice(fields[names.source], names.source, sources, reply.sources, errors.source_invalid);
     const accepted = source === sources.live ? [...offline, names.context] : offline;

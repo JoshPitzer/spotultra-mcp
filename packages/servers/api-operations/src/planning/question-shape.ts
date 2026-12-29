@@ -41,7 +41,7 @@ export function returnedQuestion(question: Question, offered: readonly ReturnedF
 }
 
 export function groupRefs(question: Question): readonly string[] {
-  const listed = question.answer_forms.one_of;
+  const listed = question.answer_forms[refs.replies.one_of];
   return Array.isArray(listed) ? listed.map(String) : [];
 }
 

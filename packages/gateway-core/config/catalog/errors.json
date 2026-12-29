@@ -12,5 +12,9 @@
     "context_required": "The selected upstream requires UUID context values.",
     "template_undeclared": "The upstream template contains an undeclared context field.",
     "template_incomplete": "The upstream endpoint template is incomplete."
+  },
+  "members": {
+    "accepted_context": "accepted_context",
+    "required_context": "required_context"
   }
 }

@@ -1,5 +1,5 @@
 import { canonicalJson, KEYS, compareModes, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionLeaves, conditionMembers, readable, type PlanStep, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
+import { bindings, conditionLeaves, conditionMembers, readable, takesPresent, type PlanStep, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
 import type { SelectionMatchingCapability, RunSelectionState, RunItemView } from "./state.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunSelectionLookup } from "./selection-lookup.js";
@@ -115,7 +115,7 @@ export class RunSelectionMatching {
   unreadable(records: readonly unknown[], address: string, where: readonly SetCondition[]): void {
     const checked = new Set<string>();
     for (const condition of conditionLeaves(where)) {
-      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number || condition.tests?.some((test) => test.operator === "present")) continue;
+      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number || takesPresent(condition)) continue;
       for (const path of conditionMembers(condition)) {
         const key = canonicalJson([condition.compare, path]);
         if (checked.has(key)) continue;

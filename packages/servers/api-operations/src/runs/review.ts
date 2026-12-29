@@ -18,6 +18,7 @@ const phases = codes.phases;
 const statuses = codes.statuses;
 const stops = codes.stop_reasons;
 const errorMembers = members.error;
+const sections = members.sections;
 
 export class RunReview {
   constructor(private readonly run: ReviewCapability, private readonly lifecycle: RunStatusPort, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItemView) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
@@ -161,10 +162,10 @@ export class RunReview {
       throw this.changedFile(write.step, item);
     }
     const { method, url, headers, body } = display;
-    const preview = { ...(body === undefined ? {} : { body }), ...(isObject(headers) && Object.keys(headers).length ? { headers } : {}) };
+    const preview = { ...(body === undefined ? {} : { [sections.body]: body }), ...(isObject(headers) && Object.keys(headers).length ? { [sections.headers]: headers } : {}) };
     const request = {
-      method: method as JsonValue, url: url as JsonValue,
-      ...(jsonBytes(preview) <= (records ? limits.record_batch.review_preview_bytes : limits.file_batch.review_preview_bytes) ? preview as JsonObject : { preview_omitted: true }),
+      [sections.method]: method as JsonValue, [sections.url]: url as JsonValue,
+      ...(jsonBytes(preview) <= (records ? limits.record_batch.review_preview_bytes : limits.file_batch.review_preview_bytes) ? preview as JsonObject : { [sections.preview_omitted]: true }),
     };
     return {
       step: write.step, item: write.item, sha256: write.composed.sha256, review_sha256: write.composed.review_sha256 ?? write.composed.sha256,

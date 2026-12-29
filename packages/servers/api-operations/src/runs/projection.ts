@@ -1,3 +1,4 @@
+import { runReadMembers, runRequestMembers } from "../protocol/runs.js";
 import type { RunView, RunItemView } from "./state.js";
 import { executionConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { roles, type PlanStep } from "../planning/execution-contract.js";
@@ -9,6 +10,7 @@ const { codes, limits, members, texts } = runsConfig;
 const argumentNames = executionConfig.arguments;
 const invoked = executionConfig.invoke.statuses;
 const sections = members.sections;
+const keys = members.table_keys;
 
 interface RepeatedReads {
   readonly per: ReadonlyMap<RunItemView, JsonObject>;
@@ -71,13 +73,13 @@ function repeatedReads(run: RunView): RepeatedReads {
       total += held.records.length;
       parents += 1;
       const whole = held.records_read === undefined ? {} : { [sections.records_read]: held.records_read };
-      if (row.has(item)) read.set(item, [...read.get(item) ?? [], { step: key, total: held.returned ? held.records.length : null, ...whole, ...(!held.complete ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+      if (row.has(item)) read.set(item, [...read.get(item) ?? [], { step: key, [sections.total]: held.returned ? held.records.length : null, ...whole, ...(!held.complete ? { [sections.list_complete]: false } : {}), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { [sections.records_listed]: shown.length } : {}) }]);
     }
-    summaries.set(key, { step: key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), run.id, key, String(listed)]) } : {}) });
+    summaries.set(key, { [keys.step]: key, [sections.total]: total, [sections.read_for]: parents, [sections.records_listed]: listed, ...(listed < total ? { [sections.rest]: interleave(texts.repeated_rest, [String(listed), String(total), run.id, key, String(listed)]) } : {}) });
   }
-  const result = run.plan.sets ? { steps: run.plan.steps.filter((step) => step.role === roles.goal && step.repeat).map((step) => ({
-    step: step.key, operation: step.operation, set: step.repeat!, selected: run.selections.get(step.repeat!)?.records.length ?? 0,
-    ...stepSummary(summaries, step), ...(listKeys(step).length > 1 ? {} : { read: { step: listKeys(step)[0]! } }),
+  const result = run.plan.sets ? { [sections.steps]: run.plan.steps.filter((step) => step.role === roles.goal && step.repeat).map((step) => ({
+    [keys.step]: step.key, [sections.operation]: step.operation, [sections.set]: step.repeat!, [sections.selected]: run.selections.get(step.repeat!)?.records.length ?? 0,
+    ...stepSummary(summaries, step), ...(listKeys(step).length > 1 ? {} : { [runRequestMembers.modes.read]: { [runReadMembers.step]: listKeys(step)[0]! } }),
   })) } : stepSummary(summaries, steps.at(-1));
   const others = unasked(run, steps);
   const per = new Map([...read].map(([item, reads]) => [item, readFacts(steps, item, reads)] as const));
@@ -106,7 +108,7 @@ export function runProjection(run: RunView): { questions: boolean; result?: Json
   const empty: RepeatedReads = { per: new Map<RunItemView, JsonObject>() };
   if (run.discarded !== undefined) return { questions: false, repeated: empty };
   const repeated = run.fileRun === undefined ? repeatedReads(run) : empty;
-  const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
+  const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { [sections.total]: 0, [sections.read_for]: 0, [sections.records_listed]: 0 } : undefined;
   const alone = run.plan.sets ? undefined : singleResult(run);
   const result = run.plan.sets ? repeated.result : readsSet(run) ? repeated.result ?? alone?.result ?? nothing : alone?.result ?? repeated.result;
   return { questions: run.questions.length > 0, repeated, ...(result === undefined ? {} : { result }), ...(alone !== undefined && result === alone.result ? { single: alone.step } : {}) };

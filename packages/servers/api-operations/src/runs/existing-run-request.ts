@@ -12,7 +12,7 @@ import { Execution } from "./execution.js";
 import type { createRunFactory } from "./run-creation.js";
 import type { createRunPersistence } from "./persistence.js";
 
-const { codes, errors, limits, texts } = runsConfig;
+const { codes, errors, limits, members, texts } = runsConfig;
 const statuses = codes.statuses;
 const tokenKinds = codes.token_kinds;
 const requestNames = planRequestMembers;
@@ -103,7 +103,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       signal.throwIfAborted();
       if (confirmed !== undefined && refresh.withdrawn) refuse(errors.confirm_mismatch);
       if (checking && run.confirmation && run.confirmation.evidence !== refresh.original.evidence) {
-        return { ...view(run), review_changed: texts.approval_changed };
+        return { ...view(run), [members.sections.review_changed]: texts.approval_changed };
       }
       if (checking && (confirmed === undefined || !run.confirmation)) return waiting ? settle(run, signal) : view(run);
     }

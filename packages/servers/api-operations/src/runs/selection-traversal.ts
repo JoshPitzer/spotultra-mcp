@@ -22,6 +22,8 @@ import { incompleteSelectionRead, membersNotReturned, unreturnedSelectionMembers
 import { ambiguousConditionExplanation, goneParentExplanation, unreadableChildExplanation, nestedItemName, childCountExplanation } from "./selection-explanation.js";
 
 const { codes, limits } = runsConfig;
+const { sections } = runsConfig.members;
+const childOutcomes = codes.child_outcomes;
 const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;
 
@@ -163,12 +165,12 @@ export class RunSelectionTraversal {
           const members = [...new Set([...list[KEYS.show], ...evidenceMembers(child.where), ...(child.distinct_by === undefined ? [] : [child.distinct_by]), ...(child.latest === undefined ? [] : [child.latest.member])])];
           this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.condition_ref !== condition.ref), { condition_ref: condition.ref, list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => {
             const fallback = fallbackEvidence(candidate, list[KEYS.records], child.where);
-            return { ...recordShow(candidate, list[KEYS.records], members), ...(fallback.length ? { coalesce: fallback } : {}) } as JsonObject;
+            return { ...recordShow(candidate, list[KEYS.records], members), ...(fallback.length ? { [sections.coalesce]: fallback } : {}) } as JsonObject;
           }),
             ...(evaluated.minimum === undefined ? {} : { says: childCountExplanation(evaluated.minimum, evaluated.maximum), lower_bound: evaluated.minimum, upper_bound: Number.isFinite(evaluated.maximum) ? evaluated.maximum! : null }),
             ...(child.distinct_by === undefined ? {} : { distinct_count: evaluated.minimum!, missing_values: evaluated.missing! }),
             ...(child.latest === undefined ? {} : { ordering: child.latest as unknown as JsonObject }),
-            outcome: evaluated.truth === undefined ? "undetermined" : evaluated.truth ? "match" : "no_match",
+            outcome: evaluated.truth === undefined ? childOutcomes.undetermined : evaluated.truth ? childOutcomes.match : childOutcomes.no_match,
           }]);
         }
         if (evaluated.truth === undefined && child.count === undefined && child.latest === undefined) throw incompleteSelectionRead(collection, read);

@@ -118,7 +118,7 @@ interface MatchedChild {
   readonly distinct_count?: number;
   readonly missing_values?: number;
   readonly ordering?: JsonObject;
-  readonly outcome?: "match" | "no_match" | "undetermined";
+  readonly outcome?: (typeof runsConfig.codes.child_outcomes)[keyof typeof runsConfig.codes.child_outcomes];
   readonly list: string;
   readonly count: number;
   readonly records: readonly JsonObject[];

@@ -34,6 +34,9 @@
     "operations": ["dimensions", "path", "domain", "method"]
   },
   "operations_filters": ["path", "domain", "method"],
+  "members": {
+    "accepted_fields": "accepted_fields"
+  },
   "list_separator": ", ",
   "messages": {
     "invalid_request_parts": ["The request is not valid: ", ""],

@@ -10,7 +10,7 @@ import { listedResource } from "./condition-facts.js";
 import { matchOf, soleForm } from "./element-answers.js";
 import { blank, namesOf } from "./words.js";
 
-const { errors, refs, texts } = planningConfig;
+const { answers: answerNames, errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 type ListForIdentity = (source: IdentitySource) => ListEntry | undefined;
 
@@ -190,8 +190,8 @@ export function identityQuestion(context: StepContext, member: ValueMember, sour
       ...matchAs(source, list),
       id: shortMember(source[KEYS.records], source[KEYS.identity]),
       set: { ...(listed === undefined ? { conditions: [] } : listed), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
-      ...(many !== undefined ? { each: true } : {}),
-      ...(candidates.length ? { same_as: candidates } : {}),
+      ...(many !== undefined ? { [answerNames.modes.each]: true } : {}),
+      ...(candidates.length ? { [answerNames.modes.same_as]: candidates } : {}),
     },
   };
 }

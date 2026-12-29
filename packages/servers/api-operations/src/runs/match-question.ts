@@ -6,7 +6,9 @@ import { kinComplete, memberValue, namedBy, shownRecords } from "./match.js";
 import type { ListRead, ProbeRead } from "./types.js";
 import type { PooledList } from "./selection-questions.js";
 
-const { limits, texts } = runsConfig;
+const { limits, members, texts } = runsConfig;
+const sections = members.sections;
+const keys = members.table_keys;
 
 export function kinSummary(read: ListRead): string {
   return (read.in_kind ?? []).map((report) => interleave(texts.in_kind_summary, [report.operation, String(report.added), String(report.failures.length), String(report.skipped)]) + (report.incomplete ? texts.in_kind_incomplete : "")).join("");
@@ -103,7 +105,7 @@ export function pooledQuestion({ step, lists, spec, shown, count, offered, needi
     facts: {
       records_read: lists.reduce((total, list) => total + list.read.records.length, 0), list_complete: lists.every((list) => list.read.complete),
       lists: lists.map((list) => ({ list: listLabel(list.source), records_read: list.read.records.length, list_complete: list.read.complete })),
-      ...(shown.length ? { candidates: shown.map((entry) => ({ ...entry })), candidate_count: offered } : {}),
+      ...(shown.length ? { candidates: shown.map(({ name, id, ...entry }) => ({ [sections.name]: name, [keys.id]: id, ...entry })), candidate_count: offered } : {}),
     },
   };
 }
@@ -117,8 +119,8 @@ export function matchQuestion({ step, source, read, spec, shown, unconfirmed, su
   const shows = shownRecords(step.list, source, shown.map((candidate) => candidate.record), shown.map((candidate) => candidate.name), used);
   const unlisted = candidateCount === 0 && !everything && read.records.length > 0;
   const listed = shown.map(({ token, name, id }, index) => ({
-    token, name, id,
-    ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
+    token, [sections.name]: name, [keys.id]: id,
+    ...(Object.keys(shows[index]!.show).length ? { [sections.show]: shows[index]!.show } : {}),
     ...namedBy(source, shows[index]!.naming, name),
   }));
   const ref = questionRef(step);

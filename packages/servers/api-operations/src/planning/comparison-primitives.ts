@@ -100,7 +100,8 @@ export function reading(compare: CompareMode, value: unknown): number | undefine
 }
 
 export function fieldOperand(operand: JsonValue): string | undefined {
-  return isObject(operand) && Object.keys(operand).length === 1 && typeof operand.field === "string" ? operand.field : undefined;
+  const field = isObject(operand) && Object.keys(operand).length === 1 ? operand[where.syntax.field] : undefined;
+  return typeof field === "string" ? field : undefined;
 }
 
 export function absentValue(compare: CompareMode, value: unknown): boolean {

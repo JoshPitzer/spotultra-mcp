@@ -11,6 +11,7 @@ import { listLabel, matchNames } from "./identity-inputs.js";
 import { answerableStates, questionKinds, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ListChild, MemberForms, PlanInput, PlanningCorpus, PlanRequest, ReadConditions, ProposedBinding, Question } from "./types.js";
+import { isAbsent } from "./comparison-primitives.js";
 import { operatorsFor, takesOperators, valueOperatorsFor } from "./where.js";
 import { likelyValues, namesOf, type MisfitReason, type ValueNames } from "./words.js";
 import { childLabel, childRowsByMember, indexRows } from "./catalog.js";
@@ -93,14 +94,14 @@ export class PlanForms {
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
-    const unary = operatorsFor(condition[KEYS.compare]).filter((word) => word === "absent" || word === "present");
+    const unary = operatorsFor(condition[KEYS.compare]).filter(isAbsent);
     const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition[KEYS.compare], !child), ...fragmentOperators(condition)];
     const resource = condition[KEYS.resource];
     return {
       member: conditionKey(list, condition), compare: condition[KEYS.compare],
       ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])] } : { operators: [...several, ...unary] }),
       ...(condition.comparison === undefined ? {} : { comparison: condition.comparison as unknown as JsonValue }),
-      ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && comparisonsCompatible(condition, other)) ? { field_operand: { field: planningConfig.where.field_path } } : {}),
+      ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && comparisonsCompatible(condition, other)) ? { field_operand: { [planningConfig.where.syntax.field]: planningConfig.where.field_path } } : {}),
       ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view } : {}),
       ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
     };
@@ -122,7 +123,7 @@ export class PlanForms {
         member: conditionKey(list, condition), compare: condition[KEYS.compare], list: this.childListName(child),
         operators: [...operatorsFor(compareModes.child_list), planningConfig.where.syntax.count, ...(child.ordering === undefined ? [] : [planningConfig.where.syntax.latest])],
         conditions: await Promise.all(inner[KEYS.conditions].filter(inChildList).map((entry) => this.offeredCondition(inner, entry, true))),
-        count_comparisons: operatorsFor(compareModes.number).filter((word) => !["absent", "present"].includes(word)),
+        count_comparisons: operatorsFor(compareModes.number).filter((word) => !isAbsent(word)),
         distinct_by: inner[KEYS.conditions].filter((entry) => entry[KEYS.child] === undefined).filter((entry) => !isArrayMember(entry[KEYS.member].slice(inner[KEYS.records].length))).map((entry) => conditionKey(inner, entry)),
         ...(child.ordering === undefined ? {} : { ordering: child.ordering as unknown as JsonValue }),
         ...(child.coverage === undefined ? {} : { coverage: child.coverage as unknown as JsonValue }),
@@ -145,7 +146,7 @@ export class PlanForms {
     const ancestors = group.slice(0, -1);
     const parent = ancestors.at(-1);
     const form = (target: PlannedSet): JsonObject => ({ set: target.ref, members: [...new Set(selectionRecordMembers(target).map((entry) => selectionShortMember(target, entry)))] });
-    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { ...form(set), ...(parent ? { outer: form(parent) } : {}), ...(ancestors.length > 1 ? { ancestors: ancestors.map(form) } : {}) } } };
+    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, [answerNames.modes.from_record]: { ...form(set), ...(parent ? { outer: form(parent) } : {}), ...(ancestors.length > 1 ? { ancestors: ancestors.map(form) } : {}) } } };
   }
 
   choiceQuestion(context: StepContext, choice: Choice, clarify?: JsonObject): Question {
@@ -170,17 +171,17 @@ export class PlanForms {
     return {
       ref: ref(context.key, member[KEYS.member]), kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [inputLabel(context, member[KEYS.member])]),
       why: inputReason(context),
-      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { each_element: true } : {}), ...aloneView(member), ...(instruction === undefined ? {} : { instruction }) },
+      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(takesEachElement(member, source) ? { [refs.replies.each_element]: true } : {}), ...aloneView(member), ...(instruction === undefined ? {} : { instruction }) },
     };
   }
 
   requiredGroupQuestion(context: StepContext, key: string, label: string, under: readonly string[]): Question {
     const ask = interleave(texts.required_group_ask, [label]);
-    return { ref: key, kind: questionKinds.choice, ask, note: ask, why: inputReason(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } };
+    return { ref: key, kind: questionKinds.choice, ask, note: ask, why: inputReason(context), answer_forms: { [refs.replies.one_of]: under.map((member) => ref(context.key, member)) } };
   }
 
   memberGroupQuestion(context: StepContext, addresses: readonly string[]): Question {
-    return { ref: ref(context.key, refs.required_marker + addresses[0]!), kind: questionKinds.choice, ask: texts.member_group_ask, note: texts.member_group_ask, why: inputReason(context), answer_forms: { one_of: addresses.map((address) => ref(context.key, address)) } };
+    return { ref: ref(context.key, refs.required_marker + addresses[0]!), kind: questionKinds.choice, ask: texts.member_group_ask, note: texts.member_group_ask, why: inputReason(context), answer_forms: { [refs.replies.one_of]: addresses.map((address) => ref(context.key, address)) } };
   }
 
   conditionQuestion(conditionRef: string, condition: ListCondition, given: JsonValue, allowed: readonly JsonValue[], reason: MisfitReason, shown: OfferedValues): Question {

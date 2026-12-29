@@ -169,6 +169,7 @@
     "minimum": 2
   },
   "coalesce_fields": "fields",
+  "coalesce_test": "test",
   "field_path": "<compatible scalar schema path>",
   "syntax": {
     "count": "count_where",
@@ -176,6 +177,7 @@
     "where": "where",
     "threshold": "count",
     "distinct": "distinct_by",
+    "field": "field",
     "lower": "lower",
     "upper": "upper"
   }

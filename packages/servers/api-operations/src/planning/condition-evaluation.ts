@@ -47,10 +47,14 @@ export function absentOnly(condition: Pick<SetCondition, "tests">): boolean {
   return (condition.tests ?? []).some((test) => operators[test.operator]?.primitive === "absent");
 }
 
+export function takesPresent(condition: Pick<SetCondition, "tests">): boolean {
+  return (condition.tests ?? []).some((test) => operators[test.operator]?.primitive === "present");
+}
+
 export function testsMet(condition: SetCondition): (value: unknown) => boolean {
   const tests = condition.tests ?? [];
   if (tests.some((test) => fragmentCheck(test.operator) !== undefined)) return fragmentsMet(tests);
-  const present = tests.some((test) => operators[test.operator]?.primitive === "present");
+  const present = takesPresent(condition);
   const absent = condition.or_absent === true || tests.some((test) => operators[test.operator]?.primitive === "absent");
   const checks = tests.map((test) => check(condition.compare, test));
   return (value) => {

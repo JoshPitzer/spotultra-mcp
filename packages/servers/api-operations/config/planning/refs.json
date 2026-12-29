@@ -60,7 +60,13 @@
     "by_value": "by_value",
     "from": "from",
     "effect": "effect",
-    "formats": "formats"
+    "formats": "formats",
+    "one_of": "one_of",
+    "each_element": "each_element",
+    "credential": "credential",
+    "credential_instruction": "credential_instruction",
+    "sql_token": "sql_token",
+    "marker": "marker"
   },
   "definition_input": {
     "format": "format",

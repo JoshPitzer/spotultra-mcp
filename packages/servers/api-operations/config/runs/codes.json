@@ -17,6 +17,11 @@
     "awaiting_confirmation": "awaiting_confirmation",
     "withheld": "withheld"
   },
+  "child_outcomes": {
+    "match": "match",
+    "no_match": "no_match",
+    "undetermined": "undetermined"
+  },
   "stop_reasons": {
     "selection_scope_mismatch": "selection_scope_mismatch",
     "relationship_unresolved": "relationship_unresolved",
