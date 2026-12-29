@@ -36,10 +36,10 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `defaulted` rows `[ref, value, from]`: tell the person these were filled by default from that record.
 - `set`, or `sets` with one entry per set: the records the write goes to (`count`, `sent_to`, `targets`, or `groups` by parent) and those left out with why (`excluded`, `gone`, `unreadable`, `undecided`, `unverified`): show them.
 - `unchecked` rows `[ref, value, lists]`: values used unchecked, as in `operation_plan`: confirm them with the person.
-- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write, with `text` where one replaces a text in a file: show them.
+- `filled_by_earlier_steps` rows `[ref, value, returned_by]`: values an earlier step returned for the write, with `text` where one replaces a text in a file; `earlier_steps` rows `[step, operation, name, given]` say what each of those steps is: show them.
 - `converted` rows `[ref, read, sent]`: a value sent in another form than it was read: show both.
 - `accepted_outside_list`: records the list did not hold, accepted by their ID: tell the person.
-- `writes` rows `[operation, method, url, body]`: show every request. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.
+- `writes` rows `[operation, method, url, body]`: show every request. `files`: those of requests that are not among the rows. Where `requests` exceeds the rows, page `read {"confirmation":true}` to the end. `after[step]`: sent for a record only if those steps completed for it. `starts_work`: those steps start work the service finishes later, unseen by the run.
 - `skip_failures`: ask the person whether to stop at the first record that fails or carry on and report failures; confirm with `skip_failures` only if they choose to carry on. Either way the run stops where it cannot tell whether a change went through.
 - `batches` `[count, max]`: the set is sent as that many requests; if one does not complete, later ones are not sent and earlier ones stay done.
 - `{g2.id}` in a request: the `id` step `g2` returns, filled in once `g2` has run. The one confirmation covers it. Where `g2` is a read, `filled_by_earlier_steps` shows what it reads.
@@ -52,6 +52,7 @@ Tables are as in `operation_plan`; a rare field is keyed by the row's `token` in
 - `result.lists[ref]`: the lists you asked for, of an operation that returns several. `other_lists` rows `[ref, total]`: the rest, null where the service returned no such list; `read {"step":"<ref>"}` gives one without a new request.
 - `goal_results[step]` (a run of several operations once it ends, or a read-only run over a set): `records` and `total`, what that step returned, such as the record a create made with its new ID; `download` where it returned a file. A large text file, such as a long log, or one larger than `max_bytes`, is not in the reply, here or in `result`: `download.path` is the whole file, and `operation_result` reads its lines with the `result` handle beside `next_step`. Page with `read {"step":"<step>","offset":<next_offset>}`.
 - `outcome`: a single record's outcome where it adds to `status`, with its `errors` or `failures`.
+- `steps` rows `[step, operation, http_status, outcome]`: how each operation of a run of several ended. `returned` `{for, value}`: a value a step returned, and the refs it filled.
 - `once` rows `[step, outcome]`: steps run once for the whole run, not per record.
 - `notes`: what to know about an operation of the goal, records the run left out or could not check, and values it converted: tell the person.
 - `result.without_records`: records that were read and returned nothing.

@@ -3,7 +3,7 @@ import { ReplyForms, listsView, operationNotes, roles, setLists, table, tableOf,
 import type { RunView } from "./state.js";
 import { multiStepGoal, runProjection } from "./projection.js";
 import { readView } from "./read.js";
-import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntry, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
+import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntries, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
 import { progress } from "./view-progress.js";
 import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
 import { itemOutcomes, outcomeOf } from "./progress.js";
@@ -30,7 +30,7 @@ function onceView(run: RunView): JsonObject {
     return {
       [keys.step]: key, [sections.outcome]: outcomeOf(run, run.once, key),
       ...(result?.http_status === undefined ? {} : { [members.error.http_status]: result.http_status }), ...(result?.error === undefined ? {} : { [sections.error]: json(result.error) }), ...(result?.note === undefined ? {} : { [sections.note]: result.note }),
-      ...(result?.returned === undefined ? {} : { [sections.returned]: result.returned.map(returnedEntry) }),
+      ...(result?.returned === undefined ? {} : { [sections.returned]: returnedEntries(result.returned) }),
     };
   }), columns.once, keys.step);
 }
@@ -94,12 +94,18 @@ function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, repeate
     return { [sections.item_count]: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets, new Set(listed.slice(0, paged.length))) };
   }
   if (items.length !== 1) return {};
-  const view = itemView(run, items[0]!, targets);
+  const whole = itemView(run, items[0]!, targets);
+  const { [sections.outcomes]: _outcomes, ...rest } = whole;
+  const view = stepsShown(run) ? rest : whole;
   return outcomeShown(run, view) ? { [sections.outcome]: view } : {};
 }
 
+function stepsShown(run: RunView): boolean {
+  return multiStepGoal(run) && (run.confirmation === undefined || run.sent);
+}
+
 function stepsView(run: RunView): JsonObject {
-  if (!multiStepGoal(run) || run.confirmation !== undefined && !run.sent) return {};
+  if (!stepsShown(run)) return {};
   const item = run.items![0]!;
   const rows = Object.entries(itemOutcomes(run, item)).map(([key, outcome]) => ({
     [keys.step]: key, [sections.operation]: run.plan.steps.find((step) => step.key === key)?.operation ?? null,

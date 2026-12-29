@@ -20,6 +20,7 @@
     "withheld": "withheld",
     "converted": "converted",
     "filled_by_earlier_steps": "filled_by_earlier_steps",
+    "earlier_steps": "earlier_steps",
     "requests": "requests",
     "files": "files",
     "outcome": "outcome",
@@ -212,7 +213,10 @@
       "ref",
       "text",
       "value",
-      "returned_by",
+      "returned_by"
+    ],
+    "earlier_steps": [
+      "step",
       "operation",
       "name",
       "given"

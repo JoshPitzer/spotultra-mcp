@@ -1,7 +1,7 @@
 import type { RunView, RunItemView, StateView } from "./state.js";
 import { conditionSays, conditionsView, setConditions, type ReadAs, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
-import { KEYS, executionConfig, interleave, isObject, jsonBytes, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, executionConfig, interleave, isObject, jsonBytes, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { recordOrigin, selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
@@ -60,12 +60,16 @@ export function origin(run: RunView, record: unknown): string | undefined {
   return recordOrigin(run, record)?.operation;
 }
 
-export function returnedEntry(entry: Returned): JsonObject {
-  return { [sections.for]: entry.ref, ...(entry.text === undefined ? {} : { [sections.text]: entry.text }), [sections.value]: entry.value };
+export function returnedEntries(entries: readonly Returned[]): JsonObject[] {
+  const byValue = Map.groupBy(entries, ({ text, value }) => canonicalJson([text ?? null, value]));
+  return [...byValue.values()].map((group) => {
+    const { text, value } = group[0]!;
+    return { [sections.for]: group.map((entry) => entry.ref), ...(text === undefined ? {} : { [sections.text]: text }), [sections.value]: value };
+  });
 }
 
 function returnedView(item: RunItemView): JsonObject {
-  const returned = [...item.steps.entries()].flatMap(([step, result]) => (result.returned ?? []).map((entry) => ({ [keys.step]: step, ...returnedEntry(entry) })));
+  const returned = [...item.steps.entries()].flatMap(([step, result]) => returnedEntries(result.returned ?? []).map((entry) => ({ [keys.step]: step, ...entry })));
   return returned.length ? { [sections.returned]: returned } : {};
 }
 

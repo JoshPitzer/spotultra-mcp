@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,7 @@ async function confirmed(run, request) {
   return { stops, done: reply };
 }
 
+const outcomesOf = (view) => Object.fromEntries(rowsOf(view.steps).map((row) => [row.step, row.outcome]));
 const byRef = (left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right));
 const decoded = (entry) => Buffer.from(entry.payload, "base64").toString();
 
@@ -67,6 +69,22 @@ test("one run creates items that need each other's IDs in inputs of several kind
     ["g3/body:definition.parts[].payload", "<WORKSPACE>", "{g1.id}", "g1"], ["g3/body:definition.parts[].payload", "<FOLDER>", "{g2.id}", "g2"],
     ["g4/body:definition.parts[].payload", "<WORKSPACE>", "{g1.id}", "g1"],
   ].sort(byRef));
+  const { confirmation } = stops[0];
+  assert.deepEqual(rowsOf(confirmation.earlier_steps), [
+    { step: "g1", operation: "fabric/107", name: "Workspaces_CreateWorkspace", given: [{ ref: "g1/body:displayName", value: "Home" }] },
+    { step: "g2", operation: "fabric/304", name: "Folders_CreateFolder", given: [{ ref: "g2/body:displayName", value: "Notes" }] },
+  ]);
+  assert.deepEqual([...new Set(rowsOf(confirmation.filled_by_earlier_steps).map((row) => row.returned_by))].sort(), rowsOf(confirmation.earlier_steps).map((row) => row.step));
+  assert.equal(confirmation.files, undefined);
+  const payloads = shown.flatMap((row) => row.body.definition?.parts ?? []).map((entry) => entry.payload);
+  assert.deepEqual(payloads.map((payload) => payload.file), [fixture("notebook-content.ipynb"), fixture("variables.json")]);
+  for (const payload of payloads) assert.deepEqual([payload.file_bytes, payload.file_sha256], [(await readFile(payload.file)).length, createHash("sha256").update(await readFile(payload.file)).digest("hex")]);
+  assert.deepEqual(outcomesOf(done), { g1: "completed", g2: "completed", g3: "completed", g4: "completed" });
+  assert.equal(done.outcome.outcomes, undefined);
+  assert.deepEqual(done.outcome.returned.filter((entry) => entry.step === "g1"), [
+    { step: "g1", for: ["g2/path_parameters:workspaceId", "g3/path_parameters:workspaceId", "g4/path_parameters:workspaceId"], value: made(1) },
+    { step: "g1", for: ["g3/body:definition.parts[].payload", "g4/body:definition.parts[].payload"], text: "<WORKSPACE>", value: made(1) },
+  ]);
   const [, , notebook, library] = sent;
   assert.equal(library.body.folderId, undefined);
   assert.deepEqual([notebook.body.folderId, notebook.body.description], [made(2), "Notes"]);
@@ -120,7 +138,7 @@ test("a value read back from what the run creates is covered by the one confirma
 test("a read back that fails sends nothing that waits for it", async (t) => {
   const { calls, path, run } = await readBack(t, () => json({ errorCode: "InsufficientPrivileges", message: "Not allowed." }, 403));
   const { stops, done } = await confirmed(run, { goal: warehouseGoal, answers: warehouseAnswers(path) });
-  assert.deepEqual([stops.length, done.status, done.outcome.outcomes], [1, "failed", { g1: "completed", g2: "completed", g3: "failed", g4: "not_sent" }]);
+  assert.deepEqual([stops.length, done.status, outcomesOf(done)], [1, "failed", { g1: "completed", g2: "completed", g3: "failed", g4: "not_sent" }]);
   assert.deepEqual(calls.map(([method]) => method), ["POST", "POST", "GET"]);
 });
 
@@ -175,14 +193,14 @@ test("a file that changes after the one approval is not sent, and what was alrea
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.equal(writeRows(pending).length, 2);
   const stopped = await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.deepEqual([stopped.status, stopped.error.code, stopped.outcome.outcomes], ["stopped", "compose_refused", { g1: "completed", g2: "not_sent" }]);
+  assert.deepEqual([stopped.status, stopped.error.code, outcomesOf(stopped)], ["stopped", "compose_refused", { g1: "completed", g2: "not_sent" }]);
   assert.deepEqual(sent.map((entry) => entry.path), ["/v1/workspaces"]);
 });
 
 test("a first write that fails sends nothing else that was approved with it", async (t) => {
   const { sent, run } = await setup(t, () => { throw Object.assign(new Error("refused"), { answer: json({ errorCode: "InsufficientPrivileges", message: "Not allowed." }, 403) }); });
   const { stops, done } = await confirmed(run, { goal: { operations: ["fabric/107", "fabric/304"] }, answers: { "g1/body:displayName": value("Home"), "g2/body:displayName": value("Notes") } });
-  assert.deepEqual([stops.length, done.status, done.outcome.outcomes], [1, "failed", { g1: "failed", g2: "not_sent" }]);
+  assert.deepEqual([stops.length, done.status, outcomesOf(done)], [1, "failed", { g1: "failed", g2: "not_sent" }]);
   assert.equal(sent.length, 1);
 });
 

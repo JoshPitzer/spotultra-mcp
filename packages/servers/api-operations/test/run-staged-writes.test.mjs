@@ -40,13 +40,14 @@ test("a goal that runs once before a set is confirmed with every request of the 
   assert.deepEqual(first.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
   assert.equal(first.confirmation.set.confirmed_later, undefined);
   assert.deepEqual(targetRows(first).map((target) => [target.ref, target.name, target.id]), [["g1/path_parameters:workspaceId", "ABC", "ws-abc"]]);
-  assert.deepEqual(rowsOf(first.confirmation.filled_by_earlier_steps), [{ ref: "g2/body:targetFolderId", value: "{g1.id}", returned_by: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
+  assert.deepEqual(rowsOf(first.confirmation.filled_by_earlier_steps), [{ ref: "g2/body:targetFolderId", value: "{g1.id}", returned_by: "g1" }]);
+  assert.deepEqual(rowsOf(first.confirmation.earlier_steps), [{ step: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
   assert.match(first.confirmation.skip_failures, /^[a-f0-9]{64}$/u);
   assert.deepEqual([writes(invoker, "fabric/6"), writes(invoker, "fabric/3")], [[], []]);
   await assert.rejects(call({ run_id: first.run_id, continue: true }), { code: "run_not_waiting" });
   const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");
-  assert.deepEqual(rowsOf(done.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
+  assert.deepEqual(rowsOf(done.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: ["g2/body:targetFolderId"], value: "f-new" }] }]);
   assert.equal(writes(invoker, "fabric/6").length, 1);
   assert.deepEqual(writes(invoker, "fabric/3").map((entry) => [entry.values["body:targetFolderId"], entry.values["body:items"]]), [["f-new", ["it-1", "it-2"]], ["f-new", ["it-4"]]]);
   assert.deepEqual(done.counts.records, { completed: 2 });
@@ -83,7 +84,7 @@ test("a set that repeats per record takes the one-time step's value for every re
   const one = await start(goal(["fabric/6", "fabric/7"]), archiveEach);
   const stopped = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
   assert.equal(stopped.status, "failed");
-  assert.deepEqual(rowsOf(stopped.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
+  assert.deepEqual(rowsOf(stopped.once), [{ step: "g1", outcome: "completed", http_status: 200, returned: [{ for: ["g2/body:targetFolderId"], value: "f-new" }] }]);
   assert.deepEqual(itemRows(stopped).map((item) => [item.item, item.outcome]), [["Sales", "completed"], ["Costs", "failed"], ["Margins", "not_sent"]]);
   assert.deepEqual([stopped.not_completed, stopped.not_completed_count], [undefined, 2]);
   assert.deepEqual((await call({ run_id: one.run_id, read: { not_completed: true } })).not_completed.map((entry) => [entry.item, entry.state]), [["Costs", "failed"], ["Margins", "not_sent"]]);
@@ -167,8 +168,8 @@ test("a lookup with no match after a write stops with candidates, and the person
   const asked = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(asked.status, "needs_answer");
   assert.equal(asked.error.code, "no_match");
-  assert.deepEqual(asked.outcome.outcomes, { g1: "completed", g2: "not_started" });
-  assert.deepEqual(asked.outcome.returned, [{ step: "g1", for: "g2/path_parameters:deploymentPipelineId", value: "p-new" }]);
+  assert.deepEqual(rowsOf(asked.steps).map((row) => [row.step, row.outcome]), [["g1", "completed"], ["g2", "not_started"]]);
+  assert.deepEqual(asked.outcome.returned, [{ step: "g1", for: ["g2/path_parameters:deploymentPipelineId"], value: "p-new" }]);
   assert.equal(asked.between_stages, undefined);
   const [question] = runQuestions(asked);
   assert.equal(question.ref, "g2/path_parameters:stageId");
