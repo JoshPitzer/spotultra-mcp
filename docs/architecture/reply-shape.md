@@ -62,7 +62,7 @@ The rules below take precedence over the reference. The reference still breaks t
 - `sources` is a column whenever any row has sources. In the full reply only 5 of 17 rows have it, so it belongs in a keyed table (rule 3).
 - `values_not_used` entries and `deprecated_matches` carry `says` text (rule 4).
 - The gateway envelope repeats `operation_search` in both `kind` and `tool`, and restates `server_id` (rules 1 and 5).
-- Its key names are literals in `compact.ts` and `search.ts`, except `retired`, `filters`, `offset` and `next_offset` (see the last line).
+- Some key names are still literals: those that `search.ts` writes, except the one of an operation's note, and in `compact.ts` the `columns` and `rows` of a table and the `operations` of `deprecated_matches` (see the last line).
 
 ## Rules
 
@@ -135,4 +135,4 @@ Before adding or changing a reply kind, check its keys against this table and re
 - **Refining:** a change that grows a reply must say which rule the added bytes serve. Growth from repeated or explanatory text is a regression.
 - **Measuring:** measure the reply as the agent receives it, in characters, including anything the gateway adds. Use a fixed request recorded with the change. For `operation_search` that is the list-workspaces request above. Record the size with the change.
 
-Texts, key names and codes in replies come from each package's config. The reference does not yet do this for its key names (see "Where the reference falls short").
+Texts, key names and codes in replies come from each package's config. The reference does not yet do this for all of its key names (see "Where the reference falls short").
