@@ -1,5 +1,5 @@
 import { runsConfig } from "./config.js";
-import { sourcesConfig, type ListScope, type PagingMode } from "@spotultra/server-core";
+import { executionConfig, sourcesConfig, type ListScope, type PagingMode } from "@spotultra/server-core";
 
 const { vocabularies } = sourcesConfig.shape;
 
@@ -8,3 +8,8 @@ export const listScopes = Object.freeze(Object.fromEntries(vocabularies.scope.ma
 
 const { statuses } = runsConfig.codes;
 export const ended: readonly string[] = [statuses.completed, statuses.failed, statuses.stopped];
+
+const invoked = executionConfig.invoke.statuses;
+export const passable: readonly string[] = [invoked.failed, invoked.refused];
+export const failing: readonly string[] = [invoked.failed, invoked.refused];
+export const ending: readonly string[] = [invoked.accepted];

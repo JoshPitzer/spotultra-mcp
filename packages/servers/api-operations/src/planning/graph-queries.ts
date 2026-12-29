@@ -1,5 +1,9 @@
 import { roles } from "./codes.js";
-import type { PlanStep } from "./types.js";
+import type { PlanSet, PlanStep } from "./types.js";
+
+export function outerScopes(set: Pick<PlanSet, "ancestors" | "outer">): readonly string[] {
+  return set.ancestors ?? (set.outer ? [set.outer] : []);
+}
 
 export function readPrerequisites(steps: readonly PlanStep[], roots: readonly string[]): ReadonlySet<string> {
   const byKey = new Map(steps.map((step) => [step.key, step]));

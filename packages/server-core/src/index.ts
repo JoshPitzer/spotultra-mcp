@@ -30,7 +30,7 @@ export { shared } from "./shared/config.js";
 export { fieldTree, returnedFields } from "./shared/field-tree.js";
 export { digestHex, randomHex, runningDigest } from "./shared/digest.js";
 export { distance } from "./shared/distance.js";
-export { ApiOperationsError } from "./shared/errors.js";
+export { ApiOperationsError, refuse } from "./shared/errors.js";
 export { validInvocationContext } from "./shared/identity.js";
 export { interleave } from "./shared/interleave.js";
 export { canonicalJson, isObject, rowsOf, sameJson, type JsonObject, type JsonValue } from "./shared/json.js";

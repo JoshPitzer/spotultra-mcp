@@ -20,9 +20,13 @@ export interface ObservedCondition {
   readonly fragments: boolean;
 }
 
+function presentTexts(records: readonly unknown[], source: IdentitySource, member: string): string[] {
+  return records.flatMap((record) => memberValues(record, source[KEYS.records], member)).filter((value) => value !== undefined && value !== null).map(String);
+}
+
 export function observedConditions(step: PlanStep, source: IdentitySource, read: ListRead, where: readonly SetCondition[]): readonly ObservedCondition[] {
   return where.filter((condition) => condition.value !== undefined || fragmentSays(condition) !== undefined).map((condition) => {
-    const values = [...new Set(read.records.flatMap((record) => memberValues(record, source[KEYS.records], condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+    const values = [...new Set(presentTexts(read.records, source, condition.member))];
     const member = shortMember(source[KEYS.records], condition.member);
     const plain = typeof condition.value === "string" && condition.compare === compareModes.value && condition.tests === undefined ? normalized(condition.value) : "";
     const holding = plain.length ? values.filter((value) => normalized(value).includes(plain)) : [];
@@ -57,8 +61,7 @@ export function* unmatchedConditions(source: IdentitySource, read: ListRead, whe
       const local = (entry: SetCondition): boolean => entry !== condition && entry.resource_step === undefined && !(entry.alternatives?.of ?? []).some((alternative) => alternative.resource_step !== undefined);
       const others = excluded ? where.filter(local) : [];
       const meeting = excluded ? read.records.filter((record) => satisfies(record, source[KEYS.records], others, new Map())) : [];
-      const valuesOf = (records: readonly unknown[]): string[] => records.flatMap((record) => memberValues(record, source[KEYS.records], condition.member)).filter((value) => value !== undefined && value !== null).map(String);
-      const values = excluded ? [...new Set([...valuesOf(meeting), ...valuesOf(read.records)])] : [];
+      const values = excluded ? [...new Set([...presentTexts(meeting, source, condition.member), ...presentTexts(read.records, source, condition.member)])] : [];
       yield { collection: source[KEYS.collection], member, ...group, excluded, otherConditions: where.length > 1, meeting: meeting.length, values };
     }
   }

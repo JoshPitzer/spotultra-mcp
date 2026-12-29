@@ -1,9 +1,9 @@
 import { RunLifecycle } from "./lifecycle.js";
 import { RunStateOwner } from "./state.js";
-import { choiceItem, stepSourceKey, listedIn, planStep, poolMembers } from "./run-facts.js";
+import { choiceItem, stepSourceKey, listedIn, planStep, poolMembers, readOnly } from "./run-facts.js";
 import { bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
-import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, type InvocationContext, type Sleep } from "@spotultra/server-core";
+import { RunStop, Cancelled } from "./run-errors.js";
+import { KEYS, refuse, type InvocationContext, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
@@ -18,14 +18,13 @@ import { RunItems } from "./execution-items.js";
 import { RunDispatch } from "./execution-dispatch.js";
 import { RunBatches } from "./execution-batches.js";
 import { RunTransport } from "./execution-transport.js";
-import { executionGoals, executionStagedScopes, executionFileSet } from "./execution-facts.js";
+import { executionStagedScopes, executionFileSet } from "./execution-facts.js";
 import { executionInterrupted } from "./execution-interruption.js";
 import { RunRecovery } from "./execution-recovery.js";
 import type { Restored } from "./recovery-contracts.js";
 
 const { codes } = runsConfig;
 const tokenKinds = codes.token_kinds;
-const effects = catalogConfig.effects;
 
 export { type Restored } from "./recovery-contracts.js";
 
@@ -93,7 +92,7 @@ export class Execution {
         return;
       }
       if (this.run.items === undefined) this.progress.setItems(await this.items.buildItems());
-      if (executionGoals(this.run).some((goal) => goal.effect === effects.write) && (this.run.plan.set !== undefined || this.run.items!.some((item) => item.batch !== undefined))) {
+      if (!readOnly(this.run) && (this.run.plan.set !== undefined || this.run.items!.some((item) => item.batch !== undefined))) {
         await this.batches.walkRecords(this.progress.items()!);
       } else await this.batches.walk();
     } catch (thrown) {

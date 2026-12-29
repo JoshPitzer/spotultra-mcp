@@ -3,9 +3,8 @@ import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswer
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { choiceItem, choiceScope, inputOf, listedIn, lookupStepFor, planStep, poolMembers } from "./run-facts.js";
-import { ApiOperationsError, KEYS, interleave, isAnyOfLookup, isLoaded, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, interleave, isAnyOfLookup, isLoaded, isObject, refuse, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { Confirmation, RunState } from "./types.js";
 import { chosenIn } from "./tokens.js";

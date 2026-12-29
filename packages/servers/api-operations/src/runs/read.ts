@@ -2,7 +2,7 @@ import { runReadMembers } from "../protocol/runs.js";
 import type { RunView } from "./state.js";
 import { ApiOperationsError, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { heldList, listKeys, ownListStep, runsOnce, selectionRefs } from "./run-facts.js";
+import { heldList, listKeys, ownListStep, recordOrigin, runsOnce, selectionRefs } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import { bytePage, itemView, json, origin, pageBytes, pendingItem, repeatedSteps, reviewedRecordRequest, reviewedRequest, setTargets, unfinished, writeRequest } from "./view-common.js";
@@ -18,7 +18,7 @@ function page(read: JsonObject): { offset: number; limit: number } {
 }
 
 function foreign(run: RunView, records: readonly unknown[], offset: number): JsonObject {
-  const found = records.map((record, index) => ({ index: offset + index, held: record !== null && typeof record === "object" ? run.origins.get(record) : undefined })).filter((entry) => entry.held !== undefined);
+  const found = records.map((record, index) => ({ index: offset + index, held: recordOrigin(run, record) })).filter((entry) => entry.held !== undefined);
   return found.length ? { in_kind_only: found.map((entry) => ({ index: entry.index, found_through: entry.held!.operation, record: json(entry.held!.record) })) } : {};
 }
 

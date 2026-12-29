@@ -1,5 +1,5 @@
 export { buildPlan } from "./build.js";
-export { goalsBefore, readPrerequisites } from "./graph-queries.js";
+export { goalsBefore, outerScopes, readPrerequisites } from "./graph-queries.js";
 export { bindings, readerKinds, roles, states, valueKinds } from "./codes.js";
 export { parsePlanRequest, requestAnswers, statedAnswers } from "./request.js";
 export { listLabel, matchNames, noListFits, selectSpec } from "./identity-inputs.js";

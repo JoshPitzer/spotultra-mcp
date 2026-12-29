@@ -5,16 +5,16 @@ import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArra
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
-import { memberValue, recordName, sendsDerived } from "./match.js";
+import { memberValue, recordName, sendsDerived, sentIdentity } from "./match.js";
 import { convertedSays } from "./record-explanation.js";
-import type { OuterRecord, PendingValue, PendingWrite, RecordOrigin, ReviewedWrite, StepResult } from "./types.js";
+import type { OuterRecord, PendingValue, PendingWrite, RecordOrigin, ReviewedWrite, Selection, StepResult } from "./types.js";
 import { assemble, FileReference, ownViolations, placed, splitFiles, type MemberValue } from "./values.js";
 import { joinParts, joinedKinds } from "./joined-parts.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { handedScalar, type RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
-import { executionInput, executionHeld, executionGoals, executionAccepted } from "./execution-facts.js";
-import { executionViolationsSay } from "./execution-failures.js";
+import { executionInput, executionHeld, executionGoals, executionAccepted, executionRequirements } from "./execution-facts.js";
+import { executionForRecord, executionViolationsSay } from "./execution-failures.js";
 
 const { codes, limits, texts } = runsConfig;
 const { addresses } = shared;
@@ -128,13 +128,17 @@ export class RunInputs {
     return memberValue(record, records, member);
   }
 
+  sentIdentity(record: unknown, source: IdentitySource, ref: string): JsonValue | undefined {
+    return sentIdentity(source, (member) => this.bound(record, source[KEYS.records], member, ref));
+  }
+
   resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItemView, values?: KnownValues): Resolved {
     return this.evaluateBinding(input, binding, item, knownEvaluation(values));
   }
 
   private evaluateBinding(input: PlanInput, binding: Binding | undefined, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
     if (binding === undefined) return undefined;
-    const batch = item?.batches?.get(input.ref) ?? item?.batches?.get(sourceRef(this.run, input.ref));
+    const batch = this.batchOf(item, input.ref);
     if (batch !== undefined) return batch.identities;
     switch (binding.kind) {
       case bindings.value: return binding.value;
@@ -178,7 +182,7 @@ export class RunInputs {
           const value = this.bound(owner.record, set.source[KEYS.records], binding.member, input.ref);
           return this.wholeList(input) && !Array.isArray(value) ? [value] : value;
         }
-        const batch = item?.batches?.get(binding.set) ?? item?.batches?.get(sourceRef(this.run, binding.set));
+        const batch = this.batchOf(item, binding.set);
         const records = batch?.records ?? (item?.batch_for !== undefined && sourceRef(this.run, item.batch_for) === sourceRef(this.run, binding.set) ? item.batch?.records : undefined);
         if (records !== undefined) {
           return this.placed(input, records.map((record) => this.bound(record, set.source![KEYS.records], binding.member, input.ref)));
@@ -218,13 +222,17 @@ export class RunInputs {
     return values[0];
   }
 
+  private batchOf(item: RunItemView | undefined, ref: string): Selection | undefined {
+    return item?.batches?.get(ref) ?? item?.batches?.get(sourceRef(this.run, ref));
+  }
+
   private ancestor(item: RunItemView | undefined, ref: string): OuterRecord | undefined {
     for (let owner = item?.outer; owner; owner = owner.outer) if (sourceRef(this.run, owner.ref) === sourceRef(this.run, ref)) return owner;
     return undefined;
   }
 
   anchorRecords(anchorRef: string, item?: RunItemView): { readonly records: readonly unknown[]; readonly many: boolean } | undefined {
-    const batch = item?.batches?.get(anchorRef) ?? item?.batches?.get(sourceRef(this.run, anchorRef));
+    const batch = this.batchOf(item, anchorRef);
     if (batch !== undefined) return { records: batch.records, many: true };
     const anchor = executionInput(this.run, anchorRef);
     const binding = anchor?.binding;
@@ -273,8 +281,7 @@ export class RunInputs {
       return record === undefined || step?.source === undefined ? undefined : this.bound(record, step.source[KEYS.records], recordMember, anchorRef);
     });
     const stepKey = binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step : anchorRef;
-    const declared = anchor === undefined ? undefined : this.catalog.memberDocument(anchor)?.[KEYS.source];
-    const source = planStep(this.run, stepKey)?.source ?? (isIdentitySource(declared) ? declared : undefined);
+    const source = this.catalog.selectSource(anchor, stepKey);
     if (source === undefined) return undefined;
     if (found === undefined) return anchor !== undefined && statesIdentity(source, recordMember) ? this.evaluateBinding(anchor, binding, item, evaluation) : undefined;
     const values = found.records.map((record) => this.bound(record, source[KEYS.records], recordMember, anchorRef));
@@ -367,7 +374,7 @@ export class RunInputs {
         if (violations.length > 0 && own.length === 0) continue;
         for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
         for (const write of pending) this.progress.forgetResult(write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item), write.step);
-        throw new RunStop(stops.compose_refused, interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", executionViolationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
+        throw new RunStop(stops.compose_refused, interleave(texts.later_write_refused, [goal.operation, first.operation, executionForRecord(item.name), executionViolationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
       }
     }
   }
@@ -448,7 +455,7 @@ export class RunInputs {
       const source = this.catalog.memberDocument(input)?.[KEYS.source];
       if (rules === undefined || !isIdentitySource(source)) continue;
       const records = this.anchorRecords(input.ref, item)?.records ?? [];
-      for (const [taken, requirement] of [...(rules[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
+      for (const [taken, requirement] of executionRequirements(rules)) {
         const refused = records.filter((record) => !executionAccepted(record, source[KEYS.records], requirement, taken));
         if (refused.length) throw new RunStop(stops.element_requirement, interleave(taken ? texts.element_requirement : texts.record_not_taken, [shortMember(source[KEYS.records], requirement[KEYS.member]), JSON.stringify(requirement[KEYS.values]), refused.map((record) => recordName(record, source)).join(texts.list_separator), rules[KEYS.reason]]), undefined, undefined, { operation: goal.operation, input: input.ref, basis: rules[KEYS.basis] });
       }

@@ -4,7 +4,7 @@ import { kinComplete, memberValues } from "./match.js";
 import { KEYS, executionConfig, interleave, isObject, jsonBytes, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { excludesValues, table, testReadings, type PlanSet, type SetCondition } from "../planning/execution-contract.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
+import { recordOrigin, selectionRefs, sourceRef, runsOnce, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import type { PendingWrite, RecordRun, Returned, ReviewedWrite, ListRead, Selection, StepResult } from "./types.js";
@@ -56,7 +56,7 @@ function itemTarget(targets: Targets, item: RunItemView): JsonObject {
 }
 
 export function origin(run: RunView, record: unknown): string | undefined {
-  return record !== null && typeof record === "object" ? run.origins.get(record)?.operation : undefined;
+  return recordOrigin(run, record)?.operation;
 }
 
 export function returnedEntry(entry: Returned): JsonObject {

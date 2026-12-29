@@ -1,4 +1,4 @@
-import { ApiOperationsError, KEYS, catalogConfig, enumChoicesView, enumRefs, executionConfig, interleave, isLoaded, isObject, lifecycleConfig, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, catalogConfig, enumChoicesView, enumRefs, executionConfig, interleave, isLoaded, isObject, lifecycleConfig, refuse, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -22,10 +22,6 @@ const { statuses } = sourcesConfig;
 async function deprecatedEnumValues(runtime: ApiOperationsRuntime, contract: unknown): Promise<JsonObject> {
   const shown = await Promise.all(enumRefs(contract).map(async (ref) => [String(ref), enumChoicesView(await runtime.planning.enumChoices(ref)).deprecated_values] as const));
   return Object.fromEntries(shown.filter((entry): entry is readonly [string, JsonValue] => entry[1] !== undefined));
-}
-
-function refuse(error: { readonly code: string; readonly message: string }): never {
-  throw new ApiOperationsError(error.code, error.message);
 }
 
 function entry(runtime: ApiOperationsRuntime, request: JsonObject): CatalogEntry {

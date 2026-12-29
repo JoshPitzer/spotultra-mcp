@@ -12,7 +12,7 @@ import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputPlanner } from "./build-inputs.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { readPrerequisites, goalsBefore } from "./graph-queries.js";
+import { outerScopes, readPrerequisites, goalsBefore } from "./graph-queries.js";
 import { longestText } from "./input-forms.js";
 import { namedForm, omittedInputs, refusedInputs } from "./unanswered-inputs.js";
 import { ref } from "./references.js";
@@ -72,8 +72,7 @@ export class PlanResultBuilder {
     });
     const stagedReads = readPrerequisites(steps, sets.flatMap((set) => {
       if (!set.after?.length) return [];
-      const ancestors = set.ancestors ?? (set.outer ? [set.outer] : []);
-      return [set.source_ref ?? set.ref, ...ancestors, ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
+      return [set.source_ref ?? set.ref, ...outerScopes(set), ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
     }));
     for (const step of steps) {
       if (goals.has(step.key)) continue;

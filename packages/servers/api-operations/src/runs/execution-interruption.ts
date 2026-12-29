@@ -5,6 +5,7 @@ import { runsConfig } from "./config.js";
 const { limits, members, texts } = runsConfig;
 const errorMembers = members.error;
 const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
+export const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 
 export function executionInterrupted(signal: AbortSignal): RunStop {
   return signal.reason instanceof Cancelled ? new RunStop(limits.cancelled_reason, texts.cancelled) : new RunStop(limits.paused_reason, texts.budget_pause);

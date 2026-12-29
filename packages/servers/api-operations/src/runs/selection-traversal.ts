@@ -3,28 +3,27 @@ import { bindings, conditionLeaves, conditionMembers, absentOnly, type PlanStep,
 import type { SelectionTraversalCapability, RunSelectionState } from "./state.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunInputs } from "./execution-inputs.js";
-import type { RunLists } from "./execution-lists.js";
+import { unitedRead, type RunLists } from "./execution-lists.js";
 import type { RunSelectionLookup } from "./selection-lookup.js";
 import type { GoneParent, NestedSelectionProgress, OuterRecord, ChildMatchProgress, RecordConditionProgress, Excluded, ListRead, Selection } from "./types.js";
 import { traverseNestedSelection, traverseChildSelection, traverseRecordTargets, type NestedContext, type KnownForRecord } from "./selection-relations.js";
 import type { Matching } from "./selection-evidence.js";
 import { executionInput, executionFailedRecord, executionTracksRecordSelection } from "./execution-facts.js";
+import { pausing } from "./execution-interruption.js";
+import { statedCode } from "./execution-failures.js";
 import { sourceRef, planStep, recordDependent, resultItem, goneBefore, markGone } from "./run-facts.js";
-import { lookupCandidates, recordName, recordIdentity, recordShow, sentIdentity } from "./match.js";
+import { lookupCandidates, recordName, recordIdentity, recordShow } from "./match.js";
 import { evaluateChildren } from "./child-selection.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
 import { listScopes } from "./codes.js";
-import { incompleteSelectionRead, unreturnedSelectionMembers } from "./selection-questions.js";
-import { membersNotReturnedExplanation, ambiguousConditionExplanation, goneParentExplanation, unreadableChildExplanation, nestedItemName, childCountExplanation } from "./selection-explanation.js";
+import { incompleteSelectionRead, membersNotReturned, unreturnedSelectionMembers } from "./selection-questions.js";
+import { ambiguousConditionExplanation, goneParentExplanation, unreadableChildExplanation, nestedItemName, childCountExplanation } from "./selection-explanation.js";
 
-const { codes, limits, members } = runsConfig;
+const { codes, limits } = runsConfig;
 const stops = codes.stop_reasons;
-const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
-const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
-const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 
 interface TraversalActions {
   readonly matching: (step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[], scope?: number, context?: NestedContext) => Promise<Matching>;
@@ -35,7 +34,7 @@ interface TraversalActions {
 }
 
 export class RunSelectionTraversal {
-  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: SelectionTraversalCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "bound">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "readEntries" | "recordValues" | "narrowing" | "constraints">, private readonly actions: TraversalActions) {}
+  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: SelectionTraversalCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "sentIdentity">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "readEntries" | "recordValues" | "narrowing" | "constraints">, private readonly actions: TraversalActions) {}
 
   async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
     const step = planStep(this.run, sourceRef(this.run, inner));
@@ -69,8 +68,7 @@ export class RunSelectionTraversal {
         for (const match of matched.records) { found.records.push(match); owners.push(owner); }
       },
     });
-    const kin = reads.flatMap((read) => read.in_kind ?? []);
-    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
+    const all: ListRead = { ...unitedRead(reads), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
     const excluded = new Map<string, Excluded & { names: string[] }>();
     for (const entry of found.excluded) {
       const key = canonicalJson([entry.member, entry.values, entry.taken, entry.reason]);
@@ -107,7 +105,7 @@ export class RunSelectionTraversal {
           throw error;
         }
         if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(context.name, resource, matches));
-        context.conditionValues.set(step.key, matches.length ? sentIdentity(resource, (member) => this.inputs.bound(matches[0], resource[KEYS.records], member, step.key)) ?? null : undefined);
+        context.conditionValues.set(step.key, matches.length ? this.inputs.sentIdentity(matches[0], resource, step.key) ?? null : undefined);
       }
     }
     return true;
@@ -126,10 +124,10 @@ export class RunSelectionTraversal {
     const { name, id } = parent;
     const outcome = error instanceof RunStop ? error.outcome : undefined;
     if (outcome === undefined || outcome.status !== invoked.failed || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
-    const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
+    const code = statedCode(outcome.error);
     if (goneBefore(this.run, parent, list)) return true;
     markGone(this.run, parent, list);
-    this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
+    this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(code === undefined ? {} : { error_code: code }) });
     this.run.notes.push(goneParentExplanation(name, list, outcome.http_status));
     return true;
   }
@@ -181,7 +179,7 @@ export class RunSelectionTraversal {
     const lacking = unreturnedSelectionMembers({ records: seen, complete: true, first_page_only: false, pages: 0 }, list[KEYS.records], conditionLeaves(child.where).filter((entry) => !absentOnly(entry)).flatMap(conditionMembers));
     const before = this.run.childReads.get(step.key);
     this.run.childReads.set(step.key, { records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
-    if (lacking.length) throw this.notReturned(collection, list[KEYS.records], lacking, seen.length);
+    if (lacking.length) throw membersNotReturned(collection, list[KEYS.records], lacking, seen.length);
     progress.reported = true;
     return { kept, undecided: progress.undecided };
   }
@@ -210,10 +208,5 @@ export class RunSelectionTraversal {
   private heldRead(holder: string, context: NestedContext): ListRead {
     const records = resultItem(this.run, context, holder)?.steps.get(holder)?.held ?? [];
     return { records, complete: true, first_page_only: false, pages: 0 };
-  }
-
-  private notReturned(collection: string, records: string, members: readonly string[], read: number, rest = ""): RunStop {
-    const { names, detail } = membersNotReturnedExplanation(collection, records, members, read, rest);
-    return new RunStop(stops.member_not_returned, detail, undefined, undefined, { list: collection, members_not_returned: names, records_read: read });
   }
 }

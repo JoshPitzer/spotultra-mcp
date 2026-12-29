@@ -36,7 +36,7 @@ function onceView(run: RunView): JsonObject {
 }
 
 function readAs(run: RunView): JsonObject {
-  const set = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : setReadAs(run);
+  const set = readOnly(run) ? setReadAs(run) : [];
   return conditionsView([...ownReadAs(run), ...set]);
 }
 

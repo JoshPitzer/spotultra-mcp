@@ -1,7 +1,8 @@
 import { itemReference, states, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, DispatchCapability, StageProgress } from "./state.js";
-import { appliesToItem, resultItem, runsOnce } from "./run-facts.js";
+import { ending, failing, passable } from "./codes.js";
+import { appliesToItem, resultItem, runItems, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -22,7 +23,7 @@ import { RunOwnLists } from "./execution-own-lists.js";
 import { RunReadStep } from "./execution-read-step.js";
 import { RunWriteStep } from "./execution-write-step.js";
 import { RunStepResults, TraversalOutcome, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
-import { executionStepSays } from "./execution-failures.js";
+import { executionStepName, executionStepSays } from "./execution-failures.js";
 
 const { codes, texts } = runsConfig;
 const statuses = codes.statuses;
@@ -31,8 +32,6 @@ const stops = codes.stop_reasons;
 const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const passable: readonly string[] = [invoked.failed, invoked.refused];
-const ending: readonly string[] = [invoked.accepted];
 
 export class RunDispatch {
   private readonly trackedReads: RunTrackedReads;
@@ -177,7 +176,7 @@ export class RunDispatch {
       this.deps.invoker.release(write.composed);
       this.review.forgetConfirmed(key);
     }
-    for (const other of item === undefined ? [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []] : [item]) for (const result of this.progress.item(other).steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = note; }
+    for (const other of item === undefined ? runItems(this.run) : [item]) for (const result of this.progress.item(other).steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = note; }
   }
 
   private halt(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): void {
@@ -186,9 +185,8 @@ export class RunDispatch {
       this.lifecycle.stop({ reason: outcome.status, detail: goal.key });
       return;
     }
-    this.lifecycle.status(outcome.status === invoked.failed || outcome.status === invoked.refused ? statuses.failed : statuses.stopped);
-    const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
-    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(where, goal.operation, outcome) });
+    this.lifecycle.status(failing.includes(outcome.status) ? statuses.failed : statuses.stopped);
+    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(executionStepName(goal.key, item.name), goal.operation, outcome) });
     this.release(texts.not_sent);
   }
 }

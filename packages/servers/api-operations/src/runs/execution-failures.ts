@@ -28,12 +28,29 @@ export function executionViolationsSay(error: Readonly<Record<string, unknown>>)
   }).join(texts.sentence_separator);
 }
 
+export function shownCode(error: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  const errorCode = error?.[errorMembers.error_code];
+  const plainCode = error?.[errorMembers.code];
+  return typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : undefined;
+}
+
+export function statedCode(error: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  const code = error?.[errorMembers.error_code] ?? error?.[errorMembers.code];
+  return typeof code === "string" ? code : undefined;
+}
+
+export function executionStepName(step: string, record: string): string {
+  return record.length ? interleave(texts.step_item, [step, record]) : step;
+}
+
+export function executionForRecord(record: string): string {
+  return record.length ? interleave(texts.compose_for_record, [record]) : "";
+}
+
 function executionAnswer(operation: string, outcome: InvocationOutcome, error: Readonly<Record<string, unknown>>): { readonly facts: JsonObject; readonly http: string; readonly code: string; readonly message: string } {
   const stated = error[errorMembers.http_status];
-  const errorCode = error[errorMembers.error_code];
-  const plainCode = error[errorMembers.code];
   const httpStatus = typeof stated === "number" ? stated : outcome.http_status;
-  const code = typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : undefined;
+  const code = shownCode(error);
   const said = [error[errorMembers.error_message], error[errorMembers.reason], error[errorMembers.message]].find((value): value is string => typeof value === "string" && value.length > 0);
   return {
     facts: { operation, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), ...(code === undefined ? {} : { error_code: code }), ...(said === undefined ? {} : { message: said }) },

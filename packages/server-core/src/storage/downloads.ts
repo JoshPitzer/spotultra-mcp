@@ -3,10 +3,10 @@ import { mkdir, open, readFile, rename, unlink, type FileHandle } from "node:fs/
 import { join } from "node:path";
 import type { DownloadedFile, DownloadRequest, OperationDownloadWriter } from "../ports/index.js";
 import { randomHex, runningDigest } from "../shared/digest.js";
-import { ApiOperationsError } from "../shared/errors.js";
+import { ApiOperationsError, refuse } from "../shared/errors.js";
 import { storageConfig } from "./config.js";
 import { fittedName, isSafeSegment, safeFilename } from "./filename.js";
-import { exists, refuse } from "./files.js";
+import { exists } from "./files.js";
 
 const { downloads, errors } = storageConfig;
 const exclusive = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;

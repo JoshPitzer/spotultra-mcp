@@ -1,11 +1,12 @@
 import { shareIdentityIndex } from "./identity-index.js";
 import type { JsonObject } from "@spotultra/server-core";
+import type { PlanStep } from "../planning/execution-contract.js";
 import type { RunState, RunItem, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, StateView, RunItemView, RunView } from "./types.js";
 
 export type { StateView, RunItemView, RunView } from "./types.js";
 
 export type ProgressItem = Omit<RunItemView, "steps"> & Pick<RunItem, "steps">;
-export type SelectionItem = Omit<RunItemView, "selections" | "lookups"> & Pick<RunItem, "selections" | "lookups">;
+type SelectionItem = Omit<RunItemView, "selections" | "lookups"> & Pick<RunItem, "selections" | "lookups">;
 type StageProgressKeys = "phase" | "cursor" | "onceDone" | "nextWriteAt" | "batchEnd" | "totalBytes" | "inventory" | "progress";
 export type StageProgress<T extends ReviewedStage> = Omit<StateView<T>, StageProgressKeys> & Pick<T, Extract<keyof T, StageProgressKeys>>;
 type OwnedFields<K extends keyof RunState> = {
@@ -38,9 +39,11 @@ export class RunSelectionState {
   constructor(private readonly run: RunCapability<"plan", "selections" | "picks">) {}
 
   selectedAt(ref: string, item?: RunItemView): Selection | undefined {
-    const step = this.run.plan.steps.find((candidate) => candidate.key === ref);
-    const selections = step?.repeat !== undefined && item !== undefined ? this.item(item)!.selections ??= new Map() : this.run.selections;
-    return selections.get(ref);
+    return this.selectionsFor(this.run.plan.steps.find((candidate) => candidate.key === ref), item).get(ref);
+  }
+
+  selectionsFor(step: PlanStep | undefined, item?: RunItemView): Map<string, Selection> {
+    return step?.repeat !== undefined && item !== undefined ? this.item(item)!.selections ??= new Map() : this.run.selections;
   }
 
   remember(ref: string, selection: Selection): void { this.run.selections.set(ref, selection); }

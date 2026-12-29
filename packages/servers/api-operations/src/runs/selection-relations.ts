@@ -1,7 +1,7 @@
-import { KEYS, canonicalJson, executionConfig, interleave, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, interleave, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { type Plan, type PlanStep, type SetCondition, normalized } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import { executionWorkBudget } from "./execution-interruption.js";
+import { executionWorkBudget, pausing } from "./execution-interruption.js";
 import { RunStop } from "./run-errors.js";
 import type { Fits, GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
 import { lookupCandidates, memberValues, recordIdentity, recordName, sentRecordIdentity, type Narrowing } from "./match.js";
@@ -9,12 +9,10 @@ import type { RunLists } from "./execution-lists.js";
 import type { Matching } from "./selection-evidence.js";
 import type { MemberValue } from "./values.js";
 import type { KnownValues } from "./execution-inputs.js";
-import { ambiguousConditionExplanation } from "./selection-explanation.js";
+import { ambiguousConditionExplanation, nestedItemName } from "./selection-explanation.js";
 
-const { codes, limits, texts } = runsConfig;
+const { codes, texts } = runsConfig;
 const stops = codes.stop_reasons;
-const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
-const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 
 export interface NestedContext extends RunItem {
   readonly outer: OuterRecord;
@@ -42,7 +40,7 @@ export async function traverseNestedSelection(inner: string, outer: string, step
     const record = selected.records[index];
     const parent = selected.owners?.[index];
     const name = selected.names[index] ?? "";
-    const owner: OuterRecord = { ref: outer, record, identity: selected.identities[index]!, name: parent ? interleave(texts.nested_item, [name, parent.name]) : name, ...(parent ? { outer: parent } : {}) };
+    const owner: OuterRecord = { ref: outer, record, identity: selected.identities[index]!, name: parent ? nestedItemName(name, parent.name) : name, ...(parent ? { outer: parent } : {}) };
     const context: NestedContext = { index, name: owner.name, setRef: inner, outer: owner, steps: new Map(), conditionValues: new Map(), unverified: progress.unverified };
     if (actions.missed(step, context) || !await actions.resolveConditions(inner, context)) continue;
     let read: ListRead;

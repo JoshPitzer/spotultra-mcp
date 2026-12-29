@@ -1,6 +1,7 @@
 import type { RunView, RunItemView, RunCapability } from "./state.js";
 import { executionConfig, type JsonObject } from "@spotultra/server-core";
 import { roles } from "../planning/execution-contract.js";
+import { ending } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import type { RecordProgressSnapshot, RecordProgressTracker } from "./types.js";
@@ -9,7 +10,6 @@ const { codes, limits } = runsConfig;
 const statuses = codes.statuses;
 const stepOutcomes = codes.outcomes;
 const invoked = executionConfig.invoke.statuses;
-const ending: readonly string[] = [invoked.accepted];
 
 export function outcomeOf(run: Pick<RunView, "status" | "in_flight">, item: RunItemView | undefined, step: string): string {
   if (item !== undefined && run.in_flight?.item === item && run.in_flight.step === step) return invoked.in_progress;

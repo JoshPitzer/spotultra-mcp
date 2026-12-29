@@ -12,15 +12,14 @@ import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunTransport } from "./execution-transport.js";
 import { executionTracksRecordSelection } from "./execution-facts.js";
-import { executionInterrupted, executionWorkBudget } from "./execution-interruption.js";
-import { executionFailure } from "./execution-failures.js";
+import { executionWorkBudget } from "./execution-interruption.js";
+import { executionFailure, statedCode } from "./execution-failures.js";
 
-const { codes, limits, members, texts } = runsConfig;
+const { codes, limits, texts } = runsConfig;
 
 const stops = codes.stop_reasons;
 const lifecycleErrors = lifecycleConfig.errors;
 const lifecycleStops = lifecycleConfig.stopReasons;
-const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
 
 function filled(value: unknown): boolean {
@@ -81,8 +80,15 @@ export class RunLists {
     return { record: output, unsupplied };
   }
 
+  private recordKinFailure(report: KinReportBuilder, key: string, failure: KinFailure): void {
+    const { operation, input, value, status, http_status } = failure;
+    this.run.kinFailures.set(key, failure);
+    report.failures.push(failure);
+    this.run.notes.push(interleave(texts.in_kind_failed, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value), status, String(http_status ?? texts.unknown_status)]));
+  }
+
   private async kinBase(report: KinReportBuilder, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
-    if (this.signal.aborted) throw executionInterrupted(this.signal);
+    executionWorkBudget(this.signal);
     const values = assemble(combo, await this.catalog.slots(operation));
     const key = canonicalJson([operation, values]);
     const known = this.run.kinFailures.get(key);
@@ -93,22 +99,18 @@ export class RunLists {
       const outcome = error instanceof RunStop ? error.outcome : undefined;
       if (composing) {
         const failure: KinFailure = { operation, status: stops.compose_refused, ...(input === undefined ? {} : { input }), ...(value === undefined ? {} : { value: value as JsonValue }) };
-        this.run.kinFailures.set(key, failure);
-        report.failures.push(failure);
-        this.run.notes.push(interleave(texts.in_kind_failed, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value), failure.status, texts.unknown_status]));
+        this.recordKinFailure(report, key, failure);
         return undefined;
       }
       if (outcome === undefined || this.signal.aborted) throw error;
       if (outcome.status !== invoked.failed && outcome.status !== invoked.refused) throw new RunStop(outcome.status, interleave(texts.in_kind_stopped, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value)]) + (error as RunStop).detail, undefined, outcome);
-      const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
+      const code = statedCode(outcome.error);
       const failure: KinFailure = {
         operation, status: outcome.status,
         ...(input === undefined ? {} : { input }), ...(value === undefined ? {} : { value: value as JsonValue }),
-        ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { code } : {}),
+        ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(code === undefined ? {} : { code }),
       };
-      this.run.kinFailures.set(key, failure);
-      report.failures.push(failure);
-      this.run.notes.push(interleave(texts.in_kind_failed, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value), outcome.status, String(outcome.http_status ?? texts.unknown_status)]));
+      this.recordKinFailure(report, key, failure);
       return outcome.status === invoked.refused ? "refused" : undefined;
     }
   }

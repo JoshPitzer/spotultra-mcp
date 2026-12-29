@@ -1,9 +1,10 @@
 import { link, mkdir, open, readdir, readFile, rename, rm, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { randomHex } from "../shared/digest.js";
+import { refuse } from "../shared/errors.js";
 import { storageConfig } from "./config.js";
 import { isSafeSegment } from "./filename.js";
-import { exists, missing, refuse } from "./files.js";
+import { exists, missing } from "./files.js";
 
 const { errors, replace } = storageConfig;
 

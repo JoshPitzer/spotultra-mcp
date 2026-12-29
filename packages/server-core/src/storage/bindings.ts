@@ -2,9 +2,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
+import { refuse } from "../shared/errors.js";
 import { isObject } from "../shared/json.js";
 import { storageConfig } from "./config.js";
-import { missing, refuse } from "./files.js";
+import { missing } from "./files.js";
 
 type CredentialBindings = NonNullable<OperationExecutorInput["bindings"]>;
 

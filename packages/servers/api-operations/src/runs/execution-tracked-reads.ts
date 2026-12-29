@@ -4,6 +4,7 @@ import type { TrackedReadsCapability, RunProgressState, ProgressItem } from "./s
 import { planStep, resultItem } from "./run-facts.js";
 import { executionHeld } from "./execution-facts.js";
 import { runsConfig } from "./config.js";
+import type { StepResult } from "./types.js";
 import { RunStop } from "./run-errors.js";
 import { assemble, type MemberValue } from "./values.js";
 import type { RunInputs } from "./execution-inputs.js";
@@ -49,8 +50,7 @@ export class RunTrackedReads {
       if (outcome.status !== invoked.completed) return outcome;
       const value = readPath(outcome.body, addressParts(state[KEYS.member]).path.split(addresses.member_separator));
       if (state[KEYS.succeeded].some((entry) => entry === value)) {
-        const producerItem = resultItem(this.run, item, producer);
-        const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+        const result = this.produced(producer, item);
         if (result !== undefined) result.outcome = invoked.completed;
         return state[KEYS.operation] === goal.operation ? outcome : undefined;
       }
@@ -60,9 +60,13 @@ export class RunTrackedReads {
     }
   }
 
-  private async stateValues(state: JobState, producer: string, item: ProgressItem): Promise<Record<string, unknown>> {
+  private produced(producer: string, item: ProgressItem): StepResult | undefined {
     const producerItem = resultItem(this.run, item, producer);
-    const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+    return producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+  }
+
+  private async stateValues(state: JobState, producer: string, item: ProgressItem): Promise<Record<string, unknown>> {
+    const result = this.produced(producer, item);
     const sent = this.inputs.memberValues(producer, resultItem(this.run, item, producer));
     const entries: MemberValue[] = [];
     for (const binding of state[KEYS.context]) {

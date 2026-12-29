@@ -2,9 +2,11 @@ import { KEYS, interleave, isObject, type IdentitySource, type JsonValue } from 
 import { listLabel, sourceKey, type PlanStep, type Question, type SelectSpec, likelyValues } from "../planning/execution-contract.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
+import { shownCode } from "./execution-failures.js";
 import { matchQuestion, pooledQuestion, unsendableQuestion, type ServedLookup } from "./match-question.js";
 import { lookupCandidates, memberValues, recordName, sentRecordIdentity } from "./match.js";
 import { RunStop } from "./run-errors.js";
+import { membersNotReturnedExplanation } from "./selection-explanation.js";
 import type { ListRead, ProbeRead } from "./types.js";
 import type { RunTokens } from "./tokens.js";
 
@@ -41,14 +43,18 @@ export function incompleteSelectionRead(collection: string, read: ListRead): Run
   const error = stop?.page_error;
   const stated = error?.[errorMembers.http_status];
   const errorCode = error?.[errorMembers.error_code];
-  const plainCode = error?.[errorMembers.code];
   const httpStatus = typeof stated === "number" ? String(stated) : undefined;
-  const code = typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : texts.no_code;
+  const code = shownCode(error) ?? texts.no_code;
   const answer = httpStatus === undefined ? "" : interleave(texts.page_answer, [httpStatus, code, stop?.retry_after_ms === undefined ? "" : interleave(texts.retry_after, [String(stop.retry_after_ms)])]);
   return new RunStop(stops.list_incomplete, interleave(texts.list_incomplete, [collection, reason, String(read.pages), String(read.records.length)]) + answer + texts.list_incomplete_remedy, undefined, undefined, {
     list: collection, stop_reason: cause ?? null, pages_read: read.pages, records_read: read.records.length,
     ...(httpStatus === undefined ? {} : { http_status: Number(httpStatus) }), ...(errorCode === undefined ? {} : { error_code: code }), ...(stop?.retry_after_ms === undefined ? {} : { retry_after_ms: stop.retry_after_ms }), resumable: false,
   });
+}
+
+export function membersNotReturned(collection: string, records: string, members: readonly string[], read: number, rest = ""): RunStop {
+  const { names, detail } = membersNotReturnedExplanation(collection, records, members, read, rest);
+  return new RunStop(stops.member_not_returned, detail, undefined, undefined, { list: collection, members_not_returned: names, records_read: read });
 }
 
 export function unreturnedSelectionMembers(read: ListRead, records: string, members: readonly string[]): string[] {

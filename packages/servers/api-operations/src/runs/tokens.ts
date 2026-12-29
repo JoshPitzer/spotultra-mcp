@@ -81,7 +81,7 @@ export class RunTokens {
     if (token === undefined || fits !== undefined && (token.kind !== tokenKinds.record || !fits(token))) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
     if (fits !== undefined && !this.run.tokens.has(key)) {
       this.state.keep(key, token);
-      if (this.deps.disk) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
+      this.save();
     }
     return token;
   }

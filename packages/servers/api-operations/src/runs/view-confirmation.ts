@@ -5,7 +5,7 @@ import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { linkedOrigin, listedIn, poolMembers, runsOnce } from "./run-facts.js";
+import { linkedOrigin, listedIn, poolMembers, runItems, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { pendingReference } from "./sealed-request.js";
@@ -39,7 +39,7 @@ function acceptedOutside(run: RunView): JsonObject {
 }
 
 function awaitedReads(run: RunView): string[] {
-  const items = [...run.once === undefined ? [] : [run.once], ...run.items ?? []];
+  const items = runItems(run);
   return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && items.some((item) => item.steps.get(step.key)?.outcome === outcomes.awaiting_confirmation)).map((step) => step.key);
 }
 
@@ -140,9 +140,13 @@ function unnamedView(targets: Targets): JsonObject {
   return unnamed ? { unnamed: interleave(texts.unnamed_targets, [String(unnamed), String(targets.size)]) } : {};
 }
 
+function confirmedLater(run: RunView, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
+  return writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
+}
+
 function laterView(run: RunView, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
   const follows = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && !runsOnce(run, step.key));
-  return follows && writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
+  return follows ? confirmedLater(run, writes, count) : {};
 }
 
 function writesTable(run: RunView, rows: readonly JsonObject[], total: number): JsonObject {
@@ -193,7 +197,7 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
     ...startsWorkView(reviewed.filter((write) => write.accepted_only === true).map((write) => write.step)),
     ...(files.length ? { [sections.files]: files } : {}),
     set: { count, records_read: count, bytes: run.fileRun!.totalBytes,
-      ...(reviewed.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
+      ...confirmedLater(run, reviewed, count),
     },
     ...filledBy(run, steps),
     ...readAsView(run.plan.inputs),
