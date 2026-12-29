@@ -277,6 +277,13 @@ test("a list the server's definition names for a tool is returned as a table: a 
   const filled = JSON.parse(await reply({ Files: uneven })).Files;
   assert.deepEqual(filled, { Kind: "file", columns: ["Name", "Place", "Label"], rows: [["a.md", { id: 1 }, null], ["b.md", null, null], ["c.md", null, "x"], ["d.md", null, null]] });
   assert.deepEqual(filled.rows.map((row) => ({ Kind: filled.Kind, ...Object.fromEntries(filled.columns.map((column, index) => [column, row[index]]).filter(([, cell]) => cell !== null)) })), uneven);
+  const place = (id) => ({ site: { id, name: `The site numbered ${id}` } });
+  const placed = [{ Name: "a", Place: place(1) }, { Name: "b", Place: place(2) }, { Name: "c" }, { Name: "d", Place: place(1) }, { Name: "e", Place: place(1) }];
+  const pointed = JSON.parse(await reply({ Files: placed })).Files;
+  assert.deepEqual(pointed, { columns: ["Name", "Place"], keyed: { Place: { 1: place(1), 2: place(2) } }, rows: [["a", 1], ["b", 2], ["c", null], ["d", 1], ["e", 1]] });
+  assert.deepEqual(pointed.rows.map(([Name, key]) => ({ Name, ...(key === null ? {} : { Place: pointed.keyed.Place[key] }) })), placed);
+  const mixed = [{ Name: "a", Place: place(1) }, { Name: "b", Place: place(1) }, { Name: "c", Place: 1 }];
+  assert.deepEqual(JSON.parse(await reply({ Files: mixed })).Files, { columns: ["Name", "Place"], rows: [["a", place(1)], ["b", place(1)], ["c", 1]] });
   const ambiguous = [...uneven, { Name: "e.md", Kind: "file", Label: null }];
   assert.equal(await reply({ Files: ambiguous }), JSON.stringify({ Files: ambiguous }));
   const exact = '{"Files":[{"Size":12345678901234567890},{"Size":1.0}]}';

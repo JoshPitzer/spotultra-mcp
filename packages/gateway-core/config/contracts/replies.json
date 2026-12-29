@@ -27,6 +27,7 @@
   "text_type": "text",
   "table": {
     "columns": "columns",
+    "keyed": "keyed",
     "rows": "rows"
   }
 }
