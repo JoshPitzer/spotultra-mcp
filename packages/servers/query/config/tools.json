@@ -9,7 +9,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "language": { "type": "string", "description": "sql: warehouse, lakehouse or SQL endpoint. kql: KQL database. dax: semantic model." },
+          "language": { "type": "string", "description": "sql: uses T-SQL to query warehouse, lakehouse or SQL endpoint. kql: KQL database. dax: semantic model." },
           "workspace": { "type": "string", "format": "uuid", "description": "The item's workspace ID." },
           "resource": { "type": "string", "format": "uuid", "description": "The item's ID; for kql the KQL database, not its Eventhouse." },
           "query": { "type": "string", "minLength": 1, "description": "The statement, in that language." },
