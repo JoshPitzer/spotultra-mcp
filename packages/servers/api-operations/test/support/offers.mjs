@@ -25,7 +25,7 @@ function answersIn(form, entry, member, beside, { source } = {}) {
       { answer: entry.each === true || member.includes("[]") && entry.set === undefined ? { each: [{ id }] } : { id }, sends: [id] },
       ...(entry.set === undefined ? [] : [{ answer: { set: "all" }, sends: known }]),
       ...(entry.match?.length ? [{ answer: { match: { [entry.match[0]]: String(records[0]?.at(entry.match[0]) ?? "Sales") } }, sends: [id] }] : []),
-      ...(entry.from_record ?? []).map(({ set, members }) => ({ answer: { from_record: { set, member: members[0] } }, copies: members[0] })),
+      ...(entry.from_record ?? []).filter(({ set }) => set !== entry.ref).map(({ set, members }) => ({ answer: { from_record: { set, member: members[0] } }, copies: members[0] })),
     ];
   }
   const found = listed(form, member);

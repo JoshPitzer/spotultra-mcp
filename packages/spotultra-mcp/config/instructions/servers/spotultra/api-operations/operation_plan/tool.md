@@ -1,6 +1,6 @@
 Plans REST operations for `operation_run`. Planning sends nothing and keeps nothing between calls.
 
-The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values`, `written_lists` and `runnable`, and the forms `match`, `value`, `branch`, `from_record`, `set`, `returned`, `each` and `file`. Read them with `spotultra_search`:
+The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values`, `record_sources`, `written_lists` and `runnable`, and the forms `match`, `value`, `branch`, `from_record`, `set`, `returned`, `each` and `file`. Read them with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations"}`
 This page adds only what they leave out.
 

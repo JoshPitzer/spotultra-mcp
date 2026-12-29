@@ -32,14 +32,14 @@ export class PlanResultBuilder {
       return (isLoaded(loaded) ? loaded.document[KEYS.members] : []).flatMap((member) => {
         const anchorSource = member[KEYS.source];
         const anchorRef = ref(step, member[KEYS.member]);
-        if (anchorRef === key || member[KEYS.kind] !== valueKinds.identity || !isIdentitySource(anchorSource) || member[KEYS.many] !== undefined || isArrayMember(member[KEYS.member])) return [];
+        if (member[KEYS.kind] !== valueKinds.identity || !isIdentitySource(anchorSource) || member[KEYS.many] !== undefined || isArrayMember(member[KEYS.member])) return [];
         const anchor = this.registry.byRef.get(anchorRef);
         if (anchor !== undefined && anchor.binding?.kind !== bindings.select && (!open.includes(anchor.state) || this.inputPlanner.closed(anchor))) return [];
         const members = recordMembersFor(anchorSource, this.catalog.listOf(anchorSource), source).map((entry) => shortMember(anchorSource[KEYS.records], entry));
         return members.length ? [{ set: anchorRef, members }] : [];
       });
     });
-    return found.length ? { from_record: found } : {};
+    return found.some(({ set }) => set !== key) ? { from_record: found } : {};
   }
 
   private closedList(list: WrittenList): boolean {

@@ -160,6 +160,12 @@ export function runningView(run: RunView): JsonObject {
   return { [runRequestMembers.run_id]: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { [sections.item_count]: items.length } : {}), ...(counts === undefined ? {} : { [sections.counts]: counts }), ...readAs(run) };
 }
 
+function notesView(run: RunView): JsonObject {
+  const operations = run.sent ? [] : operationNotes(run.plan);
+  const noted = run.fileRun === undefined && run.recordRun === undefined ? run.notes : capped(run.notes);
+  return operations.length || noted.length ? { [sections.notes]: [...operations, ...new Set(noted.map((note) => worded(run, note)))] } : {};
+}
+
 export function runView(run: RunView, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { [runRequestMembers.run_id]: run.id, [sections.status]: run.status, ...onceView(run) };
@@ -184,7 +190,7 @@ export function runView(run: RunView, read?: unknown): JsonObject {
     ...readAs(run),
     ...withheldView(run),
     ...(result === undefined ? {} : { [sections.run_result]: result }),
-    ...(operationNotes(run.plan).length || run.notes.length ? { [sections.notes]: [...operationNotes(run.plan), ...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
+    ...notesView(run),
     ...followUps(run),
   };
 }

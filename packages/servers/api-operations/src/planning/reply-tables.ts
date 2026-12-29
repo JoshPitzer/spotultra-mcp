@@ -78,13 +78,33 @@ function relative(under: string, branch: JsonValue, member: string): string {
   return member.slice(under.split(refs.branch_placeholder).join(String(branch)).length);
 }
 
+class SharedEntries {
+  private readonly keys = new Map<string, string>();
+  private readonly entries: Record<string, JsonValue> = {};
+
+  constructor(private readonly name: string, private readonly prefix: string) {}
+
+  key(entry: JsonValue): string {
+    const canonical = canonicalJson(entry);
+    const known = this.keys.get(canonical);
+    if (known !== undefined) return known;
+    const key = this.prefix + String(this.keys.size + 1);
+    this.keys.set(canonical, key);
+    this.entries[key] = entry;
+    return key;
+  }
+
+  toJson(): JsonObject {
+    return this.keys.size ? { [this.name]: { ...this.entries } } : {};
+  }
+}
+
 export class ReplyForms {
   private readonly formKeys = new Map<string, string>();
   private readonly formBodies: JsonObject[] = [];
-  private readonly valueKeys = new Map<string, string>();
-  private readonly valueLists: JsonValue[] = [];
-  private readonly operatorKeys = new Map<string, string>();
-  private readonly operatorLists: JsonValue[] = [];
+  private readonly valueLists = new SharedEntries(names.values, refs.value_set_prefix);
+  private readonly operatorLists = new SharedEntries(names.operators, refs.operator_set_prefix);
+  private readonly recordLists = new SharedEntries(names.record_sources, refs.record_source_prefix);
   private allocated = 0;
 
   form(forms: JsonObject): string {
@@ -103,24 +123,12 @@ export class ReplyForms {
     return key;
   }
 
-  values(list: JsonValue): string {
-    const canonical = canonicalJson(list);
-    const known = this.valueKeys.get(canonical);
-    if (known !== undefined) return known;
-    const key = refs.value_set_prefix + String(this.valueLists.length + 1);
-    this.valueKeys.set(canonical, key);
-    this.valueLists.push(list);
-    return key;
-  }
+  values(list: JsonValue): string { return this.valueLists.key(list); }
 
-  operators(list: JsonValue): string {
-    const canonical = canonicalJson(list);
-    const known = this.operatorKeys.get(canonical);
-    if (known !== undefined) return known;
-    const key = refs.operator_set_prefix + String(this.operatorLists.length + 1);
-    this.operatorKeys.set(canonical, key);
-    this.operatorLists.push(list);
-    return key;
+  operators(list: JsonValue): string { return this.operatorLists.key(list); }
+
+  recordSources(list: readonly JsonObject[]): string {
+    return this.recordLists.key(table(list, columns.record_sources, answers.from_record.set, columns.record_sources) ?? {});
   }
 
   rows(entries: readonly FormRow[]): JsonObject[] {
@@ -138,8 +146,9 @@ export class ReplyForms {
   toJson(): JsonObject {
     return {
       ...(this.formBodies.length ? { [names.forms]: Object.fromEntries(this.formBodies.map((body, index) => [refs.form_prefix + String(index + 1), body])) } : {}),
-      ...(this.valueLists.length ? { [names.values]: Object.fromEntries(this.valueLists.map((list, index) => [refs.value_set_prefix + String(index + 1), list])) } : {}),
-      ...(this.operatorLists.length ? { [names.operators]: Object.fromEntries(this.operatorLists.map((list, index) => [refs.operator_set_prefix + String(index + 1), list])) } : {}),
+      ...this.valueLists.toJson(),
+      ...this.operatorLists.toJson(),
+      ...this.recordLists.toJson(),
     };
   }
 
@@ -183,6 +192,7 @@ export class ReplyForms {
     if (key === elementForms.token) return value === true ? [[key, true]] : [];
     if (key === names.narrow_by && Array.isArray(value)) return [[key, Object.fromEntries(value.filter(isObject).map((entry) => [String(entry[view.member]), this.values(entry[view.values] ?? [])]))]];
     if (key === modes.set && isObject(value)) return [[key, value[view.conditions_in] ?? true]];
+    if (key === modes.from_record && Array.isArray(value)) return [[key, this.recordSources(value.filter(isObject))]];
     if (key === view.format) return isObject(value) && value[view.named] !== undefined ? [[names.format, value[view.named]!]] : [];
     if (key === view.values && Array.isArray(value)) return [[key, this.values(value)]];
     if (key === names.default && isObject(value)) return Object.entries(value);

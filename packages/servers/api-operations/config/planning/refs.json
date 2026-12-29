@@ -17,6 +17,7 @@
     "forms": "forms",
     "values": "values",
     "operators": "operators",
+    "record_sources": "record_sources",
     "columns": "columns",
     "rows": "rows",
     "under": "under",
@@ -100,6 +101,7 @@
   },
   "value_set_prefix": "v",
   "operator_set_prefix": "o",
+  "record_source_prefix": "r",
   "incomplete_facts": [
     "complete_below",
     "retained_from"
@@ -123,6 +125,10 @@
     "optional": [
       "ref",
       "form"
+    ],
+    "record_sources": [
+      "set",
+      "members"
     ],
     "branch": [
       "branch",

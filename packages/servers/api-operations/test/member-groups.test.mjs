@@ -24,7 +24,7 @@ const sideAnswer = async (id, reply, side) => {
     .filter(({ member, answer }) => answer.value === undefined || form.violations(member, answer.value).length === 0)
     .map(({ ref, answer }) => ({ [ref]: answer }))[0];
 };
-const setsShown = (reply) => optionalOf(reply).concat(questionsOf(reply), rowsOf(reply.valid_refs).filter((row) => row.form !== null).map((row) => ({ form: reply.forms[row.form] }))).flatMap((row) => row.form?.from_record ?? []).flatMap((entry) => entry.set ?? []);
+const setsShown = (reply) => optionalOf(reply).concat(questionsOf(reply), rowsOf(reply.valid_refs).filter((row) => row.form !== null).map((row) => ({ form: reply.forms[row.form] }))).flatMap((row) => typeof row.form?.from_record === "string" ? rowsOf(reply.record_sources[row.form.from_record]) : row.form?.from_record ?? []).flatMap((entry) => entry.set ?? []);
 const refsShown = (reply) => [...optionalOf(reply), ...questionsOf(reply)].flatMap((row) => [row.ref.replace(/\/(?:choice|required):/u, "/"), ...row.form?.members ?? []]).concat(rowsOf(reply.written_lists).map((list) => list.ref));
 
 test("the first plan states every member group: one that needs a member is asked, one that takes at most one is only shown", async () => {

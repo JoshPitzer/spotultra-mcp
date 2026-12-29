@@ -45,14 +45,16 @@ test("a run of several writes returns the records they made, once it ends", asyn
   assert.deepEqual(done.goal_results, { g1: { total: 1, records: [{ id: "made-1" }] }, g2: { total: 1, records: [{ id: "made-2" }] } });
 });
 
-test("a run says what to know about its operations before the approval and after it", async () => {
+test("a run says what to know about its operations before the approval and not again after it", async () => {
   const noted = (corpus) => ({ ...corpus, operation: (id) => ({ ...corpus.operation(id), ...(id === "fabric/8" ? { note: "Permanent: it cannot be restored." } : {}) }) });
   const { runner, call } = setup({ "fabric/8": () => returned({ id: "made-1" }) }, noted);
   const request = { goal: { operations: ["fabric/8"] }, answers: { "g1/body:displayName": { value: "P" } } };
   const waiting = await call(request);
   assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting));
   assert.deepEqual(waiting.notes, ["g1: Permanent: it cannot be restored."]);
-  assert.deepEqual((await confirmedRun(runner, request, context, signal)).notes, ["g1: Permanent: it cannot be restored."]);
+  const done = await confirmedRun(runner, request, context, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.equal(done.notes, undefined);
 });
 
 test("a failed run names the work it was following", async () => {
