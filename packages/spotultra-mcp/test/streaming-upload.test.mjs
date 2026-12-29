@@ -8,7 +8,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 import { createStreamingUploadHarness } from "./support/streaming-upload-harness.mjs";
-import { big, digestOf, escapedAll, expectedSegments, manyParts, spelled, streamedPeriod, withBig, writeBigFile, writeFixtureFiles } from "./support/streaming-upload-payloads.mjs";
+import { big, digestOf, escapedAll, expectedSegments, largePartAt, manyParts, quotedBigMarker, spelled, streamedPeriod, withBig, withLargePart, writeBigFile, writeFixtureFiles } from "./support/streaming-upload-payloads.mjs";
 import { filesUnder, sampleMemory, watchedSpool } from "./support/streaming-upload-measurements.mjs";
 import { violationsOf } from "../../../test/support/argument-violations.mjs";
 
@@ -70,7 +70,7 @@ async function callOnce(h, args, pieces) {
 }
 
 const definitionBody = (parts) => ({ definition: { format: fixture.format, parts } });
-const shownPayload = (payload, parts) => parts.map((part, index) => index === 3 ? { ...part, payload: { bytes: payload.bytes, sha256: payload.sha256 } } : part);
+const shownPayload = (payload, parts) => parts.map((part, index) => index === largePartAt ? { ...part, payload: { bytes: payload.bytes, sha256: payload.sha256 } } : part);
 
 function checkWire(result, body, payloads) {
   const { sent, record } = result;
@@ -145,7 +145,7 @@ test("a definition far past every former SpotUltra ceiling is sent whole inline 
     assert.deepEqual(await filesUnder(h.spoolAt), []);
 
     await writeBigFile(h, `large-${blocks}.json`, payload);
-    const fromFiles = [...fixture.parts.slice(0, 3), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload: { file: `large-${blocks}.json` } }, ...fixture.parts.slice(3)];
+    const fromFiles = withLargePart(fixture.parts, { file: `large-${blocks}.json` });
     const fileMemory = sampler(t);
     const filed = await callOnce(h, { id: operation, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
     const filePeak = fileMemory();
@@ -227,8 +227,7 @@ test("an operation_call refused after its content was spooled sends nothing, lea
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
   const text = JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: settings.tool.name, arguments: { server_id: "spotultra/api-operations", tool: "operation_call", arguments: inlineArguments(h, parts) } } });
-  const quoted = JSON.stringify("\u0000big\u0000").slice(1, -1);
-  await h.write([text.slice(0, text.indexOf(quoted))]);
+  await h.write([text.slice(0, text.indexOf(quotedBigMarker))]);
   let written = 0;
   for await (const piece of payload.stream()) {
     await h.write([piece]);

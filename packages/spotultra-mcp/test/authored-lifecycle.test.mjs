@@ -1,25 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, readFile, realpath, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { Client } from "@modelcontextprotocol/client";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { violationsOf } from "../../../test/support/argument-violations.mjs";
+import { temporary } from "./corpus-fixture.mjs";
+import { configurationWithData } from "./support/configured.mjs";
+import { connectInMemory } from "./support/connect.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
 async function configured(t) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-lifecycle-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, {
-    home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"),
-  });
-  await mkdir(configuration.data_home);
+  const { directory, configuration } = await configurationWithData(t, "spotultra-authored-lifecycle-", loadConfiguration);
   const { corpus_root: _ignored, ...unconfigured } = configuration;
   return { directory, unconfigured };
 }
@@ -58,8 +55,7 @@ test("an installed corpus that is not there yet fails on selection with the inst
 
 test("a corpus folder without an index fails selection without affecting other upstreams", async (t) => {
   const { unconfigured } = await configured(t);
-  const empty = await realpath(await mkdtemp(join(tmpdir(), "spotultra-empty-corpus-")));
-  t.after(() => rm(empty, { recursive: true, force: true }));
+  const empty = await temporary(t, "spotultra-empty-corpus-");
   const application = await createApplication({ ...unconfigured, corpus_root: empty, corpus_source: "option" }, async () => unconfigured);
   t.after(() => application.close());
   assert.equal((await selectionError(application)).code, "authored_server_unavailable");
@@ -124,10 +120,7 @@ test("a server turned off in the profile is left out, and the other authored ser
 async function searchToolOf(t, configuration, application) {
   const server = createGatewayServer(configuration, application.gateway, { instructions: application.instructions, dimensions_schema: application.dimensions_schema, compactSearch: application.compactSearch, exposed_tools: application.exposed_tools, status: application.status });
   const client = new Client({ name: "authored-search-schema", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  await connectInMemory(t, client, server, { timeout: 2000 });
   const search = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
   return { search, client };
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -16,16 +16,15 @@ import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { callServices } from "../dist/transports/stdio/serve.js";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
+import { temporary } from "./corpus-fixture.mjs";
+import { configurationIn } from "./support/configured.mjs";
+import { spoolLocation } from "./support/spool.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const gatewayTool = settings.tool.name;
 
 async function spoolIn(t) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-stdio-spool-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const data = join(root, "spotultra-data");
-  await mkdir(data);
-  return createSpool(join(data, "spool", String(process.pid)), 1024);
+  return createSpool(await spoolLocation(t, "spotultra-stdio-spool-"), 1024);
 }
 
 function expanded(value, folder) {
@@ -167,14 +166,19 @@ test("a long value with an invalid escape, a raw control character or no closing
   }
 });
 
-test("a long value outside the gateway's call arguments reaches the message as its text, and only the gateway's call arguments carry a spool path, known only inside its own call", async (t) => {
+async function receiving(t, { threshold_bytes = 32, stdout = new PassThrough() } = {}) {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
-  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
+  const transport = new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
   const received = [];
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
   transport.onmessage = (message) => received.push({ message, scope: spool.current() });
   await transport.start();
+  return { spool, stdin, transport, received, arrived };
+}
+
+test("a long value outside the gateway's call arguments reaches the message as its text, and only the gateway's call arguments carry a spool path, known only inside its own call", async (t) => {
+  const { spool, stdin, transport, received, arrived } = await receiving(t);
   const long = "t".repeat(100);
   stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_status", arguments: { topics: [long] } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { tool: long } } }));
@@ -194,15 +198,9 @@ test("a long value outside the gateway's call arguments reaches the message as i
 });
 
 test("a spooled string is written to a file only the user can read and is removed when its own call's answer is written, never by another call's answer with the same id", async (t) => {
-  const spool = await spoolIn(t);
-  const stdin = new PassThrough();
   const stdout = new PassThrough();
   stdout.resume();
-  const transport = new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
-  const received = [];
-  const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
-  transport.onmessage = (message) => received.push({ message, scope: spool.current() });
-  await transport.start();
+  const { spool, stdin, transport, received, arrived } = await receiving(t, { threshold_bytes: 16, stdout });
   stdin.write(line(gatewayCall(11, "p".repeat(100))));
   stdin.write(line(gatewayCall(11, "q".repeat(100))));
   await arrived(2);
@@ -228,14 +226,8 @@ test("a spooled string is written to a file only the user can read and is remove
 });
 
 test("a cancellation releases nothing while its call runs; the content goes when the call ends, and the input ending mid-line removes the spool folder", async (t) => {
-  const spool = await spoolIn(t);
-  const stdin = new PassThrough();
-  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
-  const received = [];
+  const { spool, stdin, transport, received, arrived } = await receiving(t);
   const closed = new Promise((resolve) => { transport.onclose = resolve; });
-  const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
-  transport.onmessage = (message) => received.push({ message, scope: spool.current() });
-  await transport.start();
   stdin.write(line(gatewayCall(12, "q".repeat(100))));
   stdin.write(line({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 12 } }));
   await arrived(2);
@@ -251,8 +243,7 @@ test("a cancellation releases nothing while its call runs; the content goes when
 });
 
 test("without a data folder nothing is spooled and long strings stay in the message", async (t) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-stdio-nodata-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await temporary(t, "spotultra-stdio-nodata-");
   const spool = createSpool(join(root, "absent", "spool", String(process.pid)), 1024);
   const stdin = new PassThrough();
   const events = await delivered(new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool)), stdin, [line(gatewayCall(14, "s".repeat(100)))]);
@@ -261,9 +252,7 @@ test("without a data folder nothing is spooled and long strings stay in the mess
 
 async function gatedGateway(t) {
   const spool = await spoolIn(t);
-  const home = await realpath(await mkdtemp(join(tmpdir(), "spotultra-stdio-calls-")));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(home, "state"), profile: join(home, "profile.json") });
+  const configuration = await configurationIn(t, "spotultra-stdio-calls-", loadConfiguration);
   const calls = [];
   const gateway = {
     async execute(request, signal) {

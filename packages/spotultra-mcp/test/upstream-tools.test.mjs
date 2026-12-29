@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createMcpHandler, fromJsonSchema, McpServer, Server } from "@modelcontextprotocol/server";
+import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
-import * as authenticationModule from "@spotultra/authentication";
 import * as apiOperations from "@spotultra/server-api-operations";
 import { createUpstreamTools } from "../dist/composition/upstream-tools.js";
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
 import { waitFor } from "./upstream-http-fixture.mjs";
+import { temporary } from "./corpus-fixture.mjs";
+import { fixedAuthentication, microsoftHandler } from "./support/microsoft-fixture.mjs";
 
 const bounded = { timeout: 20000 };
-const identity = { tenant_id: "00000000-0000-4000-8000-0000000000aa", account_id: "tester" };
 const real = apiOperations.apiOperationsServer;
 let given;
 
@@ -25,9 +24,7 @@ function relayServer(port) {
   return server;
 }
 
-mock.module("@spotultra/authentication", { namedExports: { ...authenticationModule, createAuthentication: () => ({
-  status: async () => ({}), context: async () => identity, acquire: async () => "test-token", granted: async () => undefined, optional: async () => ({}),
-}) } });
+mock.module("@spotultra/authentication", { namedExports: fixedAuthentication });
 mock.module("@spotultra/server-api-operations", { namedExports: { ...apiOperations, apiOperationsServer: {
   ...real,
   takes: { ...real.takes, upstream_tools: true },
@@ -40,19 +37,16 @@ const { loadConfiguration } = await import("../dist/configuration/load.js");
 const { createApplication } = await import("../dist/composition/application.js");
 
 async function fixture(t, call) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-upstream-tools-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await temporary(t, "spotultra-upstream-tools-");
   const corpus = join(root, "corpus");
   await mkdir(corpus);
   await writeFile(join(corpus, "index.json"), "{}");
   const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpus });
   await mkdir(configuration.data_home);
-  const handler = createMcpHandler(() => {
-    const server = new Server({ name: "microsoft-fixture", version: "0.0.0" }, { capabilities: { tools: {} } });
-    server.setRequestHandler("tools/list", () => ({ tools: [{ name: "echo", description: "Echo", inputSchema: { type: "object", properties: { value: { type: "string" } } } }] }));
-    server.setRequestHandler("tools/call", (request) => call(request.params.arguments.value));
-    return server;
-  }, { keepAliveMs: 0 });
+  const handler = microsoftHandler(
+    [{ name: "echo", description: "Echo", inputSchema: { type: "object", properties: { value: { type: "string" } } } }],
+    (params) => call(params.arguments.value),
+  );
   t.after(() => handler.close());
   const signals = [];
   const network = globalThis.fetch;
@@ -122,12 +116,10 @@ test("cancelling the outer call aborts the Microsoft request it is waiting for",
 test("calls cancelled while they wait for a place count as not sent, and those under way as sent", bounded, async (t) => {
   const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
   let reached = 0;
-  const handler = createMcpHandler(() => {
-    const server = new Server({ name: "microsoft-fixture", version: "0.0.0" }, { capabilities: { tools: {} } });
-    server.setRequestHandler("tools/list", () => ({ tools: [{ name: "echo", inputSchema: { type: "object" } }] }));
-    server.setRequestHandler("tools/call", () => { reached += 1; return new Promise(() => {}); });
-    return server;
-  }, { keepAliveMs: 0 });
+  const handler = microsoftHandler(
+    [{ name: "echo", inputSchema: { type: "object" } }],
+    () => { reached += 1; return new Promise(() => {}); },
+  );
   t.after(() => handler.close());
   t.mock.method(globalThis, "fetch", (request, { dispatcher: _dispatcher, ...options }) => handler.fetch(new Request(String(request), options)));
   const definition = { id: "vendor/one", kind: "microsoft", name: "One", description: "", endpoint: "https://example.test/mcp", resource: null, context: [], keywords: [], requirements: [] };

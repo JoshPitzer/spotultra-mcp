@@ -2,21 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
+import { connectCli } from "./support/cli.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
 test("CLI setup provisions namespaces even when the corpus cannot be installed, and stdio discovery stays offline without a corpus", async (t) => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-stdio-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t, "spotultra-authored-stdio-");
   const env = cliEnvironment();
   const data = join(directory, "spotultra-data");
   const args = ["--home", join(directory, "state"), "--data-home", data];
@@ -30,9 +27,7 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
   await writeFile(authored, "user-owned");
   await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory }).catch((error) => assert.equal(error.code, 1));
   assert.equal(await readFile(authored, "utf8"), "user-owned");
-  const client = new Client({ name: "authored-stdio-client", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, ...args], env, stderr: "pipe" }));
+  const client = await connectCli(t, { name: "authored-stdio-client", args, env });
   const broker = (await client.listTools()).tools[0];
   const execute = async (request) => {
     const result = await client.callTool({ name: broker.name, arguments: request }, { toolDefinition: broker });
@@ -46,8 +41,7 @@ test("CLI setup provisions namespaces even when the corpus cannot be installed, 
 });
 
 test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-source-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t, "spotultra-authored-source-");
   const env = cliEnvironment({ registry: await corpusRegistry(t) });
   const home = ["--home", join(directory, "state")];
   const flagged = JSON.parse((await run(process.execPath, [cli, "setup", `--data-home=${join(directory, "Flag")}`, ...home], { env, cwd: directory })).stdout);
@@ -69,8 +63,7 @@ test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source,
 });
 
 test("status separates a folder named by SPOTULTRA_DATA_HOME that was never created from a recorded folder that is gone", async (t) => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-absent-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t, "spotultra-authored-absent-");
   const env = cliEnvironment({ registry: await corpusRegistry(t) });
   const home = ["--home", join(directory, "state")];
   const other = join(directory, "Other", "spotultra-data");
@@ -87,9 +80,7 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
   assert.equal(gone.data.state, "missing");
   assert.equal(gone.data.source, settings.data_messages.recorded_source);
   assert.ok(gone.data.next_step.includes("no longer exists"));
-  const client = new Client({ name: "authored-missing-client", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, ...home], env, stderr: "pipe" }));
+  const client = await connectCli(t, { name: "authored-missing-client", args: home, env });
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
   assert.equal(report.data_state, "missing");
   assert.equal(report.to_do[0].pending, "data");
@@ -101,8 +92,7 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
 });
 
 test("a file in the way under SPOTULTRA_DATA_HOME names the variable, not the flag", async (t) => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-file-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t, "spotultra-authored-file-");
   const env = cliEnvironment();
   const file = join(directory, "afile");
   await writeFile(file, "");

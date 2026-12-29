@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { dataRootFor } from "../dist/configuration/data.js";
 import { availableDataPaths, setupDataDirectory } from "../dist/data/setup.js";
+import { temporary } from "./corpus-fixture.mjs";
 
 const settings = {
   directory: "spotultra-data",
@@ -23,8 +24,7 @@ const settings = {
 const messages = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).data_messages;
 
 async function fixture(t) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-data-setup-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t, "spotultra-data-setup-");
   const root = join(directory, settings.directory);
   const servers = ["api-operations"];
   return { directory, root, servers, setup: (overrides = {}) => setupDataDirectory({ root, source: "--data-home", settings, messages, servers, ...overrides }) };

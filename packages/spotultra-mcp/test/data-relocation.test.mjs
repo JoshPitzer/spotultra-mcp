@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
+import { runCli } from "./support/cli.mjs";
 
-const execute = promisify(execFile);
-const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const relocation = JSON.parse(await readFile(new URL("../config/data/relocation.json", import.meta.url), "utf8"));
 const sync = JSON.parse(await readFile(new URL("../config/data/sync-folders.json", import.meta.url), "utf8"));
@@ -18,13 +14,8 @@ const syncSkip = ["darwin", "win32"].includes(process.platform) ? false : "sync 
 const exists = (path) => stat(path).then(() => true, () => false);
 
 async function run(args, env, cwd) {
-  try {
-    const { stdout } = await execute(process.execPath, [cli, ...args], { env, cwd, timeout: 60000 });
-    return { code: 0, reply: JSON.parse(stdout) };
-  } catch (error) {
-    if (typeof error.code !== "number") throw error;
-    return { code: error.code, reply: error.stdout ? JSON.parse(error.stdout) : undefined, error: error.stderr ? JSON.parse(error.stderr).error : undefined };
-  }
+  const { stderr, ...outcome } = await runCli(args, env, cwd);
+  return { ...outcome, error: stderr ? JSON.parse(stderr).error : undefined };
 }
 
 async function installed(t) {

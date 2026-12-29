@@ -1,28 +1,16 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { addOperation, cliEnvironment, corpusPackage, corpusRegistry, temporary } from "./corpus-fixture.mjs";
+import { runCli as run } from "./support/cli.mjs";
 
-const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const corpus = settings.data.corpus_directory;
-
-async function run(args, env, cwd) {
-  try {
-    const { stdout } = await execute(process.execPath, [cli, ...args], { env, cwd, timeout: 60000 });
-    return { code: 0, reply: JSON.parse(stdout) };
-  } catch (error) {
-    if (typeof error.code !== "number") throw error;
-    return { code: error.code, reply: error.stdout ? JSON.parse(error.stdout) : undefined, stderr: error.stderr };
-  }
-}
 
 async function place(t) {
   const directory = await temporary(t, "spotultra-setup-corpus-");

@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { readFile, readdir, realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { cliEnvironment } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
+import { isolatedHome } from "./support/cli.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
 import { permissionValues } from "../dist/onboarding/values.js";
@@ -25,12 +23,6 @@ const graph = apis.find((api) => api.key === lookup.permissions);
 const audience = settings.sign_in_scopes.modes["own-app"][lookup.resource].audience;
 const named = (scope) => `${audience}${settings.sign_in_scopes.separator}${scope}`;
 const required = Object.keys(settings.authentication.resources).filter((resource) => settings.authentication.resources[resource].optional !== true);
-
-async function isolated(t) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-lookup-regression-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  return { home, env: cliEnvironment(), flags: ["--home", home, "--config", join(home, "profile.json")] };
-}
 
 function configuration(mode, chosen) {
   return {
@@ -136,7 +128,7 @@ test("the setup guidance reads lookup consent with app consent, after sign-in fo
 });
 
 test("the command-line status reports the lookup locally, and the option is refused outside auth login or with an unknown kind", async (t) => {
-  const { home, env, flags } = await isolated(t);
+  const { home, env, flags } = await isolatedHome(t, "spotultra-lookup-regression-");
   const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
   assert.equal(status.directory_lookup.enabled, false);
   assert.deepEqual(status.directory_lookup.chosen, []);

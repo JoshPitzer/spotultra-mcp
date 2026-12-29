@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +10,8 @@ import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
+import { configurationWithData } from "./support/configured.mjs";
+import { rawRequest } from "./support/raw-request.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
@@ -19,13 +20,8 @@ const cli = settings.authored_servers.cli;
 const extension = settings.direct_host.file_extension;
 const accountAliases = JSON.parse(await readFile(new URL("./fixtures/windows-account-aliases.json", import.meta.url), "utf8"));
 
-async function configured(t, { create = true } = {}) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-direct-endpoint-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, {
-    home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"),
-  });
-  if (create) await mkdir(configuration.data_home);
+async function configured(t, options) {
+  const { configuration } = await configurationWithData(t, "spotultra-direct-endpoint-", loadConfiguration, options);
   return { ...configuration, corpus_root: corpus, corpus_source: "option" };
 }
 
@@ -43,19 +39,7 @@ async function recordOf(configuration) {
   return JSON.parse(await readFile(join(folderOf(configuration), `${process.pid}${extension}`), "utf8"));
 }
 
-function rawRequest(url, headers, body) {
-  return new Promise((resolve, reject) => {
-    const request = httpRequest(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers } }, (response) => {
-      const chunks = [];
-      response.on("data", (chunk) => chunks.push(chunk));
-      response.once("error", reject);
-      response.once("end", () => resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
-    });
-    request.once("error", reject);
-    request.end(body);
-  });
-}
-
+const accept = { accept: "application/json, text/event-stream" };
 const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "direct-endpoint-test", version: "0.0.0" } } });
 
 function trusteeSid(trustee, user) {
@@ -138,7 +122,7 @@ test("the direct endpoint refuses a wrong key as denied before anything runs", a
   const configuration = await configured(t);
   await started(t, configuration);
   const record = await recordOf(configuration);
-  const denied = await rawRequest(record.endpoint, { Authorization: "Bearer wrong" }, initialize);
+  const denied = await rawRequest(record.endpoint, { ...accept, Authorization: "Bearer wrong" }, initialize);
   assert.equal(denied.status, 403);
   assert.deepEqual(JSON.parse(denied.body), { error: refusals.denied });
 });
@@ -148,7 +132,7 @@ test("a direct endpoint whose server cannot start refuses each call with the sta
   const missing = join(configuration.data_home, "no-corpus");
   const application = await started(t, { ...configuration, corpus_root: missing });
   const record = await recordOf(configuration);
-  const refused = await rawRequest(record.endpoint, { Authorization: `Bearer ${record.key}` }, initialize);
+  const refused = await rawRequest(record.endpoint, { ...accept, Authorization: `Bearer ${record.key}` }, initialize);
   assert.equal(refused.status, 503);
   const error = JSON.parse(refused.body).error;
   assert.equal(error.code, "corpus_root_missing");

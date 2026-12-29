@@ -5,8 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
+import { placeIn } from "./support/cli.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -19,12 +20,7 @@ async function run(args, env, cwd) {
   return stdout.trim().startsWith("{") ? JSON.parse(stdout) : stdout;
 }
 
-async function place(t, profile) {
-  const directory = await temporary(t, "spotultra-cli-install-");
-  const config = join(directory, "profile.json");
-  if (profile !== undefined) await writeFile(config, JSON.stringify(profile));
-  return { directory, flags: ["--home", join(directory, "state"), "--config", config], parent: join(directory, "Documents"), data: join(directory, "Documents", settings.data.directory) };
-}
+const place = (t, profile) => placeIn(t, "spotultra-cli-install-", profile);
 
 test("setup creates the empty catalog folder and the CLI server's user folder, and records the profile's tenant in the tenant file", async (t) => {
   const registry = await corpusRegistry(t);

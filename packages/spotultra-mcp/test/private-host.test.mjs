@@ -1,30 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer, fromJsonSchema } from "@modelcontextprotocol/server";
 import { hostPrivateServer } from "../dist/hosting/private-http.js";
 import { GatewayError } from "@spotultra/gateway-core";
+import { rawRequest } from "./support/raw-request.mjs";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const settings = runtime.authored_host;
 const wire = { admitted_hosts: runtime.endpoint_policy.private_hosts, endpoint: runtime.authored_composition.endpoint, authorization_header: runtime.upstream_transport.authorization_header, authorization_prefix: runtime.upstream_transport.authorization_prefix };
 const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
 const credential = "a".repeat(64);
-
-function rawRequest(url, headers, body = "{}") {
-  return new Promise((resolve, reject) => {
-    const request = httpRequest(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
-      const chunks = [];
-      response.on("data", (chunk) => chunks.push(chunk));
-      response.once("error", reject);
-      response.once("end", () => resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
-    });
-    request.once("error", reject);
-    request.end(body);
-  });
-}
 
 async function hosted(t, options = {}) {
   const host = await hostPrivateServer({
@@ -51,7 +38,7 @@ test("private hosting refuses absent or wrong credentials, origins, wrong paths 
     [`${host.endpoint}?unexpected=1`, { Authorization: `Bearer ${credential}` }],
     [host.endpoint, { Authorization: `Bearer ${credential}`, Host: "example.invalid" }],
   ]) {
-    const response = await rawRequest(path, headers);
+    const response = await rawRequest(path, headers, "{}");
     assert.equal(response.status, 403);
     assert.deepEqual(JSON.parse(response.body), { error: refusals.denied });
   }
