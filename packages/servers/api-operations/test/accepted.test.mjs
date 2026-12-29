@@ -174,7 +174,6 @@ test("the confirmation of every accepted-only write names its step under starts_
   const writes = api.catalog.list().filter((candidate) => candidate.retired === undefined && candidate.effect === "write");
   for (const entry of writes) {
     const only = (await api.planning.form(entry.id)).accepted_only === true;
-    if (!only && counts.other >= 60) continue;
     let made;
     try { made = await answered(api, [entry.id]); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;

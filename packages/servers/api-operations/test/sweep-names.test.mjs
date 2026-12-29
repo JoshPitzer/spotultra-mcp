@@ -138,7 +138,7 @@ test("a record named with match or narrow_by on a member with allowed values is 
           counts.names += 1;
         }
       }
-      if (asked.has(`${id} ${member.member}`) || asked.size >= 40) continue;
+      if (asked.has(`${id} ${member.member}`)) continue;
       asked.add(`${id} ${member.member}`);
       const plan = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [id] }, answers: {} }));
       const reply = planView(plan);
