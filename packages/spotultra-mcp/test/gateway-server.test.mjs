@@ -311,10 +311,10 @@ const fullItems = () => [
   chained("power-bi/132", "list", "groups", "GET", "/v1.0/myorg/groups", "Groups_GetGroups", {}),
 ];
 
-const seven = (action, resource = "workspace") => [action, resource, "whole", null, "tenant", null, "user"];
+const seven = (action) => [action, "workspace", "whole", null, "tenant", null, "user"];
 const workspaces = seven("list");
 const echoed = { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "user" };
-const fullReply = (items, page = {}) => ({
+const fullReply = (items) => ({
   kind: "operation_search",
   server_id: "spotultra/api-operations",
   tool: "operation_search",
@@ -327,13 +327,12 @@ const fullReply = (items, page = {}) => ({
     items,
     next_offset: 3,
     deprecated_matches: fullDeprecated,
-    ...page,
   },
 });
 
 async function operationsPair(t, reply) {
   const asked = [];
-  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return typeof reply === "function" ? reply(input) : structuredClone(reply); });
+  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return structuredClone(reply); });
   const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
   return { asked, call, search };
 }

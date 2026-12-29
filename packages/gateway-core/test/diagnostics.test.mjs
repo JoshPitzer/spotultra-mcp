@@ -35,8 +35,8 @@ async function protocolDetails(data, options = {}) {
 
 const secret = "Zx9QwErTy7UiOpAsDf3GhJkL";
 
-async function redactedData(data, options) {
-  return (await protocolDetails(data, options)).details.protocol_data;
+async function redactedData(data) {
+  return (await protocolDetails(data)).details.protocol_data;
 }
 
 test("names rule: a member whose name holds a credential word in any casing or separator style has every text and number under it redacted, its structure, booleans and nulls kept", async () => {

@@ -14,7 +14,7 @@ WorkRegistry.prototype.add = function (...args) {
 const noNetwork = async () => { throw new Error("no network in this test"); };
 const noAcceptedReads = Object.freeze({ readOnPath: () => undefined, readOfRecord: () => undefined, readAt: () => undefined });
 
-export function operable(runner) {
+function operable(runner) {
   const registries = new Set();
   const handleWithInvocation = (...args) => calls.run(registries, () => runner.handleWithInvocation(...args));
   return Object.freeze({

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { candidateRows, defaultedRows, itemRows, runQuestions, statusAfterRestart, targetRows, writeRows } from "./support/runs.mjs";
+import { candidateRows, itemRows, runQuestions, statusAfterRestart, targetRows, writeRows } from "./support/runs.mjs";
 import { rowsOf } from "./support/plan-groups.mjs";
 import test from "node:test";
 import { createRunDisk } from "../dist/src/runs/index.js";

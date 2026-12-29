@@ -108,7 +108,7 @@ function planFor(api, set, extra = {}) {
 }
 
 const run = (api, made) => settledRun(api, { goal: made.goal, answers: made.answers }, signal);
-const confirm = (api, waiting, digest = waiting.confirmation.digest) => settledRun(api, { run_id: waiting.run_id, confirm: digest }, signal);
+const confirm = (api, waiting) => settledRun(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, signal);
 
 test("every input of a goal operation that takes a file's bytes as the whole body offers a set of files, and the other inputs of the operation then take a value of each file", async (t) => {
   const api = await corpusRuntime(t, service([]), { files_root: folder({ "a.csv": "a" }) });
@@ -207,8 +207,8 @@ test("a plain multi-file stage offers approval to skip deterministic refusals", 
   });
   const call = await publicTools(t, api);
   const made = await planFor(api, { folder: "in" });
-  const plan = await call(planTool, planArgs(made));
-  const passing = await call(runTool, runArgs(made, plan));
+  await call(planTool, planArgs(made));
+  const passing = await call(runTool, runArgs(made));
   assert.deepEqual(calls, []);
   assert.equal(typeof passing.confirmation.skip_failures, "string");
   assert.notEqual(passing.confirmation.skip_failures, passing.confirmation.digest);
@@ -221,7 +221,7 @@ test("a plain multi-file stage offers approval to skip deterministic refusals", 
 
 const bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
 const planArgs = ({ goal, answers }) => ({ goal, answers });
-const runArgs = (made, plan) => ({ ...planArgs(made)});
+const runArgs = (made) => ({ ...planArgs(made)});
 const planTool = "operation_plan";
 const runTool = "operation_run";
 
@@ -246,7 +246,7 @@ test("a long folder manifest of more than 200 files completes in one public run 
   const made = await planFor(api, { folder: "many" });
   const publicPlan = await call(planTool, planArgs(made));
   assert.equal(publicPlan.runnable, true);
-  const waiting = await call(runTool, runArgs(made, publicPlan));
+  const waiting = await call(runTool, runArgs(made));
   const run_id = waiting.run_id;
   assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
   assert.equal(waiting.confirmation.requests, expected.length);
@@ -285,7 +285,7 @@ test("both public answer forms send the selected bytes on independent Fabric and
       const made = operation === upload ? await planFor(api, set) : await answered(api, [operation], { set: false, preset });
       const plan = await call(planTool, planArgs(made));
       assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-      const waiting = await call(runTool, runArgs(made, plan));
+      const waiting = await call(runTool, runArgs(made));
       assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.error));
       assert.deepEqual(calls, []);
       const expected = set.files ?? ["picked/a.csv", "picked/b.csv"];
@@ -321,14 +321,15 @@ test("public plan and run reject unsupported inputs and unavailable paths before
   const api = await corpusRuntime(t, service(calls), { files_root: folder({ "picked/a.csv": "a", "picked/b.csv": "b" }) });
   const call = await publicTools(t, api);
   const baseline = await planFor(api, { folder: "picked" });
-  const args = runArgs(baseline, await call(planTool, planArgs(baseline)));
+  await call(planTool, planArgs(baseline));
+  const args = runArgs(baseline);
   const edited = (set) => ({
     ...args, answers: { ...args.answers, [root]: { set } },
   });
   for (const set of [{ files: ["picked/a.csv", "picked/missing.csv"] }, { files: ["../outside.csv"] }, { folder: "../outside" }]) {
     const request = edited(set);
-    const plan = await call(planTool, planArgs(request));
-    const result = await call(runTool, runArgs(request, plan));
+    await call(planTool, planArgs(request));
+    const result = await call(runTool, runArgs(request));
     assert.deepEqual([result.status, result.error?.code], ["stopped", "files_unavailable"]);
   }
   const goal = { operations: ["fabric/107"] };
@@ -341,7 +342,7 @@ test("public plan and run reject unsupported inputs and unavailable paths before
   assert.deepEqual(calls, []);
 });
 
-const resume = (api, waiting, continued = signal) => settledRun(api, { run_id: waiting.run_id, continue: true }, continued);
+const resume = (api, waiting) => settledRun(api, { run_id: waiting.run_id, continue: true }, signal);
 
 test("the byte budget isolates an oversized-for-batch file in review and send, one batch after another in the same call, including uncertainty in a later batch", async (t) => {
   const big = runs.file_batch.work_bytes + 1;
@@ -388,8 +389,8 @@ test("a day-old approval uploads both reviewed files in one public confirm call"
   const api = await corpusRuntime(t, service(calls), { files_root: fixture });
   const call = await publicTools(t, api);
   const made = await planFor(api, { folder: "batch" });
-  const plan = await call(planTool, planArgs(made));
-  const waiting = await call(runTool, runArgs(made, plan));
+  await call(planTool, planArgs(made));
+  const waiting = await call(runTool, runArgs(made));
   assert.equal(waiting.confirmation.expires_in_ms, undefined);
   time += 86400000;
   assert.deepEqual(calls, []);
@@ -518,7 +519,8 @@ test("records_read uses the same paging budget as the selected file manifest", a
   const api = await corpusRuntime(t, service([]), { files_root: folder(files) });
   const call = await publicTools(t, api);
   const made = await planFor(api, { folder: "many" });
-  const waiting = await call(runTool, runArgs(made, await call(planTool, planArgs(made))));
+  await call(planTool, planArgs(made));
+  const waiting = await call(runTool, runArgs(made));
   assert.equal(waiting.status, "needs_confirmation");
 
   const selected = await call(runTool, { run_id: waiting.run_id, read: { step: root, limit: 100 } });
@@ -553,7 +555,7 @@ test("the public single-file answer still streams a single confirmed request", a
   });
   const plan = await call(planTool, planArgs(made));
   assert.equal(plan.runnable, true);
-  const waiting = await call(runTool, runArgs(made, plan));
+  const waiting = await call(runTool, runArgs(made));
   assert.equal(waiting.status, "needs_confirmation");
   assert.equal(waiting.file_set, undefined);
   assert.deepEqual(calls, []);
@@ -575,7 +577,8 @@ test("large previews retain the target and hashes and preserve the reviewed head
     { value },
   ]));
   const made = await planFor(api, { folder: "picked" }, extra);
-  const waiting = await call(runTool, runArgs(made, await call(planTool, planArgs(made))));
+  await call(planTool, planArgs(made));
+  const waiting = await call(runTool, runArgs(made));
   assert.equal(waiting.status, "needs_confirmation");
   const page = await call(runTool, { run_id: waiting.run_id, read: { confirmation: true } });
   const [request] = page.writes;
@@ -629,11 +632,11 @@ test("the public Fabric dataflow upgrade packs a large record set at its actual 
   };
   const plan = await call(planTool, planArgs(made));
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-  const first = await call(runTool, runArgs(made, plan));
+  const first = await call(runTool, runArgs(made));
   const run_id = first.run_id;
   assert.deepEqual(writes, []);
   const waiting = first;
-  assert.deepEqual([waiting.run_id, waiting.status, waiting.confirmation?.set.count], [run_id, "needs_confirmation", records.length], JSON.stringify(waiting.error));
+  assert.deepEqual([waiting.status, waiting.confirmation?.set.count], ["needs_confirmation", records.length], JSON.stringify(waiting.error));
   assert.equal(names.length, 2);
   const requests = Math.ceil(records.length / limit);
   assert.equal(waiting.confirmation.requests ?? writeRows(waiting).length, requests);

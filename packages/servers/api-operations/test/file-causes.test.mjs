@@ -55,8 +55,6 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
     hooks.clear();
     counted.clear();
     await real.chmod(join(outside, "locked"), 0o700).catch(() => {});
-    await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
-    await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
     await Promise.all([corpus, downloads, dataRoot, outside].map((path) => real.rm(path, { recursive: true, force: true })));
   });
   await write(corpus, "index.json", { ids: { fabric: { 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
@@ -76,7 +74,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const call = (file) => operationHandlers.operation_call(runtime, {
     id: "fabric/344", input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
   }, signal);
-  return { call, fetched, data: join(dataRoot, "files"), files, dataRoot, outside };
+  return { call, fetched, data: join(dataRoot, "files"), files, outside };
 }
 
 function refusal(reply) {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows } from "./support/runs.mjs";
+import { itemRows, writeRows } from "./support/runs.mjs";
 import { rowsOf } from "./support/plan-groups.mjs";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";

@@ -43,5 +43,5 @@ export async function harness(t, { answer = () => csv("n\n1\n"), respond = () =>
   const capability = await open();
   const run = (language, query, more = {}, signal = new AbortController().signal) => capability.run({ language, ...ids, query, ...more }, context, signal);
   const read = (result, more = {}, as = context) => capability.read({ result, ...more }, as, new AbortController().signal);
-  return { home, cleanup, open, capability, run, read, calls, requests, acquired };
+  return { home, cleanup, capability, run, read, calls, requests, acquired };
 }

@@ -77,7 +77,7 @@ export async function listening(t, handler) {
   return `http://127.0.0.1:${server.address().port}/`;
 }
 
-export async function corpusRegistry(t, { planes = { fabric: ["1"], "power-bi": ["2"] }, published = ["0.1.0"] } = {}) {
+export async function corpusRegistry(t, { planes = { fabric: ["1"], "power-bi": ["2"] } } = {}) {
   const root = await temporary(t, "corpus-content-");
   const archives = await temporary(t, "corpus-registry-");
   const versions = new Map(), tags = {};
@@ -105,7 +105,7 @@ export async function corpusRegistry(t, { planes = { fabric: ["1"], "power-bi": 
       tags[tag] = version;
     },
   };
-  for (const version of published) await registry.publish(version);
+  await registry.publish("0.1.0");
   return registry;
 }
 

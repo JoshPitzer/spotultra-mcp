@@ -25,13 +25,12 @@ function service(started) {
 }
 
 const expected = (first, started) => started ? [["start", first], ["status", "application/json"], ["result", first]] : [["start", first]];
-const quick = { sleep: async () => {}, wait: async () => {} };
 
 test("an operation that declares Accept is called without the JSON default, and its result is read the way it was first asked for", async (t) => {
   for (const started of [false, true]) {
     for (const given of [undefined, "application/x-rows"]) {
       const { sent, fetch } = service(started);
-      const api = await corpusRuntime(t, fetch, quick);
+      const api = await corpusRuntime(t, fetch);
       const reply = await operationHandlers.operation_call(api, { id, input: { ...input, ...(given === undefined ? {} : { [`header:${accept}`]: given }) } }, signal);
       assert.equal(reply.outcome, "completed", JSON.stringify(reply));
       assert.deepEqual(sent, expected(given ?? null, started));
@@ -42,7 +41,7 @@ test("an operation that declares Accept is called without the JSON default, and 
 test("a run sends an operation that declares Accept the same way, and reads its result the same way", async (t) => {
   for (const started of [false, true]) {
     const { sent, fetch } = service(started);
-    const api = await corpusRuntime(t, fetch, quick);
+    const api = await corpusRuntime(t, fetch);
     const answers = { "g1/path_parameters:workspaceId": { value: workspace }, "g1/path_parameters:dataflowId": { value: dataflow }, "g1/body:queryName": { value: "Rows" } };
     let run = await settledRun(api, { goal: { operations: [id] }, answers }, signal);
     if (run.confirmation !== undefined) run = await settledRun(api, { run_id: run.run_id, confirm: run.confirmation.digest }, signal);
@@ -53,7 +52,7 @@ test("a run sends an operation that declares Accept the same way, and reads its 
 
 test("an operation that does not declare Accept asks for JSON", async (t) => {
   const { sent, fetch } = service(false);
-  const api = await corpusRuntime(t, fetch, quick);
+  const api = await corpusRuntime(t, fetch);
   const other = liveOperations.find((entry) => contractOf(entry).path === "/v1/workspaces/{workspaceId}" && contractOf(entry).method === "GET");
   await operationHandlers.operation_call(api, { id: other, input: { "path:workspaceId": workspace } }, signal);
   assert.deepEqual(sent, [["status", "application/json"]]);

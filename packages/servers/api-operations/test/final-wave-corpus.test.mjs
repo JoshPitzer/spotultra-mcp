@@ -59,12 +59,12 @@ test("F: a data access role's item member path is joined from the request's own 
   assert.ok(refusedAs("g1/body:members.fabricItemMembers[].sourcePath", "this input takes its value from the record or the runtime, not from")(refused));
 });
 
-const shortcut = (operation, prefix, path, extra = {}) => ({
+const shortcut = (operation, prefix, path) => ({
   goal: { operations: [operation] },
   answers: {
     "g1/path_parameters:workspaceId": { id: workspace }, "g1/path_parameters:itemId": { id: lakehouse }, [`g1/${prefix}path`]: { value: "Tables" },
     [`g1/${prefix}name`]: { from_record: { set: `g1/${prefix}target.oneLake.path`, member: "name" } },
-    [`g1/${prefix}target.oneLake.workspaceId`]: { id: sourceWorkspace }, [`g1/${prefix}target.oneLake.itemId`]: { id: sourceLakehouse }, [`g1/${prefix}target.oneLake.path`]: path, ...extra,
+    [`g1/${prefix}target.oneLake.workspaceId`]: { id: sourceWorkspace }, [`g1/${prefix}target.oneLake.itemId`]: { id: sourceLakehouse }, [`g1/${prefix}target.oneLake.path`]: path,
   },
 });
 

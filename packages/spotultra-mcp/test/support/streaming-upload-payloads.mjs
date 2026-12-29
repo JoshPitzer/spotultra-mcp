@@ -40,16 +40,14 @@ async function* bigPayload(blocks, seed) {
 }
 
 export async function big(blocks, seed) {
-  const raw = createHash("sha256");
   const text = createHash("sha256");
   let bytes = 0;
   for await (const block of bigPayload(blocks, seed)) {
-    raw.update(block);
     const encoded = block.toString("base64");
     text.update(encoded);
     bytes += encoded.length;
   }
-  return { blocks, seed, bytes, sha256: text.digest("hex"), raw_sha256: raw.digest("hex"), async *stream() { for await (const block of bigPayload(blocks, seed)) yield Buffer.from(block.toString("base64")); } };
+  return { blocks, seed, bytes, sha256: text.digest("hex"), async *stream() { for await (const block of bigPayload(blocks, seed)) yield Buffer.from(block.toString("base64")); } };
 }
 
 export const largePartAt = 3;

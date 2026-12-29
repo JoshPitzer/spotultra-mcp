@@ -15,10 +15,10 @@ function onelake(config) {
   return definition;
 }
 
-function target(definition, itemId = item) {
-  const context = { workspaceId: workspace, itemId };
-  const endpoint = definition.endpoint.replace("{workspaceId}", workspace).replace("{itemId}", itemId);
-  return { definition, context, endpoint, connection_key: `${definition.id}|${workspace}|${itemId}` };
+function target(definition) {
+  const context = { workspaceId: workspace, itemId: item };
+  const endpoint = definition.endpoint.replace("{workspaceId}", workspace).replace("{itemId}", item);
+  return { definition, context, endpoint, connection_key: `${definition.id}|${workspace}|${item}` };
 }
 
 function server(settings, overrides = {}) {

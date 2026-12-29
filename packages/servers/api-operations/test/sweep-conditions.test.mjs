@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { allLists, conditionCase, consumersOf, enumOf, liveOperations, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
-import { inputEntries, planOf } from "./support/plan-groups.mjs";
+import { planOf } from "./support/plan-groups.mjs";
 
 const lists = allLists();
 const api = await sharedRuntime();

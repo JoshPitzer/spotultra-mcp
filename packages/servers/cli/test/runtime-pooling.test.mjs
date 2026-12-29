@@ -27,7 +27,7 @@ async function setup(t) {
     assert.equal(reply.outcome, "succeeded", reply.text);
     return executor;
   });
-  return { cli, data, agents, signals, fetch, send };
+  return { cli, data, agents, signals, send };
 }
 
 test("sequential CLI sessions alone share the runtime's pool while each executor is independently disposed", async (t) => {
@@ -56,7 +56,7 @@ test("sequential CLI sessions alone share the runtime's pool while each executor
 
 for (const firstClosed of ["CLI runtime", "other executor"]) {
   test(`CLI pooling coexists with another executor when ${firstClosed} closes first`, async (t) => {
-    const { cli, data, agents, fetch, send } = await setup(t);
+    const { cli, data, agents, send } = await setup(t);
     const other = createCorpusExecutor({ corpus, downloads_root: data.downloads, credentials });
     t.after(() => other.close());
     await send();

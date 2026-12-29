@@ -534,8 +534,7 @@ test("bind_connections binds in order and stops at the first that fails, listing
   const subject = project();
   const binding = (number) => ({ connection_id: guid(number), connectivity_type: "ShareableCloud", type: "SQL", path: `server${number};db` });
   const { call, settle } = await server(t, fake, data);
-  const args = { subject, workspace, item: model, run_id: undefined, step: 2, bindings: [binding(1), binding(2), binding(3)] };
-  delete args.run_id;
+  const args = { subject, workspace, item: model, step: 2, bindings: [binding(1), binding(2), binding(3)] };
   const done = await settle(await call("bind_connections", args), args);
   assert.equal(done.status, "failed");
   assert.deepEqual(done.values.bound, [binding(1)]);

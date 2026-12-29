@@ -15,25 +15,25 @@ const flags = runtime.cli.flags;
 
 const missing = () => Promise.reject(Object.assign(new Error("missing"), { code: "ENOENT" }));
 
-function windows({ home = "C:\\Users\\Person", environment = {}, links = {}, existing = [], registry = "", files = {} } = {}) {
-  const present = new Set([home, ...existing].map((path) => path.toLowerCase()));
+function windows({ home = "C:\\Users\\Person", environment = {}, links = {}, registry = "", files = {} } = {}) {
   return {
     platform: "win32",
     home,
     environment,
-    realpath: async (path) => links[path] ?? (present.has(path.toLowerCase()) ? path : missing()),
+    realpath: async (path) => links[path] ?? (path.toLowerCase() === home.toLowerCase() ? path : missing()),
     readText: async (path) => files[path] ?? missing(),
     run: async () => registry,
   };
 }
 
-function mac({ home = "/Users/person", links = {}, files = {} } = {}) {
+function mac({ links = {} } = {}) {
+  const home = "/Users/person";
   return {
     platform: "darwin",
     home,
     environment: {},
     realpath: async (path) => links[path] ?? (path === home ? path : missing()),
-    readText: async (path) => files[path] ?? missing(),
+    readText: missing,
     run: missing,
   };
 }

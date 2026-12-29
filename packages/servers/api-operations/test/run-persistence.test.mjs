@@ -108,7 +108,7 @@ function expectedRecord(run, extra = {}) {
 }
 
 test("snapshots preserve full questions and optional fields while presentation trims question previews", async () => {
-  const { run, deps, records, persistence } = await snapshotFixture();
+  const { run, records, persistence } = await snapshotFixture();
   run.status = "needs_answer";
   const candidates = Array.from({ length: runsConfig.limits.candidate_preview_size + 2 }, (_, index) => ({ name: `Candidate ${index}` }));
   run.questions = [{ ref: "choice", answer_forms: {}, facts: { candidates }, lookup: { private: true } }];
@@ -162,7 +162,7 @@ test("snapshot result selection preserves completed, confirmation, discarded, re
     ["file run keeps single result", (run) => { run.fileRun = { phase: "review", reviewed: [], approved: new Map(), totalBytes: 0, cursor: 0 }; }, { value: 7 }],
   ];
   for (const [name, configure, result] of cases) await t.test(name, async () => {
-    const { run, deps, records, persistence } = await snapshotFixture();
+    const { run, records, persistence } = await snapshotFixture();
     configure(run);
     await persistence.persist(run);
     assert.deepEqual(records[0], expectedRecord(run, result === undefined ? {} : { result }));

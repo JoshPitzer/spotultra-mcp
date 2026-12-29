@@ -12,13 +12,13 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, directory, serverInstructions } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], listTools, callTool, directory, serverInstructions } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     ...(serverInstructions === undefined ? {} : { serverInstructions }),
     async listTools(target, signal) {
       requests.lists.push({ target, signal });
-      return listTools ? listTools(target, signal, requests.lists.length) : structuredClone(tools);
+      return listTools ? listTools(target, signal) : structuredClone(tools);
     },
     async callTool(target, name, input, signal, definition) {
       requests.calls.push({ target, name, input, signal, definition });
@@ -26,11 +26,11 @@ function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limi
     },
     async close() {},
   };
-  return { gateway: createGateway({ definitions, limits, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
+  return { gateway: createGateway({ definitions, limits: limitsFixture, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
 }
 
-function target(definition = defaultDefinition, name = cases.tool.name) {
-  return { server_id: definition.id, tool: name };
+function target(definition = defaultDefinition) {
+  return { server_id: definition.id, tool: cases.tool.name };
 }
 
 function callRequest(description, argumentsValue = cases.valid_arguments, extra = {}) {

@@ -28,7 +28,7 @@ async function setup(extra = {}) {
   const store = createRunStore();
   const runner = createRunner({ corpus, invoker, store, wait: async () => {}, ...extra });
   await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  return { runner, invoker, store, request: { goal, answers} };
+  return { runner, invoker, request: { goal, answers} };
 }
 
 test("close drains a call held before worker registration and its late worker without adding an abort", async () => {

@@ -8,7 +8,7 @@ const path = "/v1.0/workspaces/w/items/i/mcp";
 
 function target(origin) {
   const endpoint = origin + path;
-  return { endpoint, connection_key: endpoint, context: {}, definition: { id: "microsoft/onelake", kind: "microsoft", resource: "onelake", endpoint, name: "OneLake", description: "OneLake", context: [], keywords: [], requirements: [] } };
+  return { endpoint, connection_key: endpoint, context: {}, definition: { id: "microsoft/onelake", kind: "microsoft", resource: "onelake", endpoint, name: "OneLake", context: [] } };
 }
 
 test("an origin pattern admits a regional Microsoft host and nothing else", () => {

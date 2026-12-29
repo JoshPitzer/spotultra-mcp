@@ -101,7 +101,7 @@ test("work found through its Location is named in the reply when the call does n
     const location = `https://${linked.host}${linked.path.replace(/\{(\w+)\}/gu, (_whole, name) => read.bindings.some((binding) => binding.to === `path:${name}`) ? guid(1) : guid(9))}`;
     const api = await corpusRuntime(t, async () => new Response(null, { status, headers: { location } }));
     const made = await prepared(api, id);
-    for (const key of Object.keys(made.input ?? {})) if (key.startsWith("path:") && /Id$/u.test(key)) made.input[key] = guid(1);
+    for (const key of Object.keys(made.input)) if (key.startsWith("path:") && /Id$/u.test(key)) made.input[key] = guid(1);
     const reply = await send(api, made);
     if (reply.resume_token === undefined) continue;
     assert.equal(reply.status_read?.id.split("/")[1], read.spotultra_id, `${id}: ${JSON.stringify(reply).slice(0, 300)}`);

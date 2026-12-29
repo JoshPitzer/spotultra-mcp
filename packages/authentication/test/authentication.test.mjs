@@ -70,7 +70,6 @@ function setup(settings) {
   };
   const current = {
     input,
-    identity,
     account,
     selection: {
       homeAccountId: account.homeAccountId,
@@ -99,9 +98,8 @@ function setup(settings) {
       assert.equal(homeAccountId, current.selection?.homeAccountId ?? account.homeAccountId);
       return current.lookup ? current.lookup(homeAccountId) : current.account;
     },
-    removeAccount: async (selected) => {
+    removeAccount: async () => {
       current.removals += 1;
-      return current.remove ? current.remove(selected) : undefined;
     },
   };
   current.runtime = {

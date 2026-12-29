@@ -19,12 +19,9 @@ export function target(endpoint, overrides = {}) {
       id: "fixture",
       kind: "spotultra",
       name: "Local fixture",
-      description: "Local regression fixture",
       endpoint,
       resource: null,
       context: [],
-      keywords: [],
-      requirements: [],
       ...overrides,
     },
     endpoint,
@@ -86,7 +83,7 @@ export async function localServer(t, handle) {
     return closing;
   };
   t.after(close);
-  return { endpoint, close, sockets };
+  return { endpoint, close };
 }
 
 async function jsonBody(request) {

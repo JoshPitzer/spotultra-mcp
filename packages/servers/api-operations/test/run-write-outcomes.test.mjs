@@ -6,7 +6,7 @@ import { runsConfig } from "../dist/src/runs/config.js";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows, running } from "./support/runs.mjs";
+import { itemRows, running } from "./support/runs.mjs";
 import { rowsOf } from "./support/plan-groups.mjs";
 import { signal, setup, continuePaused, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
 import { deleteHandlers, namedHandlers } from "./support/run-scenario-builders.mjs";

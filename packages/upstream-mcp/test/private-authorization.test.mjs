@@ -14,7 +14,7 @@ function selected(kind = "spotultra", resource = null) {
   return {
     endpoint,
     connection_key: endpoint,
-    definition: { id: "fixture", kind, resource, endpoint, name: "Fixture", description: "Fixture", context: [], keywords: [], requirements: [] },
+    definition: { id: "fixture", kind, resource, endpoint, name: "Fixture", context: [] },
   };
 }
 

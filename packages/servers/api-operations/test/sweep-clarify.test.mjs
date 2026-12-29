@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { enumOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { inputEntries, plannedReply, questionOf, valuesOf } from "./support/plan-groups.mjs";

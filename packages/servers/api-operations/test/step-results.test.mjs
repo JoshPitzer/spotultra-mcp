@@ -13,7 +13,7 @@ function setup(handlers, change = (corpus) => corpus) {
   const corpus = change(planningCorpus());
   const invoker = fakeInvoker(listHandlers(handlers));
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
-  return { invoker, runner, call: (request) => runner.handle(request, context, signal) };
+  return { runner, call: (request) => runner.handle(request, context, signal) };
 }
 
 const twoReads = { goal: { operations: ["fabric/60", "fabric/60"] }, answers: {} };

@@ -31,7 +31,7 @@ test("an object without described members is selectable whole and shown as it ca
   assert.deepEqual(loaded.selectablePaths, ["response:settings", "response:runs[].id", "response:runs[].metrics"]);
   const settings = { parameters: [{ name: "country", value: "IT" }], none: null };
   const body = { settings, parent: { id: "p" }, runs: [{ id: "1", metrics: { steps: [1, 2] } }] };
-  const project = (select, maxBytes = 10000) => projectOperationResponse(loaded, body, { select, maxItems: 10, maxBytes }, { status: 200, limits: executorSettings.limits.projection });
+  const project = (select) => projectOperationResponse(loaded, body, { select, maxItems: 10, maxBytes: 10000 }, { status: 200, limits: executorSettings.limits.projection });
   assert.deepEqual(plain(project([]).data), { settings, runs: [{ id: "1", metrics: { steps: [1, 2] } }] });
   assert.deepEqual(plain(project(["response:settings"]).data), { settings });
 });

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { withNote } from "./support/runtime.mjs";
-import { itemRows, settledRun, writeRows } from "./support/runs.mjs";
+import { itemRows, settledRun } from "./support/runs.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const item = "bbbbbbbb-0000-4000-8000-000000000001";
@@ -219,7 +219,7 @@ test("a cancel whose run ends in a state that does not decide it is over, in a c
   const input = { "path:workspaceId": workspace, "path:itemId": item, "path:jobInstanceId": instance };
   for (const ended of [true, false]) {
     const calls = [];
-    const api = await corpusRuntime(t, cancelService(calls), { corpus_root: await cancelCorpus(t, ended), sleep: async () => {}, wait: async () => {} });
+    const api = await corpusRuntime(t, cancelService(calls), { corpus_root: await cancelCorpus(t, ended) });
     const reply = await send(api, "fabric/369", input);
     assert.deepEqual([reply.outcome, reply.stop_reason, reply.operation_complete, typeof reply.resume_token], ended ? ["accepted_untrackable", "ended_undecided", true, "undefined"] : ["in_progress", "poll_response_invalid", false, "string"], JSON.stringify(reply));
     assert.deepEqual(calls, ["POST", "GET"]);
@@ -238,7 +238,7 @@ test("a cancel whose run ends in a state that does not decide it is over, in a c
 
 test("a step after a cancel that ended undecided is not sent, for the reason that is true", async (t) => {
   const sent = [];
-  const api = await corpusRuntime(t, cancelService(sent), { corpus_root: await cancelCorpus(t, true), sleep: async () => {}, wait: async () => {} });
+  const api = await corpusRuntime(t, cancelService(sent), { corpus_root: await cancelCorpus(t, true) });
   const place = (step) => ({ [`${step}/path_parameters:workspaceId`]: { value: workspace }, [`${step}/path_parameters:itemId`]: { value: item } });
   const pending = await settledRun(api, { goal: { operations: ["fabric/369", "fabric/370"] }, answers: { ...place("g1"), "g1/path_parameters:jobInstanceId": { value: instance }, ...place("g2"), "g2/path_parameters:jobType": { value: "RunNotebook" } } }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));

@@ -61,9 +61,9 @@ function patched(body, source, value) {
 }
 
 test("a value handed from a list into an input of another format is converted when it has one lossless reading, shown in the confirmation, and stops the run when it has none; for every such pair in the corpus", async (t) => {
-  const state = { value: undefined, source: undefined };
+  const state = { value: undefined };
   const calls = [];
-  const api = await corpusRuntime(t, fakeService(calls, { answer: (call, route) => undefined }));
+  const api = await corpusRuntime(t, fakeService(calls));
   const pairs = await differing(api);
   const convertible = pairs.filter((pair) => fits.some((fit) => fit.from === pair.from && fit.to === pair.to));
   t.diagnostic(JSON.stringify({ differing: pairs.length, convertible: convertible.map((pair) => `${pair.id} ${pair.member.member}`), other: [...new Set(pairs.filter((pair) => !convertible.includes(pair)).map((pair) => `${pair.from}->${pair.to}`))] }));

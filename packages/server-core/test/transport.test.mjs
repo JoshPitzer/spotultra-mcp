@@ -7,10 +7,10 @@ import { createOperationTransport, heldBody } from "../dist/src/execution/transp
 const dispatcher = new Agent();
 after(() => dispatcher.close());
 
-function setup({ fetch, credentials, limits = {} } = {}) {
+function setup({ fetch, credentials } = {}) {
   const observation = { attempted: 0, successful_write_response: false, downloads: [] };
-  const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits, fetch };
-  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, () => dispatcher) };
+  const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits: {}, fetch };
+  return { observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, () => dispatcher) };
 }
 const request = { method: "POST", url: "https://api.example/items", headers: {}, body: "{}" };
 

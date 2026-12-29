@@ -16,8 +16,8 @@ const ceiling = 1024;
 const acceptedContent = [{ type: "text", text: JSON.stringify({ accepted: true }) }];
 let counter = 0;
 
-function fixture(properties, contents, required = []) {
-  const tool = { name: "write_text", description: "Writes a text.", inputSchema: { type: "object", required, properties } };
+function fixture(properties, contents) {
+  const tool = { name: "write_text", description: "Writes a text.", inputSchema: { type: "object", required: [], properties } };
   const calls = [];
   const upstream = {
     async listTools() { return [structuredClone(tool)]; },
@@ -245,7 +245,7 @@ test("every keyword the gateway's validators know is classified, and each one th
   const outcome = async (call, args) => {
     try { await call(args); return ["accepted"]; } catch (error) { return [error.code, ...violationsOf(error.details ?? {}).map((entry) => entry.rule).sort()]; }
   };
-  const samples = (size) => ["2026-11-27", "08:00:00Z", "2026-11-27T08:00:00Z", "P1D", "https://example.com/a", "user@example.com", "example.com", "127.0.0.1", "::1", "00000000-0000-4000-8000-000000000001", "/a/b", "0/a", "^a+$", "AAAA", "12", "1.5", `https://example.com/${"a".repeat(size)}`, "a".repeat(size), `${"0".repeat(size)}1`].filter((text) => Buffer.byteLength(text) >= 2);
+  const samples = (size) => ["2026-11-27", "08:00:00Z", "2026-11-27T08:00:00Z", "P1D", "https://example.com/a", "user@example.com", "example.com", "127.0.0.1", "::1", "00000000-0000-4000-8000-000000000001", "/a/b", "0/a", "^a+$", "AAAA", "12", "1.5", `https://example.com/${"a".repeat(size)}`, "a".repeat(size), `${"0".repeat(size)}1`];
   const schemas = [
     ...[...formats].map((name) => ({ type: "string", format: name })),
     { type: "string", format: "date", formatMaximum: "2026-12-31", formatExclusiveMinimum: "2026-01-01" },

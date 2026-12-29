@@ -42,7 +42,6 @@ function service(calls, { tables = { dbo: ["customer"], sales: [] }, files = ["c
 }
 
 const reads = (calls) => calls.filter((call) => call.method === "GET");
-const writes = (calls) => calls.filter((call) => call.method !== "GET");
 const schemaReads = (calls) => reads(calls).filter((call) => call.path.endsWith("/unity-catalog/schemas"));
 const tableReads = (calls) => reads(calls).filter((call) => call.path.endsWith("/unity-catalog/tables"));
 const fileReads = (calls) => reads(calls).filter((call) => call.host === "api.onelake.fabric.microsoft.com");

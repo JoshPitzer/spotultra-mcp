@@ -19,7 +19,7 @@ function reader(bytes, chunks) {
     file, reads,
     async find() { return file; },
     async *chunks(location, signal, offset, revision) {
-      reads.push({ location, offset, revision });
+      reads.push({ offset, revision });
       let at = offset ?? 0;
       for (const size of chunks) {
         if (at === bytes.length) break;

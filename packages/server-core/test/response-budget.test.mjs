@@ -15,8 +15,8 @@ const collection = contract([{ name: "value", type: "array", always_present: tru
 const raw = { value: Array(4).fill("é".repeat(100)) };
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 const padded = (candidate) => ({ candidate, padding: "x".repeat(1000) });
-const project = (maxBytes, frame, extra = {}) => projectOperationResponse(collection, raw,
-  { select: ["response:value[]"], maxItems: 4, maxBytes }, { limits, status: 200, frame, ...extra });
+const project = (maxBytes, frame) => projectOperationResponse(collection, raw,
+  { select: ["response:value[]"], maxItems: 4, maxBytes }, { limits, status: 200, frame });
 
 test("the initial candidate fits at its exact framed UTF-8 byte limit and is deeply frozen", () => {
   const frame = (candidate) => ({ envelope: candidate, label: "é" });

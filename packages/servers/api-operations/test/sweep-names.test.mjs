@@ -126,7 +126,6 @@ test("a record named with match or narrow_by on a member with allowed values is 
       if (meanings === undefined) continue;
       counts.named += 1;
       const values = enumOf(by.enum_ref);
-      const narrow = new Map([[by.member, { values, meanings }]]);
       const short = shortMember(source.records, by.member);
       const records = values.map((value, index) => { const record = { id: `r-${index}` }; short.split(".").reduce((node, key, at, keys) => node[key] ??= at === keys.length - 1 ? value : {}, record); return record; });
       const flat = { ...source, records: "response:value[]", identity: "response:value[].id", name: null, match_on: [], select_by: [{ ...by, member: `response:value[].${short}` }] };
@@ -139,7 +138,6 @@ test("a record named with match or narrow_by on a member with allowed values is 
           counts.names += 1;
         }
       }
-      assert.equal(narrow.size, 1);
       if (asked.has(`${id} ${member.member}`) || asked.size >= 40) continue;
       asked.add(`${id} ${member.member}`);
       const plan = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [id] }, answers: {} }));

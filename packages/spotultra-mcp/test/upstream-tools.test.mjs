@@ -65,7 +65,7 @@ async function fixture(t, call) {
     assert.equal(reply.isError, false, JSON.stringify(reply));
     return JSON.parse(reply.content[0].text);
   };
-  return { configuration, id, microsoft, relay, signals };
+  return { configuration, id, relay, signals };
 }
 
 const text = (value) => ({ content: [{ type: "text", text: value }] });
@@ -122,7 +122,7 @@ test("calls cancelled while they wait for a place count as not sent, and those u
   );
   t.after(() => handler.close());
   t.mock.method(globalThis, "fetch", (request, { dispatcher: _dispatcher, ...options }) => handler.fetch(new Request(String(request), options)));
-  const definition = { id: "vendor/one", kind: "microsoft", name: "One", description: "", endpoint: "https://example.test/mcp", resource: null, context: [], keywords: [], requirements: [] };
+  const definition = { id: "vendor/one", kind: "microsoft", name: "One", endpoint: "https://example.test/mcp", resource: null, context: [] };
   const upstream = createUpstreamProvider({ identity: { name: "test", version: "0.0.0" }, credentials: { acquire: async () => "token" }, limits: settings.upstream_limits, transport: settings.upstream_transport, allowed_origins: ["https://example.test"], allowed_loopback_hosts: [] });
   t.after(() => upstream.close());
   const listed = { ...upstream, listTools: async () => [{ name: "echo", inputSchema: { type: "object" } }] };
@@ -138,7 +138,7 @@ test("calls cancelled while they wait for a place count as not sent, and those u
 });
 
 test("a failure counts as sent exactly when the call was attempted", async () => {
-  const definition = { id: "vendor/one", kind: "microsoft", name: "One", description: "", endpoint: "https://example.test/mcp", resource: null, context: [], keywords: [], requirements: [] };
+  const definition = { id: "vendor/one", kind: "microsoft", name: "One", endpoint: "https://example.test/mcp", resource: null, context: [] };
   const tool = { name: "echo", inputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"], additionalProperties: false } };
   const outcome = async (upstream, { input = { value: "one" }, signal, server = definition.id } = {}) => createUpstreamTools(createGateway({
     definitions: [definition], limits: { diagnostic_inline_bytes: 4096, json_max_depth: 16, summary_chars: 256 }, diagnostics: { save: async () => "file" },

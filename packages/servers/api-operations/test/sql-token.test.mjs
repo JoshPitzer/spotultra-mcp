@@ -4,7 +4,7 @@ import test from "node:test";
 import { contractsConfig, executionConfig, executorSettings, requestsConfig } from "@spotultra/server-core";
 import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
+import { corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { questionOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -237,7 +237,6 @@ test("the planned path's confirmation re-composes to the same digest, so a run's
   assert.equal(leaks(first), false);
   runtime.executor.invoker.release(first.composed);
   runtime.executor.invoker.release(second.composed);
-  assert.equal(typeof context.tenant_id, "string");
 });
 
 const workspace = "11111111-1111-4111-8111-111111111111";

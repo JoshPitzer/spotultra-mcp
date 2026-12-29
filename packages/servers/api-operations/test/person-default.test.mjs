@@ -112,14 +112,13 @@ const held = [
 
 async function setup(t, granted = ["User.Read.All"]) {
   const { root, downloads } = await writeSyntheticCorpus(t, { name: "person-default", capability: "links/defaults", contracts, valueSources, scopes: { "microsoft-graph/1": ["User.Read.All"] } });
-  const state = { reads: [], sent: [] };
+  const state = { sent: [] };
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
   const runtime = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),
     credentials: { acquire: async () => "test-token", optional: async () => granted },
     fetch: async (address, init) => {
       const path = new URL(String(address)).pathname;
-      if (init.method === "GET") state.reads.push(path);
       if (path === "/v1.0/users") return json({ value: [{ id: "u1", displayName: "Kelly" }] });
       if (path.endsWith("/tables")) return json({ value: [{ name: "customer" }, { name: "orders" }] });
       if (path.endsWith("/folders")) return json({ value: held });
@@ -138,7 +137,7 @@ async function setup(t, granted = ["User.Read.All"]) {
     await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
     return state.sent.at(-1);
   };
-  return { state, plan, internal, run, start, confirmed };
+  return { plan, internal, run, start, confirmed };
 }
 
 const row = (made, name) => made.inputs.find((entry) => entry.member === name);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows } from "./support/runs.mjs";
+import { candidateRows, runQuestions, targetRows } from "./support/runs.mjs";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { completed, connectionHandlers, listHandlers, namedConnections, planningCorpus, workspaces } from "./fixtures/chains.mjs";

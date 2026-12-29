@@ -10,7 +10,7 @@ import { createRunDisk, createRunStore } from "../dist/src/runs/index.js";
 import { expiresAt } from "../dist/src/runs/lifetime.js";
 import { removeExpired } from "../dist/src/runs/retention.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows, running } from "./support/runs.mjs";
+import { candidateRows, itemRows, runQuestions, writeRows, running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
@@ -34,11 +34,11 @@ async function folder(t) {
   return root;
 }
 
-async function setup(t, { now, handlers = {} } = {}) {
+async function setup(t, { now } = {}) {
   const root = await folder(t);
   const runs = createRunDisk(root);
   const corpus = planningCorpus();
-  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
   const removals = [];
   const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
@@ -190,7 +190,7 @@ async function instance(root, invoker, now) {
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   const startGoal = createRunStarter(corpus, runner, context, signal);
-  const start = (goal = deleteGoal, answers = deleteAll, extra, as) => startGoal(goal, answers, extra, as);
+  const start = (goal = deleteGoal, answers = deleteAll, extra) => startGoal(goal, answers, extra);
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { runs, runner, start, call };
 }
