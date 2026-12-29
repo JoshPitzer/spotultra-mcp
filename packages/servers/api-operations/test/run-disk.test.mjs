@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunDisk, createRunStore } from "../dist/src/runs/index.js";
 import { expiresAt } from "../dist/src/runs/lifetime.js";
@@ -42,10 +42,8 @@ async function setup(t, { now, handlers = {} } = {}) {
   const removals = [];
   const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
-  async function start(answers = deleteAll) {
-    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
-    return runner.handle({ goal: deleteGoal, answers }, context, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (answers = deleteAll) => startGoal(deleteGoal, answers);
   const call = (request) => runner.handle(request, context, signal);
   return { root, runs, removals, invoker, runner, start, call };
 }
@@ -191,10 +189,8 @@ async function instance(root, invoker, now) {
   const store = createRunStore(now, (id) => { void runs.remove(id, (now ?? Date.now)()); });
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
-  async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
-    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ goal, answers, ...extra }, as, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (goal = deleteGoal, answers = deleteAll, extra, as) => startGoal(goal, answers, extra, as);
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { runs, runner, start, call };
 }

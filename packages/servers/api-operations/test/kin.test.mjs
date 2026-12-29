@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusReader } from "./support/corpus-reader.mjs";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { plannedOperations } from "./support/planned-operations.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
@@ -39,6 +40,13 @@ async function setup(handlers, document = kinDocument(), options = {}) {
 
 function goal(operations) {
   return { operations };
+}
+
+async function connectionsAlone(corpus) {
+  const invoker = fakeInvoker(connectionHandlers());
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
+  const result = await createRunStarter(corpus, runner, context, signal)(goal(["fabric/70"]), {});
+  return { invoker, result };
 }
 
 function every(type) {
@@ -237,12 +245,7 @@ test("optional list joins reject malformed entries, ambiguous keys and invalid r
 });
 
 test("without an in-kind declaration a list read is exactly the list", async () => {
-  const corpus = planningCorpus();
-  const invoker = fakeInvoker(connectionHandlers());
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
-  const request = { goal: goal(["fabric/70"]), answers: {} };
-  await buildPlan(corpus, parsePlanRequest(request));
-  const result = await runner.handle({ ...request }, context, signal);
+  const { invoker, result } = await connectionsAlone(planningCorpus());
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.equal(result.result.total, connections.length);
@@ -374,11 +377,7 @@ test("a connection inventory reads each distinct gateway once and returns source
 test("a join whose other operation has no usable value source is shown as unavailable and the list is read alone", async () => {
   const corpus = await joinedCorpus(kinDocument(), "power-bi/71");
   assert.equal(corpus.kin.status, "available");
-  const invoker = fakeInvoker(connectionHandlers());
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
-  const request = { goal: goal(["fabric/70"]), answers: {} };
-  await buildPlan(corpus, parsePlanRequest(request));
-  const result = await runner.handle({ ...request }, context, signal);
+  const { invoker, result } = await connectionsAlone(corpus);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.match(result.result.in_kind[0].unavailable, /no usable value-source file/u);

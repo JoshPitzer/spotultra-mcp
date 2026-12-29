@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { Closing } from "../dist/src/runs/run-errors.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { pending } from "./support/promises.mjs";
 
 const signal = new AbortController().signal;
 const goal = { operations: ["fabric/45"] };
@@ -29,13 +29,6 @@ async function setup(extra = {}) {
   const runner = createRunner({ corpus, invoker, store, wait: async () => {}, ...extra });
   await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   return { runner, invoker, store, request: { goal, answers} };
-}
-
-async function pending(promise) {
-  let settled = false;
-  void promise.then(() => { settled = true; }, () => { settled = true; });
-  await setImmediate();
-  assert.equal(settled, false);
 }
 
 test("close drains a call held before worker registration and its late worker without adding an abort", async () => {

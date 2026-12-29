@@ -7,7 +7,7 @@ import { createRunStore } from "../dist/src/runs/index.js";
 import { recordIdentity, selectionTruth } from "../dist/src/runs/match.js";
 import { ownerKey } from "@spotultra/server-core";
 import { planningCorpus, fakeInvoker, completed, context, connectionHandlers } from "./fixtures/chains.mjs";
-import { readAs, settledRunner } from "./support/runs.mjs";
+import { readAs, settledRunner, statusAfterRestart } from "./support/runs.mjs";
 import { refusedAs } from "./support/refusals.mjs";
 
 const address = (field) => "response:value[]." + field;
@@ -270,8 +270,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     await disk.releaseAll();
     const second = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk: createRunDisk(root) }));
     t.after(() => second.close());
-    let resumed = await second.handle({ run_id: view.run_id, status: true }, context, new AbortController().signal);
-    if (resumed.status === "running") { await second.idle(); resumed = await second.handle({ run_id: view.run_id, status: true }, context, new AbortController().signal); }
+    const resumed = await statusAfterRestart(second, view.run_id, context);
     assert.equal(resumed.status, "needs_confirmation", JSON.stringify(resumed));
     assert.deepEqual(resumed.confirmation.set.targets.map((target) => [target.id, target.matched_in[0].count, target.matched_in[0].distinct_count]), [["0", 3, 2], ["1", 3, 2]]);
     assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);
@@ -459,8 +458,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const nextDisk = createRunDisk(root);
     const second = createRunner({ corpus, invoker, store: createRunStore(), disk: nextDisk });
     t.after(async () => { second.close(); await second.idle(); await nextDisk.releaseAll(); });
-    let renewed = await second.handle({ run_id: started.run_id, status: true }, context, new AbortController().signal);
-    if (renewed.status === "running") { await second.idle(); renewed = await second.handle({ run_id: started.run_id, status: true }, context, new AbortController().signal); }
+    const renewed = await statusAfterRestart(second, started.run_id, context);
     assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed));
     assert.deepEqual(renewed.confirmation.set.targets.map((target) => [target.id, target.matched_in[0].count, target.matched_in[0].distinct_count]), [["0", 3, 2]]);
     assert.deepEqual(invoker.sent.filter((entry) => entry.id === operation).map((entry) => entry.values["query:$skip"]), [0, 0, 2]);
@@ -518,8 +516,7 @@ for (const reverse of [false, true]) {
     const nextDisk = createRunDisk(root);
     const next = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk: nextDisk }));
     t.after(async () => { next.close(); await next.idle(); await nextDisk.releaseAll(); });
-    let reloaded = await next.handle({ run_id: paused.run_id, status: true }, context, signal);
-    if (reloaded.status === "running") { await next.idle(); reloaded = await next.handle({ run_id: paused.run_id, status: true }, context, signal); }
+    const reloaded = await statusAfterRestart(next, paused.run_id, context);
     verify(reloaded);
     assert.deepEqual(reloaded.confirmation.set.targets.map((target) => target.matched_in), resumed.confirmation.set.targets.map((target) => target.matched_in));
     assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);

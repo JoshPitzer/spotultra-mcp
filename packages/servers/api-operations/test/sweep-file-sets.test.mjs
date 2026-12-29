@@ -15,6 +15,7 @@ const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 const { connectApiOperations, decodeToolText } = await import("./support/public-api.mjs");
 const { running, settledRun, tableRows, writeRows } = await import("./support/runs.mjs");
+const { recordPages } = await import("./support/run-scenarios.mjs");
 const { questionOf, questionsOf } = await import("./support/plan-groups.mjs");
 const { context, corpusRoot, signal } = await import("./support/corpus.mjs");
 const { answered } = await import("./support/driver.mjs");
@@ -637,30 +638,15 @@ test("the public Fabric dataflow upgrade packs a large record set at its actual 
   const requests = Math.ceil(records.length / limit);
   assert.equal(waiting.confirmation.requests ?? writeRows(waiting).length, requests);
 
-  async function pages(selector, key, total) {
-    const rows = [];
-    let offset = 0;
-    do {
-      const page = await call(runTool, { run_id, read: { [selector]: true, offset, limit: 100 } });
-      assert.deepEqual([page.run_id, page.offset, page.total], [run_id, offset, total]);
-      assert.ok(page[key].length > 0);
-      assert.ok(bytesOf(page[key]) <= runs.record_batch.manifest_page_bytes);
-      rows.push(...page[key]);
-      offset = page.next_offset;
-      if (offset != null) assert.equal(offset, rows.length);
-    } while (offset != null);
-    assert.equal(rows.length, total);
-    return rows;
-  }
-
-  const reviewed = await pages("confirmation", "writes", requests);
+  const read = (request) => call(runTool, request);
+  const reviewed = await recordPages(read, run_id, "writes", requests, "confirmation");
   const expected = Array.from({ length: requests }, (_, index) => ({
     url: `https://${contract.host}${contract.path.replace("{workspaceId}", workspace)}`,
     body: { dataflows: records.slice(index * limit, (index + 1) * limit).map(({ objectId }) => ({ id: objectId })) },
   }));
   assert.deepEqual(reviewed.map(({ request_item, record_count }) => [request_item, record_count]), expected.map(({ body }, index) => [index, body.dataflows.length]));
   assert.deepEqual(reviewed.map(({ url, body }) => ({ url, body })), expected);
-  const targets = await pages("targets", "targets", records.length);
+  const targets = await recordPages(read, run_id, "targets", records.length);
   assert.deepEqual(targets.map(({ id, request_item }) => [id, request_item]), records.map(({ objectId }, index) => [objectId, Math.floor(index / limit)]));
   assert.deepEqual(writes, []);
 

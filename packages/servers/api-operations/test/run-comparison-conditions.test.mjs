@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completed, connectionHandlers } from "./fixtures/chains.mjs";
-import { setup, goal, writes } from "./support/run-scenarios.mjs";
-import { chosen } from "./support/run-scenario-builders.mjs";
+import { writes } from "./support/run-scenarios.mjs";
+import { chosen, connectionsBy } from "./support/run-scenario-builders.mjs";
 import { datedConnections, lastUsed, used } from "./fixtures/run-scenarios.mjs";
 import { readAs } from "./support/runs.mjs";
 
@@ -53,8 +52,7 @@ test("a date inside an array is met by any element, and a bound nothing meets st
 });
 
 test("confirming a date-selected set writes only the selected records", async () => {
-  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: dated }) }));
-  const pending = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where: { [lastUsed]: { before: "2025-07-01" } } } } });
+  const { view: pending, invoker, call } = await connectionsBy({ [lastUsed]: { before: "2025-07-01" } }, dated);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["d-1"]);
@@ -62,10 +60,7 @@ test("confirming a date-selected set writes only the selected records", async ()
 
 test("a date in any ISO form is compared, and a value in any other form is never selected by a bound, by absent or by or_absent, and is counted with an example", async () => {
   const records = forms.map(([value], index) => used(`f-${index}`, `Form ${index}`, value));
-  const pick = async (where) => {
-    const { start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: [...records, used("f-none", "None", null)] }) }));
-    return start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-  };
+  const pick = async (where) => (await connectionsBy(where, [...records, used("f-none", "None", null)])).view;
   const readableNames = forms.flatMap(([, readable], index) => readable ? [`Form ${index}`] : []);
   const unreadable = forms.filter(([, readable]) => !readable).length;
   const before = await pick({ [lastUsed]: { before: "2026-01-01" } });
@@ -81,10 +76,7 @@ test("a date in any ISO form is compared, and a value in any other form is never
 
 test("when every value of a date or number field is in a form that cannot be compared, the run stops and says so with an example instead of selecting nothing or everything", async () => {
   const records = [used("u-1", "One", "/Date(1748772000000)/", { usageCount: "many" }), used("u-2", "Two", "6/1/2025 10:00:00 AM", { usageCount: "a few" }), used("u-3", "Three", null, { usageCount: null })];
-  const pick = async (where) => {
-    const { invoker, start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: records }) }));
-    return { invoker, view: await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } }) };
-  };
+  const pick = (where) => connectionsBy(where, records);
   for (const where of [{ [lastUsed]: { before: "2026-01-01" } }, { [lastUsed]: { before: "2026-01-01", or_absent: true } }, { [lastUsed]: { absent: true } }]) {
     const { invoker, view } = await pick(where);
     assert.equal(view.status, "stopped");

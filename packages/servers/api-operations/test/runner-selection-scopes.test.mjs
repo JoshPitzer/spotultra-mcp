@@ -7,7 +7,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore, createRunDisk } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, runQuestions, settledRunner } from "./support/runs.mjs";
+import { candidateRows, runQuestions, settledRunner, statusAfterRestart } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const all = () => ({ set: "all" });
@@ -116,8 +116,7 @@ test("parent-produced folder IDs reach only that parent's child batches under on
   await disk.releaseAll();
   const recovered = runtime(handlers, createRunDisk(root));
   t.after(() => recovered.runner.close());
-  let review = await recovered.call({ run_id: first.run_id, status: true });
-  if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
+  const review = await statusAfterRestart(recovered.runner, first.run_id, context);
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.error));
@@ -178,8 +177,7 @@ test("recovery preserves a completed independent once phase before the later rec
   await disk.releaseAll();
   const recovered = runtime({ ...handlers, "fabric/20": () => { throw new Error("completed once phase must not repeat"); } }, createRunDisk(root));
   t.after(() => recovered.runner.close());
-  let review = await recovered.call({ run_id: first.run_id, status: true });
-  if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
+  const review = await statusAfterRestart(recovered.runner, first.run_id, context);
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.error));
@@ -335,8 +333,7 @@ test("a scoped lookup choice stays with its owner across batches and checkpoint 
   await disk.releaseAll();
   const recovered = runtime(handlers, createRunDisk(root));
   t.after(() => recovered.runner.close());
-  let review = await recovered.call({ run_id: first.run_id, status: true });
-  if (review.status === "running") { await recovered.runner.idle(); review = await recovered.call({ run_id: first.run_id, status: true }); }
+  const review = await statusAfterRestart(recovered.runner, first.run_id, context);
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review.error ?? review.questions));
   const done = await recovered.call({ run_id: first.run_id, confirm: review.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.error));

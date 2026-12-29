@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner } from "./support/runtime.mjs";
-import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, planningCorpus, roleHandlers, workspaces } from "./fixtures/chains.mjs";
-import { settledRunner } from "./support/runs.mjs";
+import { closingRunner } from "./support/run-scenarios.mjs";
 
 for (const nested of [false, true]) {
   test(`QA F2 related-name lookup preserves workspace scope within nested OR: ${nested}`, async (t) => {
@@ -18,8 +16,7 @@ for (const nested of [false, true]) {
       },
       "fabric/75": () => completed({ value: source.map(({ id }) => ({ id, role: "Owner", grant: { origin: { folderId: id } } })) }),
     }));
-    const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-    t.after(() => runner.close());
+    const runner = closingRunner(t, corpus, invoker);
     const goal = { operations: ["fabric/77"] };
     const answers = {
       "g1/path_parameters:workspaceId": nested ? { set: "all" } : { match: { displayName: "ABC" } },

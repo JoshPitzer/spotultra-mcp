@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
 async function connect(t, runtime) {
   const client = await connectApiOperations(t, runtime, { name: "saved-result-test", version: "0.0.0" });
-  async function call(name, args) {
-    const reply = await client.callTool({ name, arguments: args });
-    return decodeToolReply(reply);
-  }
+  const call = toolCaller(client);
   async function operation(id) {
     return { id};
   }

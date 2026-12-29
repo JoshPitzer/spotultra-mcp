@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows } from "./support/runs.mjs";
+import { candidateRows, defaultedRows, itemRows, runQuestions, statusAfterRestart, tableRows, targetRows, writeRows } from "./support/runs.mjs";
 import test from "node:test";
 import { createRunDisk } from "../dist/src/runs/index.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { completed, items, listHandlers, planningCorpus, stages as pipelineStages } from "./fixtures/chains.mjs";
+import { completed, context, items, listHandlers, planningCorpus, stages as pipelineStages } from "./fixtures/chains.mjs";
 import { setup, recordPages, goal, writes } from "./support/run-scenarios.mjs";
 import { archiveHandlers, pipelineHandlers, release } from "./support/run-scenario-builders.mjs";
 
@@ -128,11 +128,7 @@ test("a selection that needs a new resource rebuilds its review on restart witho
   await disk.releaseAll();
   const resumed = setup(pipelineHandlers(), undefined, planningCorpus(), createRunDisk(root));
   t.after(() => resumed.runner.close());
-  let renewed = await resumed.call({ run_id: first.run_id, status: true });
-  if (renewed.status === "running") {
-    await resumed.runner.idle();
-    renewed = await resumed.call({ run_id: first.run_id, status: true });
-  }
+  const renewed = await statusAfterRestart(resumed.runner, first.run_id, context);
   assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.error));
   assert.notEqual(renewed.confirmation.digest, second.confirmation.digest);
   const done = await resumed.call({ run_id: first.run_id, confirm: renewed.confirmation.digest });

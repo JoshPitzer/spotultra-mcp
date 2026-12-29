@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner } from "./support/runtime.mjs";
-import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
-import { confirmedRun, settledRunner } from "./support/runs.mjs";
+import { closingRunner } from "./support/run-scenarios.mjs";
+import { confirmedRun } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const corpus = planningCorpus();
@@ -37,8 +36,7 @@ test("a list of values for a member of a written list keeps one element for each
 
 test("a run sends a single member value as a one-element list", async (t) => {
   const invoker = fakeInvoker(listHandlers({ "power-bi/82": () => completed(null) }));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const answers = { "g1/body:labels[].text": { value: "Alpha" } };
   await plan(answers);
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
@@ -50,8 +48,7 @@ test("a run sends a single member value as a one-element list", async (t) => {
 
 test("a written list whose elements hold a list of their own is answered with its elements and sent with both levels", async (t) => {
   const invoker = fakeInvoker(listHandlers({ "power-bi/83": () => completed(null) }));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const rules = { operations: ["power-bi/83"] };
   const answers = { "g1/body:rules": { each: [{ effect: "viewer", permission: [{ attributeName: "report", includedIn: ["*"] }, { attributeName: "Lakehouse", includedIn: ["Sales"] }] }] } };
   const made = await buildPlan(corpus, parsePlanRequest({ goal: rules, answers }));
@@ -65,8 +62,7 @@ test("a written list whose elements hold a list of their own is answered with it
 
 test("a single value beside a list for another member of the same written list goes into every element", async (t) => {
   const invoker = fakeInvoker(listHandlers({ "power-bi/82": () => completed(null) }));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const answers = { "g1/body:labels[].text": { value: ["Alpha", "Beta"] }, "g1/body:labels[].color": { value: "Red" } };
   const made = await plan(answers);
   assert.deepEqual(input(made, "g1/body:labels[].color").binding, { kind: "value", value: "Red" });

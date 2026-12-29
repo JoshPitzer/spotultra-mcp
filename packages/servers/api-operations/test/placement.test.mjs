@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
@@ -17,10 +18,7 @@ function setup(handlers) {
   async function plan(goal, answers) {
     return buildPlan(corpus, parsePlanRequest({ goal, answers }));
   }
-  async function start(goal, answers) {
-    await plan(goal, answers);
-    return runner.handle({ goal, answers }, context, signal);
-  }
+  const start = createRunStarter(corpus, runner, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, plan, start, call };
 }

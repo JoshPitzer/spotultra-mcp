@@ -3,17 +3,14 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
 async function tools(t, fetch, extra = {}) {
   const api = await corpusRuntime(t, fetch, extra);
   const client = await connectApiOperations(t, api, { name: "uncertain-write-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const reply = await client.callTool({ name, arguments: args });
-    return decodeToolReply(reply);
-  };
+  const call = toolCaller(client);
   async function send(id, input, options = {}) {
     await call("operation_form", { id });
     return call("operation_call", { id, input, ...options });

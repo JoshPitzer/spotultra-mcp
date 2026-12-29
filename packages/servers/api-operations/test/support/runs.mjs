@@ -29,6 +29,13 @@ export async function settledRun(runtime, request, signal) {
   return operationHandlers.operation_run(runtime, { run_id: view.run_id, status: true }, fresh);
 }
 
+export async function statusAfterRestart(runner, run_id, context) {
+  const view = await runner.handle({ run_id, status: true }, context, fresh);
+  if (view.status !== running) return view;
+  await runner.idle();
+  return runner.handle({ run_id, status: true }, context, fresh);
+}
+
 export async function confirmedRun(runner, request, context, signal) {
   let view = await runner.handle(request, context, signal);
   while (view.status === codes.statuses.needs_confirmation) view = await runner.handle({ run_id: view.run_id, confirm: view.confirmation.digest }, context, signal);

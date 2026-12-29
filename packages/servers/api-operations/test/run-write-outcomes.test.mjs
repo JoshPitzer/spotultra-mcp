@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { runsConfig } from "../dist/src/runs/config.js";
 import { createRunStore } from "../dist/src/runs/index.js";
@@ -239,8 +239,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
     return outcome;
   };
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
-  await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
+  const started = await createRunStarter(corpus, runner, context, signal)(deleteGoal, deleteAll);
   assert.equal(started.status, running);
   await runner.idle();
   const pending = await runner.handle({ run_id: started.run_id, status: true }, context, signal);

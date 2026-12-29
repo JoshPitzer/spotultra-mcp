@@ -21,9 +21,14 @@ export function readCorpusJson(...names) {
   return JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
 }
 
-export async function corpusRuntime(t, fetch, extra = {}) {
+async function runtimeWithDownloads(fetch, extra = {}) {
   const downloads = await mkdtemp(join(tmpdir(), "corpus-downloads-"));
   const runtime = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep, wait: sleep, ...extra });
+  return { runtime, downloads };
+}
+
+export async function corpusRuntime(t, fetch, extra) {
+  const { runtime, downloads } = await runtimeWithDownloads(fetch, extra);
   t.after(async () => { await runtime.close(); await rm(downloads, { recursive: true, force: true }); });
   return runtime;
 }
@@ -31,9 +36,6 @@ export async function corpusRuntime(t, fetch, extra = {}) {
 let shared;
 
 export async function sharedRuntime(fetch = async () => json({ error: { code: "NotStubbed" } }, 404)) {
-  if (shared === undefined) {
-    const downloads = await mkdtemp(join(tmpdir(), "corpus-downloads-"));
-    shared = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep, wait: sleep });
-  }
+  if (shared === undefined) shared = (await runtimeWithDownloads(fetch)).runtime;
   return shared;
 }

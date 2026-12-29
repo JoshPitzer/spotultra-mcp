@@ -6,7 +6,7 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { executorSettings } from "@spotultra/server-core";
 import { createRunDisk } from "../dist/src/runs/index.js";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { acceptedToolCaller, connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
@@ -49,11 +49,7 @@ test("forty notebook runs finish under their original IDs when pending Fabric op
     return json({ status: "Succeeded" });
   }, { runs_root: root });
   const client = await connectApiOperations(t, api, { name: "run-liveness", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    assert.ok(!result.isError, result.content[0]?.text);
-    return decodeToolReply(result);
-  };
+  const call = acceptedToolCaller(client);
   const goal = { operations: ["fabric/513"] };
   const answers = {
     "g1/path_parameters:workspaceId": { id: workspace },

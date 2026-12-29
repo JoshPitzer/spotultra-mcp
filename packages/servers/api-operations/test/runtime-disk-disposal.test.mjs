@@ -3,10 +3,10 @@ import test, { mock } from "node:test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import * as core from "@spotultra/server-core";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { pending } from "./support/promises.mjs";
 
 let state;
 const corpus = planningCorpus();
@@ -45,13 +45,6 @@ async function setup(t) {
   };
   t.after(async () => { state.release.resolve(); await rm(root, { recursive: true, force: true }); });
   return root;
-}
-
-async function pending(promise) {
-  let settled = false;
-  void promise.then(() => { settled = true; }, () => { settled = true; });
-  await setImmediate();
-  assert.equal(settled, false);
 }
 
 test("public runtime close waits for an eviction release already absent from the holder set after 33 completed runs", async (t) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { corpusRuntime } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
@@ -11,10 +11,7 @@ const select = ["response:value[].displayName"];
 
 async function connect(t, api) {
   const client = await connectApiOperations(t, api, { name: "large-response-test", version: "0.0.0" });
-  return async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    return decodeToolReply(result);
-  };
+  return toolCaller(client);
 }
 
 function servicePage(from, size, malformed) {

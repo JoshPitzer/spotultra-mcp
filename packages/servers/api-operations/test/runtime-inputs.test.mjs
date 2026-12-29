@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner } from "./support/runtime.mjs";
-import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
-import { confirmedRun, settledRunner } from "./support/runs.mjs";
+import { closingRunner } from "./support/run-scenarios.mjs";
+import { confirmedRun } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 
@@ -39,8 +38,7 @@ test("a value an earlier step returns in a plain response header is handed over 
     "onelake/92": () => completed(null, { headers: { "x-ms-copy-id": "copy-123" } }),
     "onelake/93": () => completed(null),
   }));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const goal = { operations: ["onelake/92", "onelake/93"] };
   const answers = { "g1/body:source": { value: "https://example.invalid/source" } };
   const made = await plan(goal.operations, answers);
@@ -58,8 +56,7 @@ for (const head of ["head-1", null]) {
       "fabric/316": () => completed(status),
       "fabric/317": () => completed(null),
     }));
-    const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-    t.after(() => runner.close());
+    const runner = closingRunner(t, corpus, invoker);
     const goal = { operations: ["fabric/316", "fabric/317"] };
     const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } };
     const made = await plan(goal.operations, answers);
