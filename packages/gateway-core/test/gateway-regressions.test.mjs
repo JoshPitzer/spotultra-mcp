@@ -271,8 +271,14 @@ test("a list the server's definition names for a tool is returned as a table: a 
   const { columns, rows, ...shared } = shown.Files;
   assert.deepEqual(rows.map((row) => ({ ...Object.fromEntries(columns.map((column, index) => [column, row[index]])), ...shared })), files);
   for (const kept of [
-    { Files: [] }, { Files: files.slice(0, 1) }, { Files: [files[0], { Name: "b.md" }] }, { Files: [{ rows: 1 }, { rows: 2 }] }, { Files: ["a", "b"] }, { Files: "a" }, { Others: others }, files,
+    { Files: [] }, { Files: files.slice(0, 1) }, { Files: [files[0], { Name: "b.md" }] }, { Files: [{ Name: "a" }] }, { Files: [{ rows: 1 }, { rows: 2 }] }, { Files: ["a", "b"] }, { Files: "a" }, { Others: others }, files,
   ]) assert.equal(await reply(kept), JSON.stringify(kept));
+  const uneven = [{ Name: "a.md", Kind: "file", Place: { id: 1 } }, { Name: "b.md", Kind: "file" }, { Name: "c.md", Kind: "file", Label: "x" }, { Name: "d.md", Kind: "file" }];
+  const filled = JSON.parse(await reply({ Files: uneven })).Files;
+  assert.deepEqual(filled, { Kind: "file", columns: ["Name", "Place", "Label"], rows: [["a.md", { id: 1 }, null], ["b.md", null, null], ["c.md", null, "x"], ["d.md", null, null]] });
+  assert.deepEqual(filled.rows.map((row) => ({ Kind: filled.Kind, ...Object.fromEntries(filled.columns.map((column, index) => [column, row[index]]).filter(([, cell]) => cell !== null)) })), uneven);
+  const ambiguous = [...uneven, { Name: "e.md", Kind: "file", Label: null }];
+  assert.equal(await reply({ Files: ambiguous }), JSON.stringify({ Files: ambiguous }));
   const exact = '{"Files":[{"Size":12345678901234567890},{"Size":1.0}]}';
   assert.equal(await reply(exact), exact);
   assert.equal((await callResult({ content: [textBlock({ Files: files })] })).content[0].text, JSON.stringify({ Files: files }));

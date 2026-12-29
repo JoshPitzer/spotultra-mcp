@@ -27,7 +27,6 @@
   "text_type": "text",
   "table": {
     "columns": "columns",
-    "rows": "rows",
-    "min_rows": 2
+    "rows": "rows"
   }
 }
