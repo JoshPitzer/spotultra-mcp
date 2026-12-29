@@ -5,24 +5,23 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { configurationWithData } from "./support/configured.mjs";
 import { rawRequest } from "./support/raw-request.mjs";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
-const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
 const cli = settings.authored_servers.cli;
 const extension = settings.direct_host.file_extension;
 const accountAliases = JSON.parse(await readFile(new URL("./fixtures/windows-account-aliases.json", import.meta.url), "utf8"));
 
 async function configured(t, options) {
   const { configuration } = await configurationWithData(t, "spotultra-direct-endpoint-", loadConfiguration, options);
-  return { ...configuration, corpus_root: corpus, corpus_source: "option" };
+  return { ...configuration, corpus_root: corpusRoot, corpus_source: "option" };
 }
 
 function folderOf(configuration) {

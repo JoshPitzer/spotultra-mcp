@@ -2,18 +2,16 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { createCorpusExecutor, loadOperationCorpus } from "@spotultra/server-core";
-import { createCliRuntime } from "../dist/src/runtime.js";
-import { context, corpusRoot, dataFolder, guid } from "./support/harness.mjs";
+import { context, corpusRoot, guid } from "./support/harness.mjs";
+import { cliRuntime, credentials } from "./support/runtime.mjs";
 import { replaceFetch } from "../../../../test/support/process.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const entry = corpus.catalog.entry("fabric/113");
 const workspace = guid(10);
 const request = { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, values: { "path:workspaceId": workspace } };
-const credentials = { acquire: async () => "token" };
 
 async function setup(t) {
-  const data = await dataFolder(t);
   const agents = [];
   const signals = [];
   const fetch = async (_url, init) => {
@@ -22,8 +20,7 @@ async function setup(t) {
     return new Response(JSON.stringify({ id: workspace, displayName: "Sales", description: "", type: "Workspace" }), { headers: { "content-type": "application/json" } });
   };
   replaceFetch(t, fetch);
-  const cli = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, credentials, invocation: async () => context, redact: (value) => value });
-  t.after(() => cli.close());
+  const { cli, data } = await cliRuntime(t);
   const send = () => cli.environment.sessions.withSession(undefined, async ({ executor, context }) => {
     t.mock.method(executor, "close");
     const reply = await executor.send(request, context);

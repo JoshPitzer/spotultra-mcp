@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { reconcileAccepted } from "../dist/src/lifecycle/index.js";
+import { reconciliationServices } from "./support/reconciliation.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const settings = await json("../config/execution/settings.json");
@@ -51,10 +52,7 @@ const loaded = { 2: load(documents.get), 4: load(documents.properties) };
 function follow(contract, response, values, answers, calls, extra = {}) {
   return reconcileAccepted({
     contract, variant: contract.responseVariants[0], request: { method: contract.method, url: origin, headers: {} }, response, limits: settings.lifecycle, values, retry_after_header: "retry-after",
-    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `fabric/${id}`, locationHosts: [] }),
-    compose: async (operation, given) => ({ method: operation.contract.method, url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => encodeURIComponent(given[`path:${name}`])), headers: {} }),
-    dispatch: async (request) => { calls.push(`${request.method} ${new URL(request.url).pathname}`); return answers.shift(); },
-    sleep: async () => {},
+    ...reconciliationServices({ contracts: loaded, origin, provider: "fabric" }, answers, calls),
     ...extra,
   });
 }

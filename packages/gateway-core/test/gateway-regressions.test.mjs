@@ -644,12 +644,6 @@ test("a call naming a tool that differs only by case from two tools is refused w
   assert.deepEqual(requests.calls.map((entry) => entry.name), [upper.name]);
 });
 
-test("a catalog search sends only the dimensions to the server's search tool", async () => {
-  const declared = catalogFixture();
-  await declared.gateway.operations(catalogRequest());
-  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ dimensions: entries }]);
-});
-
 test("typed call failures keep their code and message even when cancellation coincides", async () => {
   const controller = new AbortController();
   const { gateway, requests } = fixture({ callTool: () => {

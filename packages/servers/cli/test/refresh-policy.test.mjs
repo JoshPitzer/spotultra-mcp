@@ -4,7 +4,8 @@ import test from "node:test";
 import { digestHex, executorSettings, loadOperationCorpus } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadRefreshPolicy } from "../dist/src/operations/refresh-policy.js";
-import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
+import { withContract } from "./support/checked.mjs";
+import { bodyOf, corpusRoot, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog, []);
@@ -19,12 +20,7 @@ const unmatchedWaits = delay => Array(Math.ceil(work.refresh_unmatched_wait_ms /
 const invalid = { code: errors.refresh_policy_invalid.code };
 
 function fixture(id, change) {
-  const resolved = new Map(checked.resolved);
-  const original = resolved.get(id);
-  const contract = structuredClone(original.contract);
-  change(contract.sourceDocument.refresh, contract);
-  resolved.set(id, { ...original, contract });
-  return { ...checked, resolved };
+  return withContract(checked, id, (contract) => change(contract.sourceDocument.refresh, contract));
 }
 
 test("each refresh role has one workspace declaration and a personal reference to that same role", async () => {
@@ -134,7 +130,7 @@ async function setup(t, { personal = false, pages, baseline = [old], header = wa
   const subject = project();
   const args = { subject, workspace, item, ...(full ? { full_tables: ["Sales"] } : {}) };
   if (handle) {
-    const entry = { tool: "refresh_model", status: "running", files: [], values: {}, handle: { workspace, item, ...handle }, status_tool: "refresh_status", wait_seconds: 10 };
+    const entry = interruptedStep("refresh_model", "refresh_status", { workspace, item, ...handle });
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "interrupted", steps: { 1: entry } });
   }
   const { call, settle, runtime } = await server(t, fake, data, undefined, async delay => { waits.push(delay); });

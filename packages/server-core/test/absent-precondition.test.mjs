@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { diagnostics } from "./support/diagnostics.mjs";
-import { resolved } from "./support/resolved.mjs";
+import { guardedWrite } from "./support/precondition.mjs";
 import { installComposeMock } from "./support/compose.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
@@ -44,20 +44,8 @@ const shapes = [
   },
 ];
 
-function contract(id, method, path, concurrency = null, absent = undefined) {
-  return { plane: "Fabric", spotultraId: id, method, path, concurrency, responseVariants: [{ status: 200, lifecycle: { kind: "terminal" } }], ...(absent ? { absentResponses: absent } : {}) };
-}
-
 function setup(shape, answer, errorCodes = roleCodes) {
-  const policy = { kind: "etag", read: { plane: "Fabric", spotultraId: shape.read.id, bindings: shape.read.bindings, etag: { source: "header", name: "ETag" } }, apply: { location: "header", name: "If-Match" } };
-  const operations = new Map([
-    [shape.read.id, resolved(contract(shape.read.id, "GET", shape.read.path, null, [{ status: 404, errorCodes }]))],
-    [shape.write.id, resolved(contract(shape.write.id, shape.write.method, shape.write.path, policy))],
-  ]);
-  const resolver = { load: async (_provider, id) => operations.get(id), providerForPlane: (plane) => plane.toLowerCase() };
-  const sent = [];
-  const dispatch = async (request) => { sent.push(request); return answer; };
-  const operation = operations.get(shape.write.id);
+  const { operation, operations, resolver, sent, dispatch } = guardedWrite(shape, { source: "header", name: "ETag" }, answer, [{ status: 404, errorCodes }]);
   const request = { method: shape.write.method, url: origin + shape.write.path, headers: {}, body: "{\"name\":\"readers\"}" };
   const prepare = () => preconditionRequest(input, resolver, operation, request, shape.values, dispatch);
   return { operation, operations, resolver, sent, prepare, request };

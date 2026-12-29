@@ -4,7 +4,8 @@ import test from "node:test";
 import { loadOperationCorpus } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadJobPolicy } from "../dist/src/operations/job-policy.js";
-import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, server, tenant, writeJson } from "./support/harness.mjs";
+import { withContract } from "./support/checked.mjs";
+import { bodyOf, corpusRoot, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, server, tenant, writeJson } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog, []);
@@ -18,12 +19,7 @@ const item = guid(2);
 const job = guid(3);
 
 function fixture(id, change) {
-  const resolved = new Map(checked.resolved);
-  const original = resolved.get(id);
-  const contract = structuredClone(original.contract);
-  change(contract.sourceDocument.job, contract);
-  resolved.set(id, { ...original, contract });
-  return { ...checked, resolved };
+  return withContract(checked, id, (contract) => change(contract.sourceDocument.job, contract));
 }
 
 test("the job policy uses the reconciliation contract for every state and handles qualified and unqualified UTC starts", () => {
@@ -130,7 +126,7 @@ test("a resumed run reports cancellation or uncertainty without issuing another 
     const data = await dataFolder(t);
     const subject = project();
     const handle = { workspace, item, type: "Notebook", parameters: {}, after: "2026-11-27T03:26:00.000Z", job };
-    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "run_item_job", status: "running", files: [], values: {}, handle, status_tool: "job_status", wait_seconds: 10 } } });
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("run_item_job", "job_status", handle) } });
     const { call, settle } = await server(t, fake, data);
     const result = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
     assert.equal(result.status, outcome, JSON.stringify(result));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, layout, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
+import { bodyOf, dataFolder, errors, guid, interruptedStep, json, layout, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const limits = layout.query_location_limits;
 const workspace = guid(10);
@@ -126,7 +126,7 @@ test("a deploy whose work was interrupted after the tenant accepted it is settle
   const data = await dataFolder(t);
   const subject = project();
   await payload(data, subject);
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel", operation_id: operation }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("deploy_item", "deploy_status", { workspace, type: "SemanticModel", operation_id: operation }) } });
   const { call } = await server(t, fake, data);
   const settled = await call("deploy_status", { subject, run_id: "run-1", step: 1 });
   assert.equal(settled.status, "completed", JSON.stringify(settled));
@@ -139,7 +139,7 @@ test("an interrupted deploy with no operation id is uncertain and nothing is sen
   const fake = tenant({ "fabric/581": accepted });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel" }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("deploy_item", "deploy_status", { workspace, type: "SemanticModel" }) } });
   const { call } = await server(t, fake, data);
   const settled = await call("deploy_status", { subject, run_id: "run-1", step: 1 });
   assert.equal(settled.status, "uncertain");
@@ -152,7 +152,7 @@ test("a delete whose work was interrupted is completed when the model is gone an
     const fake = tenant({ "fabric/113": group, "power-bi/164": answer, "power-bi/163": () => json(undefined, 200) });
     const data = await dataFolder(t);
     const subject = project();
-    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 2: { tool: "delete_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "delete_status", wait_seconds: 10 } } });
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 2: interruptedStep("delete_model", "delete_status", { workspace, item: model }) } });
     const { call } = await server(t, fake, data);
     const settled = await call("delete_status", { subject, run_id: "run-1", step: 2 });
     assert.equal(settled.status, expected);
@@ -170,7 +170,7 @@ test("an ItemNotFound diagnostic on a personal model cannot settle or repeat an 
   const data = await dataFolder(t);
   const subject = project();
   await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "personal-delete", steps: {
-    1: { tool: "delete_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "delete_status", wait_seconds: 10 },
+    1: interruptedStep("delete_model", "delete_status", { workspace, item: model }),
   } });
   const { call } = await server(t, fake, data);
   const settled = await call("delete_status", { subject, run_id: "personal-delete", step: 1 });
@@ -184,7 +184,7 @@ test("a read whose work was interrupted is made again by read_status", async (t)
   const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })) });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("read_model", "read_status", { workspace, item: model }) } });
   const { call, settle } = await server(t, fake, data);
   const again = await call("read_status", { subject, run_id: "run-1", step: 1 });
   assert.equal(again.status, "running");
@@ -516,7 +516,7 @@ test("a DirectQuery schedule change whose work was interrupted is settled from t
     const fake = tenant({ "fabric/113": group, "power-bi/175": () => json(bodyOf("power-bi/175", 200, answered)), "power-bi/176": () => json(undefined, 200), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
     const data = await dataFolder(t);
     const subject = project();
-    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "configure_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, timezone: "UTC", days: ["Monday", "Friday"], time: "07:30", schedule_kind: "directquery", sent_schedule: sent }, status_tool: "schedule_status", wait_seconds: 10 } } });
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("configure_refresh_schedule", "schedule_status", { workspace, item: model, timezone: "UTC", days: ["Monday", "Friday"], time: "07:30", schedule_kind: "directquery", sent_schedule: sent }) } });
     const { call } = await server(t, fake, data);
     const settled = await call("schedule_status", { subject, run_id: "run-1", step: 1 });
     assert.equal(settled.status, expected, JSON.stringify(settled));
@@ -559,7 +559,7 @@ for (const [state, expected, requests] of [
   });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel", operation_id: operation }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("deploy_item", "deploy_status", { workspace, type: "SemanticModel", operation_id: operation }) } });
   const { call, settle } = await server(t, fake, data);
   const args = { subject, run_id: "run-1", step: 1 };
   const done = await settle(await call("deploy_status", args), args);

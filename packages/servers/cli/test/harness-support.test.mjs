@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
+const settings = JSON.parse(readFileSync(new URL("../../../../test/support/corpus.json", import.meta.url), "utf8"));
 
 test("CLI support imports independently while the integration facade still requires a corpus", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "cli-missing-corpus-"));

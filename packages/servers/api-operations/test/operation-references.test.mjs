@@ -4,16 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { loadOperationCorpus } from "@spotultra/server-core";
 import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { createApiOperationsServer } from "../dist/src/server/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { runsConfig } from "../dist/src/runs/config.js";
-import { corpusRuntime, json, sharedRuntime, signal } from "./support/corpus.mjs";
+import { corpusRoot, corpusRuntime, json, sharedRuntime, signal } from "./support/corpus.mjs";
+import { connectApiOperations } from "./support/public-api.mjs";
 import { withNote } from "./support/runtime.mjs";
 import { guid } from "./support/generate.mjs";
 import { settledRun } from "./support/runs.mjs";
@@ -53,16 +51,9 @@ async function corpus(t) {
   return root;
 }
 
-const realCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../../spotultra-corpus/", import.meta.url));
-
 async function connected(t, root) {
   const runtime = await offlineRuntime(t, context, root);
-  const server = createApiOperationsServer(runtime);
-  const client = new Client({ name: "references", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [near, far] = InMemoryTransport.createLinkedPair();
-  await server.connect(far);
-  await client.connect(near);
+  const client = await connectApiOperations(t, runtime, { name: "references", version: "0.0.0" });
   const call = async (name, request) => JSON.parse((await client.callTool({ name, arguments: request })).content[0].text);
   return { catalog: runtime.catalog, call };
 }
@@ -141,7 +132,7 @@ test("a method and path that give no single current operation are refused with w
 });
 
 test("the server answers a method and path exactly as it answers the ID", async (t) => {
-  const { call } = await connected(t, realCorpus);
+  const { call } = await connected(t, corpusRoot);
   const byId = "fabric/567";
   const byPath = "GET /v1/workspaces/{}/reports";
   for (const tool of ["operation_form", "operation_describe"]) {
@@ -164,7 +155,7 @@ test("the server answers a method and path exactly as it answers the ID", async 
 });
 
 test("every current operation of the corpus is reached by its method and path, or listed among those that share them", async () => {
-  const { catalog } = await loadOperationCorpus({ corpus_root: realCorpus });
+  const { catalog } = await loadOperationCorpus({ corpus_root: corpusRoot });
   const current = catalog.list().filter((entry) => entry.retired === undefined && entry.deprecated === undefined);
   assert.ok(current.length > 0);
   const choice = ({ id, operation, summary: description, selector }) => ({ id, operation, description, ...(selector && { selector }) });

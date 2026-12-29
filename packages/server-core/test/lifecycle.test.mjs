@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { loadLongRunningPolicy } from "../dist/src/assembly/long-running.js";
 import { loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
@@ -14,9 +14,7 @@ const dispatcher = new Agent();
 after(() => dispatcher.close());
 
 const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
-const fixture = JSON.parse(await readFile(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpus_root = process.env[fixture.corpus_environment_variable] ?? fileURLToPath(new URL(fixture.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
-const { catalog } = await loadOperationCorpus({ corpus_root });
+const { catalog } = await loadOperationCorpus({ corpus_root: corpusRoot });
 const policy = catalog.longRunning;
 const origin = settings.providers.fabric.origins[0];
 const regional = "https://wabi-us-east2-b-primary-redirect.analysis.windows.net";

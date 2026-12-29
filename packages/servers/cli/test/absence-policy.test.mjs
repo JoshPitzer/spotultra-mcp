@@ -5,7 +5,9 @@ import { loadItemDiagnostics } from "../dist/src/operations/item-diagnostics.js"
 import { loadAbsencePolicy } from "../dist/src/operations/absence-policy.js";
 import { read, notFoundReply, failureOf } from "../dist/src/operations/call.js";
 import { checkOperations } from "../dist/src/operations/bindings.js";
+import { withContract } from "./support/checked.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
+import { failedCall } from "./support/failed-call.mjs";
 import { errors } from "./support/config.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
@@ -54,12 +56,7 @@ test("missing declarations, malformed rules and a changed read method fail close
       contract => { contract.absentResponses.push(contract.absentResponses[0]); },
       contract => { contract.method = "POST"; },
     ]) {
-      const resolved = new Map(checked.resolved);
-      const entry = resolved.get(id);
-      const contract = structuredClone(entry.contract);
-      change(contract);
-      resolved.set(id, { ...entry, contract });
-      await assert.rejects(loadAbsencePolicy({ ...checked, resolved }), { code: errors.absence_policy_invalid.code });
+      await assert.rejects(loadAbsencePolicy(withContract(checked, id, change)), { code: errors.absence_policy_invalid.code });
     }
   }
 });
@@ -85,12 +82,7 @@ test("recovery uses only the originating read and never treats uncertain or unre
     [operations.read_file.workspace, "ItemNotFound", false, false, false],
     [operations.read_file.workspace, undefined, false, false, false],
   ]) {
-    const text = JSON.stringify({ http_status: 404, error_code: code, outcome_uncertain: uncertain });
-    const call = {
-      policies: { absence: policy, itemDiagnostics, responses: { collection: () => undefined } },
-      executor: { send: async () => ({ outcome: "failed", text }) },
-      identities: checked.identities, redact: x => x,
-    };
+    const { call } = failedCall({ absence: policy, itemDiagnostics }, checked.identities, { http_status: 404, error_code: code, outcome_uncertain: uncertain });
     const reply = await read(call, operation, {});
     assert.equal(notFoundReply(reply), absent, operation.id);
     assert.equal(failureOf(reply).code === errors.item_not_found.code, advisory, operation.id);

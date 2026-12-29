@@ -4,15 +4,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { corpusExecutor } from "./support/corpus-executor.mjs";
 import { executorSettings, loadOperationCorpus } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { acceptedValues, composeRequest, enumChoices, enumRefs, readCorpusEnum } from "../dist/src/requests/index.js";
 import { decodeXmlResponse } from "../dist/src/execution/xml.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
 const source = id => JSON.parse(readFileSync(join(corpusRoot, id, "operation-contract", "operation-contract.json"), "utf8"));
 const load = document => loadOperationContractJson(JSON.stringify(document), executorSettings.contract);
 const workspace = "00000000-0000-4000-8000-000000000010";

@@ -4,6 +4,7 @@ import { loadOperationCorpus, executorSettings } from "@spotultra/server-core";
 import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadShortcutPolicy } from "../dist/src/operations/shortcut-policy.js";
+import { withOperation } from "./support/checked.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 import { errors } from "./support/config.mjs";
 
@@ -13,11 +14,7 @@ const create = checked.operations.create_shortcut.workspace;
 const lookup = checked.operations.read_shortcut.workspace;
 
 function fixture(id, change) {
-  const resolved = new Map(checked.resolved);
-  const operation = structuredClone(resolved.get(id));
-  change(operation);
-  resolved.set(id, operation);
-  return { ...checked, resolved };
+  return withOperation(checked, id, change);
 }
 
 test("only a declared conflict choice and matching read can be used for shortcut execution", () => {

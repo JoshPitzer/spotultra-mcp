@@ -3,12 +3,12 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { cliServer } from "../dist/src/index.js";
-import { createCliRuntime } from "../dist/src/runtime.js";
 import { parseSubject } from "../dist/src/layout/paths.js";
 import { createWorkDispatcher } from "../dist/src/dispatch.js";
 import { completed } from "../dist/src/work/steps.js";
 import { CliWorkLifetime } from "../dist/src/work/lifetime.js";
-import { bodyOf, context, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, context, corpusRoot, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, readJson, tenant, writeJson } from "./support/harness.mjs";
+import { cliRuntime } from "./support/runtime.mjs";
 import { join } from "node:path";
 
 const gate = () => Promise.withResolvers();
@@ -18,17 +18,11 @@ async function pending(promises) {
   await setImmediate();
   assert.equal(finished, false, "close must retain owned work");
 }
-async function runtime(t) {
-  const data = await dataFolder(t);
-  const cli = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, credentials: { acquire: async () => "token" }, invocation: async () => context, redact: (value) => value });
-  t.after(() => cli.close());
-  return { cli, data };
-}
 const definitions = [{ key: "start", name: "start", status_tool: "status" }, { key: "status", name: "status" }];
 const signal = () => new AbortController().signal;
 
 test("close owns dispatcher admission before registration and preserves closed invocation policy", async (t) => {
-  const { cli, data } = await runtime(t);
+  const { cli, data } = await cliRuntime(t);
   const subject = project();
   const entered = gate(), release = gate(), working = gate(), finish = gate();
   const lock = cli.environment.locks.hold(parseSubject(subject, "subject"), async () => { entered.resolve(); await release.promise; });
@@ -53,9 +47,9 @@ test("close owns dispatcher admission before registration and preserves closed i
 });
 
 test("close follows recovery into resumed work under the same key and waits for persistence", async (t) => {
-  const { cli, data } = await runtime(t);
+  const { cli, data } = await cliRuntime(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "recover", steps: { 1: { tool: "start", status: "running", files: [], values: {}, handle: {}, status_tool: "status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "recover", steps: { 1: interruptedStep("start", "status", {}) } });
   const checking = gate(), checked = gate(), resumed = gate(), finish = gate();
   const dispatch = createWorkDispatcher(definitions, { start: {
     reads: false, work: async () => { throw new Error("must resume"); },
@@ -124,7 +118,7 @@ test("production authored handle close waits for background result without cance
 
 
 test("closing an idle runtime does not wait for another owner's work", async (t) => {
-  const { cli } = await runtime(t);
+  const { cli } = await cliRuntime(t);
   const other = new CliWorkLifetime();
   const release = gate();
   let signal;

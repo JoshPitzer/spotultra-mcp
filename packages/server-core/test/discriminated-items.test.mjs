@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { executorSettings } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { projectOperationResponse } from "../dist/src/responses/project.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
 const corpusJson = (...names) => JSON.parse(readFileSync(join(corpusRoot, ...names), "utf8"));
 const limits = executorSettings.limits.projection;
 const refused = (error) => error.message === "Operation contract is invalid";

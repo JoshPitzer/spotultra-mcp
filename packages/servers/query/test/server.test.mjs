@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { queryServer } from "../dist/src/index.js";
 import { context, errors, ids, tool, view } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
-import { csv, lost } from "./support/harness.mjs";
+import { csv, lost, place } from "./support/harness.mjs";
 
 async function connected(t, { answer = () => csv("n\n1\n"), invocation = async () => context } = {}) {
-  const home = await mkdtemp(join(tmpdir(), "query-server-"));
-  const cleanup = new AsyncDisposableStack();
-  t.after(() => cleanup.disposeAsync());
-  cleanup.defer(() => rm(home, { recursive: true, force: true }));
+  const { home, cleanup } = await place(t, "query-server-");
   const started = await queryServer.start({ corpus_root: corpusRoot, downloads_root: join(home, "query"), uncertain_root: join(home, "runs"), invocation, credentials: { acquire: async () => "token" }, upstream_tools: { call: async () => answer() } });
   const client = new Client({ name: "query-test", version: "0.0.0" });
   const [near, far] = InMemoryTransport.createLinkedPair();

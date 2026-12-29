@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { executorSettings } from "../dist/src/index.js";
 import { loadOperationContractJson, runParameters } from "../dist/src/contracts/index.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
-const root = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
-const read = id => JSON.parse(readFileSync(join(root, "fabric", String(id), "operation-contract/operation-contract.json"), "utf8"));
+const read = id => JSON.parse(readFileSync(join(corpusRoot, "fabric", String(id), "operation-contract/operation-contract.json"), "utf8"));
 const load = text => loadOperationContractJson(text, executorSettings.contract);
 
 test("the scheduler reads share the run lifecycle and own separate job fields", () => {

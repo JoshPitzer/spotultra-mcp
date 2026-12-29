@@ -3,6 +3,7 @@ import test from "node:test";
 import { loadOperationCorpus, shared } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadResponsePolicy } from "../dist/src/operations/response-policy.js";
+import { withOperation } from "./support/checked.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 import { errors } from "./support/config.mjs";
 
@@ -11,11 +12,7 @@ const checked = await checkOperations(corpus.catalog, []);
 const invalid = { code: errors.response_policy_invalid.code };
 
 function fixture(id, change) {
-  const resolved = new Map(checked.resolved);
-  const entry = structuredClone(resolved.get(id));
-  change(entry.contract, entry.enums);
-  resolved.set(id, entry);
-  return { ...checked, resolved };
+  return withOperation(checked, id, ({ contract, enums }) => change(contract, enums));
 }
 
 function withSource(id, change) {

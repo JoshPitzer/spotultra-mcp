@@ -3,13 +3,12 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { mock } from "node:test";
-import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { queryServer } from "@spotultra/server-query";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { fixedAuthentication, microsoftHandler } from "./support/microsoft-fixture.mjs";
 
 const bounded = { timeout: 60000 };
-const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
 const statement = { language: "sql", workspace: "22222222-2222-4222-8222-222222222222", resource: "33333333-3333-4333-8333-333333333333", query: "SELECT Region FROM dbo.Sales" };
 
 mock.module("@spotultra/authentication", { namedExports: fixedAuthentication });
@@ -23,7 +22,7 @@ async function connected(t, { profile = {}, call = () => assert.fail("nothing sh
   t.after(() => cleanup.disposeAsync());
   cleanup.defer(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "profile.json"), JSON.stringify(profile));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpus });
+  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpusRoot });
   await mkdir(join(configuration.data_home, configuration.settings.data.downloads_directory), { recursive: true });
   const sent = [];
   const handler = microsoftHandler(

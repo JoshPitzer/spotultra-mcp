@@ -1,11 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { corpusRoot, requireCorpus } from "../../../../../test/support/corpus.mjs";
 import { guid } from "./ids.mjs";
 
-const settings = JSON.parse(readFileSync(new URL("./settings.json", import.meta.url), "utf8"));
-export const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, import.meta.url));
-if (!existsSync(join(corpusRoot, "index.json"))) throw new Error(settings.missing.replace("{path}", corpusRoot).replace("{variable}", settings.corpus_environment_variable));
+export { corpusRoot };
+requireCorpus();
 
 const contracts = new Map();
 const enums = new Map();

@@ -38,3 +38,7 @@ export function projectWork(data, subject) {
 export function projectAnswers(data, subject) {
   return join(data.downloads, "project", subject.project_kind, subject.project);
 }
+
+export function interruptedStep(tool, status_tool, handle) {
+  return { tool, status: "running", files: [], values: {}, handle, status_tool, wait_seconds: 10 };
+}

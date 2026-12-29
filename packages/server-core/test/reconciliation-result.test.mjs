@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { reconcileAccepted } from "../dist/src/lifecycle/index.js";
+import { reconciliationServices } from "./support/reconciliation.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const contractLimits = (await json("../config/execution/settings.json")).contract;
@@ -41,12 +42,7 @@ const load = (value) => loadOperationContractJson(JSON.stringify(value), contrac
 const loaded = { 2: load(documents.status), 3: load(documents.file) };
 
 function services(answers, calls) {
-  return {
-    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `power-bi/${id}`, locationHosts: [] }),
-    compose: async (operation, values) => ({ method: operation.contract.method, url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => encodeURIComponent(values[`path:${name}`])), headers: {} }),
-    dispatch: async (request) => { calls.push(`${request.method} ${new URL(request.url).pathname}`); return answers.shift(); },
-    sleep: async () => {},
-  };
+  return reconciliationServices({ contracts: loaded, origin, provider: "power-bi" }, answers, calls);
 }
 
 function accept(contract, body, answers, calls, extra = {}) {
