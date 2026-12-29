@@ -117,14 +117,6 @@ export interface RequestBodySection {
       readonly allowedSuffixes: readonly string[];
     };
   };
-
-  readonly privateMultipartFile?: {
-    readonly fieldName: "file";
-    readonly maximumBytes: number;
-    readonly allowedFilenames: readonly string[];
-    readonly allowedExtensions: readonly string[];
-    readonly allowedMediaTypes: readonly string[];
-  };
 }
 
 export interface ResponseMember {

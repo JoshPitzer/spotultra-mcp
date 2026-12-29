@@ -77,7 +77,6 @@
       "maxPrivateMediaTypes": 16,
       "maxPrivateMediaTypeLength": 127,
       "maxPrivateFilenameLength": 128,
-      "maxPrivateExtensionLength": 17,
       "maxPathBytes": 2048,
       "maxNameBytes": 256,
       "maxIdentifierBytes": 32,

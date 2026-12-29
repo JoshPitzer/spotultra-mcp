@@ -1,9 +1,8 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import type { NameByOpening, RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import type { NameByOpening, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { holdsBytes } from "../response/paths.js";
 import { shared } from "../../shared/config.js";
 import { canOpen } from "../../shared/opening.js";
-import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { readSortedUniqueStrings, requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
@@ -23,46 +22,6 @@ export function isPrivateArtifactMediaType(value: unknown, explicitLimits: Pick<
   return typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_media_type.test(value);
-}
-
-export function loadPrivateMultipartFile(
-  context: ContractValidationContext,
-  raw: unknown,
-  root: RequestDescriptor,
-  required: boolean,
-  additionalPropertiesAllowed: boolean,
-  members: readonly RequestMember[],
-  effectiveWrite: boolean,
-): NonNullable<RequestBodySection["privateMultipartFile"]> {
-  if (!isPlainJsonObject(raw)) {fail();}
-  requireClosedKeys(raw, CLOSED_KEYS.private_multipart_file);
-  if (
-    !required || !effectiveWrite || additionalPropertiesAllowed
-    || root.type !== TYPES.object
-    || members.some((member) => member.required)
-    || requireString(raw, KEYS.field_name) !== transportConfig.grammar.multipart_part_name
-  ) {
-    fail();
-  }
-  const allowedFilenames = readSortedUniqueStrings(context, raw, KEYS.allowed_filenames, context.limits.maxPrivateFileNames, (value) => isPrivateArtifactFilename(value, context.limits));
-  const allowedExtensions = readSortedUniqueStrings(
-    context,
-    raw,
-    KEYS.allowed_extensions,
-    context.limits.maxPrivateFileNames,
-    (value) => typeof value === "string" && value.length <= context.limits.maxPrivateExtensionLength && PATTERNS.private_extension.test(value),
-  );
-  const total = allowedFilenames.length + allowedExtensions.length;
-  if (total < 1 || total > context.limits.maxPrivateFileNames) {fail();}
-  const allowedMediaTypes = readSortedUniqueStrings(context, raw, KEYS.allowed_media_types, context.limits.maxPrivateMediaTypes, (value) => isPrivateArtifactMediaType(value, context.limits));
-  if (allowedMediaTypes.length === 0) {fail();}
-  return Object.freeze({
-    fieldName: transportConfig.grammar.multipart_part_name as "file",
-    maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, context.limits.maxPrivateArtifactBytes),
-    allowedFilenames,
-    allowedExtensions,
-    allowedMediaTypes,
-  });
 }
 
 export function loadNamesByOpening(context: ContractValidationContext, raw: unknown, root: ResponseDescriptor | null): readonly NameByOpening[] {

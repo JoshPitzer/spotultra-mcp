@@ -40,10 +40,6 @@
     "source": "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
     "flags": ""
   },
-  "private_extension": {
-    "source": "^\\.[a-z0-9][a-z0-9_-]*$",
-    "flags": ""
-  },
   "private_media_type": {
     "source": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$",
     "flags": ""

@@ -157,9 +157,7 @@ export function loadMemberArray(
       ) {
         fail();
       }
-      if (semanticsRaw.value === LITERAL) {
-        nameSemantics = LITERAL as NonNullable<ResponseMember["nameSemantics"]>;
-      }
+      nameSemantics = LITERAL as NonNullable<ResponseMember["nameSemantics"]>;
     }
     if (credentialAlways && readOwnDataValue(rawMember, KEYS.aliases).present) {
       fail();

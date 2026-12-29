@@ -15,7 +15,6 @@
     "missing_groups": "The signed-in account lacks a grant in one or more required groups. Each group in missing_scope_groups needs one of its listed alternatives.",
     "hint": "Microsoft documents these delegated scopes for this operation; the app may lack them or the user has not consented to them. Adding a permission to the app and signing in again with consent is a setup step.",
     "scope_separator": "/",
-    "list_separator": ", ",
     "no_code": "none given",
     "unchecked": " The scopes the signed-in account holds could not be checked, so this may also have another cause; see error_code.",
     "unnamed": [
@@ -33,16 +32,6 @@
     "other_reason_met": [
       "Microsoft's reason for this refusal is ",
       ", which does not name a permission, and the signed-in account holds the scopes Microsoft documents for this operation."
-    ],
-    "all_granted": [
-      "The signed-in account holds every scope Microsoft documents for this operation, so this refusal is not a missing permission. Microsoft's reason: ",
-      "."
-    ],
-    "some_granted": [
-      "The signed-in account holds ",
-      " but not ",
-      ". Microsoft documents some of these as alternatives, so a missing scope may not be the cause. Microsoft's reason: ",
-      "."
     ]
   }
 }

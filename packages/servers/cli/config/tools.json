@@ -314,12 +314,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -453,12 +447,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -533,12 +521,6 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
           "hold_seconds": {}
@@ -716,12 +698,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -861,12 +837,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -955,12 +925,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -1041,12 +1005,6 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
           "hold_seconds": {}
@@ -1179,12 +1137,6 @@
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
           },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
-          },
           "step": {},
           "hold_seconds": {}
         },
@@ -1215,12 +1167,6 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
-          },
-          "start_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
           "step": {},
           "hold_seconds": {}

@@ -11,7 +11,6 @@ export interface ContractLimits {
   readonly maxPrivateMediaTypes: number;
   readonly maxPrivateMediaTypeLength: number;
   readonly maxPrivateFilenameLength: number;
-  readonly maxPrivateExtensionLength: number;
   readonly maxPathBytes: number;
   readonly maxNameBytes: number;
   readonly maxIdentifierBytes: number;

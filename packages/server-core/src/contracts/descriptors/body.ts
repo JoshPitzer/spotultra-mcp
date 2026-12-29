@@ -2,7 +2,6 @@ import type { ContractValidationContext } from "../validation/options.js";
 import { loadRequestDescriptorNode, loadRequestMemberArray } from "./request.js";
 import type { RequestBodySection } from "../model/types.js";
 import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
-import { loadPrivateMultipartFile } from "../transport/artifacts.js";
 import { loadInlineBinary, loadInlineMultipartFile } from "../transport/inline.js";
 import { loadWireFormat } from "../transport/wire.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -18,7 +17,7 @@ export function loadRequestBodySection(
 ): RequestBodySection {
   requireClosedKeys(obj, CLOSED_KEYS.request_body);
   const required = requireBoolean(obj, KEYS.required);
-  const additionalPropertiesAllowed = requireBoolean(obj, KEYS.additional_properties_allowed);
+  requireBoolean(obj, KEYS.additional_properties_allowed);
   const rootRaw = readOwnDataValue(obj, KEYS.root);
   if (!rootRaw.present || !isPlainJsonObject(rootRaw.value)) {
     fail();
@@ -51,32 +50,14 @@ export function loadRequestBodySection(
       fail();
     }
 
-    const privateMultipartRaw = readOwnDataValue(obj, KEYS.private_multipart_file);
     return Object.freeze({
       required,
       root,
       ...wire,
       members: Object.freeze(members),
-      ...(privateMultipartRaw.present
-        ? {
-            privateMultipartFile: loadPrivateMultipartFile(
-              context,
-              privateMultipartRaw.value,
-              root,
-              required,
-              additionalPropertiesAllowed,
-              members,
-              effectiveWrite,
-            ),
-          }
-        : {}),
     });
   }
   if (membersRaw.present) {
-    fail();
-  }
-
-  if (readOwnDataValue(obj, KEYS.private_multipart_file).present) {
     fail();
   }
 
