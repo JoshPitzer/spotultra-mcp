@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { digestHex, interleave, loadKin, loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
+import { digestHex, interleave, loadKin, loadValueSources, shared, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
 import { mapAllowedValue } from "../dist/src/planning/index.js";
 import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains/catalog.mjs";
 
@@ -208,8 +208,8 @@ test("source acquisition keeps configured read bounds and hashes the original te
 });
 
 test("source loaders distinguish configured missing errors from unreadable files and JSON", async () => {
-  const missing = Object.assign(new Error("missing"), { code: layout.missing_file_code });
-  const cases = [missing, Object.assign(new Error("denied"), { code: "EACCES" }), { code: layout.missing_file_code }, "{"];
+  const missing = Object.assign(new Error("missing"), { code: shared.files.missing_file_code });
+  const cases = [missing, Object.assign(new Error("denied"), { code: "EACCES" }), { code: shared.files.missing_file_code }, "{"];
   const { errors } = sourcesConfig;
   for (const problem of cases) {
     const read = async () => { if (typeof problem === "string") return problem; throw problem; };

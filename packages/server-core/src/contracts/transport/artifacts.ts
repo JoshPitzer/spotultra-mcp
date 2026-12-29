@@ -1,10 +1,11 @@
 import type { ContractValidationContext } from "../validation/options.js";
 import type { NameByOpening, RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import { holdsBytes } from "../response/paths.js";
 import { shared } from "../../shared/config.js";
 import { canOpen } from "../../shared/opening.js";
 import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
-import { requireBoundedByteCap } from "./inline.js";
+import { readSortedUniqueStrings, requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import type { ContractLimits } from "../validation/options.js";
@@ -22,28 +23,6 @@ export function isPrivateArtifactMediaType(value: unknown, explicitLimits: Pick<
   return typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_media_type.test(value);
-}
-
-function readSortedUniqueStrings(
-  context: ContractValidationContext,
-  obj: object,
-  key: string,
-  maximum: number,
-  admits: (value: unknown) => boolean,
-): readonly string[] {
-  const found = readOwnDataValue(obj, key);
-  if (!found.present || !isPlainJsonArray(found.value, context.limits.maxArrayLength) || found.value.length > maximum) {
-    fail();
-  }
-  const values: string[] = [];
-  for (const entry of found.value as readonly unknown[]) {
-    if (!admits(entry)) {fail();}
-    values.push(entry as string);
-  }
-  for (let index = 1; index < values.length; index += 1) {
-    if ((values[index - 1] as string) >= (values[index] as string)) {fail();}
-  }
-  return Object.freeze(values);
 }
 
 export function loadPrivateMultipartFile(
@@ -107,7 +86,7 @@ export function loadPrivateArtifactOutput(
 ): NonNullable<ResponseVariant["privateArtifactOutput"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.private_artifact_output);
-  if (root === null || !(root.type === TYPES.binary || (root.type === TYPES.string && root.binaryFormat === true))) {fail();}
+  if (root === null || !holdsBytes(root)) {fail();}
   const allowedMediaTypes = readSortedUniqueStrings(context, raw, KEYS.allowed_media_types, context.limits.maxPrivateMediaTypes, (value) => isPrivateArtifactMediaType(value, context.limits));
   if (allowedMediaTypes.length === 0) {fail();}
   const logicalFilename = requireString(raw, KEYS.logical_filename);

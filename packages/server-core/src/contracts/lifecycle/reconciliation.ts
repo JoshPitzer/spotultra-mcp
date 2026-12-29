@@ -1,8 +1,8 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import { loadBindings, readIdentityReference, slotPath } from "../controls/bindings.js";
+import { loadBindings, readIdentityReference } from "../controls/bindings.js";
 import { requireSafeControlPath } from "../controls/paths.js";
 import type { JsonScalar, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, TerminalContinuation } from "../model/types.js";
-import { LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
+import { LOCATIONS, RESPONSE_HEADER_PREFIX, slotPath } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
 import { lifecycleConfig } from "./config.js";

@@ -1,4 +1,5 @@
 import { sourcesConfig } from "./config.js";
+import { ADDRESS_ROOT, ARRAY_SUFFIX, LOCATION_SEPARATOR, MEMBER_SEPARATOR } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 
 const { addresses } = sourcesConfig;
@@ -11,7 +12,7 @@ interface RequestAddress {
 }
 
 export function requestAddress(member: string): RequestAddress | undefined {
-  if (!member.includes(addresses.separator)) return undefined;
+  if (!member.includes(LOCATION_SEPARATOR)) return undefined;
   const { section, path } = addressParts(member);
   const location = sections[section];
   return Object.hasOwn(sections, section) && location !== undefined ? { section, location, path } : undefined;
@@ -20,17 +21,17 @@ export function requestAddress(member: string): RequestAddress | undefined {
 export function requestMember(key: string): string {
   const { section: location, path } = addressParts(key);
   const section = Object.entries(sections).find(([, mapped]) => mapped === location)?.[0] ?? location;
-  return section + addresses.separator + path;
+  return section + LOCATION_SEPARATOR + path;
 }
 
 export function slotKeyOf(member: string, slotKeys: ReadonlySet<string>): string | undefined {
   const address = requestAddress(member);
   if (address === undefined) return undefined;
-  let path = address.path.split(addresses.array_marker)[0] ?? "";
+  let path = address.path.split(ARRAY_SUFFIX)[0] ?? "";
   for (;;) {
-    const key = address.location + addresses.separator + path;
+    const key = address.location + LOCATION_SEPARATOR + path;
     if (slotKeys.has(key)) return key;
-    const cut = path.lastIndexOf(addresses.member_separator);
+    const cut = path.lastIndexOf(MEMBER_SEPARATOR);
     if (cut < 0) return undefined;
     path = path.slice(0, cut);
   }
@@ -39,42 +40,38 @@ export function slotKeyOf(member: string, slotKeys: ReadonlySet<string>): string
 export function slotKeysWithin(member: string, slotKeys: ReadonlySet<string>): readonly { readonly key: string; readonly path: readonly string[] }[] {
   const address = requestAddress(member);
   if (address === undefined) return [];
-  const prefix = address.location + addresses.separator + address.path + addresses.member_separator;
-  return [...slotKeys].filter((key) => key.startsWith(prefix)).map((key) => ({ key, path: key.slice(prefix.length).split(addresses.member_separator) }));
-}
-
-export function isUnder(member: string, input: string): boolean {
-  return member === input || member.startsWith(input + addresses.member_separator) || member.startsWith(input + addresses.array_marker);
+  const prefix = address.location + LOCATION_SEPARATOR + address.path + MEMBER_SEPARATOR;
+  return [...slotKeys].filter((key) => key.startsWith(prefix)).map((key) => ({ key, path: key.slice(prefix.length).split(MEMBER_SEPARATOR) }));
 }
 
 export function memberWithin(slotKey: string, member: string): readonly string[] {
   const address = requestAddress(member);
   if (address === undefined) return [];
-  const slotPath = slotKey.slice(slotKey.indexOf(addresses.separator) + addresses.separator.length);
+  const slotPath = addressParts(slotKey).path;
   const rest = address.path.slice(slotPath.length);
-  return rest.split(addresses.member_separator).filter((segment) => segment.length > 0);
+  return rest.split(MEMBER_SEPARATOR).filter((segment) => segment.length > 0);
 }
 
 function responsePath(member: string): string | undefined {
-  const prefix = addresses.response_section + addresses.separator;
+  const prefix = addresses.response_section + LOCATION_SEPARATOR;
   return member.startsWith(prefix) ? member.slice(prefix.length) : undefined;
 }
 
 export function collectionPath(records: string): readonly string[] | undefined {
   const path = responsePath(records);
-  if (path === undefined || !path.endsWith(addresses.array_marker)) return undefined;
-  const body = path.slice(0, path.length - addresses.array_marker.length);
-  return body === addresses.root ? [] : body.split(addresses.member_separator);
+  if (path === undefined || !path.endsWith(ARRAY_SUFFIX)) return undefined;
+  const body = path.slice(0, path.length - ARRAY_SUFFIX.length);
+  return body === ADDRESS_ROOT ? [] : body.split(MEMBER_SEPARATOR);
 }
 
 export function recordMemberPath(records: string, member: string): readonly string[] | undefined {
-  const prefix = records + addresses.member_separator;
+  const prefix = records + MEMBER_SEPARATOR;
   if (!member.startsWith(prefix)) return undefined;
-  return member.slice(prefix.length).split(addresses.member_separator);
+  return member.slice(prefix.length).split(MEMBER_SEPARATOR);
 }
 
 export function shortMember(records: string, member: string): string {
-  const prefix = records + addresses.member_separator;
+  const prefix = records + MEMBER_SEPARATOR;
   return member.startsWith(prefix) ? member.slice(prefix.length) : member;
 }
 
@@ -84,8 +81,8 @@ export function selectedRecord(record: unknown, records: string, select: readonl
   for (const member of select) {
     const path = recordMemberPath(records, member);
     if (path === undefined) continue;
-    const end = path.findIndex((segment) => segment.endsWith(addresses.array_marker));
-    const kept = end < 0 ? path : [...path.slice(0, end), path[end]!.slice(0, path[end]!.length - addresses.array_marker.length)];
+    const end = path.findIndex((segment) => segment.endsWith(ARRAY_SUFFIX));
+    const kept = end < 0 ? path : [...path.slice(0, end), path[end]!.slice(0, path[end]!.length - ARRAY_SUFFIX.length)];
     const value = readPath(record, kept);
     if (value === undefined) continue;
     let target = output;
@@ -108,13 +105,13 @@ export function readPath(value: unknown, path: readonly string[]): unknown {
 }
 
 export function queryMember(name: string): string {
-  return requestMember(shared.addresses.locations.query + addresses.separator + name);
+  return requestMember(shared.addresses.locations.query + LOCATION_SEPARATOR + name);
 }
 
 export function addressParts(address: string): { readonly section: string; readonly path: string } {
-  const at = address.indexOf(addresses.separator);
+  const at = address.indexOf(LOCATION_SEPARATOR);
   if (at < 0) return { section: "", path: address };
-  return { section: address.slice(0, at), path: address.slice(at + addresses.separator.length) };
+  return { section: address.slice(0, at), path: address.slice(at + LOCATION_SEPARATOR.length) };
 }
 
 export function headerValue(headers: Readonly<Record<string, string>> | undefined, name: string): string | undefined {
@@ -128,17 +125,17 @@ export function isReturnedAddress(address: string): boolean {
 
 export function returnedValue(body: unknown, address: string, header: (name: string) => unknown): unknown {
   const { section, path } = addressParts(address);
-  if (section === addresses.response_section) return readPath(body, path.split(addresses.member_separator));
+  if (section === addresses.response_section) return readPath(body, path.split(MEMBER_SEPARATOR));
   return section === addresses.header_section ? header(path) : undefined;
 }
 
 export function isArrayMember(member: string): boolean {
-  return member.includes(addresses.array_marker);
+  return member.includes(ARRAY_SUFFIX);
 }
 
 export function memberName(member: string): string {
   const address = requestAddress(member);
   const path = address?.path ?? member;
-  const parts = path.split(addresses.member_separator);
+  const parts = path.split(MEMBER_SEPARATOR);
   return parts[parts.length - 1] ?? path;
 }

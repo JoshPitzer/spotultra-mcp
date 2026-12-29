@@ -1,4 +1,4 @@
-import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
+import { isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { RequestCompositionError } from "./types.js";
@@ -17,8 +17,8 @@ export function validateJsonValue(value: unknown, maxDepth: number): void {
   const seen = new Set<object>();
   function inspect(member: unknown, currentDepth: number): void {
     if (currentDepth > maxDepth) throw new RequestCompositionError(errors.value_limit);
-    if (member === null || typeof member === "string" || typeof member === "boolean" || (typeof member === "number" && Number.isFinite(member))) return;
-    if (typeof member !== "object" || seen.has(member)) throw new RequestCompositionError(errors.json_invalid);
+    if (isJsonScalar(member)) return;
+    if (typeof member !== "object" || member === null || seen.has(member)) throw new RequestCompositionError(errors.json_invalid);
     seen.add(member);
     if (isPlainJsonArray(member)) {
       for (const entry of member) inspect(entry, currentDepth + 1);
@@ -28,20 +28,6 @@ export function validateJsonValue(value: unknown, maxDepth: number): void {
     seen.delete(member);
   }
   inspect(value, 1);
-}
-
-export function dotted(value: unknown, name: string): { present: boolean; value: unknown } {
-  if (!isPlainJsonObject(value)) return { present: false, value: undefined };
-  const exact = readOwnDataValue(value, name);
-  if (exact.present || !name.includes(MEMBER_SEPARATOR)) return exact;
-  let current: unknown = value;
-  for (const segment of name.split(MEMBER_SEPARATOR)) {
-    if (!isPlainJsonObject(current)) return { present: false, value: undefined };
-    const found = readOwnDataValue(current, segment);
-    if (!found.present) return found;
-    current = found.value;
-  }
-  return { present: true, value: current };
 }
 
 export function place(target: Record<string, unknown>, name: string, value: unknown): boolean {

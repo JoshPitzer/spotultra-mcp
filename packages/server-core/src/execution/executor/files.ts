@@ -3,7 +3,7 @@ import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
 import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
-import { ADDRESS_ROOT, BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
+import { ADDRESS_ROOT, BODY_PREFIX, BODY_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex, randomHex } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
@@ -61,7 +61,7 @@ function takesJson(operation: ResolvedOperation, place: Place): boolean {
 
 function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
   const member = place.top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === place.slot) : undefined;
-  if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
+  if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return shared.text.base64 as BufferEncoding;
   const stated = parts.input.encodings?.(operation.entry.id);
   if (stated === undefined) refuse(place.slot, files.messages.encoding_unknown);
   return matchingEncoding(stated, place.address, place.siblings, place.top)?.as as BufferEncoding | undefined;
@@ -71,7 +71,7 @@ function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferE
   const body = operation.contract.body;
   if (place.slot === BODY_ROOT && isBinaryBody(body)) return files.written.bytes;
   if (place.slot === BODY_ROOT && body?.wireFormat === shared.text.wire_format) return files.written.plain_text;
-  if (encoding === files.base64.encoding) return files.written.base64;
+  if (encoding === shared.text.base64) return files.written.base64;
   return body?.wireFormat === shared.xml.wire_format ? files.written.xml_text : files.written.json_text;
 }
 
@@ -140,12 +140,12 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   }
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
-    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review, literals));
+    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + ARRAY_SUFFIX, siblings: {}, top: false }, found, review, literals));
     return entries;
   }
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review, literals);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + MEMBER_SEPARATOR + name, siblings: value, top: false }, found, review, literals);
   return output;
 }
 

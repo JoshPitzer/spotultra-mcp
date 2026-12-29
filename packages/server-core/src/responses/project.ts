@@ -6,16 +6,17 @@ import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
 import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
 import { UNLIMITED, validProjectionLimits } from "./budget.js";
-import { jsonBytes } from "../contracts/index.js";
-import { isRootBinary, projectRoot } from "./traversal.js";
+import { holdsBytes, jsonBytes } from "../contracts/index.js";
+import { projectRoot } from "./traversal.js";
 import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
 import { holdsOpenObject } from "./open-objects.js";
 import { normalizeProjectionRequest } from "./request.js";
+import { nullableAddresses } from "./address.js";
 import { scanResponseMatch } from "./match-scan.js";
 import { validateResponseDiscriminators } from "./discriminators.js";
 import { responsesConfig } from "./config.js";
-import { LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { LOCATIONS } from "../shared/addresses.js";
 
 const { codes, diagnostics } = responsesConfig;
 const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
@@ -59,7 +60,7 @@ export function projectOperationResponse(
   const activePaths = variant.selectablePaths;
   const withheldPaths = variant.credentialMaterialWithheld ?? [];
   const withheld = new Set(withheldPaths);
-  const nullableContainers = new Set((variant.nullableContainers ?? []).map((path) => `${RESPONSE_PREFIX}${path}`));
+  const nullableContainers = nullableAddresses(variant);
 
   let matchMetadataResult: ProjectionMatchMetadata | undefined;
   if (runtime.match !== undefined) {
@@ -92,7 +93,7 @@ export function projectOperationResponse(
   }
 
   const root = activeRoot;
-  if (isRootBinary(root)) {
+  if (holdsBytes(root)) {
     if (callerSelected.size !== 0) {
       return refused(refusals.invalid_projection_request);
     }

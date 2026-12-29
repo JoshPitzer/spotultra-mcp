@@ -1,5 +1,6 @@
 import { isObject } from "../shared/json.js";
 import { mapBounded } from "../catalog/concurrency.js";
+import { corpusFile, type CorpusReader } from "../catalog/reader.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import { interleave } from "../shared/interleave.js";
@@ -14,22 +15,16 @@ interface ValueSourceOperation {
   readonly reference_id: string;
 }
 
-type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
-
 const { layout, errors, shape } = sourcesConfig;
 const rulesName = layout.rules_file.split(shared.paths.separator).at(-1);
 const statuses = sourcesConfig.statuses as { readonly [K in ValueSourceStatus]: K };
-
-function corpusPath(...segments: string[]): string {
-  return segments.join(shared.paths.separator);
-}
 
 function unavailable(code: string, reason: string): ValueSourceLayer {
   return Object.freeze({ status: statuses.unavailable, code, reason, failures: [], operation: () => undefined });
 }
 
-async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
-  const file = corpusPath(operation.id, layout.operation_document);
+async function loadOperation(read: CorpusReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
+  const file = corpusFile(operation.id, layout.operation_document);
   const failure = (parts: readonly string[], detail: string): ValueSourceFailure => ({ id: operation.id, problem: interleave(parts, [detail]) });
   const acquired = await acquireSource(read, file, layout.file_max_bytes);
   if (acquired.kind === "missing") return failure(errors.operation.missing, file);
@@ -50,8 +45,8 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }
 
-export async function loadValueSources(read: ValueSourceReader, operations: readonly ValueSourceOperation[]): Promise<ValueSourceLayer> {
-  const rulesFile = corpusPath(layout.rules_file);
+export async function loadValueSources(read: CorpusReader, operations: readonly ValueSourceOperation[]): Promise<ValueSourceLayer> {
+  const rulesFile = corpusFile(layout.rules_file);
   const acquired = await acquireSource(read, rulesFile, layout.file_max_bytes);
   if (acquired.kind === "missing") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_missing, [rulesFile]));
   if (acquired.kind === "unreadable") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]));

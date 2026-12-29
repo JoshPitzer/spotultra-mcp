@@ -1,4 +1,4 @@
-import { isUnder, shared, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isUnder, shared, type JsonValue } from "@spotultra/server-core";
 import type { PlanFeedback } from "./build-state.js";
 import { bindings, roles } from "./codes.js";
 import { held } from "./element-answers.js";
@@ -9,12 +9,12 @@ import type { Plan, PlanningCorpus, RehearsalEntry } from "./types.js";
 const files: readonly string[] = [bindings.file, bindings.files];
 
 function listed(member: string, value: JsonValue): JsonValue {
-  return member.split(sourcesConfig.addresses.array_marker).slice(1).reduce<JsonValue>((held) => [held], value);
+  return member.split(shared.addresses.array_suffix).slice(1).reduce<JsonValue>((held) => [held], value);
 }
 
 function elementAt(member: string, index: number): string {
   const { index_open: open, index_close: close } = shared.addresses;
-  return member.replace(sourcesConfig.addresses.array_marker, open + String(index) + close);
+  return member.replace(shared.addresses.array_suffix, open + String(index) + close);
 }
 
 function inputNamed(plan: Plan, step: string, member: string): string {

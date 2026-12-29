@@ -1,4 +1,4 @@
-import { KEYS, interleave, isArrayMember, type JsonObject, type JsonValue, type PersonDefault, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, shared, type JsonObject, type JsonValue, type PersonDefault, type ValueMember } from "@spotultra/server-core";
 import { defaultInputs, elementStep, partRefs, poolSteps, ref } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { bindings, roles, states } from "./codes.js";
@@ -154,7 +154,7 @@ export class DefaultBindings {
     if (!levels) return [[]];
     const name = member[KEYS.member];
     if (!isArrayMember(name)) return [];
-    const row = name.slice(0, name.lastIndexOf(refs.array_marker) + refs.array_marker.length);
+    const row = name.slice(0, name.lastIndexOf(shared.addresses.array_suffix) + shared.addresses.array_suffix.length);
     for (const input of this.ports.registry.inputs) {
       if (input.step !== context.key || input.member === name || !input.member.startsWith(row)) continue;
       const found = counted(input.binding, levels);

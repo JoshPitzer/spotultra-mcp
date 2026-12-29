@@ -1,7 +1,7 @@
 import { atIndex, held, inputReference, isWritten, parentPathParameter, bindings, readerKinds, valueKinds, withAt, type Binding, type ContextBinding, type ElementLookup, type FileUse, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, sourcesConfig, takesList, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shortMember, takesList, ARRAY_MEMBER_PREFIX, shared, type ContentCarry, type IdentitySource, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
@@ -17,7 +17,7 @@ import { executionInput, executionHeld, executionGoals, executionAccepted } from
 import { executionViolationsSay } from "./execution-failures.js";
 
 const { codes, limits, texts } = runsConfig;
-const { addresses } = sourcesConfig;
+const { addresses } = shared;
 
 const outcomes = codes.outcomes;
 const stops = codes.stop_reasons;
@@ -413,7 +413,7 @@ export class RunInputs {
   }
 
   private wholeList(input: PlanInput): boolean {
-    return this.catalog.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator);
+    return this.catalog.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(ARRAY_MEMBER_PREFIX);
   }
 
   verifyReusedScopes(goal: PlanStep, item: RunItemView, producers: readonly string[]): void {

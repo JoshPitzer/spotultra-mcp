@@ -1,6 +1,6 @@
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { dataKeys, place } from "./json.js";
-import { MEMBER_SEPARATOR, indexPath, memberPath } from "../shared/addresses.js";
+import { MEMBER_SEPARATOR, indexPath, memberPath, memberPrefix } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
 import { unknownMember, violationOf } from "./refusal.js";
@@ -18,7 +18,8 @@ export function normalizeStructure(value: unknown, descriptor: ResolvedDescripto
   for (const name of dataKeys(value)) {
     const raw = readOwnDataValue(value, name).value;
     const member = declared.get(name);
-    const branch = descriptor.members.filter((entry) => entry.name.startsWith(name + MEMBER_SEPARATOR)).map((entry) => ({ ...entry, name: entry.name.slice(name.length + MEMBER_SEPARATOR.length) }));
+    const prefix = memberPrefix(name);
+    const branch = descriptor.members.filter((entry) => entry.name.startsWith(prefix)).map((entry) => ({ ...entry, name: entry.name.slice(prefix.length) }));
     const normalized = member ? normalizeStructure(raw, member, key, memberPath(path, name), violations)
       : branch.length && isPlainJsonObject(raw) ? normalizeStructure(raw, { type: memberTypes.object as ResolvedDescriptor["type"], members: branch }, key, memberPath(path, name), violations) : raw;
     if (!place(output, name, normalized)) violations.push({ key, path: memberPath(path, name), code: codes.malformed_value });

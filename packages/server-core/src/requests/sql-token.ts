@@ -1,9 +1,8 @@
 import { contractsConfig } from "../contracts/config.js";
-import { isPlainJsonObject, readOwnDataValue, type LoadedOperationContract, type SqlTokenField } from "../contracts/index.js";
+import { isPlainJsonObject, readMemberValue, readOwnDataValue, type LoadedOperationContract, type SqlTokenField } from "../contracts/index.js";
 import { LOCATIONS, MEMBER_SEPARATOR, address, indexPath, memberPath } from "../shared/addresses.js";
 import type { SqlTokenFill } from "../shared/wire.js";
 import { requestsConfig } from "./config.js";
-import { dotted } from "./json.js";
 import { RequestCompositionError, type RequestSlot, type CollectedViolation } from "./types.js";
 import { validateValue } from "./validation.js";
 
@@ -102,13 +101,13 @@ export function planSqlToken(contract: LoadedOperationContract, values: Record<s
     const shown = (preview.get(key) ?? copy(found.value)) as unknown[];
     found.value.forEach((element, index) => {
       const at = indexPath(field.slot, index);
-      const stated = dotted(element, field.within!);
+      const stated = readMemberValue(element, field.within!);
       if (!stated.present) return;
       if (stated.value !== settings.marker) refuse(errors.credential_refused, key, memberPath(at, field.within!), codes.credential_refused);
-      for (const name of absent) if (dotted(element, name).present) refuse(errors.sql_token_refused, key, memberPath(at, name), codes.sql_token_condition);
-      for (const name of present) if (!dotted(element, name).present) refuse(errors.sql_token_refused, key, memberPath(at, name), codes.sql_token_condition);
+      for (const name of absent) if (readMemberValue(element, name).present) refuse(errors.sql_token_refused, key, memberPath(at, name), codes.sql_token_condition);
+      for (const name of present) if (!readMemberValue(element, name).present) refuse(errors.sql_token_refused, key, memberPath(at, name), codes.sql_token_condition);
       for (const set of sets) {
-        const current = dotted(element, set.member);
+        const current = readMemberValue(element, set.member);
         if (current.present && current.value !== set.value) refuse(errors.sql_token_refused, key, memberPath(at, set.member), codes.sql_token_condition);
         assign(wired[index], set.member, set.value);
         assign(shown[index], set.member, set.value);

@@ -1,5 +1,5 @@
 export { loadValueSources } from "./store.js";
-export { collectionPath, isArrayMember, isUnder, memberName, memberWithin, addressParts, headerValue, isReturnedAddress, queryMember, readPath, recordMemberPath, requestAddress, requestMember, returnedValue, selectedRecord, shortMember, slotKeyOf, slotKeysWithin } from "./addresses.js";
+export { collectionPath, isArrayMember, memberName, memberWithin, addressParts, headerValue, isReturnedAddress, queryMember, readPath, recordMemberPath, requestAddress, requestMember, returnedValue, selectedRecord, shortMember, slotKeyOf, slotKeysWithin } from "./addresses.js";
 export { compareModes, KEYS } from "./shape.js";
 export { valueSourceLayerView, valueSourceView } from "./view.js";
 export { readItemDefinition, type ItemDefinition, type ItemDefinitionFailure } from "./definitions.js";

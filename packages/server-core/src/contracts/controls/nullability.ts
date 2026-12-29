@@ -1,7 +1,7 @@
 import type { ContractValidationContext } from "../validation/options.js";
 import { controlSegments, requireSafeControlPath } from "./paths.js";
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
-import { ADDRESS_ROOT, LOCATIONS, MEMBER_SEPARATOR, ROOT_ITEMS, ROOT_ITEMS_PREFIX, address, indexPrefix, memberPrefix } from "../../shared/addresses.js";
+import { ADDRESS_ROOT, LOCATIONS, MEMBER_SEPARATOR, ROOT_ITEMS, ROOT_ITEMS_PREFIX, address, memberPrefix, addressesOverlap } from "../../shared/addresses.js";
 import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray } from "../validation/json.js";
@@ -101,9 +101,7 @@ export function loadNullableContainers(
       !nullableContainerResolves(root, path) ||
       credentialMaterialWithheld.some((withheld) => {
         const declared = address(LOCATIONS.response, path);
-        return withheld === declared ||
-          withheld.startsWith(memberPrefix(declared)) || withheld.startsWith(indexPrefix(declared)) ||
-          declared.startsWith(memberPrefix(withheld)) || declared.startsWith(indexPrefix(withheld));
+        return addressesOverlap(withheld, declared);
       })
     ) {
       fail();

@@ -1,11 +1,11 @@
-import { isPlainJsonArray, isPlainJsonObject } from "../contracts/index.js";
+import { SCALAR_TYPES, isJsonScalar, isPlainJsonArray, isPlainJsonObject, readMemberValue } from "../contracts/index.js";
+import { scalarMatches } from "../contracts/schema/scalar.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import { indexPath, memberPath } from "../shared/addresses.js";
 import { isCanonicalBase64 } from "./binary.js";
 import { requestsConfig } from "./config.js";
-import { dotted } from "./json.js";
 import { violationOf } from "./refusal.js";
 import { validateUnknownMembers } from "./structure.js";
 import type { CollectedViolation, ResolvedDescriptor, StandIn } from "./types.js";
@@ -69,13 +69,10 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   }
   if (value === null && descriptor.nullable === true) return;
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
-    if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push(violationOf(descriptor, key, path, codes.wrong_type));
+    if (!isJsonScalar(value)) violations.push(violationOf(descriptor, key, path, codes.wrong_type));
     return;
   }
-  const matches = descriptor.type === memberTypes.string ? typeof value === "string"
-    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === memberTypes.boolean ? typeof value === "boolean"
+  const matches = SCALAR_TYPES.has(descriptor.type) ? scalarMatches(descriptor.type, value)
     : descriptor.type === memberTypes.array ? isPlainJsonArray(value)
     : descriptor.type === memberTypes.binary ? typeof value === "string"
     : isPlainJsonObject(value);
@@ -101,7 +98,7 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (typeof value === "number") {
     if (descriptor.minimum !== undefined && (descriptor.exclusive_minimum ? value <= descriptor.minimum : value < descriptor.minimum)) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.minimum));
     if (descriptor.maximum !== undefined && (descriptor.exclusive_maximum ? value >= descriptor.maximum : value > descriptor.maximum)) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.maximum));
-    if (descriptor.format === formats.int32 && (value < int32.minimum || value > int32.maximum || !Number.isInteger(value))) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.format));
+    if (descriptor.format === formats.int32 && !formatHolds(value, descriptor.format)) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.format));
   }
   if (Array.isArray(value)) {
     if (descriptor.min_items !== undefined && value.length < descriptor.min_items) violations.push(violationOf(descriptor, key, path, codes.constraint_violated, bounds.min_items));
@@ -111,7 +108,7 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (isPlainJsonObject(value) && descriptor.min_properties !== undefined && Object.keys(value).length < descriptor.min_properties) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_properties, limit: descriptor.min_properties, ...(descriptor.members === undefined ? {} : { members: descriptor.members.map((member) => member.name) }) });
   if (isPlainJsonObject(value) && descriptor.members) {
     for (const member of descriptor.members) {
-      const found = dotted(value, member.name);
+      const found = readMemberValue(value, member.name);
       if (member.required && !found.present) violations.push(violationOf(member, key, memberPath(path, member.name), codes.missing_required));
       else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, standIns);
     }

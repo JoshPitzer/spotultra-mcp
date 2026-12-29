@@ -7,10 +7,10 @@ import { isRawJsonArray } from "./json.js";
 import { addScalarBytes } from "./budget.js";
 import { branchType } from "./discriminators.js";
 import { readOwnDataValue } from "../contracts/index.js";
-import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarOrNull, projectScalarValue } from "./scalars.js";
+import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarValue } from "./scalars.js";
 import { projectDeclaredObject } from "./objects.js";
 import { projectOpenObject } from "./open-objects.js";
-import { ARRAY_SUFFIX, INDEX_CLOSE, INDEX_OPEN, RESPONSE_PREFIX, RESPONSE_ROOT } from "../shared/addresses.js";
+import { RESPONSE_PREFIX, RESPONSE_ROOT, arrayItems, indexPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 
 const memberTypes = shared.contract.member_types;
@@ -29,7 +29,7 @@ function projectArray(
   if (length > ctx.maxItems) {
     ctx.truncatedSeen.add(arrayPath);
   }
-  const elementPrefix = `${arrayPath}${ARRAY_SUFFIX}`;
+  const elementPrefix = arrayItems(arrayPath);
   const output: unknown[] = [];
   for (let index = 0; index < limit; index += 1) {
     const step = readOwnDataValue(rawValue, String(index));
@@ -40,8 +40,8 @@ function projectArray(
       if (!(error instanceof ContractViolation)) {throw error;}
       const declared = error.declaredPath ?? error.path;
       const concrete = error.path === undefined
-        ? `${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}`
-        : `${arrayPath}${INDEX_OPEN}${index}${INDEX_CLOSE}${error.path.slice(elementPrefix.length)}`;
+        ? indexPath(arrayPath, index)
+        : indexPath(arrayPath, index) + error.path.slice(elementPrefix.length);
       throw new ContractViolation(concrete, declared);
     }
   }
@@ -102,7 +102,7 @@ function projectMember(
     return projectArray(prefix, items, rawValue, ctx);
   }
   if (isScalarLeaf(member)) {
-    return projectScalarOrNull(member, rawValue, ctx);
+    return normalizeDescriptorScalar(member, rawValue, ctx);
   }
   if (member.type === memberTypes.object && member.members !== undefined) {
     return projectDeclaredObject(prefix, member, rawValue, ctx, projectMember);
@@ -145,8 +145,4 @@ export function projectRoot(root: ResponseDescriptor, rawResponse: unknown, ctx:
     return projectDeclaredObject(RESPONSE_PREFIX, root, rawResponse, ctx, projectMember);
   }
   throw new ContractViolation();
-}
-
-export function isRootBinary(root: ResponseDescriptor): boolean {
-  return root.type === memberTypes.binary || (root.type === memberTypes.string && root.binaryFormat);
 }

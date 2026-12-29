@@ -152,7 +152,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
-      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== http.methods.get && request.method !== http.methods.head });
+      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: !http.read_methods.includes(request.method) });
     } finally { await source?.return(undefined).catch(() => undefined); }
     if (streamed !== undefined && (sending.changed || !errorStatus(response.status) && sending.bytes !== streamed.bytes)) {
       await response.body?.cancel().catch(() => undefined);
@@ -164,7 +164,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       const correlation = overlay.correlationHeader && response.headers.get(overlay.correlationHeader);
       if (correlation) observation.write_correlation = correlation;
     }
-    if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
+    if (mutation && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     return decodeResponse(response, request, overlay, input, deadline, fill !== undefined, filledToken, (headers, mediaType) => {
       bounds.onabort = null;
       return download(response, headers, mediaType, overlay, observation);

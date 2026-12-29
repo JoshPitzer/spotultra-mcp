@@ -1,6 +1,6 @@
 import { identityAnswer, identityQuestion, ruleAllows } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, shortMember, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, shortMember, takesList, ARRAY_MEMBER_PREFIX, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -44,7 +44,7 @@ export class IdentityBindings {
     this.ports.sets.registerIdentity(key, source);
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
-    if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
+    if (member[KEYS.member].includes(ARRAY_MEMBER_PREFIX) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
       if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
       const carried = required && this.ports.supply.offered(key) ? undefined : await this.carriedParent(context, member, source);

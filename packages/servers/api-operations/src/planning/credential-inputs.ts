@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isArrayMember, isUnder, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, ARRAY_MEMBER_PREFIX, shared, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { choiceRefAt } from "./references.js";
 import { formInvalid } from "./request.js";
@@ -26,9 +26,9 @@ export class CredentialInputs {
       const key = ref(context.key, member[KEYS.member]);
       if (!Object.hasOwn(this.given, key) || this.given[key]!.value !== fill.marker) continue;
       for (const set of fill.sets) {
-        const target = address.section + sourcesConfig.addresses.separator + set.member;
+        const target = address.section + shared.addresses.location_separator + set.member;
         const stated = Object.hasOwn(this.given, ref(context.key, target)) ? this.given[ref(context.key, target)] : undefined;
-        if (stated !== undefined && stated.value !== set.value) formInvalid(ref(context.key, target), interleave(reasons.sql_token_condition, [String(set.value)]), { violations: [{ ref: ref(context.key, target), code: errors.sql_token_condition_code }] });
+        if (stated !== undefined && stated.value !== set.value) formInvalid(ref(context.key, target), interleave(reasons.sql_token_condition, [String(set.value)]), { violations: [{ ref: ref(context.key, target), code: requestsConfig.violations.codes.sql_token_condition }] });
         if (stated === undefined) presets.set(target, { value: set.value });
       }
     }
@@ -41,9 +41,9 @@ export class CredentialInputs {
       const key = ref(context.key, member[KEYS.member]);
       const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
       if (given === undefined) continue;
-      const marker = sourcesConfig.addresses.array_marker + sourcesConfig.addresses.member_separator;
+      const marker = ARRAY_MEMBER_PREFIX;
       const at = member[KEYS.member].lastIndexOf(marker);
-      const scope = at < 0 ? member[KEYS.member].slice(0, member[KEYS.member].indexOf(sourcesConfig.addresses.separator) + sourcesConfig.addresses.separator.length) : member[KEYS.member].slice(0, at + marker.length);
+      const scope = at < 0 ? member[KEYS.member].slice(0, member[KEYS.member].indexOf(shared.addresses.location_separator) + shared.addresses.location_separator.length) : member[KEYS.member].slice(0, at + marker.length);
       const filled = (given.per_element === true && Array.isArray(given.value) ? given.value : [given.value]).map((value) => value === fill.marker);
       const siblingAt = (name: string, index: number): boolean => {
         const sibling = Object.hasOwn(this.given, ref(context.key, scope + name)) ? this.given[ref(context.key, scope + name)]! : undefined;
@@ -53,8 +53,8 @@ export class CredentialInputs {
       };
       filled.forEach((isFilled, index) => {
         if (!isFilled) return;
-        for (const name of fill.absent ?? []) if (siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_absent, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
-        for (const name of fill.present ?? []) if (!siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_present, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
+        for (const name of fill.absent ?? []) if (siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_absent, [name]), { violations: [{ ref: ref(context.key, scope + name), code: requestsConfig.violations.codes.sql_token_condition }] });
+        for (const name of fill.present ?? []) if (!siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_present, [name]), { violations: [{ ref: ref(context.key, scope + name), code: requestsConfig.violations.codes.sql_token_condition }] });
       });
     }
   }

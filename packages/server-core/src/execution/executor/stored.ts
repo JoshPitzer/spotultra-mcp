@@ -13,7 +13,7 @@ import { requestRecord, type ExecutorParts } from "./parts.js";
 import type { StoredResponse } from "./response-storage/index.js";
 import { declaresText, noLines, readLines } from "./response-storage/text.js";
 import { inline, scanCollection } from "./response-storage/saved.js";
-import { continuationOf, saved, storedBody } from "./stored-read.js";
+import { continuationOf, saved, storedBody, withoutContinuation } from "./stored-read.js";
 
 const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
@@ -82,7 +82,7 @@ async function storedSelection(
       return { body };
     }
     if (index === 0) {
-      const first = ticket.paged && isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name))) : body;
+      const first = ticket.paged && isObject(body) ? withoutContinuation(body, continuation) : body;
       metadata = withItems(first, collection, selected);
     }
   }

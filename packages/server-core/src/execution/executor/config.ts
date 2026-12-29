@@ -46,7 +46,6 @@ export const executorConfig = {
     xml_filename: downloads.xml_filename,
   },
   files: {
-    address: files.address,
     authentication_block_bytes: files.authentication_block_bytes,
     base64: files.base64,
     fill: files.fill,

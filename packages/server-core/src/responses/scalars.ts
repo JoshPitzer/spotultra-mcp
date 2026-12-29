@@ -4,7 +4,7 @@ import type { ProjectionContext } from "./types.js";
 import { ContractViolation } from "./errors.js";
 import { NULL_JSON_BYTES } from "./budget.js";
 import { accountScalar, addScalarBytes } from "./budget.js";
-import { isPlainJsonObject } from "../contracts/index.js";
+import { isPlainJsonObject, ownDataKeys, ownDataValue } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { responsesConfig } from "./config.js";
@@ -64,7 +64,7 @@ export function projectScalarValue(type: ScalarType, value: unknown, ctx: Projec
 }
 
 export function normalizeDescriptorScalar(
-  descriptor: ResponseDescriptor,
+  descriptor: ResponseDescriptor | ResponseMember,
   rawValue: unknown,
   ctx: ProjectionContext,
 ): unknown {
@@ -76,32 +76,6 @@ export function normalizeDescriptorScalar(
     }
   }
   return projected;
-}
-
-function dynamicRecordKeys(record: object): readonly string[] {
-  let rawKeys: readonly (string | symbol)[];
-  try {
-    rawKeys = Reflect.ownKeys(record);
-  } catch {
-    throw new ContractViolation();
-  }
-  const keys: string[] = [];
-  for (const key of rawKeys) {
-    if (typeof key === "symbol") {
-      throw new ContractViolation();
-    }
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(record, key);
-    } catch {
-      throw new ContractViolation();
-    }
-    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
-      throw new ContractViolation();
-    }
-    keys.push(key);
-  }
-  return keys;
 }
 
 function projectDynamicScalar(value: unknown, ctx: ProjectionContext): JsonScalar {
@@ -124,43 +98,22 @@ export function projectDynamicScalarRecord(rawValue: unknown, ctx: ProjectionCon
   if (!isPlainJsonObject(rawValue)) {
     throw new ContractViolation();
   }
-  const keys = dynamicRecordKeys(rawValue);
+  const keys = ownDataKeys(rawValue);
+  if (keys === undefined) {
+    throw new ContractViolation();
+  }
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const key of keys) {
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(rawValue, key);
-    } catch {
-      throw new ContractViolation();
-    }
-    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
+    const found = ownDataValue(rawValue, key);
+    if (found?.present !== true) {
       throw new ContractViolation();
     }
     Object.defineProperty(output, key, {
-      value: projectDynamicScalar(descriptor.value, ctx),
+      value: projectDynamicScalar(found.value, ctx),
       enumerable: true,
       writable: false,
       configurable: false,
     });
   }
   return Object.freeze(output);
-}
-
-export function projectScalarOrNull(
-  member: ResponseMember,
-  rawValue: unknown,
-  ctx: ProjectionContext,
-): unknown {
-  const projected = projectScalarValue(member.type as ScalarType, coerced(member.coercion, rawValue), ctx);
-  if (member.enum_ref !== undefined) {
-    const enumDocument = ctx.enums.get(member.enum_ref);
-    if (enumDocument === undefined) {
-      throw new ContractViolation();
-    }
-    const known = enumDocument.values.some((entry) => entry === projected);
-    if (enumDocument.closed && !known) {
-      throw new ContractViolation();
-    }
-  }
-  return projected;
 }

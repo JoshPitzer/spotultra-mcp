@@ -7,22 +7,22 @@ import { digestHex } from "../shared/digest.js";
 import { isStreamed } from "./content.js";
 import { statedWait, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
 import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationContext, InvocationContinuation, InvocationOutcome, InvocationStatus, InvocationTarget, InvokeOptions, OperationExecutorInput, OperationInvoker, ReadStop } from "../ports/index.js";
-import { RequestCompositionError } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { composeOperation, requireOperationDigest } from "./compose.js";
 import { fileValues, type FilePreparation } from "./executor/files.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
+import { heldPage, sendRequest } from "./executor/dispatch.js";
+import { errorCode, errorDetails } from "./executor/outcome.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
 import { describeStored } from "./executor/stored.js";
 import { createPager, finish, store } from "./executor/result.js";
-import { operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
-import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
+import { operationLifecycle, type AppliedPrecondition } from "./lifecycle.js";
+import { isBinaryResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
 import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
-import { responseOverlay } from "./wire.js";
-import { verifyLinkedDigests } from "./links.js";
-import { dispatchWrite, headerTracking, withVerifiedPoll } from "./write-guard.js";
+import { operationKey, verifyLinkedDigests } from "./links.js";
+import { withVerifiedPoll } from "./write-guard.js";
 import { appliedWrite, followedWrite, requestDigest, uncertainOutcome, writeKey, decision } from "./uncertain.js";
 import { withScopeAdvice } from "./scopes.js";
 import { serviceError } from "./service-error.js";
@@ -33,13 +33,6 @@ const statuses = settings.statuses;
 const args = executionConfig.arguments;
 const outcomes = lifecycleConfig.outcomes;
 const effects = catalogConfig.effects;
-
-function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
-  const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : codes.executor_failure;
-  if (error instanceof OperationExecutorError) return { code, ...error.details };
-  if (error instanceof RequestCompositionError) return { code, violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }), ...error.details };
-  return { code };
-}
 
 function statusOf(result: LifecycleResult): InvocationStatus {
   switch (result.outcome) {
@@ -54,7 +47,7 @@ function statusOf(result: LifecycleResult): InvocationStatus {
 
 function retryAfter(input: OperationExecutorInput, value: unknown): number | undefined {
   if (typeof value !== "string") return undefined;
-  return statedWait({ status: settings.throttled_status, headers: { [shared.http.headers.retry_after]: value }, body: null }, input.lifecycle, shared.http.headers.retry_after);
+  return statedWait({ status: lifecycleConfig.timing.throttled_status, headers: { [shared.http.headers.retry_after]: value }, body: null }, input.lifecycle, shared.http.headers.retry_after);
 }
 
 function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadStop {
@@ -62,7 +55,7 @@ function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadSto
   const pageError = failed?.response !== undefined ? serviceError(failed.response, input.limits, input.diagnostics) : failed?.code !== undefined ? { code: failed.code } : undefined;
   const wait = retryAfter(input, pageError?.retry_after);
   return {
-    reason: result.stop_reason, pages: result.pages_fetched ?? 0, throttled: failed?.response?.status === settings.throttled_status,
+    reason: result.stop_reason, pages: result.pages_fetched ?? 0, throttled: failed?.response?.status === lifecycleConfig.timing.throttled_status,
     ...(wait === undefined ? {} : { retry_after_ms: wait }), ...(pageError === undefined ? {} : { page_error: pageError }),
   };
 }
@@ -88,7 +81,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
   }
   function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, signal?: AbortSignal): InvocationOutcome {
-    const raw = errorDetails(error);
+    const raw = { code: errorCode(error), ...errorDetails(error) };
     const details = { ...withScopeAdvice(raw, observation.granted), ...observation.retry_decision, ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === effects.write;
     const sent = write ? observation.write_attempted === true || observation.successful_write_response || observation.earlier_write_verified === true : observation.attempted > 0;
@@ -98,7 +91,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
     else if (observation.successful_write_response && signal?.aborted === true) status = statuses.in_progress as InvocationStatus;
     else if (observation.successful_write_response || observation.earlier_write_verified) status = (httpStatus === contractsConfig.bounds.accepted_status ? statuses.accepted : statuses.completed) as InvocationStatus;
     else if (uncertainOutcome(write, observation, details)) status = statuses.uncertain as InvocationStatus;
-    else if (httpStatus === settings.throttled_status) status = statuses.throttled as InvocationStatus;
+    else if (httpStatus === lifecycleConfig.timing.throttled_status) status = statuses.throttled as InvocationStatus;
     else status = statuses.failed as InvocationStatus;
     const wait = retryAfter(input, details.retry_after);
     return { status, sent, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), error: details, ...(wait === undefined ? {} : { retry_after_ms: wait }) };
@@ -165,26 +158,15 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
         tickets.set(composed, ticket);
         return { composed };
       } catch (error) {
-        return { error: errorDetails(error) };
+        return { error: { code: errorCode(error), ...errorDetails(error) } };
       }
     },
     send(composed, context, signal, options) {
       return attempt(composed, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
-        const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, operation.entry.effect === effects.write, local.dispatcher);
-        const values = ticket.request.bound_values;
-        const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, dispatch, signal);
-        const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
-        const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
-        const final = (status: number): boolean => isFinalResponse(operation.contract, status);
-        const response = await dispatchWrite(local, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.contract), download, final, headerTracked: headerTracking(ticket) }), signal);
+        const { dispatch, prepared, precondition, response } = await sendRequest(local, ticket, context, observation, signal);
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
-        const page: typeof pager.page = async (current, number) => {
-          const parsed = await pager.page(current, number);
-          if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
-          return parsed;
-        };
-        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, withVerifiedPoll(dispatch, observation), { once: observation.earlier_write_verified === true, page, follow: true, ...(signal ? { signal } : {}) });
+        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, ticket.request.bound_values, withVerifiedPoll(dispatch, observation), { once: observation.earlier_write_verified === true, page: heldPage(pager.page, observation), follow: true, ...(signal ? { signal } : {}) });
         return complete(local, ticket, composed, response.status, result, context, options, signal, pager.files, precondition);
       });
     },
@@ -209,7 +191,7 @@ export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun)
       return invoker.uncertainDecision(composed, context) !== undefined;
     },
     uncertainDecision(composed, context) {
-      const id = [composed.plane, composed.id].join(shared.paths.separator);
+      const id = operationKey(composed.plane, composed.id);
       const attempt = parts.uncertain.get(context, writeKey(id, composed.display));
       return attempt && { ...decision(attempt), operation: id };
     },

@@ -1,10 +1,9 @@
-import { addressParts, interleave, isObject, pattern, requestAddress, shared, sourcesConfig, type ComposedInvocation } from "@spotultra/server-core";
+import { addressParts, interleave, isObject, pattern, requestAddress, shared, type ComposedInvocation } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { PendingValue } from "./types.js";
 
 const { limits, texts } = runsConfig;
-const { array_marker: arrayMarker, member_separator: memberSeparator } = sourcesConfig.addresses;
-const { locations } = shared.addresses;
+const { array_suffix: arrayMarker, locations, member_separator: memberSeparator } = shared.addresses;
 const { separator: pathSeparator } = shared.paths;
 const { query_start: queryStart, query_separator: querySeparator, query_assignment: queryAssignment } = limits.url;
 const placeholder = pattern(limits.placeholder);

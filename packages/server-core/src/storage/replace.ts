@@ -1,13 +1,11 @@
 import { link, mkdir, open, readdir, readFile, rename, rm, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { shared } from "../shared/config.js";
 import { randomHex } from "../shared/digest.js";
-import { pattern } from "../shared/pattern.js";
 import { storageConfig } from "./config.js";
+import { isSafeSegment } from "./filename.js";
 import { exists, missing, refuse } from "./files.js";
 
 const { errors, replace } = storageConfig;
-const segmentName = pattern(shared.patterns.safe_filename);
 
 export interface ReplacingWriter {
   path(location: readonly string[]): string;
@@ -23,8 +21,12 @@ export interface ReplacingWriter {
 }
 
 function located(root: string, location: readonly string[]): string {
-  if (location.some((segment) => !segmentName.test(segment) || segment === shared.paths.current_segment || segment === shared.paths.parent_segment)) refuse(errors.answer_location_invalid);
+  if (!location.every(isSafeSegment)) refuse(errors.answer_location_invalid);
   return join(root, ...location);
+}
+
+function temporaryBeside(target: string): string {
+  return join(dirname(target), replace.temporary_prefix + randomHex(replace.temporary_bytes) + replace.temporary_suffix);
 }
 
 async function* pieces(content: string | AsyncIterable<string | Uint8Array>): AsyncIterable<string | Uint8Array> {
@@ -38,7 +40,7 @@ export function createReplacingWriter(root: string): ReplacingWriter {
     async write(location: readonly string[], content: string | AsyncIterable<string | Uint8Array>): Promise<string> {
       const target = located(root, location);
       await mkdir(dirname(target), { recursive: true });
-      const temporary = join(dirname(target), replace.temporary_prefix + randomHex(replace.temporary_bytes) + replace.temporary_suffix);
+      const temporary = temporaryBeside(target);
       const handle = await open(temporary, replace.open_flag);
       try {
         for await (const piece of pieces(content)) await handle.appendFile(piece);
@@ -83,7 +85,7 @@ export function createReplacingWriter(root: string): ReplacingWriter {
     async create(location: readonly string[], content: string): Promise<boolean> {
       const target = located(root, location);
       await mkdir(dirname(target), { recursive: true });
-      const temporary = join(dirname(target), replace.temporary_prefix + randomHex(replace.temporary_bytes) + replace.temporary_suffix);
+      const temporary = temporaryBeside(target);
       const handle = await open(temporary, replace.open_flag);
       try {
         await handle.appendFile(content, replace.encoding as BufferEncoding);

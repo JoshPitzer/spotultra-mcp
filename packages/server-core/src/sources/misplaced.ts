@@ -1,13 +1,14 @@
 import type { RunParameters } from "../contracts/index.js";
 import type { JsonObject } from "../shared/json.js";
 import { interleave } from "../shared/interleave.js";
-import { isUnder, requestMember } from "./addresses.js";
+import { ARRAY_SUFFIX, LOCATION_SEPARATOR, MEMBER_SEPARATOR, isUnder } from "../shared/addresses.js";
+import { requestMember } from "./addresses.js";
 import { sourcesConfig } from "./config.js";
 import { givenValues, type GivenValues } from "./given-values.js";
 import { KEYS } from "./shape.js";
 import type { ValueMember } from "./types.js";
 
-const { addresses, errors: { misplaced: text } } = sourcesConfig;
+const { errors: { misplaced: text } } = sourcesConfig;
 
 interface MisplacedInput {
   readonly member: string;
@@ -15,7 +16,7 @@ interface MisplacedInput {
 }
 
 function container(member: string): string {
-  const cut = Math.max(member.lastIndexOf(addresses.member_separator), member.indexOf(addresses.separator));
+  const cut = Math.max(member.lastIndexOf(MEMBER_SEPARATOR), member.indexOf(LOCATION_SEPARATOR));
   return member.slice(0, cut + 1);
 }
 
@@ -24,7 +25,7 @@ function besideAlone(given: GivenValues, member: ValueMember): readonly Misplace
   const value = member[KEYS.alone]?.find((entry) => given.get(own)?.includes(entry));
   if (value === undefined) return [];
   const correction = interleave(text.alone, [own, JSON.stringify(value)]);
-  const beside = [...given.keys()].filter((other) => other.startsWith(container(own)) && !isUnder(other, own)).map((other) => other.split(addresses.array_marker)[0]!);
+  const beside = [...given.keys()].filter((other) => other.startsWith(container(own)) && !isUnder(other, own)).map((other) => other.split(ARRAY_SUFFIX)[0]!);
   return [...new Set(beside)].map((other) => ({ member: other, correction }));
 }
 

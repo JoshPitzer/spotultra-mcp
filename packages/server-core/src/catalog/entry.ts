@@ -13,7 +13,6 @@ const { derivation, markdown } = catalogConfig;
 const effects = catalogConfig.effects as { readonly [K in CatalogEffect]: K };
 const contractKeys = contractsConfig.keys as { readonly [K in keyof typeof contractsConfig.keys]: K };
 const layout = shared.corpus;
-const readMethods: readonly string[] = [shared.http.methods.get, shared.http.methods.head];
 
 interface ContractHead {
   readonly selector?: unknown;
@@ -29,7 +28,7 @@ interface ContractHead {
 }
 
 function effectOf(contract: ContractHead): CatalogEffect {
-  return contract[contractKeys.effect] === contractsConfig.grammar.read_effect || readMethods.includes(contract[contractKeys.method]) ? effects.read : effects.write;
+  return contract[contractKeys.effect] === contractsConfig.grammar.read_effect || shared.http.read_methods.includes(contract[contractKeys.method]) ? effects.read : effects.write;
 }
 
 const memberTypes = shared.contract.member_types;

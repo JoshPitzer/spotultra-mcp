@@ -1,4 +1,4 @@
-import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { isObject, valueAt, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { isGuid, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { exchange } from "../shared/config.js";
@@ -120,7 +120,7 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
       return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => settled(resumed, again, deploy, await waitOperation(again, deploy.operation, operationId))) };
     }
     if (current === "failed") {
-      const message = call.policies.deploy.failureMessage.reduce<unknown>((node, field) => isObject(node) ? node[field] : undefined, value);
+      const message = valueAt(value, call.policies.deploy.failureMessage);
       const failure = stepError(errors.operation_failed);
       return failed({ code: failure.code, message: typeof message === "string" ? message : failure.message });
     }

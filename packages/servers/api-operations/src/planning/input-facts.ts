@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, addressParts, isObject, isUnder, requestAddress, shortMember, sourcesConfig, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
+import { KEYS, addressParts, isObject, isUnder, requestAddress, shortMember, ARRAY_MEMBER_PREFIX, shared, type Choice, type IdentitySource, type JsonObject, type JsonValue, type MatchFilter, type ValueMember } from "@spotultra/server-core";
 import { states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { InputState, PlanInput } from "./types.js";
@@ -10,7 +10,7 @@ import { presentList, type Held } from "./element-answers.js";
 const { refs } = planningConfig;
 
 export function bodyAddress(path: string): string {
-  return refs.body_section + sourcesConfig.addresses.separator + path;
+  return refs.body_section + shared.addresses.location_separator + path;
 }
 
 export function shortReturned(returns: string): string {
@@ -18,7 +18,7 @@ export function shortReturned(returns: string): string {
 }
 
 export function definitionMembers(input: string): { readonly format: string; readonly path: string } {
-  const within = input + sourcesConfig.addresses.member_separator;
+  const within = input + shared.addresses.member_separator;
   return { format: within + refs.definition_input.format, path: within + refs.definition_input.path };
 }
 
@@ -28,9 +28,9 @@ export function enclosingAddress(address: string, separator: string): string {
 }
 
 export function containerOf(address: string): string {
-  const enclosing = enclosingAddress(address, sourcesConfig.addresses.member_separator);
+  const enclosing = enclosingAddress(address, shared.addresses.member_separator);
   const section = requestAddress(address)?.section;
-  return enclosing.length > 0 || section === undefined ? enclosing : section + sourcesConfig.addresses.separator;
+  return enclosing.length > 0 || section === undefined ? enclosing : section + shared.addresses.location_separator;
 }
 
 export function isWithin(member: string, address: string): boolean {
@@ -38,7 +38,7 @@ export function isWithin(member: string, address: string): boolean {
 }
 
 export function rowOf(address: string): string | undefined {
-  const marker = sourcesConfig.addresses.array_marker;
+  const marker = shared.addresses.array_suffix;
   const at = address.lastIndexOf(marker);
   return at < 0 ? undefined : address.slice(0, at + marker.length);
 }
@@ -56,8 +56,8 @@ export function elementValue(element: JsonObject, path: string): Held {
   const key = elementKey(path);
   const inner = Object.hasOwn(element, key) ? element[key] : undefined;
   const rest = path.slice(key.length);
-  if (rest.startsWith(refs.element_list_marker) && Array.isArray(inner)) return presentList(inner.map((entry) => (isObject(entry) ? elementValue(entry, rest.slice(refs.element_list_marker.length)) : undefined)));
-  return rest.startsWith(refs.member_separator) && isObject(inner) ? elementValue(inner, rest.slice(refs.member_separator.length)) : undefined;
+  if (rest.startsWith(ARRAY_MEMBER_PREFIX) && Array.isArray(inner)) return presentList(inner.map((entry) => (isObject(entry) ? elementValue(entry, rest.slice(ARRAY_MEMBER_PREFIX.length)) : undefined)));
+  return rest.startsWith(shared.addresses.member_separator) && isObject(inner) ? elementValue(inner, rest.slice(shared.addresses.member_separator.length)) : undefined;
 }
 
 export function holdsOnly(element: JsonObject, names: readonly string[]): boolean {
@@ -66,13 +66,13 @@ export function holdsOnly(element: JsonObject, names: readonly string[]): boolea
     if (names.includes(key)) return true;
     if (key !== elementKey(key)) return false;
     const under = (marker: string): string[] => names.filter((name) => name.startsWith(key + marker)).map((name) => name.slice(key.length + marker.length));
-    const [entries, members] = [under(refs.element_list_marker), under(refs.member_separator)];
+    const [entries, members] = [under(ARRAY_MEMBER_PREFIX), under(shared.addresses.member_separator)];
     return Array.isArray(value) ? entries.length > 0 && value.every((entry) => filled(entry, entries)) : members.length > 0 && filled(value, members);
   });
 }
 
 function elementKey(name: string): string {
-  return name.split(refs.member_separator)[0]!.split(refs.array_marker)[0]!;
+  return name.split(shared.addresses.member_separator)[0]!.split(shared.addresses.array_suffix)[0]!;
 }
 
 export function leaves(value: JsonValue): JsonValue[] {

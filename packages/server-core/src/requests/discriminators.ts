@@ -1,9 +1,9 @@
 import { contractsConfig } from "../contracts/config.js";
-import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideScope, type DiscriminatorBranch, type DiscriminatorDefinition, type LoadedOperationContract, readOwnDataValue, requestDescriptorAt, type ScopeRead } from "../contracts/index.js";
-import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath } from "../shared/addresses.js";
-import { shared } from "../shared/config.js";
+import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideScope, type DiscriminatorBranch, type DiscriminatorDefinition, type LoadedOperationContract, readMemberValue, readOwnDataValue, requestDescriptorAt, type ScopeRead } from "../contracts/index.js";
+import { scalarMatches } from "../contracts/schema/scalar.js";
+import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath, memberPrefix, parentPath } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
-import { dotted, place } from "./json.js";
+import { place } from "./json.js";
 import { bodyViolation, fixedViolation, unknownMember, violationOf } from "./refusal.js";
 import { safeInput } from "./slots.js";
 import type { ComposeRequestInput, RequestEnum, CollectedViolation } from "./types.js";
@@ -11,7 +11,6 @@ import { formatHolds } from "./validation.js";
 
 const { codes, bounds } = requestsConfig.violations;
 const { ownership, required_wrapper_when: wrapperWhen, member_group_choose: groupChoose } = contractsConfig.grammar;
-const memberTypes = shared.contract.member_types;
 
 interface Context {
   readonly container: Record<string, unknown>;
@@ -27,7 +26,7 @@ function contexts(body: unknown, path: string): readonly Context[] {
     reached = at;
     const next: typeof level = [];
     for (const entry of level) {
-      const found = dotted(entry.value, name);
+      const found = readMemberValue(entry.value, name);
       if (!found.present) continue;
       if (array && Array.isArray(found.value)) {
         for (const element of found.value) next.push({ value: element, elements: new Map(entry.elements).set(at, element) });
@@ -48,7 +47,7 @@ function slotRead(values: Readonly<Record<string, unknown>>): ScopeRead {
     if (exact.present) return exact;
     for (let end = path.lastIndexOf(MEMBER_SEPARATOR); end > 0; end = path.lastIndexOf(MEMBER_SEPARATOR, end - 1)) {
       const slot = readOwnDataValue(values, address(LOCATIONS.body, path.slice(0, end)));
-      if (slot.present) return dotted(slot.value, path.slice(end + MEMBER_SEPARATOR.length));
+      if (slot.present) return readMemberValue(slot.value, path.slice(end + MEMBER_SEPARATOR.length));
     }
     return exact;
   };
@@ -97,7 +96,7 @@ function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<numb
   for (const member of branch.memberTypes ?? []) {
     const found = read(member.path);
     if (!found.present) continue;
-    const matches = member.type === memberTypes.integer ? typeof found.value === "number" && Number.isSafeInteger(found.value) : member.type === memberTypes.number ? typeof found.value === "number" && Number.isFinite(found.value) : typeof found.value === member.type;
+    const matches = scalarMatches(member.type, found.value);
     const described = { ...requestDescriptorAt(contract.body?.members ?? [], member.path), type: member.type, ...(member.format === undefined ? {} : { format: member.format }) };
     if (!matches) violations.push(violationOf(described, address(LOCATIONS.body, member.path), member.path, codes.wrong_type));
     else if (member.format !== undefined) {
@@ -109,19 +108,14 @@ function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<numb
 }
 
 function parentPresent(path: string, values: Readonly<Record<string, unknown>>): boolean {
-  const end = path.lastIndexOf(MEMBER_SEPARATOR);
-  if (end < 0) return true;
-  const prefix = address(LOCATIONS.body, path.slice(0, end)) + MEMBER_SEPARATOR;
+  const parent = parentPath(path);
+  if (parent === undefined) return true;
+  const prefix = memberPrefix(address(LOCATIONS.body, parent));
   return Object.keys(values).some((key) => key.startsWith(prefix));
 }
 
-function parentOf(path: string): string | undefined {
-  const end = path.lastIndexOf(MEMBER_SEPARATOR);
-  return end < 0 ? undefined : path.slice(0, end);
-}
-
 function relativePath(parent: string, path: string): string | undefined {
-  const prefix = parent + MEMBER_SEPARATOR;
+  const prefix = memberPrefix(parent);
   return parent && path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
 }
 
@@ -130,14 +124,14 @@ function containerRequired(contract: LoadedOperationContract, path: string | und
   if (path.endsWith(ARRAY_SUFFIX)) return false;
   const members = contract.body?.members;
   const descriptor = members === undefined ? null : requestDescriptorAt(members, path);
-  if (descriptor !== null && "required" in descriptor && descriptor.required) return containerRequired(contract, parentOf(path));
+  if (descriptor !== null && "required" in descriptor && descriptor.required) return containerRequired(contract, parentPath(path));
   const wrapper = (contract.requiredWrappers ?? []).find((entry) => entry.path === path);
   if (wrapper?.when === wrapperWhen.always) return true;
-  return wrapper?.when === wrapperWhen.parent_present && containerRequired(contract, parentOf(path));
+  return wrapper?.when === wrapperWhen.parent_present && containerRequired(contract, parentPath(path));
 }
 
 function discriminatorRequired(contract: LoadedOperationContract, definition: DiscriminatorDefinition): boolean {
-  return containerRequired(contract, parentOf(definition.path));
+  return containerRequired(contract, parentPath(definition.path));
 }
 
 export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, violations: CollectedViolation[], standIns?: ComposeRequestInput["stand_ins"]): void {
@@ -167,18 +161,18 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
     const key = address(LOCATIONS.body, definition.path);
     if (known.has(key)) continue;
     const leaf = definition.path.split(MEMBER_SEPARATOR).at(-1)!;
-    const parentPath = definition.path.includes(MEMBER_SEPARATOR) ? definition.path.slice(0, definition.path.lastIndexOf(MEMBER_SEPARATOR)) : "";
+    const enclosing = parentPath(definition.path) ?? "";
     const found = contexts(body, definition.path);
     if (!found.length) {
-      if (discriminatorRequired(contract, definition) && discriminatorApplies(definitions, definition, (path) => dotted(body, path))) violations.push(bodyViolation(contract, key, definition.path, codes.missing_required));
+      if (discriminatorRequired(contract, definition) && discriminatorApplies(definitions, definition, (path) => readMemberValue(body, path))) violations.push(bodyViolation(contract, key, definition.path, codes.missing_required));
       continue;
     }
     for (const { container, elements } of found) {
       const read: ScopeRead = (path) => {
-        const relative = relativePath(parentPath, path);
-        return relative === undefined ? dotted(body, path) : dotted(container, relative);
+        const relative = relativePath(enclosing, path);
+        return relative === undefined ? readMemberValue(body, path) : readMemberValue(container, relative);
       };
-      const scoped = contextRead(body, elements, dotted);
+      const scoped = contextRead(body, elements, readMemberValue);
       let selected = readOwnDataValue(container, leaf);
       if (definition.derivedValue !== undefined && selected.present) {
         const violation = fixedViolation(key, definition.path, definition.derivedValue, selected.value);
@@ -192,7 +186,7 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
         selected = { present: true, value: definition.derivedValue };
       }
       if (!selected.present) { violations.push(bodyViolation(contract, key, definition.path, codes.missing_required)); continue; }
-      branchValues(contract, enums, definition, selected.value, read, (path) => relativePath(parentPath, path) ?? path, violations, standIns);
+      branchValues(contract, enums, definition, selected.value, read, (path) => relativePath(enclosing, path) ?? path, violations, standIns);
     }
   }
 }

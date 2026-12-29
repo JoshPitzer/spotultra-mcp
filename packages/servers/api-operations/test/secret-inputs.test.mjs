@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
+import { requestsConfig, shared, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
@@ -35,7 +35,7 @@ const form = async (id) => expandedForm(await operationHandlers.operation_form(a
 const describe = async (id) => operationHandlers.operation_describe(await sharedRuntime(), { id }, signal);
 const notice = (members, named = reply.key) => ({ [reply.members]: members.map(([key, when]) => ({ [named]: key, [reply.when]: when })), [reply.instruction]: instruction, [reply.address]: secrets.guidance.address });
 const corpusMembers = (id) => readCorpusJson(...id.split("/"), "operation-contract", "operation-contract-value-source.json").members;
-const contractKey = (member) => { const at = member.indexOf(sourcesConfig.addresses.separator); return sourcesConfig.addresses.request_sections[member.slice(0, at)] + member.slice(at); };
+const contractKey = (member) => { const at = member.indexOf(shared.addresses.location_separator); return sourcesConfig.addresses.request_sections[member.slice(0, at)] + member.slice(at); };
 
 test("operation_form states the inputs that take a secret before its slots, by slot key, with the condition, the instruction and the configured address", async () => {
   for (const [id, members] of Object.entries(withheld)) {

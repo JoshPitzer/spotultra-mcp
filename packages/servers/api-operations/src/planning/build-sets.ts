@@ -1,6 +1,6 @@
 import { ref } from "./step-context.js";
 import { defaultWaits, fillSteps, inputParts, poolFor } from "./references.js";
-import { KEYS, canonicalJson, interleave, isObject, sourcesConfig, type IdentitySource } from "@spotultra/server-core";
+import { KEYS, canonicalJson, interleave, isObject, shared, type IdentitySource } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -160,7 +160,7 @@ export class PlanSets {
   private requestCollections(step: string, targets: readonly PlannedSet[]): PlannedSet[] {
     const lists = [...new Set(targets)].filter((set) => set.step === step && set.fills);
     if (lists.length <= 1) return [];
-    const containers = new Set(lists.map((set) => this.registry.byRef.get(set.ref)!.member.split(refs.array_marker)[0]));
+    const containers = new Set(lists.map((set) => this.registry.byRef.get(set.ref)!.member.split(shared.addresses.array_suffix)[0]));
     if (containers.size !== lists.length) return [];
     const parentsOf = (set: PlannedSet) => this.registry.inputs
       .filter((input) => input.step === (set.source_ref ?? set.ref))
@@ -222,8 +222,8 @@ export class PlanSets {
   fillSingleRecords(): void {
     for (const input of this.registry.inputs) {
       if (input.binding?.kind !== bindings.select || input.binding.token !== undefined || !this._listInputs.has(input.ref)) continue;
-      const end = input.member.lastIndexOf(refs.array_marker);
-      const row = input.member.slice(0, end + refs.array_marker.length);
+      const end = input.member.lastIndexOf(shared.addresses.array_suffix);
+      const row = input.member.slice(0, end + shared.addresses.array_suffix.length);
       if (this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) continue;
       this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
     }
@@ -262,7 +262,7 @@ export class PlanSets {
       case bindings.value: case bindings.elements: case bindings.defaulted: return nesting(binding.value);
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.registry.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
-        const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;
+        const own = binding.kind === bindings.same_record ? levelsOf(binding.record_member, shared.addresses.array_suffix) - levelsOf(this._identitySources.get(binding.anchor)?.[KEYS.records] ?? "", shared.addresses.array_suffix) : 0;
         return Math.max(own, 0) + (anchor === undefined ? 0 : this.arrayDepth(anchor, seen));
       }
       default: return 0;
@@ -270,7 +270,7 @@ export class PlanSets {
   }
 
   unplaceable(goals: ReadonlySet<string>): void {
-    const marker = sourcesConfig.addresses.array_marker;
+    const marker = shared.addresses.array_suffix;
     for (const input of this.registry.inputs) {
       if (!goals.has(input.step) || input.binding === undefined || input.state === states.fixed) continue;
       const levels: string[] = [];

@@ -480,6 +480,13 @@
     "literal": "literal",
     "structural": "structural"
   },
+  "path_encoding": {
+    "segments": "segments"
+  },
+  "query_serialization": {
+    "repeat": "repeat",
+    "comma": "comma"
+  },
   "multipart_part_name": "file",
   "sql_token_template_token": "{sql_token}",
   "not_found_status": 404,

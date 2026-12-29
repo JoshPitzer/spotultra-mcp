@@ -1,4 +1,4 @@
-import { KEYS, compareModes, enumChoicesView, fieldTree, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, fieldTree, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, shared, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
@@ -24,7 +24,7 @@ export function ownSource(operation: string, collection: string, list: ListEntry
   const shown = list[KEYS.show][0] ?? null;
   const statedKey = list[KEYS.key];
   const statedName = list[KEYS.name];
-  const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
+  const recordKey = statedKey === undefined ? [list[KEYS.records] + shared.addresses.member_separator + refs.own_identity] : statedKey;
   const name = statedName === undefined ? shown : statedName;
   const identity = recordKey?.[0] ?? list[KEYS.records];
   const label = recordKey === null ? name ?? shown : null;

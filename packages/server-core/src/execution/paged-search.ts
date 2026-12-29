@@ -2,10 +2,10 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import type { PageSearch } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import { normalizeResponseMatch } from "../responses/index.js";
+import { nullableAddresses } from "../responses/address.js";
 import { responsesConfig } from "../responses/config.js";
 import { scanMatchItems } from "../responses/match-scan.js";
 import { shapeDiagnostic } from "../responses/diagnostics.js";
-import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { active, OperationExecutorError } from "./errors.js";
 import type { ResolvedOperation } from "./resolve.js";
 
@@ -15,7 +15,7 @@ export function pagedSearch(operation: ResolvedOperation, status: number, reques
   const match = normalizeResponseMatch(operation.contract, requested, operation.enums, limits);
   const { refusals, stop_reasons: stops } = responsesConfig.codes;
   if ("refused" in match) throw new OperationExecutorError(refusals.invalid_projection_request, { reason: match.refused });
-  const nullable = new Set((variant.nullableContainers ?? []).map((path) => RESPONSE_PREFIX + path));
+  const nullable = nullableAddresses(variant);
   const matches: unknown[] = [];
   let scanned = 0;
   let received = 0;

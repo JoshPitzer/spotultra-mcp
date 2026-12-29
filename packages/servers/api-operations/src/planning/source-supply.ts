@@ -1,7 +1,6 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, isArrayMember, isUnder, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, isArrayMember, isUnder, ARRAY_MEMBER_PREFIX, type IdentitySource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states } from "./codes.js";
-import { planningConfig } from "./config.js";
 import type { ProposedBinding, ReturnedField } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -63,7 +62,7 @@ export class SourceSupply {
     const key = ref(context.key, member[KEYS.member]);
     const { usable, producers } = this.producing(context, member, required, source, acceptsList);
     if (producers.length > 1 || !required && producers.length) {
-      if (required || !member[KEYS.member].includes(planningConfig.refs.element_list_marker)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)![KEYS.returns]) })));
+      if (required || !member[KEYS.member].includes(ARRAY_MEMBER_PREFIX)) this.ports.offers.set(key, producers.map((step) => ({ step, member: shortReturned(usable.find((entry) => entry[KEYS.operation] === this.ports.graph.steps.get(step)!.operation)![KEYS.returns]) })));
       if (required) return false;
     } else if (producers.length === 1) {
       const step = producers[0]!;

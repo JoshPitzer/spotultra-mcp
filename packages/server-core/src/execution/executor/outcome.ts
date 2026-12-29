@@ -9,12 +9,12 @@ import type { ExecutorParts } from "./parts.js";
 
 type ExecutorStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
 
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
   return typeof code === "string" ? code : executorConfig.codes.executor_failure;
 }
 
-function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
+export function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
   if (error instanceof OperationExecutorError) return error.details;
   if (error instanceof RequestCompositionError) return { violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }), ...error.details };
   return {};

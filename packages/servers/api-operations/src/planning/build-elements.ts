@@ -1,6 +1,6 @@
 import { levelsOf } from "./build-facts.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, canonicalJson, memberRefusals, type FixedSource, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, canonicalJson, memberRefusals, ARRAY_MEMBER_PREFIX, shared, type FixedSource, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -13,7 +13,7 @@ import { formInvalid } from "./request.js";
 import type { Answer, MemberNeed, PlanRequest, WrittenList } from "./types.js";
 import { mapAllowedValue } from "./words.js";
 
-const { errors, refs } = planningConfig;
+const { errors } = planningConfig;
 const reasons = errors.reasons;
 
 interface StatedBeside {
@@ -43,7 +43,7 @@ export class PlanElements {
   markWritten(key: string): void { this._written.add(key); }
 
   written(context: StepContext, address: string): boolean {
-    const [list = ""] = address.split(refs.array_marker);
+    const [list = ""] = address.split(shared.addresses.array_suffix);
     return list !== address && this._written.has(ref(context.key, list));
   }
 
@@ -67,7 +67,7 @@ export class PlanElements {
   }
 
   memberRules(context: StepContext, list: string, members: readonly ValueMember[]): Pick<WrittenList, "by_value" | "optional"> {
-    const element = list + refs.element_list_marker;
+    const element = list + ARRAY_MEMBER_PREFIX;
     const optional = new Set<string>();
     const byValue: Record<string, Record<string, string[]>> = {};
     for (const member of members) {
@@ -109,12 +109,12 @@ export class PlanElements {
 
   private oneElementEach(context: StepContext, member: ValueMember, [stated]: readonly StatedBeside[]): void {
     const row = rowOf(member[KEYS.member]);
-    const inner = elementLevels(context, member) - levelsOf(member[KEYS.member], refs.array_marker);
+    const inner = elementLevels(context, member) - levelsOf(member[KEYS.member], shared.addresses.array_suffix);
     if (stated === undefined || row === undefined || nesting(stated.value) !== inner) return;
     const key = ref(context.key, member[KEYS.member]);
     const own = this.heldBy(this.placedAnswer(key));
-    const levels = levelsOf(row, refs.array_marker) - 1;
-    const outer = rowOf(row.slice(0, -refs.array_marker.length));
+    const levels = levelsOf(row, shared.addresses.array_suffix) - 1;
+    const outer = rowOf(row.slice(0, -shared.addresses.array_suffix.length));
     const trees = outer === undefined ? [] : this.treesOf(this.givenBy(context, context.loaded.document[KEYS.members].filter((other) => isWithin(other[KEYS.member], outer))));
     const value = levels === 0 ? own ?? [stated.value] : completed(own, trees, levels, (_at, held) => held ?? [stated.value]);
     if (value !== undefined) this.place(key, value);
@@ -149,7 +149,7 @@ export class PlanElements {
 
   private completeMember(context: StepContext, member: ValueMember, need: MemberNeed | undefined, beside: readonly Answer[], stated: readonly StatedBeside[]): void {
     const key = ref(context.key, member[KEYS.member]);
-    const levels = levelsOf(member[KEYS.member], refs.array_marker);
+    const levels = levelsOf(member[KEYS.member], shared.addresses.array_suffix);
     const given = this.ports.answers.peek(key);
     const own = stated.some((entry) => entry.key === key) && given === this.ports.request.answers[key] ? undefined : given;
     const when = need?.when;

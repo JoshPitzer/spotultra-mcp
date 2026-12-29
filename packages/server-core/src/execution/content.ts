@@ -9,7 +9,7 @@ const codes = executionConfig.codes;
 const files = executionConfig.files;
 const written = files.written;
 const textEncoding = shared.text.encoding as BufferEncoding;
-const base64 = files.base64.encoding as BufferEncoding;
+const base64 = shared.text.base64 as BufferEncoding;
 const empty = new Uint8Array();
 
 export interface WrittenPiece {

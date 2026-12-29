@@ -2,7 +2,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { isPlainJsonObject, type LoadedOperationContract, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
-import { ARRAY_SUFFIX, LOCATIONS, LOCATION_SEPARATOR, MEMBER_SEPARATOR, address, arrayPart, indexPrefix } from "../shared/addresses.js";
+import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, indexPrefix, memberPrefix, slotPath } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { credentialModel, type ResolvedCredential } from "./credential-model.js";
 import { dataKeys } from "./json.js";
@@ -20,7 +20,7 @@ const textEncoding = shared.text.encoding as BufferEncoding;
 const credentialModes = contractsConfig.grammar.credential_modes;
 
 function pathValues(values: object, path: string): readonly unknown[] {
-  const candidates = dataKeys(values).filter((key) => path === key || path.startsWith(key + MEMBER_SEPARATOR) || path.startsWith(indexPrefix(key))).sort((a, b) => b.length - a.length);
+  const candidates = dataKeys(values).filter((key) => path === key || path.startsWith(memberPrefix(key)) || path.startsWith(indexPrefix(key))).sort((a, b) => b.length - a.length);
   for (const key of candidates) {
     const root = readOwnDataValue(values, key).value;
     let suffix = path.slice(key.length);
@@ -103,7 +103,7 @@ function heldContent(value: unknown, standIns: ReadonlyMap<string, StandIn> | un
 }
 
 function unavailable(path: string): RequestViolation {
-  return { key: path, path: path.slice(path.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length), code: requestsConfig.violations.codes.spooled_unavailable };
+  return { key: path, path: slotPath(path), code: requestsConfig.violations.codes.spooled_unavailable };
 }
 
 export function validateCredentialInputs(contract: LoadedOperationContract, values: Record<string, unknown>, standIns?: ReadonlyMap<string, StandIn>): void {
@@ -135,7 +135,7 @@ export function secretGiven(contract: LoadedOperationContract, values: object, s
   const withheld = inputs.unsupported.map((entry) => entry.path).filter((path) => pathValues(values, path).length > 0);
   const conditional = inputs.conditional.filter((path) => pathValues(values, path).flat().map((value) => heldContent(value, standIns)).some(uriCarriesSecret));
   const key = [...withheld, ...conditional][0];
-  return key === undefined ? undefined : { key, path: key.slice(key.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length), code: requestsConfig.violations.codes.secret_refused };
+  return key === undefined ? undefined : { key, path: slotPath(key), code: requestsConfig.violations.codes.secret_refused };
 }
 
 function isBindingName(value: string): boolean {

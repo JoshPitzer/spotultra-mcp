@@ -3,7 +3,6 @@
   "fill": "fill",
   "authentication_block_bytes": 65536,
   "base64": {
-    "encoding": "base64",
     "formats": [
       "byte",
       "binary"
@@ -25,10 +24,6 @@
     "fill_absent": "The texts in absent are to be replaced by values from an earlier step, but the file does not contain them. Write each one in the file exactly as fill names it.",
     "not_sent": "A file given for this input has no place in the request the operation sends.",
     "changed": "A file changed after it was shown for review, so the request was not completed. Compose the request again."
-  },
-  "address": {
-    "element": "[]",
-    "member": "."
   },
   "token_bytes": 24,
   "utf8": { "continuation_mask": 192, "continuation": 128, "four_byte_lead": 240 },

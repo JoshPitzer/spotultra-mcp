@@ -1,6 +1,6 @@
 import { inputLabel, isExternalGap, takesFile } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, fixedValueRefusal, isObject, isUnder, requestAddress, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, fixedValueRefusal, isObject, isUnder, requestAddress, ARRAY_MEMBER_PREFIX, type Choice, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { bindings, choiceApplies, choiceRules, choiceStatuses, ownerships, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { choiceRefAt } from "./references.js";
@@ -22,7 +22,7 @@ const reasons = errors.reasons;
 const writable: readonly string[] = [valueKinds.person, valueKinds.fixed_values, valueKinds.option];
 
 function shortIn(list: string, member: ValueMember): string {
-  return member[KEYS.member].slice(list.length + refs.element_list_marker.length);
+  return member[KEYS.member].slice(list.length + ARRAY_MEMBER_PREFIX.length);
 }
 
 export class PlanAnswers {
@@ -131,7 +131,7 @@ export class PlanAnswers {
   }
 
   private writtenMembers(context: StepContext): Map<string, ValueMember[]> {
-    const marker = refs.element_list_marker;
+    const marker = ARRAY_MEMBER_PREFIX;
     const written = new Map<string, ValueMember[]>();
     const mixed = new Set<string>();
     if (context.goalIndex === undefined) return written;

@@ -1,4 +1,4 @@
-import { KEYS, compareModes, type CompareMode, type JsonValue } from "@spotultra/server-core";
+import { KEYS, compareModes, shared, type CompareMode, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { absentValue, boundOf, fieldOperand, fragmentCheck, operators, reading, type Primitive } from "./comparison-primitives.js";
 import type { ConditionTest, SetCondition } from "./types.js";
@@ -36,7 +36,7 @@ export function sameReading(compare: CompareMode, recordValue: unknown, stated: 
 
 export function typedMatch(conditions: readonly { readonly member: string; readonly compare: CompareMode; readonly child?: unknown }[], records: string): { readonly member: string; readonly compare: CompareMode }[] {
   const taken: readonly string[] = where.match_as;
-  return conditions.filter((condition) => condition[KEYS.child] === undefined && taken.includes(condition[KEYS.compare]) && !condition[KEYS.member].slice(records.length).includes(where.array_marker)).map((condition) => ({ member: condition[KEYS.member], compare: condition[KEYS.compare] }));
+  return conditions.filter((condition) => condition[KEYS.child] === undefined && taken.includes(condition[KEYS.compare]) && !condition[KEYS.member].slice(records.length).includes(shared.addresses.array_suffix)).map((condition) => ({ member: condition[KEYS.member], compare: condition[KEYS.compare] }));
 }
 
 export function readable(compare: CompareMode, value: unknown): boolean {

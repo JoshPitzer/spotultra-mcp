@@ -11,9 +11,9 @@ export const MEMBER_SEPARATOR = addresses.member_separator;
 
 export const ARRAY_SUFFIX = addresses.array_suffix;
 
-export const INDEX_OPEN = addresses.index_open;
+const INDEX_OPEN = addresses.index_open;
 
-export const INDEX_CLOSE = addresses.index_close;
+const INDEX_CLOSE = addresses.index_close;
 
 export const ADDRESS_ROOT = addresses.root;
 
@@ -45,6 +45,27 @@ export function indexPrefix(path: string): string {
 
 export function indexPath(path: string, index: number): string {
   return `${indexPrefix(path)}${index}${INDEX_CLOSE}`;
+}
+
+export function slotPath(address: string): string {
+  return address.slice(address.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length);
+}
+
+export function parentPath(path: string): string | undefined {
+  const end = path.lastIndexOf(MEMBER_SEPARATOR);
+  return end < 0 ? undefined : path.slice(0, end);
+}
+
+export function leafName(path: string): string {
+  return path.slice(path.lastIndexOf(MEMBER_SEPARATOR) + MEMBER_SEPARATOR.length);
+}
+
+export function isUnder(path: string, outer: string): boolean {
+  return path === outer || path.startsWith(memberPrefix(outer)) || path.startsWith(arrayItems(outer));
+}
+
+export function addressesOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(memberPrefix(right)) || right.startsWith(memberPrefix(left)) || left.startsWith(indexPrefix(right)) || right.startsWith(indexPrefix(left));
 }
 
 export function stripArraySuffix(segment: string): string {
@@ -114,6 +135,8 @@ export function allMet(value: unknown, tests: readonly PathTest[]): boolean {
   }
   return true;
 }
+
+export const ARRAY_MEMBER_PREFIX = memberPrefix(ARRAY_SUFFIX);
 
 export const ROOT_ITEMS = arrayItems(ADDRESS_ROOT);
 

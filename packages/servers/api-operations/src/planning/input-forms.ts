@@ -1,4 +1,4 @@
-import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, requestsConfig, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, requestsConfig, shared, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, offeredMembers } from "./request.js";
@@ -173,7 +173,7 @@ function refuseViolations(context: StepContext, member: ValueMember, key: string
   if (!violations.length) return;
   const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
   const credential = context.form.credential(member[KEYS.member]) !== undefined;
-  const sentences = violations.map((violation) => (violation.at === undefined || credential ? "" : interleave(reasons.value_at, [violation.at.startsWith(refs.member_separator) ? violation.at.slice(refs.member_separator.length) : violation.at])) + interleave(says[violation.bound ?? violation.code] ?? says.other!, [formSays(member, violation) ?? violation.expected ?? violation.bound ?? violation.code]));
+  const sentences = violations.map((violation) => (violation.at === undefined || credential ? "" : interleave(reasons.value_at, [violation.at.startsWith(shared.addresses.member_separator) ? violation.at.slice(shared.addresses.member_separator.length) : violation.at])) + interleave(says[violation.bound ?? violation.code] ?? says.other!, [formSays(member, violation) ?? violation.expected ?? violation.bound ?? violation.code]));
   const stated = sentences.join(texts.list_separator);
   if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy.says, offeredMembers(remedy.members));
   formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy.says, { violations: violations.map((violation) => ({ ref: key, code: violation.code })), ...offeredMembers(remedy.members) });

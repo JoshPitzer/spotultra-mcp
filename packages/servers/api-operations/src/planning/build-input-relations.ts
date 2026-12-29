@@ -1,7 +1,7 @@
 import { checkSameAsTarget, recordMembersFor } from "./identity-inputs.js";
 import { personQuestion, type PersonPrompt } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, memberName, shortMember, sourcesConfig, type IdentitySource, type ListEntry, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, memberName, shortMember, sourcesConfig, shared, type IdentitySource, type ListEntry, type ValueMember } from "@spotultra/server-core";
 import { bindings, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, offeredMembers } from "./request.js";
@@ -57,7 +57,7 @@ export class PlanInputRelations {
         const key = ref(entry.consumer, binding[KEYS.input]);
         const consumer = this.registry.byRef.get(key);
         if (consumer === undefined || consumer.state !== states.unresolved && consumer.state !== states.left_out) continue;
-        const section = binding[KEYS.from_producer].slice(0, binding[KEYS.from_producer].indexOf(sourcesConfig.addresses.separator));
+        const section = binding[KEYS.from_producer].slice(0, binding[KEYS.from_producer].indexOf(shared.addresses.location_separator));
         const value: Binding = sections.has(section) ? { kind: bindings.context, ref: ref(entry.producer, binding[KEYS.from_producer]) } : { kind: bindings.hand_over, step: entry.producer, returns: binding[KEYS.from_producer] };
         this.registry.replace({ ...consumer, state: value.kind === bindings.context ? states.context : states.supplied_by_step, binding: value });
         for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);

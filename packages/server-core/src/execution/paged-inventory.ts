@@ -1,9 +1,9 @@
 import type { CollectionVisitor } from "./saved-json.js";
 import type { LifecycleLimits } from "../lifecycle/index.js";
+import { nullableAddresses } from "../responses/address.js";
 import { responsesConfig } from "../responses/config.js";
 import { validateResponseDiscriminators } from "../responses/discriminators.js";
 import { shapeDiagnostic } from "../responses/diagnostics.js";
-import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { itemsOf, responseCollection, withItems, type ResponseCollection } from "./collection.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ResponsePolicy } from "./projection.js";
@@ -21,7 +21,7 @@ export function pagedInventory(operation: ResolvedOperation, status: number, pol
   if (!variant?.pagination || policy.match !== undefined || lifecycle.max_response_bytes !== undefined || lifecycle.max_items != null) return undefined;
   const collection = responseCollection(variant);
   if (!collection) return undefined;
-  const nullable = new Set((variant.nullableContainers ?? []).map((path) => RESPONSE_PREFIX + path));
+  const nullable = nullableAddresses(variant);
   let received = 0;
   return {
     status, collection, get received() { return received; },

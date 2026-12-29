@@ -1,6 +1,6 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { LongRunningPolicy } from "../lifecycle/index.js";
-import { acceptedValues, enumChoices, enumRefs, readCorpusEnum } from "../requests/enums.js";
+import { acceptedValues, enumChoices, enumRefs, loadCorpusEnum } from "../requests/enums.js";
 import { loadOperationContractJson, OperationContractError, type LoadedOperationContract } from "../contracts/index.js";
 import type { OperationExecutorInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
 import { shared } from "../shared/config.js";
@@ -54,8 +54,7 @@ export function createOperationResolver(input: Pick<OperationExecutorInput, "pro
     if (tracked && (!longRunning || contract.plane !== longRunning.status.plane || contract.host !== longRunning.status.host)) throw new OperationExecutorError(codes.lifecycle_configuration_required);
     const enums = new Map<number, RequestEnum>();
     await Promise.all(enumRefs(contract.sourceDocument).map(async (number) => {
-      const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
-      const loaded = readCorpusEnum(document, number);
+      const loaded = await loadCorpusEnum((path, maxBytes) => input.catalog.readText(path, maxBytes), number, input.limits.enum_max_bytes);
       if (loaded === undefined) throw new OperationExecutorError(codes.enum_invalid);
       enums.set(number, { type: loaded.type, values: acceptedValues(loaded), closed: loaded.closed, choices: enumChoices(loaded) });
     }));

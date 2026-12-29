@@ -17,6 +17,10 @@ export function isBinaryRoot(root: ResponseDescriptor | null | undefined): boole
   return root?.type === TYPES.binary || root?.binaryFormat === true;
 }
 
+export function holdsBytes(root: ResponseDescriptor): boolean {
+  return root.type === TYPES.binary || root.type === TYPES.string && root.binaryFormat;
+}
+
 export function compileResponsePaths(root: ResponseDescriptor): {
   readonly selectable: readonly string[];
   readonly withheld: readonly string[];

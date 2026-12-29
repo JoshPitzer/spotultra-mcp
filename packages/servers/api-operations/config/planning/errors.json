@@ -335,6 +335,5 @@
   },
   "fields": {
     "operations": "goal.operations"
-  },
-  "sql_token_condition_code": "sql_token_condition"
+  }
 }

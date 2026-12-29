@@ -7,7 +7,7 @@ export { secretGuidance, secretInputMark, secretInputs, secretInputsNotice, type
 export { holdsPlaceholder } from "./sql-token.js";
 export { escaped as escapedXml } from "./xml.js";
 export { isBinaryBody, overLimit as binaryOverLimit } from "./binary.js";
-export { acceptedValues, enumChoices, enumChoicesView, enumRefs, readCorpusEnum, type CorpusEnum, type EnumChoices } from "./enums.js";
+export { acceptedValues, enumChoices, enumChoicesView, enumRefs, loadCorpusEnum, readCorpusEnum, type CorpusEnum, type EnumChoices } from "./enums.js";
 export { deprecatedInputs, deprecationView, type DeprecatedInput } from "./deprecation.js";
 export { RequestCompositionError } from "./types.js";
 export type { RequestEnum, RequestLimits, CollectedViolation, ResolvedDescriptor, SensitiveInputBindings, ComposedOperationRequest } from "./types.js";

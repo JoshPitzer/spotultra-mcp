@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { storageConfig } from "./config.js";
 
@@ -6,10 +7,15 @@ const { downloads } = storageConfig;
 const unsafeCharacters = pattern(downloads.patterns.unsafe_characters);
 const leadingDots = pattern(downloads.patterns.leading_dots);
 const trailingDots = pattern(downloads.patterns.trailing_dots);
+const segmentName = pattern(shared.patterns.safe_filename);
 
 interface StoredName {
   readonly name: string;
   readonly source?: string;
+}
+
+export function isSafeSegment(value: string): boolean {
+  return segmentName.test(value) && value !== shared.paths.current_segment && value !== shared.paths.parent_segment;
 }
 
 function cut(text: string, units: number): string {

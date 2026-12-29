@@ -1,4 +1,4 @@
-import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, fixedValues, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, runParameters, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type CollectedViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
+import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, fixedValues, holdsPlaceholder, isArrayMember, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, runParameters, secretGiven, secretInputs, shared, slotKeyOf, validateValue, type DiscriminatorDefinition, type LoadedOperationContract, type JsonValue, type CollectedViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings } from "@spotultra/server-core";
 import { mapAllowedValue, type ChoiceScope, type DeclaredScope, type Fitted, type PlanningForm, type TakenValue, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -23,7 +23,7 @@ interface FormSlot {
 function described(descriptor: ResolvedDescriptor | undefined, path: readonly string[]): ResolvedDescriptor | undefined {
   let current = descriptor;
   for (const segment of path) {
-    const marker = sourcesConfig.addresses.array_marker;
+    const marker = shared.addresses.array_suffix;
     if (segment === marker) { current = current?.items; continue; }
     const many = segment.endsWith(marker);
     const found = current?.members?.find((member) => member.name === (many ? segment.slice(0, -marker.length) : segment));
@@ -34,14 +34,14 @@ function described(descriptor: ResolvedDescriptor | undefined, path: readonly st
 }
 
 function flattenedLeaf(descriptor: ResolvedDescriptor | undefined, path: readonly string[]): ResolvedDescriptor | undefined {
-  const marker = sourcesConfig.addresses.array_marker;
+  const marker = shared.addresses.array_suffix;
   let current = descriptor;
   let index = 0;
   while (index < path.length) {
     if (path[index] === marker) { current = current?.items; index += 1; continue; }
     let next: ResolvedDescriptor | undefined;
     for (let end = path.length; end > index && next === undefined; end -= 1) {
-      const stated = path.slice(index, end).join(sourcesConfig.addresses.member_separator);
+      const stated = path.slice(index, end).join(shared.addresses.member_separator);
       const many = stated.endsWith(marker);
       const found = current?.members?.find((member) => member.name === (many ? stated.slice(0, -marker.length) : stated));
       next = many ? found?.items : found;
@@ -156,7 +156,7 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
   const groups = [
     ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: true })),
     ...slots.filter((slot) => typeof slot.key === "string" && slot.required_when_body_sent === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: false })),
-    ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
+    ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + shared.addresses.location_separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
     ...(isObject(document) && isObject(document.body_min_properties) ? [{ address: bodyAddress(""), always: true }] : []),
   ];
   const memberGroups = (contract?.memberGroups ?? []).map((group) => ({ addresses: group.members.map(bodyAddress), choose: group.choose }));
@@ -206,12 +206,12 @@ export function compilePlanningForm(document: unknown, contract: LoadedOperation
   const standIn = (name: string): JsonValue | undefined => standFor(descriptorOf(name));
   const secret = (name: string, value: JsonValue): boolean => {
     const at = requestAddress(name);
-    return contract !== undefined && at !== undefined && secretGiven(contract, { [at.location + sourcesConfig.addresses.separator + at.path]: value }) !== undefined;
+    return contract !== undefined && at !== undefined && secretGiven(contract, { [at.location + shared.addresses.location_separator + at.path]: value }) !== undefined;
   };
   const secrets = contract === undefined ? [] : secretInputs(contract);
   const secretInput = (name: string): string | undefined => {
     const at = requestAddress(name);
-    return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
+    return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + shared.addresses.location_separator + at.path, entry.key))?.when;
   };
   const run = contract === undefined ? undefined : runParameters(contract.sourceDocument);
   const runAnswers = run === undefined ? {} : { run_parameters: { ...run, forms: Object.fromEntries(Object.entries(run.forms).map(([jobType, form]) => [jobType, { [planningConfig.answers.modes.value]: form }])) } };

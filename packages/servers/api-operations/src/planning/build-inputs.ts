@@ -17,7 +17,7 @@ import { placeLabel } from "./own-lists.js";
 import { choiceMembers } from "./question-shape.js";
 import { choiceRefAt } from "./references.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, shared, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, choiceStatuses, groupRules, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { branchConflict, formInvalid, selectedSet } from "./request.js";
@@ -267,7 +267,7 @@ export class PlanInputPlanner {
   }
 
   private async requiredGroups(context: StepContext, known: Known): Promise<void> {
-    const marker = sourcesConfig.addresses.array_marker;
+    const marker = shared.addresses.array_suffix;
     const given = (member: string): boolean => {
       const input = this.registry.byRef.get(ref(context.key, member));
       return input !== undefined && this.given(input);

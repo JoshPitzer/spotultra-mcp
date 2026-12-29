@@ -1,5 +1,5 @@
 import type { DiscriminatorBranch, DiscriminatorDefinition } from "../model/types.js";
-import { arrayItems, memberPrefix } from "../../shared/addresses.js";
+import { memberPrefix, isUnder } from "../../shared/addresses.js";
 
 export interface ScopeLookup {
   readonly present: boolean;
@@ -58,10 +58,6 @@ export function enclosingPaths(definitions: readonly DiscriminatorDefinition[], 
   return paths;
 }
 
-function within(member: string, offered: string): boolean {
-  return member === offered || member.startsWith(memberPrefix(offered)) || member.startsWith(arrayItems(offered));
-}
-
 function governingMembers(definitions: readonly DiscriminatorDefinition[], definition: DiscriminatorDefinition, read: ScopeRead): readonly string[] {
   for (const level of enclosingLevels(definitions, definition)) {
     const applying = level.filter((candidate) => discriminatorApplies(definitions, candidate, read));
@@ -72,7 +68,7 @@ function governingMembers(definitions: readonly DiscriminatorDefinition[], defin
 
 export function membersOutsideScope(definitions: readonly DiscriminatorDefinition[], definition: DiscriminatorDefinition, read: ScopeRead): readonly string[] {
   const allowed = [...governingMembers(definitions, definition, read), ...heldByOtherApplying(definitions, definition, read)];
-  return [...new Set(definition.branches.flatMap((branch) => branch.members))].filter((member) => !allowed.some((entry) => within(member, entry)));
+  return [...new Set(definition.branches.flatMap((branch) => branch.members))].filter((member) => !allowed.some((entry) => isUnder(member, entry)));
 }
 
 export function contextRead(root: unknown, elements: ReadonlyMap<string, unknown>, readAt: (container: unknown, path: string) => ScopeLookup): ScopeRead {

@@ -1,5 +1,5 @@
 import { bindings, type PlanStep } from "../planning/execution-contract.js";
-import { KEYS, executionConfig, interleave, isReturnedAddress, readPath, returnedValue, sourcesConfig, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
+import { KEYS, executionConfig, interleave, isReturnedAddress, readPath, returnedValue, addressParts, shared, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
 import type { TrackedReadsCapability, RunProgressState, ProgressItem } from "./state.js";
 import { planStep, resultItem } from "./run-facts.js";
 import { executionHeld } from "./execution-facts.js";
@@ -12,7 +12,7 @@ import type { RunTransport } from "./execution-transport.js";
 import type { RunTokens } from "./tokens.js";
 
 const { codes, limits, members, texts } = runsConfig;
-const { addresses } = sourcesConfig;
+const { addresses } = shared;
 const invoked = executionConfig.invoke.statuses;
 const stops = codes.stop_reasons;
 const errorMembers = members.error;
@@ -47,7 +47,7 @@ export class RunTrackedReads {
     for (;;) {
       const outcome = await this.transport.read(state[KEYS.operation], poll, state[KEYS.operation] === goal.operation);
       if (outcome.status !== invoked.completed) return outcome;
-      const value = readPath(outcome.body, state[KEYS.member].slice(state[KEYS.member].indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
+      const value = readPath(outcome.body, addressParts(state[KEYS.member]).path.split(addresses.member_separator));
       if (state[KEYS.succeeded].some((entry) => entry === value)) {
         const producerItem = resultItem(this.run, item, producer);
         const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);

@@ -8,7 +8,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { responsesConfig } from "./config.js";
-import { ADDRESS_ROOT, ARRAY_SUFFIX, INDEX_OPEN, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { ADDRESS_ROOT, ARRAY_SUFFIX, RESPONSE_PREFIX, addressesOverlap } from "../shared/addresses.js";
 import { ARRAY_MARKERS, LEADING_MEMBER_SEPARATOR, UNCLOSED_INDEX } from "./address.js";
 
 const { formats } = responsesConfig;
@@ -54,10 +54,6 @@ function matchFormat(value: string | number | boolean, descriptor: ResponseDescr
   return false;
 }
 
-function pathsOrIndexesOverlap(left: string, right: string): boolean {
-  return left === right || left.startsWith(`${right}${MEMBER_SEPARATOR}`) || right.startsWith(`${left}${MEMBER_SEPARATOR}`) || left.startsWith(`${right}${INDEX_OPEN}`) || right.startsWith(`${left}${INDEX_OPEN}`);
-}
-
 export function normalizeResponseMatch(
   contract: LoadedOperationContract,
   input: unknown,
@@ -92,7 +88,7 @@ export function normalizeResponseMatch(
       !variant.selectablePaths.includes(path)
     ) {return refused.path;}
     if ((variant.discriminators ?? []).some((definition) =>
-      pathsOrIndexesOverlap(logicalPath, definition.path) || definition.branches.some((branch) => branch.members.some((member) => pathsOrIndexesOverlap(logicalPath, member)))
+      addressesOverlap(logicalPath, definition.path) || definition.branches.some((branch) => branch.members.some((member) => addressesOverlap(logicalPath, member)))
     )) {return refused.discriminated;}
     const rootArray = collectionPath === ADDRESS_ROOT;
     const collection = rootArray ? variant.root : responseDescriptorAt(variant.root, collectionPath);
