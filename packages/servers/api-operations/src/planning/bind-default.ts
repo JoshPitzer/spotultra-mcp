@@ -1,10 +1,10 @@
-import { KEYS, interleave, isArrayMember, shared, type JsonObject, type JsonValue, type PersonDefault, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, type JsonObject, type JsonValue, type PersonDefault, type ValueMember } from "@spotultra/server-core";
 import { defaultInputs, elementStep, partRefs, poolSteps, ref } from "./references.js";
 import type { StepContext } from "./step-context.js";
 import { bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { checkStated, personQuestion } from "./input-forms.js";
-import { baseInput } from "./input-facts.js";
+import { baseInput, rowOf } from "./input-facts.js";
 import { atIndex, elementLevels, statedLeaves, within } from "./element-answers.js";
 import { uncheckedInput } from "./bind-person.js";
 import { listLabel } from "./identity-inputs.js";
@@ -153,8 +153,8 @@ export class DefaultBindings {
   private elementPositions(context: StepContext, member: ValueMember, levels: number): Position[] {
     if (!levels) return [[]];
     const name = member[KEYS.member];
-    if (!isArrayMember(name)) return [];
-    const row = name.slice(0, name.lastIndexOf(shared.addresses.array_suffix) + shared.addresses.array_suffix.length);
+    const row = rowOf(name);
+    if (row === undefined) return [];
     for (const input of this.ports.registry.inputs) {
       if (input.step !== context.key || input.member === name || !input.member.startsWith(row)) continue;
       const found = counted(input.binding, levels);

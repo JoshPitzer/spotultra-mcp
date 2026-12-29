@@ -2,7 +2,7 @@ import { ApiOperationsError, catalogConfig, executionConfig, interleave, isObjec
 import { planningConfig } from "../planning/config.js";
 import { serverConfig } from "./config.js";
 
-const { dimensions, errors, schema } = serverConfig;
+const { dimensions, errors, schema, shapes } = serverConfig;
 
 type Owners = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
@@ -55,6 +55,11 @@ const references: ReadonlyMap<string, Reference> = new Map([
     owners: { dimensions: catalogConfig.search.dimensions },
     measured: (held: unknown) => Array.isArray(held) ? positions(held) : undefined,
     unknown: errors.schema_positions_unknown,
+  }],
+  [schema.shape_reference, {
+    owners: { shapes },
+    measured: (held: unknown) => held as JsonValue | undefined,
+    unknown: errors.schema_shape_unknown,
   }],
 ]);
 

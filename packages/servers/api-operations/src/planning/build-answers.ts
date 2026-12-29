@@ -6,7 +6,7 @@ import { planningConfig } from "./config.js";
 import { choiceRefAt } from "./references.js";
 import { branchConflict, fileAnswer, formInvalid, offeredMembers } from "./request.js";
 import type { Answer, FileAnswer, PlanRequest, WrittenList, Question, UnopenedChoice } from "./types.js";
-import { fittingValues, mapAllowedValue } from "./words.js";
+import { mapAllowedValue, misfitReason } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import { PlanElements } from "./build-elements.js";
@@ -188,7 +188,7 @@ export class PlanAnswers {
         if (branchAnswer !== undefined) {
           const index = branchIndex(choice, branchAnswer.branch ?? null);
           if (index < 0) {
-            const reason = fittingValues(branchAnswer.branch ?? null, names).length > 1 ? "fits_several" : "fits_none";
+            const reason = misfitReason([branchAnswer.branch ?? null], names);
             for (const member of all) mark(member, choiceStatuses.awaiting);
             if (discriminator !== undefined) mark(discriminator[KEYS.member], choiceStatuses.awaiting);
             if (!this.feedback.questions.some((question) => question.ref === choiceRef)) this.feedback.ask(this.forms.choiceQuestion(context, choice, this.forms.clarify(inputLabel(context, choice[KEYS.at]), [branchAnswer.branch ?? null], names, undefined, reason).clarify as JsonObject));

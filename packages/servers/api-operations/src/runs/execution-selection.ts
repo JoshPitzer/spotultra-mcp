@@ -254,7 +254,7 @@ export class RunSelection {
     return result;
   }
 
-  matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, item?: RunItemView, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
+  matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: Pick<SelectSpec, "match" | "id">, item?: RunItemView, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
     return this.questions.build(step, source, read, candidates, spec, this.questionFacts(step, source, item, candidates, unconfirmed, spec), unconfirmed, previousQuestion, full);
   }
 

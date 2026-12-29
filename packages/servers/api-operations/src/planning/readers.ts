@@ -77,7 +77,7 @@ export function pathParameter(member: string): boolean {
 
 export function parentPathParameter(path: string, member: string): boolean {
   const address = requestAddress(member);
-  if (address === undefined || member.slice(0, member.indexOf(shared.addresses.location_separator)) !== settings.path_section) return false;
+  if (address === undefined || !pathParameter(member)) return false;
   const segments = path.split(settings.path_separator);
   const at = segments.indexOf(settings.placeholder_open + address.path + settings.placeholder_close);
   const parameter = pattern(settings.parameter_segment);

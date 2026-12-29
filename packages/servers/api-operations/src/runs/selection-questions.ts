@@ -70,7 +70,7 @@ function offerable<T extends Found>(found: readonly T[]): Offered<T>[] {
   });
 }
 
-function scoped(question: Question, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): Question {
+function scoped(question: Question, spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts): Question {
   const scope = facts.scope();
   return scope === undefined ? question : {
     ...question, facts: { ...question.facts, ...scope,
@@ -81,7 +81,7 @@ function scoped(question: Question, spec: { readonly match?: Readonly<Record<str
 export class RunSelectionQuestions {
   constructor(private readonly tokens: RunTokens) {}
 
-  unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): RunStop {
+  unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts): RunStop {
     const question = scoped(unsendableQuestion(step, source, record, name, facts.served(), facts.needing()), spec, facts);
     return new RunStop(stops.identity_unsendable, question.ask, question);
   }
@@ -104,7 +104,7 @@ export class RunSelectionQuestions {
     return new RunStop(found.length === 0 ? stops.no_match : stops.several_matches, question.ask, question);
   }
 
-  build(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
+  build(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return incompleteSelectionRead(listLabel(source), read);
     const everything = candidates.length === 0 && read.complete;
     const eligible = everything ? lookupCandidates(read.records, source, {}, new Map(), facts.constraints()) : candidates;

@@ -108,7 +108,24 @@ test("every position list a tool schema names is advertised as one item per name
   assert.deepEqual(Object.keys(definitions), catalogConfig.search.dimensions.names);
 });
 
-test("a limit, count or position list that no configuration owns stops the schema from being stated, with the configured error", () => {
+test("every shape a tool schema names is advertised as the value its owner holds, and no listed schema keeps a name in place of a shape", async (t) => {
+  const tools = await listed(t, await corpusRuntime(t, fakeService()));
+  const shapes = { shapes: await read("../config/server/shapes.json") };
+  const shaped = [];
+  for (const tool of configured) {
+    const advertised = tools.find((candidate) => candidate.name === tool.name).inputSchema;
+    assert.ok(!JSON.stringify(advertised).includes(reference.shape_reference), tool.name);
+    for (const { path, address } of references(tool.input_schema, reference.shape_reference)) {
+      const [owner, name] = address.split(reference.owner_separator);
+      assert.ok(shapes[owner]?.[name] !== undefined, `${tool.name} ${address}`);
+      assert.deepEqual(at(advertised, path), shapes[owner][name], `${tool.name} ${path.join(".")}`);
+      shaped.push(name);
+    }
+  }
+  assert.deepEqual([...new Set(shaped)].sort(), Object.keys(shapes.shapes).sort());
+});
+
+test("a limit, count, position list or shape that no configuration owns stops the schema from being stated, with the configured error", () => {
   const limitUnknown = { code: "api_tools_invalid", message: "A configured API tool schema names a limit that no configuration owns." };
   const countUnknown = { code: "api_tools_invalid", message: "A configured API tool schema counts a list that no configuration owns." };
   const stated = (value) => advertisedSchema({ type: "array", maxItems: value });
@@ -123,6 +140,10 @@ test("a limit, count or position list that no configuration owns stops the schem
   const positionsUnknown = { code: "api_tools_invalid", message: "A configured API tool schema lists positions of a list that no configuration owns, or a position no definition describes." };
   for (const address of ["dimensions.unknown", "dimensions", "dimensions.names.extra", "unknown.names", "planning.max_expand", 7]) {
     assert.throws(() => advertisedSchema({ prefixItems: { $positions: address } }), (error) => error.code === positionsUnknown.code && error.message === positionsUnknown.message, String(address));
+  }
+  const shapeUnknown = { code: "api_tools_invalid", message: "A configured API tool schema names a shape that no configuration owns." };
+  for (const address of ["shapes.unknown", "shapes", "shapes.file_answer.extra", "unknown.file_answer", "dimensions.names", 7]) {
+    assert.throws(() => advertisedSchema({ pattern: { $shape: address } }), (error) => error.code === shapeUnknown.code && error.message === shapeUnknown.message, String(address));
   }
 });
 

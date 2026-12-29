@@ -131,7 +131,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
           }
         }
@@ -153,7 +153,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an id from operation_search, or a value_sources source.operation. Pass the same id to operation_call."
           }
         },
@@ -191,7 +191,7 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
+                  "pattern": { "$shape": "shapes.operation_reference" }
                 },
                 "description": "[\"GET /v1/workspaces/{}/reports\"]: the operations for what the person wants done, each as its method and path with {} for each ID or name, or as an id from operation_search when you do not know the path, in run order per record. Lookups of IDs from names are added for you; list a prior operation only when its output is part of the job (e.g. get a definition, then create from it). Step refs g1, g2… follow this order."
               }
@@ -289,30 +289,7 @@
                   "description": "{\"value\":\"Q3 report\"}: the value itself, in the input's JSON type: text or a setting the person gave, one of values[<key>] where the form has values (or the person's word for one), or what the form's value describes (e.g. pairs or \"all_combinations\" for which records go together)."
                 },
                 "file": {
-                  "oneOf": [
-                    { "type": "string", "minLength": 1 },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["path", "fill"],
-                      "properties": {
-                        "path": { "type": "string", "minLength": 1 },
-                        "fill": {
-                          "type": "object",
-                          "minProperties": 1,
-                          "additionalProperties": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["step", "member"],
-                            "properties": {
-                              "step": { "type": "string", "minLength": 1 },
-                              "member": { "type": "string", "minLength": 1 }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ],
+                  "oneOf": { "$shape": "shapes.file_answer" },
                   "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
@@ -421,7 +398,7 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
+                  "pattern": { "$shape": "shapes.operation_reference" }
                 },
                 "description": "[\"GET /v1/workspaces/{}/reports\"]: the goal's operations, unchanged and in the same order."
               }
@@ -513,30 +490,7 @@
                 },
                 "value": {},
                 "file": {
-                  "oneOf": [
-                    { "type": "string", "minLength": 1 },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["path", "fill"],
-                      "properties": {
-                        "path": { "type": "string", "minLength": 1 },
-                        "fill": {
-                          "type": "object",
-                          "minProperties": 1,
-                          "additionalProperties": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["step", "member"],
-                            "properties": {
-                              "step": { "type": "string", "minLength": 1 },
-                              "member": { "type": "string", "minLength": 1 }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ],
+                  "oneOf": { "$shape": "shapes.file_answer" },
                   "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
@@ -791,7 +745,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, or an id from operation_search. Required on every call except a resume_token call."
           },
           "input": {

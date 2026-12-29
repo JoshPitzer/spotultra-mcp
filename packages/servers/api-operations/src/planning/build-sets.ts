@@ -10,6 +10,7 @@ import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { levelsOf } from "./build-facts.js";
+import { rowOf } from "./input-facts.js";
 import { nesting } from "./element-answers.js";
 import type { PlannedSet } from "./build-types.js";
 
@@ -222,8 +223,7 @@ export class PlanSets {
   fillSingleRecords(): void {
     for (const input of this.registry.inputs) {
       if (input.binding?.kind !== bindings.select || input.binding.token !== undefined || !this._listInputs.has(input.ref)) continue;
-      const end = input.member.lastIndexOf(shared.addresses.array_suffix);
-      const row = input.member.slice(0, end + shared.addresses.array_suffix.length);
+      const row = rowOf(input.member)!;
       if (this.registry.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) continue;
       this.registry.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
     }

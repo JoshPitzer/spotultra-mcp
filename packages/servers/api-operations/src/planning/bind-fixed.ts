@@ -6,7 +6,7 @@ import { planningConfig } from "./config.js";
 import { choiceRefAt } from "./references.js";
 import { formInvalid } from "./request.js";
 import type { MemberForms, Question } from "./types.js";
-import { fittingValues, mapAllowedValue, sameWritten } from "./words.js";
+import { mapAllowedValue, misfitReason, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import { clarifyNote, memberForms } from "./question-shape.js";
@@ -56,7 +56,7 @@ export class FixedBindings {
       const open = items.filter((_, index) => mapped[index] === undefined);
       if (open.length > 0) {
         if (withheld) formInvalid(key, reasons.no_value_accepted);
-        const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
+        const reason = misfitReason(open, allowed, meanings);
         this.ports.registry.record(baseInput(context, member, required, states.unresolved));
         const clarified = this.ports.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed.filter((value) => !refused.includes(value)), meanings, reason, shown);
         this.ports.feedback.ask({ ...question(), why: inputReason(context), note: clarifyNote(clarified.clarify)!, answer_forms: { ...clarified, ...(takesEachElement(member, source) ? { each_element: true } : {}), ...(instruction === undefined ? {} : { instruction }) } });

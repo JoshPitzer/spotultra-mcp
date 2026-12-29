@@ -1,6 +1,6 @@
 import { identityAnswer, identityQuestion, ruleAllows } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, shortMember, takesList, ARRAY_MEMBER_PREFIX, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isIdentitySource, isLoaded, shortMember, takesList, ARRAY_MEMBER_PREFIX, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -13,6 +13,7 @@ import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 import { baseInput } from "./input-facts.js";
+import { listedResource } from "./condition-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
 import { memberForms } from "./question-shape.js";
@@ -132,11 +133,7 @@ export class IdentityBindings {
       if (!isLoaded(supplier)) continue;
       if (supplier.document[KEYS.members].find((entry) => entry[KEYS.member] === binding[KEYS.input])?.[KEYS.required] !== false) continue;
       const list = supplier.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === carrier[KEYS.records]);
-      const condition = list?.[KEYS.conditions].find((entry) => {
-        const resource = entry[KEYS.resource];
-        return entry[KEYS.compare] === compareModes.identity && entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input]
-          && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records];
-      });
+      const condition = list?.[KEYS.conditions].find((entry) => entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input] && listedResource(entry, source) !== undefined);
       if (condition !== undefined) return { anchor, input: binding[KEYS.input], record_member: condition[KEYS.member] };
     }
     return undefined;

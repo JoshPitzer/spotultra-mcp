@@ -30,7 +30,7 @@ interface MatchFacts {
   readonly step: PlanStep;
   readonly source: IdentitySource;
   readonly read: ListRead;
-  readonly spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string };
+  readonly spec: Pick<SelectSpec, "match" | "id">;
   readonly shown: readonly { readonly record: unknown; readonly name: string; readonly id: JsonValue; readonly token: string }[];
   readonly unconfirmed: readonly ProbeRead[] | undefined;
   readonly suggestion?: string | undefined;

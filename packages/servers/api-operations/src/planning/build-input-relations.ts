@@ -50,6 +50,11 @@ export class PlanInputRelations {
     this.finishQualifiers();
   }
 
+  private unask(key: string): void {
+    for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
+    for (let index = this.personQuestions.length - 1; index >= 0; index -= 1) if (this.personQuestions[index]!.ref === key) this.personQuestions.splice(index, 1);
+  }
+
   private finishHandOverContexts(): void {
     const sections = new Set(Object.keys(sourcesConfig.addresses.request_sections));
     for (const entry of this._handOverContexts) {
@@ -60,18 +65,13 @@ export class PlanInputRelations {
         const section = binding[KEYS.from_producer].slice(0, binding[KEYS.from_producer].indexOf(shared.addresses.location_separator));
         const value: Binding = sections.has(section) ? { kind: bindings.context, ref: ref(entry.producer, binding[KEYS.from_producer]) } : { kind: bindings.hand_over, step: entry.producer, returns: binding[KEYS.from_producer] };
         this.registry.replace({ ...consumer, state: value.kind === bindings.context ? states.context : states.supplied_by_step, binding: value });
-        for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
-        for (let index = this.personQuestions.length - 1; index >= 0; index -= 1) if (this.personQuestions[index]!.ref === key) this.personQuestions.splice(index, 1);
+        this.unask(key);
       }
     }
   }
 
   private finishProducerContexts(): void {
     const settled = (input: PlanInput): boolean => input.state !== states.unresolved && input.state !== states.left_out;
-    const unask = (key: string): void => {
-      for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
-      for (let index = this.personQuestions.length - 1; index >= 0; index -= 1) if (this.personQuestions[index]!.ref === key) this.personQuestions.splice(index, 1);
-    };
     for (const entry of this._producerContexts) {
       for (const binding of entry.context) {
         const from = binding[KEYS.from];
@@ -83,10 +83,10 @@ export class PlanInputRelations {
         if (producer === undefined || consumer === undefined) continue;
         if (!settled(producer) && (settled(consumer) || consumer.state === states.unresolved)) {
           this.registry.replace({ ...producer, state: states.context, binding: { kind: bindings.context, ref: consumerRef } });
-          unask(producerRef);
+          this.unask(producerRef);
         } else if (settled(producer) && consumer.state === states.unresolved) {
           this.registry.replace({ ...consumer, state: states.context, binding: { kind: bindings.context, ref: producerRef } });
-          unask(consumerRef);
+          this.unask(consumerRef);
         }
       }
     }

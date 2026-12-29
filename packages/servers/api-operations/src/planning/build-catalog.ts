@@ -1,4 +1,4 @@
-import { KEYS, catalogConfig, isLoaded, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource } from "@spotultra/server-core";
+import { KEYS, catalogConfig, isLoaded, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource } from "@spotultra/server-core";
 import { definitionCases } from "./codes.js";
 import { scopeDisagreement } from "./scopes.js";
 import { PlanRefusal, type PlannedDefinition, type PlannedOperation, type PlanningCorpus, type PlanningForm, type PlanningOperation, type WrittenList } from "./types.js";
@@ -24,15 +24,9 @@ export class PlanCatalog {
     return { operation, loaded: entry, form };
   }
 
-  listOf(source: IdentitySource): ListEntry | undefined {
+  listOf(source: Pick<IdentitySource, "operation" | "records">): ListEntry | undefined {
     const entry = this.corpus.valueSource(source[KEYS.operation]);
     const list = isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records]) : undefined;
-    return list === undefined ? undefined : list;
-  }
-
-  childList(child: ChildList): ListEntry | undefined {
-    const entry = this.corpus.valueSource(child[KEYS.operation]);
-    const list = isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === child[KEYS.records]) : undefined;
     return list === undefined ? undefined : list;
   }
 
@@ -45,7 +39,7 @@ export class PlanCatalog {
 
   offerable(condition: ListCondition): boolean {
     const child = condition[KEYS.child];
-    return child === undefined || this.childList(child) !== undefined;
+    return child === undefined || this.listOf(child) !== undefined;
   }
 
   async allowedValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<readonly JsonValue[]> {

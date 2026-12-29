@@ -6,6 +6,7 @@
   "schema_limit_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema names a limit that no configuration owns." },
   "schema_count_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema counts a list that no configuration owns." },
   "schema_positions_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema lists positions of a list that no configuration owns, or a position no definition describes." },
+  "schema_shape_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema names a shape that no configuration owns." },
   "tools_unmatched": { "code": "api_tools_invalid", "message": "The configured API tools and the server's tool handlers do not match." },
   "roots_missing": { "code": "api_roots_missing", "message": "The API operations server was started without its downloads folder." }
 }

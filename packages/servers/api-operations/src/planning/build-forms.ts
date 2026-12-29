@@ -12,7 +12,7 @@ import { answerableStates, questionKinds, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ListChild, MemberForms, PlanInput, PlanningCorpus, PlanRequest, ReadConditions, ProposedBinding, Question } from "./types.js";
 import { operatorsFor, takesOperators, valueOperatorsFor } from "./where.js";
-import { likelyValues, namesOf, type ValueNames } from "./words.js";
+import { likelyValues, namesOf, type MisfitReason, type ValueNames } from "./words.js";
 import { childLabel, childRowsByMember, indexRows } from "./catalog.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlannedSet, OfferedValues } from "./build-types.js";
@@ -26,9 +26,9 @@ export class PlanForms {
 
   get childRows(): ReadonlyMap<string, ReadonlyMap<string, JsonObject>> { return this._childRows; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "offerable">, private readonly request: Pick<PlanRequest, "lists">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf" | "offerable">, private readonly request: Pick<PlanRequest, "lists">) {}
 
-  clarify(label: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: "fits_several" | "fits_none", shown: OfferedValues = listedValues(allowed)): JsonObject {
+  clarify(label: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: MisfitReason, shown: OfferedValues = listedValues(allowed)): JsonObject {
     const likely = likelyValues(given, shown.current, meanings);
     const values = [...likely, ...shown.current.filter((value) => !likely.includes(value))];
     const named = (value: JsonValue): string => { const names = meanings !== undefined && Object.hasOwn(meanings, String(value)) ? meanings[String(value)]! : []; return names.length ? interleave(texts.allowed_named, [String(value), names.join(texts.name_separator)]) : String(value); };
@@ -117,7 +117,7 @@ export class PlanForms {
     for (const condition of list[KEYS.conditions].filter((entry) => this.catalog.offerable(entry))) {
       const child = condition[KEYS.child];
       if (child === undefined) { offered.push(await this.offeredCondition(list, condition, false)); continue; }
-      const inner = this.catalog.childList(child)!;
+      const inner = this.catalog.listOf(child)!;
       offered.push({
         member: conditionKey(list, condition), compare: condition[KEYS.compare], list: this.childListName(child),
         operators: [...operatorsFor(compareModes.child_list), planningConfig.where.syntax.count, ...(child.ordering === undefined ? [] : [planningConfig.where.syntax.latest])],
@@ -183,7 +183,7 @@ export class PlanForms {
     return { ref: ref(context.key, refs.required_marker + addresses[0]!), kind: questionKinds.choice, ask: texts.member_group_ask, note: texts.member_group_ask, why: inputReason(context), answer_forms: { one_of: addresses.map((address) => ref(context.key, address)) } };
   }
 
-  conditionQuestion(conditionRef: string, condition: ListCondition, given: JsonValue, allowed: readonly JsonValue[], reason: "fits_several" | "fits_none", shown: OfferedValues): Question {
+  conditionQuestion(conditionRef: string, condition: ListCondition, given: JsonValue, allowed: readonly JsonValue[], reason: MisfitReason, shown: OfferedValues): Question {
     const forms = this.clarify(conditionName(condition), [given], allowed, condition[KEYS.meanings], reason, shown);
     return { ref: conditionRef, kind: questionKinds.condition, ask: interleave(texts.condition_ask, [conditionName(condition)]), note: clarifyNote(forms.clarify)!, why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: forms };
   }

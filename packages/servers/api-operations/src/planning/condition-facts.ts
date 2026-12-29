@@ -1,4 +1,4 @@
-import { KEYS, compareModes, isGapResource, memberName, sameNameKey, shortMember, shared, type ListCondition, type ListEntry } from "@spotultra/server-core";
+import { KEYS, compareModes, isGapResource, memberName, sameNameKey, shortMember, shared, type IdentitySource, type ListCondition, type ListEntry } from "@spotultra/server-core";
 import type { SetCondition } from "./types.js";
 import { fragmentOperatorsFor } from "./comparison-primitives.js";
 import { planningConfig } from "./config.js";
@@ -46,6 +46,11 @@ export function fragmentOperators(condition: ListCondition): readonly string[] {
 export function perRecord(condition: ListCondition): boolean {
   const resource = condition[KEYS.resource];
   return resource !== undefined && !isGapResource(resource) && (resource[KEYS.context] ?? []).some((binding) => binding[KEYS.from_member] !== undefined);
+}
+
+export function listedResource(condition: ListCondition, source: IdentitySource): IdentitySource | undefined {
+  const resource = condition[KEYS.resource];
+  return condition[KEYS.compare] === compareModes.identity && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records] ? resource : undefined;
 }
 
 export function arrayOf(list: ListEntry, condition: SetCondition): string | undefined {

@@ -6,6 +6,7 @@ import { formInvalid, offeredMembers, selectedSet } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Answer, InputState, OwnSource, PlanInput, Question, SelectSpec } from "./types.js";
 import { formsFor, typedMatch } from "./where.js";
+import { listedResource } from "./condition-facts.js";
 import { matchOf, soleForm } from "./element-answers.js";
 import { blank, namesOf } from "./words.js";
 
@@ -126,8 +127,8 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
 
 export function recordMembersFor(anchor: IdentitySource, list: ListEntry | undefined, source: IdentitySource): string[] {
   return (list?.[KEYS.conditions] ?? []).filter((condition) => {
-    const resource = condition[KEYS.resource];
-    return condition[KEYS.compare] === compareModes.identity && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records]
+    const resource = listedResource(condition, source);
+    return resource !== undefined
       && !(resource[KEYS.operation] === anchor[KEYS.operation] && resource[KEYS.records] === anchor[KEYS.records] && resource[KEYS.identity] === condition[KEYS.member])
       && !isArrayMember(shortMember(anchor[KEYS.records], condition[KEYS.member]));
   }).map((condition) => condition[KEYS.member]);

@@ -17,7 +17,7 @@ import { placeLabel } from "./own-lists.js";
 import { choiceMembers } from "./question-shape.js";
 import { choiceRefAt } from "./references.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, shared, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, choiceStatuses, groupRules, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { branchConflict, formInvalid, selectedSet } from "./request.js";
@@ -29,7 +29,7 @@ import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, baseInput, isComposed, isWithin } from "./input-facts.js";
+import { containerOf, baseInput, isComposed, isWithin, rowOf } from "./input-facts.js";
 import { PlanInputRelations } from "./build-input-relations.js";
 import type { Known } from "./build-types.js";
 
@@ -267,7 +267,6 @@ export class PlanInputPlanner {
   }
 
   private async requiredGroups(context: StepContext, known: Known): Promise<void> {
-    const marker = shared.addresses.array_suffix;
     const given = (member: string): boolean => {
       const input = this.registry.byRef.get(ref(context.key, member));
       return input !== undefined && this.given(input);
@@ -276,8 +275,7 @@ export class PlanInputPlanner {
     for (const group of context.form.required_groups) {
       const under = members.filter((member) => isWithin(member[KEYS.member], group.address) && !this._unanswerable.has(ref(context.key, member[KEYS.member])));
       if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isWithin(input.member, group.address)))) continue;
-      const at = group.address.lastIndexOf(marker);
-      const parent = !group.always ? containerOf(group.address) : at < 0 ? undefined : group.address.slice(0, at + marker.length);
+      const parent = group.always ? rowOf(group.address) : containerOf(group.address);
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member[KEYS.member].startsWith(parent) && given(member[KEYS.member]));
       if (!needed) continue;
       const key = ref(context.key, refs.required_marker + group.address);

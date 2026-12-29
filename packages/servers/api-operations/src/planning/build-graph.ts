@@ -49,8 +49,7 @@ export class PlanGraph {
   }
 
   earlierProducer(context: StepContext, operations: readonly string[]): string[] {
-    if (context.goalIndex === undefined) return [];
-    return this._goalSteps.slice(0, context.goalIndex).filter((key) => operations.includes(this._steps.get(key)!.operation));
+    return this.earlierGoals(context).filter((key) => operations.includes(this._steps.get(key)!.operation));
   }
 
   private heldBy(context: StepContext, source: IdentitySource): { readonly step: string; readonly entry: NonNullable<IdentitySource["held_by"]>[number]; readonly heldContext: NonNullable<NonNullable<IdentitySource["held_by"]>[number]["context"]> }[] {

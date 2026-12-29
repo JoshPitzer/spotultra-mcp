@@ -7,7 +7,7 @@ import { planningConfig } from "./config.js";
 import { conditionInvalid, formInvalid, offeredMembers, type Invalid } from "./request.js";
 import type { Binding, PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
 import { countRange, expressionBranches, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { blank, fittingValues, mapAllowedValue, sameWritten } from "./words.js";
+import { blank, mapAllowedValue, misfitReason, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -34,7 +34,7 @@ export class PlanConditions {
 
   get conditionMatches(): ReadonlyMap<string, SelectSpec> { return this._conditionMatches; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
 
   async conditions(setRef: string, offered: readonly ListCondition[], list: ListEntry | undefined, stated: Readonly<Record<string, JsonValue>>, depth: number, child: boolean, consumer?: string): Promise<SetCondition[]> {
     if (depth > limits.max_depth) formInvalid(setRef, reasons.where_expression);
@@ -148,7 +148,7 @@ export class PlanConditions {
       const shown = await this.forms.offeredValues(condition);
       const mapped = mapAllowedValue(given, allowed, condition[KEYS.meanings]);
       if (mapped === undefined) {
-        const reason = fittingValues(given, allowed, condition[KEYS.meanings]).length > 1 ? "fits_several" : "fits_none";
+        const reason = misfitReason([given], allowed, condition[KEYS.meanings]);
         this.feedback.ask(this.forms.conditionQuestion(conditionRef, condition, given, allowed, reason, shown));
         return base;
       }
@@ -205,7 +205,7 @@ export class PlanConditions {
   }
 
   private async childCondition(setRef: string, conditionRef: string, invalid: Invalid, base: SetCondition, child: ChildList, raw: JsonValue, depth: number): Promise<SetCondition> {
-    const list = this.catalog.childList(child);
+    const list = this.catalog.listOf(child);
     if (list === undefined) {
       this.feedback.block(conditionRef, interleave(texts.blocked_child_list, [child[KEYS.operation]]));
       return base;

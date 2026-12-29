@@ -74,7 +74,7 @@ export function parseTests(given: JsonValue, invalid: Invalid, compare: CompareM
   if (unknown.length) invalid(reasons.where_operator + listed(allowed));
   if (stated.length === 0) form();
   const primitives = stated.map(([word]) => operators[word]!);
-  const absent = primitives.some((operator) => operator.primitive === "absent" || operator.primitive === "present");
+  const absent = stated.some(([word]) => isAbsent(word));
   if (modifier !== undefined && (modifier[1] !== true || absent)) form();
   if (absent && (stated.length !== 1 || stated[0]![1] !== true)) form();
   if (new Set(primitives.map((operator) => operator.bound)).size !== stated.length) form();

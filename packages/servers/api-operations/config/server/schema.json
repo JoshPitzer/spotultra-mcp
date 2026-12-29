@@ -2,5 +2,6 @@
   "limit_reference": "$limit",
   "count_reference": "$count",
   "positions_reference": "$positions",
+  "shape_reference": "$shape",
   "owner_separator": "."
 }
