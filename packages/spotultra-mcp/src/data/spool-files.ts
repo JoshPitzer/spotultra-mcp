@@ -115,9 +115,6 @@ export function createSpoolFiles(folder: string, completed: (path: string, facts
       await rm(path, { force: true });
       return verified(bytes, facts);
     },
-    async clearEntries(paths: readonly string[]): Promise<void> {
-      if (await spoolDirectory(folder)) await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
-    },
     async remove(paths: readonly string[]): Promise<void> {
       if (await spoolDirectory(folder)) await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
     },

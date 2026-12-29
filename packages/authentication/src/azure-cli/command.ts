@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "../config.js";
-import { refusal } from "../errors.js";
 import { fill } from "../text.js";
 import type { AuthenticationIdentity, AuthenticationSettings } from "../types.js";
 import { readToken, type AzureCliToken } from "./token.js";

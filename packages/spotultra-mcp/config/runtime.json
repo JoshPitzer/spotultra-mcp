@@ -580,8 +580,7 @@
     "file_extension": ".json"
   },
   "cli_install": {
-    "scaffold_file": "scaffold.json",
-    "catalog_state": "ready"
+    "scaffold_file": "scaffold.json"
   },
   "authored_composition": {
     "errors": {
@@ -812,8 +811,6 @@
       ]
     },
     "sources": {
-      "option": "--corpus-root",
-      "environment": "SPOTULTRA_CORPUS_ROOT",
       "profile": "corpus_root in the profile",
       "installed": "installed"
     },

@@ -1,14 +1,10 @@
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { configurationConfig } from "./config.js";
 
 const { errors, files } = configurationConfig;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === files.missing_error;

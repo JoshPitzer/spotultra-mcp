@@ -1841,10 +1841,9 @@
     "cli_install": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scaffold_file", "catalog_state"],
+      "required": ["scaffold_file"],
       "properties": {
-        "scaffold_file": { "type": "string", "pattern": "^[a-z][a-z0-9.-]*\\.json$" },
-        "catalog_state": { "const": "ready" }
+        "scaffold_file": { "type": "string", "pattern": "^[a-z][a-z0-9.-]*\\.json$" }
       }
     },
     "authored_composition": {
@@ -3019,20 +3018,10 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "option",
-            "environment",
             "profile",
             "installed"
           ],
           "properties": {
-            "option": {
-              "type": "string",
-              "minLength": 1
-            },
-            "environment": {
-              "type": "string",
-              "minLength": 1
-            },
             "profile": {
               "type": "string",
               "minLength": 1

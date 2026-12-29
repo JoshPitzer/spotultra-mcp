@@ -1,11 +1,10 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import type { PublicClientApplication } from "@azure/msal-node";
 import type { AuthenticationIdentity, AuthenticationInput } from "./types.js";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection } from "./configuration.js";
-import { refusal } from "./errors.js";
 import { loggerOptions } from "./msal-logging.js";
 
 const { errors, files, platforms } = authenticationConfig;

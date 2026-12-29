@@ -1,6 +1,5 @@
-import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 
 const abortEvent = contractsConfig.platform.events.abort;
 

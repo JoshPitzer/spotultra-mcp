@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
+import { refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import type { AuthenticationInput } from "./types.js";
 
 const { errors } = authenticationConfig;

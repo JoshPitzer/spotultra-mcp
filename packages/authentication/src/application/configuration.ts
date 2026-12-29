@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
+import { refusal } from "@spotultra/gateway-core";
 import { authorityOrigin, tenantAuthority } from "../authority.js";
 import { authenticationConfig } from "../config.js";
-import { refusal } from "../errors.js";
 import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationConfiguration, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./types.js";
 

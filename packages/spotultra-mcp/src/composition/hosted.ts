@@ -1,9 +1,9 @@
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { fill } from "../configuration/text.js";
 import type { AuthoredCredentialAdapter } from "../credentials/authored.js";
 import { availableDataPaths } from "../data/setup.js";
-import { corpusAvailable, corpusInstallStep } from "../data/corpus.js";
+import { corpusAvailable, corpusInstallStep, corpusSourceLabel } from "../data/corpus.js";
 import { dataConfig } from "../data/config.js";
 import type { Spool } from "../data/spool.js";
 import { hostPrivateServer, type HostWire, type PrivateServerHandle } from "../hosting/private-http.js";
@@ -41,7 +41,6 @@ interface HostedServerStarterInput {
 export function createHostedServerStarter({ configuration, credentials: { invocationFor, credentialsFor }, stopped, dataRequired, waitLimit, upstreamTools, spool, hostWire, credential }: HostedServerStarterInput): (entry: HostedServer) => Promise<StartedServer> {
   const failures = configuration.settings.authored_composition.errors;
   const hostSettings = configuration.settings.authored_host;
-  const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
   const unknownCall = (): never => { throw refusal(dataConfig.spool.unknown_call); };
 
   return async function start(entry: HostedServer): Promise<StartedServer> {
@@ -52,7 +51,7 @@ export function createHostedServerStarter({ configuration, credentials: { invoca
       throw new GatewayError(codes.corpus_root_unconfigured, corpusInstallStep(configuration, programFor(configuration)));
     }
     if (!await corpusAvailable(configuration)) {
-      throw new GatewayError(codes.corpus_root_missing, fill(corpusMessages.root_missing, { path: corpusRoot, source: configuration.settings.corpus.sources[configuration.corpus_source ?? "option"] }));
+      throw new GatewayError(codes.corpus_root_missing, fill(corpusMessages.root_missing, { path: corpusRoot, source: corpusSourceLabel(configuration.settings, configuration.corpus_source ?? "option") }));
     }
     const selected = entry.package;
     entry.initializing ??= (async () => {

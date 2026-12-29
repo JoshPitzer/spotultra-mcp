@@ -1,9 +1,8 @@
 import { createHash, type BinaryToTextEncoding } from "node:crypto";
 import { basename, isAbsolute, join } from "node:path";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { authorityOrigin, tenantAuthority } from "./authority.js";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import type { AuthenticationIdentity, AuthenticationInput } from "./types.js";
 
 const { errors, files, patterns, platforms } = authenticationConfig;

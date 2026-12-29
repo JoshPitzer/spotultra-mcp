@@ -1,8 +1,7 @@
 import type { ConfidentialClientApplication } from "@azure/msal-node";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "../config.js";
 import { bounded } from "../deadline.js";
-import { refusal } from "../errors.js";
 import { applicationConfig } from "./config.js";
 import { applicationIdentity, applicationScopes, requireApplicationConfiguration } from "./configuration.js";
 import { createApplicationRuntime } from "./runtime.js";

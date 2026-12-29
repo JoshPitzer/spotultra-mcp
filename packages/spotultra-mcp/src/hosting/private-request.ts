@@ -1,8 +1,9 @@
 import { Writable } from "node:stream";
 import type { RequestListener, ServerResponse } from "node:http";
-import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, refusal } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import type { RuntimeSettings } from "../configuration/types.js";
+import { abortable } from "../shared/abortable.js";
 import { hostingConfig } from "./config.js";
 import { admitPrivateRequest, headerCount, type HostWire, type Refusal } from "./private-admission.js";
 
@@ -11,10 +12,6 @@ const { errors, http } = hostingConfig;
 const refusals = errors.refusals;
 const statuses = http.statuses;
 const abortEvent = contractsConfig.platform.events.abort;
-
-function failure(error: Refusal): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 function refuse(response: ServerResponse, status: number, refusal: Refusal): void {
   if (response.destroyed || response.headersSent) return;
@@ -26,21 +23,8 @@ function refusalOf(error: unknown): Refusal {
   return error instanceof GatewayError ? { code: error.code, message: error.message } : refusals.unavailable;
 }
 
-async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    throw failure(errors.cancelled);
-  }
-  let abort: (() => void) | undefined;
-  const cancellation = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(failure(errors.cancelled));
-    signal.addEventListener(abortEvent, abort, { once: true });
-  });
-  try {
-    return await Promise.race([promise, cancellation]);
-  } finally {
-    if (abort) signal.removeEventListener(abortEvent, abort);
-  }
+function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return abortable(promise, signal, () => refusal(errors.cancelled));
 }
 
 export function createPrivateRequestHandler(input: {
@@ -112,7 +96,7 @@ export function createPrivateRequestHandler(input: {
         refuse(response, statuses.unavailable, refusalOf(error));
         return;
       }
-      if (signal.aborted) throw failure(errors.cancelled);
+      if (signal.aborted) throw refusal(errors.cancelled);
       response.writeHead(result.status, { ...Object.fromEntries(result.headers), [http.headers.cache_control]: http.values.no_store });
       if (result.body === null) response.end();
       else await result.body.pipeTo(Writable.toWeb(response), { signal });

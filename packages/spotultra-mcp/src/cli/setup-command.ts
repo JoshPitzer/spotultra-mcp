@@ -14,8 +14,8 @@ import { localSystem } from "../data/system.js";
 import { findSyncFolder, syncFolderAllowed } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
 import { programFor } from "../shared/launcher.js";
-import { syncFolderRefusal, syncFolderWarning } from "../presentation/sync-notice.js";
-import { longPathWarning } from "../presentation/long-paths.js";
+import { syncFolderRefusal } from "../presentation/sync-notice.js";
+import { dataWarnings } from "../presentation/data-warnings.js";
 import { errorResult } from "../presentation/error-result.js";
 import type { Arguments } from "./arguments.js";
 
@@ -54,7 +54,7 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
     servers: Object.keys(settings.authored_servers),
   });
   const longPaths = await findLongPathRisk({ ...notice, data_root: reply.data_root });
-  const warnings = [...finding === undefined ? [] : [syncFolderWarning(finding, notice, localSystem.platform)], ...longPaths === undefined ? [] : [longPathWarning(longPaths, notice)]];
+  const warnings = dataWarnings(finding, longPaths, notice);
   await saveDataLocation(configuration, reply.data_root);
   await recordTenant(configuration, reply.data_root, configuration.profile.authentication?.tenant_id);
   const corpus = await setupCorpus({

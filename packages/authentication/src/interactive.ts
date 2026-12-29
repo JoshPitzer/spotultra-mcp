@@ -1,10 +1,9 @@
 import type { AuthenticationResult } from "@azure/msal-node";
-import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, refusal, type JsonObject } from "@spotultra/gateway-core";
 import { loginComplete } from "./completion.js";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from "./configuration.js";
 import { bounded } from "./deadline.js";
-import { refusal } from "./errors.js";
 import { microsoftFailure } from "./failures.js";
 import { recordGrants } from "./granted.js";
 import { removeGrants } from "./grants.js";

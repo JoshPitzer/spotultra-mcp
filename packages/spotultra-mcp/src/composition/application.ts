@@ -1,6 +1,6 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
+import { createGateway, GatewayError, refusal, type Gateway, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
@@ -14,6 +14,7 @@ import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { queryServer } from "@spotultra/server-query";
+import { abortable } from "../shared/abortable.js";
 import type { ExposedTool } from "../shared/exposed-tool.js";
 import { createOperationalStatus } from "../onboarding/operational.js";
 import { clientWaitLimit, exposedTool, searchParts, type AuthoredServerPackage, type SearchParts } from "./authored.js";
@@ -35,7 +36,6 @@ import { createUpstreamTools } from "./upstream-tools.js";
 
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
-const abortEvent = contractsConfig.platform.events.abort;
 
 export interface Application {
   readonly gateway: Gateway;
@@ -56,19 +56,8 @@ export function createLocalAuthentication(configuration: ApplicationConfiguratio
   return createAuthentication({ home: configuration.home, mode, ...(tenant_id === undefined ? {} : { tenant_id }), ...(client_id === undefined ? {} : { client_id }), settings: configuration.sign_in.settings, consent_scopes: configuration.sign_in.consent_scopes });
 }
 
-async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  const cancelled = (): GatewayError => new GatewayError(lifecycleConfig.errors.codes.cancelled, readinessCancelled.message);
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    throw cancelled();
-  }
-  let abort: (() => void) | undefined;
-  const cancellation = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(cancelled());
-    signal.addEventListener(abortEvent, abort, { once: true });
-  });
-  try { return await Promise.race([promise, cancellation]); }
-  finally { if (abort) signal.removeEventListener(abortEvent, abort); }
+function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return abortable(promise, signal, () => new GatewayError(lifecycleConfig.errors.codes.cancelled, readinessCancelled.message));
 }
 
 export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration>): Promise<Application> {
@@ -117,7 +106,6 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const { dimensions_schema: dimensionsSchema, compactSearch } = search;
   let stopped = false;
   let closing: Promise<void> | undefined;
-  const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
 
   async function dataRequired(): Promise<GatewayError | undefined> {
     const location = await dataLocationState(configuration);

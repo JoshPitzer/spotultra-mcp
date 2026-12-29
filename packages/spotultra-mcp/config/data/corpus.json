@@ -34,7 +34,6 @@
       500
     ],
     "platform": "win32",
-    "missing": "ENOENT",
     "exists": "EEXIST",
     "operation": "rename"
   },

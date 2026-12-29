@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isObject, type JsonObject } from "@spotultra/gateway-core";
 import { privateJsonEncoding, readJson, writePrivateJson } from "../configuration/json.js";
@@ -6,6 +5,7 @@ import { saveTenant } from "../configuration/profile.js";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
+import { isDirectory } from "./directory.js";
 import { dataLocationState } from "./status.js";
 
 const { states, reply: keys, messages } = dataConfig.tenant;
@@ -20,7 +20,7 @@ async function recorded(path: string, key: string): Promise<unknown> {
 
 export async function recordTenant(configuration: ApplicationConfiguration, dataRoot: string | undefined, tenantId: string | undefined): Promise<string | undefined> {
   if (dataRoot === undefined || tenantId === undefined) return undefined;
-  if (!await stat(dataRoot).then((status) => status.isDirectory(), () => false)) return undefined;
+  if (!await isDirectory(dataRoot)) return undefined;
   const { tenant_file: file, tenant_key: key } = configuration.settings.data;
   const path = join(dataRoot, file);
   if (await recorded(path, key) !== tenantId) await writePrivateJson(path, { [key]: tenantId });

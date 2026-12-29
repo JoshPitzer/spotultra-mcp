@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { GatewayError, isObject, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, isObject, refusal, type JsonObject } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { appSettings, lookupKinds, optionalScopes, permissionApis, permissionIds, requiredScopes, type PermissionApi, type PermissionIds } from "../configuration/permissions.js";
 import { fill } from "../configuration/text.js";
@@ -26,10 +26,6 @@ interface AppCheckReport extends JsonObject {
 
 const { identity, permissions: access, errors } = appCheckConfig;
 const rules = appCheckConfig.settings as Readonly<Record<string, SettingRule>>;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export async function readAppDefinition(file?: string): Promise<unknown> {
   if (file === undefined && process.stdin.isTTY) throw refusal(errors.no_input);

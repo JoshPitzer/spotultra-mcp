@@ -1,4 +1,4 @@
-import { alive } from "./process.js";
+import { alive, processId } from "./process.js";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
@@ -27,9 +27,7 @@ function processOf(name: string, settings: DirectSettings): number | undefined {
   if (at <= 0) return undefined;
   const rest = name.slice(at + settings.file_extension.length);
   if (rest !== "" && !(rest.startsWith(files.name_separator) && rest.endsWith(pendingEnd))) return undefined;
-  const stem = name.slice(0, at);
-  const pid = Number(stem);
-  return Number.isSafeInteger(pid) && pid > 0 && String(pid) === stem ? pid : undefined;
+  return processId(name.slice(0, at));
 }
 
 export async function sweepEndpoints(folder: string, settings: DirectSettings): Promise<void> {

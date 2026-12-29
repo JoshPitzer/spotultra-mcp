@@ -1,14 +1,10 @@
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GatewayError, isObject, type JsonObject } from "@spotultra/gateway-core";
+import { isObject, refusal, type JsonObject } from "@spotultra/gateway-core";
 import { missing, readJson } from "./json.js";
 import { configurationConfig } from "./config.js";
 
 const { errors, files } = configurationConfig;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export async function applicationPackage(entry: string): Promise<{ root: string; manifest: JsonObject }> {
   let directory = dirname(fileURLToPath(entry));

@@ -1,6 +1,6 @@
 import type { AuthenticationResult } from "@azure/msal-node";
+import { refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
 const { errors } = authenticationConfig;

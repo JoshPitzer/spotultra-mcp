@@ -1,5 +1,6 @@
 import { lstat, rename } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
+import { missing } from "../configuration/json.js";
 import { dataConfig } from "./config.js";
 
 export async function promoteCorpus(source: string, target: string): Promise<void> {
@@ -12,7 +13,7 @@ export async function promoteCorpus(source: string, target: string): Promise<voi
     try {
       await lstat(target);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== policy.missing) throw error;
+      if (!missing(error)) throw error;
       try { await move(source, target); return; }
       catch (failure) {
         const code = (failure as NodeJS.ErrnoException).code;

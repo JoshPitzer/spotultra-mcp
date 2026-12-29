@@ -1,7 +1,7 @@
 import { lstat, readFile, unlink } from "node:fs/promises";
+import { refusal } from "@spotultra/gateway-core";
 import { absent } from "./absent.js";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import { writeJson } from "./json-writer.js";
 import { selectionKey } from "./selection.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";

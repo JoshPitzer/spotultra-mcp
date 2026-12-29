@@ -65,7 +65,7 @@ export interface CorpusSettings {
   readonly max_listed_changes: number;
   readonly check_interval_ms: number;
   readonly failure_codes: Readonly<Record<"npm_missing" | "unknown" | "access" | "network", readonly string[]>>;
-  readonly sources: Readonly<Record<CorpusSource, string>>;
+  readonly sources: Readonly<Record<Extract<CorpusSource, "profile" | "installed">, string>>;
   readonly messages: Readonly<Record<CorpusMessage, string>> & {
     readonly reasons: Readonly<Record<"access" | "network" | "timeout" | "other", string>>;
     readonly install_steps: Readonly<Record<"install" | "without_data", string>>;
@@ -195,7 +195,6 @@ export interface RuntimeSettings {
   };
   readonly cli_install: {
     readonly scaffold_file: string;
-    readonly catalog_state: DataState;
   };
   readonly authored_composition: {
     readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "no_exposed_tool" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {

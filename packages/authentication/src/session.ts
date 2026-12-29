@@ -1,7 +1,7 @@
 import type { AuthenticationResult } from "@azure/msal-node";
+import { refusal } from "@spotultra/gateway-core";
 import { SelectedAccountCache } from "./accounts.js";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import { MsalOperationLane } from "./operations.js";
 import { createRuntime, type AuthenticationRuntime } from "./runtime.js";
 import { readSelection, selectionKey } from "./selection.js";

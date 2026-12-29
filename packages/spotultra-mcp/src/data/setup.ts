@@ -4,7 +4,9 @@ import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { DataLayoutSettings, DataMessages } from "../configuration/data.js";
+import { missing } from "../configuration/json.js";
 import { dataConfig } from "./config.js";
+import { isDirectory } from "./directory.js";
 
 const { errors, setup } = dataConfig;
 const fileSettings = configurationConfig.files;
@@ -34,10 +36,6 @@ export interface ServerDataPaths {
 
 function refuse(code: string, message: string): never {
   throw new GatewayError(code, message);
-}
-
-function errorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
 }
 
 function segment(value: unknown): value is string {
@@ -88,7 +86,7 @@ export async function availableDataPaths(root: string | undefined, id: string, s
   if (root === undefined) return undefined;
   const paths = serverDataPaths(root, id, settings);
   try { return (await stat(root)).isDirectory() ? paths : undefined; }
-  catch (error) { if (errorCode(error, fileSettings.missing_error)) return undefined; throw error; }
+  catch (error) { if (missing(error)) return undefined; throw error; }
 }
 
 async function existingEntry(path: string): Promise<string> {
@@ -133,7 +131,7 @@ export async function setupDataDirectory(input: { readonly root: string; readonl
   checkSettings(input.settings);
   const requested = absolute(input.root);
   for (const id of input.servers) serverDataPaths(requested, id, input.settings);
-  const created = !(await stat(requested).then((status) => status.isDirectory(), () => false));
+  const created = !await isDirectory(requested);
   const root = await directory(requested, input.messages, input.source);
   const paths = input.servers.map((id) => serverDataPaths(root, id, input.settings));
   const downloads = join(root, input.settings.downloads_directory);

@@ -1,13 +1,9 @@
 import { Ajv, type Plugin, type ValidateFunction } from "ajv";
 import formatsModule, { type FormatsPluginOptions } from "ajv-formats";
-import { GatewayError, isObject } from "@spotultra/gateway-core";
+import { isObject, refusal } from "@spotultra/gateway-core";
 import { configurationConfig } from "./config.js";
 
 const { errors } = configurationConfig;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export function validator(schema: unknown): ValidateFunction {
   if (!isObject(schema)) throw refusal(errors.schema_invalid);
