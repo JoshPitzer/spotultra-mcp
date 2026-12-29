@@ -1,18 +1,14 @@
-import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writeSyntheticCorpus } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { executionConfig, sourcesConfig } from "@spotultra/server-core";
+import { executionConfig } from "@spotultra/server-core";
 import { candidateRows, runQuestions, settledRun, writeRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, questionOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 import { offeredNames } from "./support/field-tree.mjs";
 
-const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const codes = executionConfig.codes;
 const tenant = "11111111-2222-4333-8444-555555555555";
@@ -22,11 +18,6 @@ const obrien = "bbbbbbbb-0000-4000-8000-000000000003";
 const finance = ["cccccccc-0000-4000-8000-000000000004", "cccccccc-0000-4000-8000-000000000005"];
 const stated = "dddddddd-0000-4000-8000-000000000006";
 const signal = new AbortController().signal;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const kinds = ["EntireTenant", "Group", "ServicePrincipal", "ServicePrincipalProfile", "User"];
 const uuid = (name, extra = {}) => ({ name, type: "string", format: "uuid", ...extra });
 const text = (name, extra = {}) => ({ name, type: "string", ...extra });
@@ -121,23 +112,7 @@ function matching(records, expression) {
 }
 
 async function setup(t, granted) {
-  const root = await mkdtemp(join(tmpdir(), "lookup-corpus-"));
-  const downloads = await mkdtemp(join(tmpdir(), "lookup-downloads-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
-  const ids = {};
-  for (const [key, document] of Object.entries(contracts)) {
-    const [plane, id] = key.split("/");
-    (ids[plane] ??= {})[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await write(root, `${key}/operation-contract/operation-contract.json`, document);
-    await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...valueSources[key] });
-    await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
-    await write(root, `${key}/what-it-does.md`, `---\ncapability: access/principals/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
-    await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-  }
-  await writePermissions(root, contracts, scopes);
-  await write(root, "index.json", { ids });
-  await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  const { root, downloads } = await writeSyntheticCorpus(t, { name: "lookup", capability: "access/principals", contracts, valueSources, scopes });
   await write(root, "enum/264/enum.json", { id: 264, type: "string", closed: false, values: kinds });
   await write(root, "enum/291/enum.json", { id: 291, type: "string", closed: false, values: ["Owner", "User", "UserWithReshare"] });
   const state = {

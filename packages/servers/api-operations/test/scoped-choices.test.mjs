@@ -1,10 +1,7 @@
-import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeSyntheticCorpus } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, requestsConfig, sourcesConfig } from "@spotultra/server-core";
@@ -17,17 +14,11 @@ import { refusedAs } from "./support/refusals.mjs";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 
-const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
 const planningErrors = JSON.parse(await readFile(new URL("../config/planning/errors.json", import.meta.url), "utf8"));
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const tenant = "11111111-2222-4333-8444-555555555555";
 const signal = new AbortController().signal;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const text = (name, required = false) => ({ name, type: "string", required });
 const member = (name, required = false) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
 const fixed = (name, values, required = false) => ({ member: `body:${name}`, required, kind: "fixed_values", source: { values }, basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
@@ -156,23 +147,8 @@ const operations = {
 };
 
 async function setup(t) {
-  const root = await mkdtemp(join(tmpdir(), "scoped-corpus-"));
-  const downloads = await mkdtemp(join(tmpdir(), "scoped-downloads-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
-  const ids = { fabric: {} };
-  for (const [key, operation] of Object.entries(operations)) {
-    const id = key.split("/")[1];
-    const document = operation.contract;
-    ids.fabric[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await writeFixtureOperation(root, key, document);
-    await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...operation.source });
-    await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
-    await write(root, `${key}/what-it-does.md`, `---\ncapability: things/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
-    await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-  }
-  await write(root, "index.json", { ids });
-  await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  const each = (part) => Object.fromEntries(Object.entries(operations).map(([key, operation]) => [key, operation[part]]));
+  const { root, downloads } = await writeSyntheticCorpus(t, { name: "scoped", capability: "things", contracts: each("contract"), valueSources: each("source") });
   const sent = [];
   const runtime = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),

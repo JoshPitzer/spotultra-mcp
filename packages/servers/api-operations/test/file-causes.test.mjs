@@ -30,29 +30,19 @@ const watched = Object.fromEntries(["stat", "readdir"].map((name) => [name, asyn
 }]));
 mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ...realNamed, ...watched } });
 const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
-const { sourcesConfig } = await import("@spotultra/server-core");
+const { rulesDocument } = await import("./fixtures/rules.mjs");
+const { writeCorpusFile: write, writeFixtureOperation } = await import("./support/synthetic-corpus.mjs");
 const { createFileReader } = await import("../../../server-core/dist/src/storage/local.js");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 
-const shape = sourcesConfig.shape;
 const signal = new AbortController().signal;
 const workspace = "00000000-0000-4000-8000-000000000001";
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const contract = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "344", operation: "Items_CreateItem", method: "POST", path: "/v1/workspaces/{workspaceId}/items", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
   path_parameters: { members: [{ name: "workspaceId", type: "string", required: true, format: "uuid" }] },
   body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: true }, { name: "cover", type: "string", required: false, format: "byte" }] },
   response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
 };
-
-async function write(root, path, content) {
-  await real.mkdir(dirname(join(root, path)), { recursive: true });
-  await real.writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const corpus = await real.mkdtemp(join(tmpdir(), "file-causes-corpus-"));
@@ -70,15 +60,11 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
     await Promise.all([corpus, downloads, dataRoot, outside].map((path) => real.rm(path, { recursive: true, force: true })));
   });
   await write(corpus, "index.json", { ids: { fabric: { 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await write(corpus, "fabric/344/operation-contract/operation-contract.json", contract);
-  await write(corpus, "fabric/344/execution-identity.json", {
-    document: "operation-execution-identity", plane: contract.plane, spotultra_id: "344", operation: contract.operation,
-    execution_identity: contract.execution_identity, delegated_scopes: { kind: "unspecified" },
-  });
+  await writeFixtureOperation(corpus, "fabric/344", contract);
   await write(corpus, "fabric/344/what-it-does.md", `---\ncapability: items/item/create\npath: ${contract.path}\n---\n\n## What it does\n\nCreates an item.\n`);
   await write(corpus, "fabric/344/search-terms.md", "## Search terms\n\n1. create an item\n");
   await copyServiceDiagnostics(corpus);
-  await write(corpus, "planning/value-source-rules.json", rules);
+  await write(corpus, "planning/value-source-rules.json", rulesDocument());
   const files = folder(dataRoot);
   const fetched = [];
   const runtime = await createApiOperationsRuntime({

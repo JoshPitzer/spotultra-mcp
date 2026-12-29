@@ -1,10 +1,7 @@
-import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { writeSyntheticCorpus } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, shared, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -129,13 +126,6 @@ test("a plan's optional input that takes an address states the condition, and a 
   for (const id of ["fabric/15", "power-bi/127"]) assert.equal(JSON.stringify(await plan(id)).includes(reply.secret_inputs), false, id);
 });
 
-const rules = (shape) => {
-  const lines = ["rule"];
-  return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-  };
-};
 const person = (name, required) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test", ...(required ? {} : { if_omitted: { documented: false, basis: "rule:test" } }) });
 const synthetic = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "91", operation: "Links_CreateLink", method: "POST", path: "/v1/links", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
@@ -151,18 +141,10 @@ const synthetic = {
 };
 
 async function syntheticRuntime(t) {
-  const root = await mkdtemp(join(tmpdir(), "secret-inputs-corpus-"));
-  const downloads = await mkdtemp(join(tmpdir(), "secret-inputs-downloads-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
-  const shape = sourcesConfig.shape;
-  await writeFixtureOperation(root, "fabric/91", synthetic);
-  await write(root, "fabric/91/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "91", rules: "value-source-rules.json", members: [person("displayName", true), person("signature", true), person("source", true)] });
-  await write(root, "fabric/91/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "91", members: [] });
-  await write(root, "fabric/91/what-it-does.md", "---\ncapability: things/links_createlink\npath: /v1/links\n---\n\n## What it does\n\nLinks_CreateLink.\n");
-  await write(root, "fabric/91/search-terms.md", "## Search terms\n\n1. Links_CreateLink\n");
-  await write(root, "index.json", { ids: { fabric: { 91: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules(shape));
+  const { root, downloads } = await writeSyntheticCorpus(t, {
+    name: "secret-inputs", capability: "things", contracts: { "fabric/91": synthetic },
+    valueSources: { "fabric/91": { members: [person("displayName", true), person("signature", true), person("source", true)] } },
+  });
   const calls = [];
   const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async (url) => { calls.push(url); return new Response("{}", { status: 404 }); } });
   t.after(() => runtime.close());

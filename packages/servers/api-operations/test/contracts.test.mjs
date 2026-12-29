@@ -7,8 +7,9 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { rulesDocument } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity, writeValueSource } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -23,16 +24,10 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { slotsOf } from "./support/form-replies.mjs";
 
-const shape = sourcesConfig.shape;
 const checks = validationConfig.codes.checks;
 const { unreadable } = executionConfig.downloads;
 const matchRefused = responsesConfig.diagnostics.match_refused;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-};
 const member = { name: "id", type: "string", always_present: true };
 const contract = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
@@ -70,7 +65,7 @@ async function corpus(t, document = contract) {
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
   await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  await write(root, sourcesConfig.layout.rules_file, rulesDocument());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
   return root;
 }
@@ -973,12 +968,7 @@ test("search and describe expose each contract selector including null flags and
   for (const selector of [{ flag: "beta", value: null }, { flag: "preview", value: "true" }, { conditions: [] },
     { conditions: [{ location: "header", name: "x-source", operator: "absent" }] }]) {
     const root = await corpus(t, { ...contract, selector, response: { variants: [{ ...contract.response.variants[0], members: [member] }] } });
-    await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", {
-      document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [],
-    });
-    await write(root, "fabric/70/operation-contract/operation-contract-value-source.json", {
-      document: shape.documents.operation, plane: "Fabric", spotultra_id: "70", rules: "value-source-rules.json", members: [],
-    });
+    await writeValueSource(root, "fabric/70", contract, { members: [] });
     const runtime = await offlineRuntime(t, context, root);
     const signal = new AbortController().signal;
     const search = await operationHandlers.operation_search(runtime, { method: "GET" }, signal);
