@@ -17,11 +17,16 @@ export function childMembers(list) {
   return list.conditions.filter(isChild).map((row) => row.member);
 }
 
-export async function expandedList(api, request, key, members) {
-  const rows = new Map();
+export async function* expandedChunks(api, request, key, members) {
   for (let start = 0; start < members.length; start += limits.max_expand) {
     const chunk = members.slice(start, start + limits.max_expand);
-    const view = await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) });
+    yield { chunk, view: await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) }) };
+  }
+}
+
+export async function expandedList(api, request, key, members) {
+  const rows = new Map();
+  for await (const { chunk, view } of expandedChunks(api, request, key, members)) {
     for (const row of resolveValues(view.lists[key].conditions, view.value_sets)) if (chunk.includes(row.member)) rows.set(row.member, row);
   }
   return rows;

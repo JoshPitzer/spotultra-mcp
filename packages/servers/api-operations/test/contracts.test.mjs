@@ -70,6 +70,14 @@ async function corpus(t, document = contract) {
   return root;
 }
 
+async function downloadingRuntime(t, root, fetch) {
+  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
+  t.after(() => rm(downloads, { recursive: true, force: true }));
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch });
+  t.after(() => runtime.close());
+  return runtime;
+}
+
 test("a refused contract names its file, the failing path and the reason", async (t) => {
   const runtime = await offlineRuntime(t, context, await corpus(t));
   const refused = await runtime.executor.form({ plane: "fabric", id: "70" });
@@ -573,10 +581,7 @@ const paged = {
 
 test("an empty page is refused with the reason and the saved file", async (t) => {
   const root = await corpus(t, paged);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response("", { status: 200, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => new Response("", { status: 200, headers: { "content-type": "application/json" } }));
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   const reply = JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
   assert.equal(reply.code, "api_response_invalid");
@@ -592,10 +597,7 @@ async function bodyReply(t, document, response, permissions, projection = {}) {
   const root = await corpus(t, document);
   if (permissions !== undefined) await writeExecutionIdentity(root, "fabric/70", document, permissions);
   await write(root, "fabric/70/evidence.md", "Required Scope: Unrelated.Read.All.");
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => response() });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => response());
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {}, ...projection }, context)).text);
 }
@@ -629,10 +631,7 @@ test("a downloaded body keeps its Response reachable until the body is read", as
 
 test("a malformed or unmatchable match is refused with the reason", async (t) => {
   const root = await corpus(t, paged);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value: [{ id: "a" }, { id: "b" }] }), { status: 200, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => new Response(JSON.stringify({ value: [{ id: "a" }, { id: "b" }] }), { status: 200, headers: { "content-type": "application/json" } }));
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   const send = async (match) => JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {}, match }, context)).text);
   const shape = await send({ "response:value[].id": "a" });
@@ -657,11 +656,7 @@ async function parametersRuntime(t, document, value, files = {}, reply = { statu
   const root = await corpus(t, document);
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
   for (const [path, content] of Object.entries(files)) await write(root, path, content);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
-  return runtime;
+  return downloadingRuntime(t, root, async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }));
 }
 
 async function parametersReply(t, value) {
@@ -674,10 +669,7 @@ test("a coercion is accepted only on a member of the type it converts to, and a 
   const withMembers = (...members) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members } }] }] } });
   const reply = async (members, value) => {
     const root = await corpus(t, withMembers(...members));
-    const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-    t.after(() => rm(downloads, { recursive: true, force: true }));
-    const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }) });
-    t.after(() => runtime.close());
+    const runtime = await downloadingRuntime(t, root, async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }));
     const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
     if (form.code === "operation_contract_invalid") return form;
     return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);

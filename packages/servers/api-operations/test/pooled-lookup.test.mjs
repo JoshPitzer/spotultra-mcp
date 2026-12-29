@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { candidateRows, runQuestions, settledRun, targetRows, writeRows } from "./support/runs.mjs";
+import { candidateRows, restartFolder, runQuestions, settledRun, targetRows, writeRows } from "./support/runs.mjs";
 import { planOf, stepEntries } from "./support/plan-groups.mjs";
 
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
@@ -116,15 +114,14 @@ function salesTableSent(view) {
 }
 
 test("a Files record picked for one lakehouse of a set keeps its list after a restart: the folder is still asked, and the Files path is sent", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "pooled-restore-"));
-  let restarted;
-  t.after(async () => { await restarted?.close(); await rm(root, { recursive: true, force: true }); });
+  const restart = await restartFolder(t, "pooled-restore-");
   const calls = [];
-  const runtime = await corpusRuntime(t, service(calls), { runs_root: root });
+  const runtime = await corpusRuntime(t, service(calls), { runs_root: restart.root });
   const { first, picked } = await pickedFile(runtime);
   folderAsked(picked);
   await runtime.close();
-  restarted = await corpusRuntime(t, service(calls), { runs_root: root });
+  const restarted = await corpusRuntime(t, service(calls), { runs_root: restart.root });
+  restart.runtime = restarted;
   const restored = await settledRun(restarted, { run_id: first.run_id, status: true }, signal);
   folderAsked(restored);
   const answered = await settledRun(restarted, { run_id: first.run_id, answers: { "g1/body:path": { value: "Files" } } }, signal);
@@ -315,14 +312,13 @@ test("a table picked by token for a target lakehouse named by a match is searche
 });
 
 test("a table picked by token for a target lakehouse named by a match is checked again after a restart, and the picked path is sent", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "pooled-named-restore-"));
-  let restarted;
-  t.after(async () => { await restarted?.close(); await rm(root, { recursive: true, force: true }); });
+  const restart = await restartFolder(t, "pooled-named-restore-");
   const calls = [];
-  const runtime = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
+  const runtime = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: restart.root });
   const picked = await pickedSalesTable(runtime);
   await runtime.close();
-  restarted = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: root });
+  const restarted = await corpusRuntime(t, service(calls, salesAndHistory), { runs_root: restart.root });
+  restart.runtime = restarted;
   const before = calls.length;
   const restored = await reviewRechecked(restarted, picked.run_id);
   assert.deepEqual(tableReads(calls.slice(before)).map((call) => call.query.schema_name), ["dbo", "sales", "history"]);

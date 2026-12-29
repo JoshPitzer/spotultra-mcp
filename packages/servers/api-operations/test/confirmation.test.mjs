@@ -65,7 +65,7 @@ test("ordinary, record and file confirmations bind their evidence and nonce with
       const expected = {
         digest: skip ? passing : digest(bound), recheckAfter: now + runsConfig.limits.review_recheck_ms, evidence, writes: stage === "ordinary" ? [request] : [],
         ...(stage === "ordinary" ? {} : { reviewed }),
-        ...(!skip && eligible > 1 && !once ? { skip_digest: passing } : {}),
+        ...(canSkip ? { skip_digest: passing } : {}),
       };
       assert.deepEqual(run.confirmation, expected, JSON.stringify({ stage, count, once, skip, withheld }));
       assert.equal(run.status, runsConfig.codes.statuses.needs_confirmation);

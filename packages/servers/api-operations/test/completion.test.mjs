@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations, setDotted } from "./support/generate.mjs";
+import { identifiedSlot, requiredInput } from "./support/driver.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const success = (status) => status >= 200 && status <= 299;
@@ -12,9 +13,7 @@ const settledAtOnce = liveOperations.flatMap((id) => variantsOf(id).filter((vari
 
 async function prepared(api, id) {
   const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-  const input = {};
-  for (const slot of form.slots ?? []) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
-  return { id, input };
+  return { id, input: requiredInput(form, identifiedSlot) };
 }
 
 const send = (api, made) => operationHandlers.operation_call(api, { ...made, wait_for_completion: false }, signal);

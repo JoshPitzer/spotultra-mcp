@@ -422,7 +422,6 @@ test("a handle's producer is called on the resources its consumer names, so the 
 
 test("a lookup or set list takes no optional input from an answer, so nothing can narrow what is read", async () => {
   await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), refusedAs("g1/body:items/query_parameters:type", "no input in this plan has this ref"));
-  await assert.rejects(plan(goal(["fabric/3"]), { ...moveAnswers, "g1/body:items/query_parameters:type": { value: "Report" } }), refusedAs("g1/body:items/query_parameters:type", "no input in this plan has this ref"));
 });
 
 test("same_as joins only inputs read from the same list, and only those are offered", async () => {
@@ -555,36 +554,32 @@ test("several conditions inside one array, at any depth, and an array of single 
 
 const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
 
-function connectionSet(where) {
-  return plan(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-}
-
 function tests(result) {
   return input(result, "g1/path_parameters:connectionId").binding.where.map((condition) => [condition.member, condition.compare, condition.tests, condition.or_absent, condition.applied]);
 }
 
 test("a date condition takes an absolute bound and carries it in the binding", async () => {
-  const result = await connectionSet({ [lastUsed]: { before: "2026-01-01" } });
+  const result = await typedConnections({ [lastUsed]: { before: "2026-01-01" } });
   assert.equal(result.runnable, true);
   assert.deepEqual(tests(result), [["response:value[].connectionRecency.lastCredentialUsedDateTime", "date", [{ operator: "before", operand: "2026-01-01" }], undefined, "after-reading"]]);
-  const moment = await connectionSet({ [lastUsed]: { after: "2026-01-01T06:00:00+02:00" } });
+  const moment = await typedConnections({ [lastUsed]: { after: "2026-01-01T06:00:00+02:00" } });
   assert.deepEqual(tests(moment)[0][2], [{ operator: "after", operand: "2026-01-01T06:00:00+02:00" }]);
 });
 
 test("a range, absent and or_absent are accepted, and a number condition takes below and above", async () => {
-  const range = await connectionSet({ [lastUsed]: { after: "2023-12-31", before: "2025-01-01" } });
+  const range = await typedConnections({ [lastUsed]: { after: "2023-12-31", before: "2025-01-01" } });
   assert.deepEqual(tests(range)[0][2], [{ operator: "after", operand: "2023-12-31" }, { operator: "before", operand: "2025-01-01" }]);
-  const never = await connectionSet({ [lastUsed]: { absent: true } });
+  const never = await typedConnections({ [lastUsed]: { absent: true } });
   assert.deepEqual(tests(never)[0].slice(2, 4), [[{ operator: "absent", operand: true }], undefined]);
-  const either = await connectionSet({ [lastUsed]: { before: "2026-01-01", or_absent: true } });
+  const either = await typedConnections({ [lastUsed]: { before: "2026-01-01", or_absent: true } });
   assert.deepEqual(tests(either)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
-  const numbers = await connectionSet({ usageCount: { above: 2, below: 10 } });
+  const numbers = await typedConnections({ usageCount: { above: 2, below: 10 } });
   assert.deepEqual(tests(numbers), [["response:value[].usageCount", "number", [{ operator: "above", operand: 2 }, { operator: "below", operand: 10 }], undefined, "after-reading"]]);
   assert.notEqual(either.plan_sha256, never.plan_sha256);
 });
 
 test("a date or number condition refuses a bare value, a foreign operator, two bounds on one side and an unreadable bound", async () => {
-  const refused = async (where, pattern) => assert.rejects(connectionSet(where), (error) => error.code === "answers_refused" && pattern.test(error.message) && refusalFacts(error).member === Object.keys(where)[0]);
+  const refused = async (where, pattern) => assert.rejects(typedConnections(where), (error) => error.code === "answers_refused" && pattern.test(error.message) && refusalFacts(error).member === Object.keys(where)[0]);
   await refused({ [lastUsed]: "2026-01-01" }, /before, after, absent/u);
   await refused({ [lastUsed]: { below: 3 } }, /takes only: before, after, absent/u);
   await refused({ [lastUsed]: { contains: "2026" } }, /takes only/u);

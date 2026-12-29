@@ -126,6 +126,16 @@ function childCorpus({ operation = "power-bi/183", coverage = true, newest = fal
   return corpus;
 }
 
+function pagedChildCorpus(operation, page_size) {
+  const corpus = childCorpus({ operation, paging: { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size } });
+  const form = corpus.form;
+  corpus.form = async (id) => {
+    const value = await form(id);
+    return id === operation ? { ...value, slot_keys: new Set([...value.slot_keys, "query:$top", "query:$skip"]) } : value;
+  };
+  return corpus;
+}
+
 const parents = rows(["first", "second"]);
 const failures = (count, itemId = "item") => Array.from({ length: count }, (_, index) => ({ status: "Failed", itemId, sequence: index, startTime: "2026-11-01T00:00:00Z" }));
 
@@ -245,13 +255,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const { createRunDisk } = await import("../dist/src/runs/index.js");
     const root = await mkdtemp(join(tmpdir(), "planner-filters-"));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const paging = { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size: 2 };
-    const corpus = childCorpus({ operation, paging });
-    const form = corpus.form;
-    corpus.form = async (id) => {
-      const value = await form(id);
-      return id === operation ? { ...value, slot_keys: new Set([...value.slot_keys, "query:$top", "query:$skip"]) } : value;
-    };
+    const corpus = pagedChildCorpus(operation, 2);
     const history = [
       { status: "Failed", itemId: "A", startTime: "2026-11-01T00:00:00Z" },
       { status: "Failed", itemId: "B", startTime: "2026-11-02T00:00:00Z" },
@@ -426,12 +430,7 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const { createRunDisk } = await import("../dist/src/runs/index.js");
     const root = await mkdtemp(join(tmpdir(), "planner-filter-midpage-"));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const corpus = childCorpus({ operation, paging: { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size: 2 } });
-    const form = corpus.form;
-    corpus.form = async (id) => {
-      const entry = await form(id);
-      return id === operation ? { ...entry, slot_keys: new Set([...entry.slot_keys, "query:$top", "query:$skip"]) } : entry;
-    };
+    const corpus = pagedChildCorpus(operation, 2);
     const history = [...failures(1, "A"), ...failures(1, "B"), ...failures(1, "a")];
     const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: parents.slice(0, 1) }), [operation]: (values) => completed({ value: history.slice(values["query:$skip"], values["query:$skip"] + values["query:$top"]) }) }));
     const send = invoker.send;

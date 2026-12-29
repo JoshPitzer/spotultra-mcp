@@ -318,7 +318,8 @@ test("the plan refuses a credential value composition would refuse, without repe
   assert.equal(calls.length, 0);
 });
 
-const corpusInstruction = (id, member) => readCorpusJson("power-bi", id, "operation-contract", "operation-contract-value-directory.json").members.find((record) => record.member === member).instruction;
+const directory = (id) => readCorpusJson("power-bi", id, "operation-contract", "operation-contract-value-directory.json").members;
+const corpusInstruction = (id, member) => directory(id).find((record) => record.member === member).instruction;
 
 test("a credential input carries the corpus's own instruction on the form, in describe and in the plan question", async (t) => {
   const { runtime } = await setup(t);
@@ -388,7 +389,6 @@ test("a value that cannot be a binding name is refused as such, a binding name t
 
 test("the inputs beside a credential input carry the corpus's instruction on the form and in the plan; inputs elsewhere do not", async (t) => {
   const { runtime } = await setup(t);
-  const directory = (id) => readCorpusJson("power-bi", id, "operation-contract", "operation-contract-value-directory.json").members;
   for (const id of ["127", "124"]) {
     const described = expandedForm((await operationHandlers.operation_describe(runtime, { id: `power-bi/${id}` }, signal)).form);
     for (const slot of described.slots) {
@@ -401,13 +401,13 @@ test("the inputs beside a credential input carry the corpus's instruction on the
   const plan = await planOf(runtime, { goal: { operations: ["power-bi/127"] }, answers: {} });
   const reply = await planWith(runtime);
   const flag = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useEndUserOAuth2Credentials");
-  assert.equal(flag.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useEndUserOAuth2Credentials").instruction);
+  assert.equal(flag.instruction, corpusInstruction("127", "body:credentialDetails.useEndUserOAuth2Credentials"));
   assert.equal(formOf(reply, flag.ref).instruction, flag.instruction);
   const caller = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useCallerAADIdentity");
-  assert.equal(caller.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useCallerAADIdentity").instruction);
+  assert.equal(caller.instruction, corpusInstruction("127", "body:credentialDetails.useCallerAADIdentity"));
   assert.equal(formOf(reply, caller.ref).instruction, caller.instruction);
   const required = questionOf(reply, "g1/body:credentialDetails.privacyLevel");
-  assert.equal(required.form.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.privacyLevel").instruction);
+  assert.equal(required.form.instruction, corpusInstruction("127", "body:credentialDetails.privacyLevel"));
   const other = await operationHandlers.operation_describe(runtime, { id: "power-bi/126" }, signal);
   assert.equal(expandedForm(other.form).slots.some((slot) => slot.instruction !== undefined), false);
 });

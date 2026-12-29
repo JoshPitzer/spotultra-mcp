@@ -9,6 +9,16 @@ import { settledRun } from "./support/runs.mjs";
 const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 const textCondition = (list) => list.conditions.find((entry) => entry.compare === "value" && entry.basis === undefined && !/[.[]/u.test(shortMember(list.records, entry.member)));
 
+function* childConditions(api, { operation, list }) {
+  for (const condition of list.conditions) {
+    if (condition.compare !== "child_list") continue;
+    const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
+    const inner = child === undefined ? undefined : textCondition(child);
+    const consumer = consumersOf(operation, list.records).find((candidate) => api.catalog.entry(candidate.operation).effect === "write");
+    if (inner !== undefined && consumer !== undefined) yield { condition, child, consumer, member: shortMember(child.records, inner.member) };
+  }
+}
+
 function servedBy(id) {
   const { method, host, path } = contractOf(id);
   return routeFor(method, `https://${host}${path.replace(/\{[^}]+\}/gu, guid(1))}`)?.id;
@@ -93,13 +103,8 @@ test("a condition on a child list whose member no child record returns says so, 
   const tried = [];
   for (const { operation, list } of allLists()) {
     if (proven >= 25) break;
-    for (const condition of list.conditions) {
-      if (condition.compare !== "child_list") continue;
-      const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
-      const inner = child === undefined ? undefined : textCondition(child);
-      const consumer = consumersOf(operation, list.records).find((candidate) => api.catalog.entry(candidate.operation).effect === "write");
-      if (inner === undefined || consumer === undefined || plainKey(child.records).includes(".")) continue;
-      const member = shortMember(child.records, inner.member);
+    for (const { condition, child, consumer, member } of childConditions(api, { operation, list })) {
+      if (plainKey(child.records).includes(".")) continue;
       const ref = `g1/${consumer.member}`;
       let done = 0;
       for (const where of [{ [condition.child.operation]: { where: { [member]: "Wanted" } } }, { [condition.child.operation]: { none: { [member]: "Wanted" } } }]) {
@@ -125,13 +130,7 @@ test("a child list the service refuses for one parent stops the run naming that 
   let proven = 0;
   for (const { operation, list } of allLists()) {
     if (proven >= 25) break;
-    for (const condition of list.conditions) {
-      if (condition.compare !== "child_list") continue;
-      const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
-      const inner = child === undefined ? undefined : textCondition(child);
-      const consumer = consumersOf(operation, list.records).find((candidate) => api.catalog.entry(candidate.operation).effect === "write");
-      if (inner === undefined || consumer === undefined) continue;
-      const member = shortMember(child.records, inner.member);
+    for (const { condition, consumer, member } of childConditions(api, { operation, list })) {
       Object.assign(state, { operation: undefined, refuse: undefined });
       let made;
       try { made = await answered(api, [consumer.operation], { preset: { [`g1/${consumer.member}`]: { set: { where: { [condition.child.operation]: { where: { [member]: "Wanted" } } } } } } }); } catch { continue; }

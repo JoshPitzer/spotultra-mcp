@@ -3,14 +3,10 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { enumOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
-import { inputEntries, questionOf, valuesOf } from "./support/plan-groups.mjs";
-import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { inputEntries, plannedReply, questionOf, valuesOf } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime();
-const plan = async (id, answers) => {
-  const internal = await buildPlan(api.planning, parsePlanRequest({ goal: { operations: [id] }, answers }));
-  return { internal, reply: planView(internal) };
-};
+const plan = (id, answers) => plannedReply(api, { goal: { operations: [id] }, answers });
 const drop = (text) => text.slice(0, 2) + text.slice(3);
 const inScope = (choices, choice) => {
   const answers = {};

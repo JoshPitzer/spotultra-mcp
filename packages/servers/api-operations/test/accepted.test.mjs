@@ -21,6 +21,13 @@ async function send(api, id, input, wait) {
   return operationHandlers.operation_call(api, { id, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 
+function acceptedWrites(api) {
+  return api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
+    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
+    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
+  });
+}
+
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
   const answers = [{ requestid: "eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { "x-request-id": "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
@@ -83,10 +90,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
 
 test("the accepted note names a read on the same path for the writes that have one, and for no other", async (t) => {
   const api = await corpusRuntime(t, async () => json(undefined, 404));
-  const accepted = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
-    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
-    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
-  });
+  const accepted = acceptedWrites(api);
   assert.ok(accepted.length >= 6, String(accepted.length));
   const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   const named = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) !== undefined);
@@ -100,10 +104,7 @@ test("the accepted note names a read on the same path for the writes that have o
 
 test("an accepted write with no read on its own path names the read of the record it acts on, one step up its path, and a write that has a read on its own path does not", async (t) => {
   const api = await corpusRuntime(t, async () => json(undefined, 404));
-  const accepted = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
-    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
-    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
-  });
+  const accepted = acceptedWrites(api);
   const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   const acting = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) === undefined);
   assert.ok(acting.length >= 2, String(acting.length));

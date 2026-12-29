@@ -281,12 +281,12 @@ async function wireServer(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const local = `http://127.0.0.1:${server.address().port}`;
   const forward = async (url, init) => networkFetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
-  return { received, forward };
+  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  return { received, runtime };
 }
 
 test("item 1: the bytes written to the wire match the length declared with them, for both encodings", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const cases = [
     ["power-bi/127", update(marker), (body) => JSON.parse(JSON.parse(body).credentialDetails.credentials).credentialData[0].value],
     ["power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), (body) => JSON.parse(body).paginatedReportConfiguration.identities[0].identityBlob.value],
@@ -315,8 +315,7 @@ test("item 1: the bytes written to the wire match the length declared with them,
 });
 
 test("item 1: a planned run fills each kind of declared field at send, after a confirmation that shows only the redaction", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const runs = [
     [{ operations: ["power-bi/207"] }, {
       "g1/path_parameters:groupId": { id: workspace },
@@ -497,8 +496,7 @@ test("item 6: a plan refuses the placeholder text in an ordinary field, a field 
 });
 
 test("item 6: a plan that would otherwise run is refused when an ordinary field holds the placeholder text, and a run sends nothing", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const P = sqlToken.placeholder;
   const goal = { operations: ["power-bi/207"] };
   const answers = (locale) => ({

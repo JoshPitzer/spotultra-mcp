@@ -6,7 +6,8 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
 import { contractOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun, tableRows } from "./support/runs.mjs";
+import { settledRun } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
 const fits = JSON.parse(readFileSync(new URL("../config/planning/formats.json", import.meta.url), "utf8")).fits;
@@ -88,7 +89,7 @@ test("a value handed from a list into an input of another format is converted wh
     const read = contractOf(pair.id).method === "GET";
     assert.equal(pending.status, read ? "completed" : "needs_confirmation", `${pair.id}: ${JSON.stringify(pending.error)}`);
     assert.ok(pending.notes.some((note) => /a date and time.*takes a date.*"2026-03-04" is sent/u.test(note)), `${pair.id}: ${JSON.stringify(pending.notes)}`);
-    if (!read) assert.ok(tableRows(pending.confirmation.converted, "ref").some((entry) => entry.ref === ref && entry.read === "2026-03-04T00:00:00Z" && entry.sent === "2026-03-04"), `${pair.id}: ${JSON.stringify(pending.confirmation.converted)}`);
+    if (!read) assert.ok(rowsOf(pending.confirmation.converted, "ref").some((entry) => entry.ref === ref && entry.read === "2026-03-04T00:00:00Z" && entry.sent === "2026-03-04"), `${pair.id}: ${JSON.stringify(pending.confirmation.converted)}`);
     const done = read ? pending : await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
     const sent = calls.filter((call) => call.id === pair.id);
     assert.ok(sent.length > 0 && sent.every((call) => decodeURIComponent(call.path).includes("2026-03-04") && !decodeURIComponent(call.path).includes("T00")), `${pair.id}: ${done.status} ${sent.map((call) => call.path).join(" ")}`);

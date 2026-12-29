@@ -1,27 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
-import { fakeService } from "./support/service.mjs";
+import { planned } from "./support/driver.mjs";
+import { guid } from "./support/generate.mjs";
+import { singleParentLists } from "./support/list-reads.mjs";
+import { fakeService, pathPattern } from "./support/service.mjs";
 import { itemRows, settledRun } from "./support/runs.mjs";
 
 const parents = [guid(1), guid(2)];
-const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 
 function repeatable() {
-  const found = [];
-  for (const id of liveOperations) {
-    const source = valueSourceOf(id);
-    const list = (source.lists ?? []).length === 1 ? source.lists[0] : undefined;
-    const contract = contractOf(id);
-    if (contract.method !== "GET" || list === undefined || plainKey(list.records).includes(".")) continue;
-    const over = source.members.filter((member) => member.kind === "identity" && member.required && member.member.startsWith("path_parameters:"));
-    if (over.length !== 1) continue;
-    const route = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{/u.test(piece) ? "[^/]+" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
-    found.push({ id, route, parent: `g1/${over[0].member}` });
-  }
-  return found;
+  return singleParentLists().map(({ id, contract, parent }) => ({ id, route: pathPattern(contract.path), parent: `g1/${parent.member}` }));
 }
 
 function service(state) {
@@ -34,13 +23,6 @@ function service(state) {
     }
     return generated(url, init);
   };
-}
-
-async function planned(api, entry, answer) {
-  try {
-    const made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: answer } });
-    return made.refusal !== undefined || !made.plan.runnable ? undefined : made;
-  } catch { return undefined; }
 }
 
 test("a read over a set carries on past a parent the service reports as not found and reads the rest, while any other refusal stops it at that parent, for every list that is read under a parent", async (t) => {

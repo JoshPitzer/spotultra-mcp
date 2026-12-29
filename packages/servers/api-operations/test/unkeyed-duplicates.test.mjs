@@ -5,7 +5,7 @@ import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, settledRunner } from "./support/runs.mjs";
+import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows, settledRunner } from "./support/runs.mjs";
 import { signal } from "./support/fixtures.mjs";
 import { interleave } from "@spotultra/server-core";
 

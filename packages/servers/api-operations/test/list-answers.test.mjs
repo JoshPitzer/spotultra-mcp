@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { requiredInput, sampledSlot } from "./support/driver.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
 async function call(api, id, given = {}) {
   const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-  const input = { ...given };
-  for (const slot of form.slots) if (slot.required && !slot.server_owned && input[slot.key] === undefined) input[slot.key] = sample(slot.descriptor, slot.name);
+  const input = { ...given, ...requiredInput(form, sampledSlot, (slot) => given[slot.key] === undefined) };
   return operationHandlers.operation_call(api, { id, input }, signal);
 }
 

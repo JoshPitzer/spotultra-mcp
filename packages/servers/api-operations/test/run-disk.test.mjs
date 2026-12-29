@@ -10,7 +10,7 @@ import { createRunDisk, createRunStore } from "../dist/src/runs/index.js";
 import { expiresAt } from "../dist/src/runs/lifetime.js";
 import { removeExpired } from "../dist/src/runs/retention.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
+import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows, running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));

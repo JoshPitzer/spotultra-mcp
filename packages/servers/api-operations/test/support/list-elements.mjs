@@ -14,6 +14,14 @@ function place(element, path, value, lengthOf, above = "") {
   for (const entry of valueAt(element, inner)) place(entry, path.slice(cut + 3), value, lengthOf, `${above}${inner}[].`);
 }
 
+export function encodedPlace(form, member) {
+  const [list, leaf] = member.member.slice("body:".length).split("[].");
+  const sibling = member.encoded.when.member.split("[].")[1];
+  const top = list.split(".")[0];
+  const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
+  return { list, leaf, sibling, slot, outside: ({ name }) => name !== top && !name.startsWith(`${top}.`) };
+}
+
 export function listParts(id, form, list, chosen = {}) {
   const address = list.ref.slice("g1/".length);
   const rules = elementRules(id, address);

@@ -7,9 +7,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
-import { valueAt as at } from "./support/list-elements.mjs";
+import { answered, requiredInput, sampledSlot } from "./support/driver.mjs";
+import { contractOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
+import { encodedPlace, valueAt as at } from "./support/list-elements.mjs";
 import { fakeService } from "./support/service.mjs";
 import { executionConfig, storageConfig } from "@spotultra/server-core";
 import { settledRun, writeRows } from "./support/runs.mjs";
@@ -62,9 +62,7 @@ async function wholeBodyOperations(api) {
 }
 
 function given(form) {
-  const input = {};
-  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = sample(slot.descriptor, slot.name);
-  return input;
+  return requiredInput(form, sampledSlot, (slot) => slot.location !== "body");
 }
 
 function referenceFor(slot, file) {
@@ -217,12 +215,8 @@ test("a file for an input the corpus says a sibling encodes is streamed into the
     const member = valueSourceOf(id).members.find((entry) => entry.encoded !== undefined && entry.member.split("[].").length === 2);
     if (member === undefined) continue;
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const [list, leaf] = member.member.slice("body:".length).split("[].");
-    const sibling = member.encoded.when.member.split("[].")[1];
-    const top = list.split(".")[0];
-    const input = {};
-    for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.name !== top && !slot.name.startsWith(`${top}.`)) input[slot.key] = sample(slot.descriptor, slot.name);
-    const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
+    const { list, leaf, sibling, slot, outside } = encodedPlace(form, member);
+    const input = requiredInput(form, sampledSlot, outside);
     const call = (file) => operationHandlers.operation_call(api, { id, input, from_file: { [slot.key]: [{ path: "part.bin", [sibling]: member.encoded.when.values[0], [leaf]: { file } }] } }, signal);
     const probed = sent.length;
     await call("part-3.bin");

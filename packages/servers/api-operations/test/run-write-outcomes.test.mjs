@@ -6,7 +6,8 @@ import { runsConfig } from "../dist/src/runs/config.js";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
+import { candidateRows, defaultedRows, itemRows, runQuestions, targetRows, writeRows, running } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { signal, setup, continuePaused, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
 import { deleteHandlers, namedHandlers } from "./support/run-scenario-builders.mjs";
 import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure, byType } from "./fixtures/run-scenarios.mjs";
@@ -402,7 +403,7 @@ test("a run of several goal steps on one item lists every step's target and outc
   assert.equal(done.status, "completed");
   assert.deepEqual(deletedReports(invoker), ["r-1", "r-2"]);
   assert.equal(done.result, undefined);
-  assert.deepEqual(tableRows(done.steps, "step"), [
+  assert.deepEqual(rowsOf(done.steps, "step"), [
     { step: "g1", operation: "power-bi/12", target_name: "Sales", target_id: "r-1", http_status: 200, outcome: "completed" },
     { step: "g2", operation: "power-bi/12", target_name: "Costs", target_id: "r-2", http_status: 200, outcome: "completed" },
   ]);
@@ -413,7 +414,7 @@ test("a failed step among several goal steps shows in the steps table and keeps 
   const pending = await start(twoDeletes, twoDeleteAnswers);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "failed");
-  assert.deepEqual(tableRows(done.steps, "step").map((row) => [row.step, row.target_name, row.http_status, row.outcome]), [["g1", "Sales", 200, "completed"], ["g2", "Costs", 403, "failed"]]);
+  assert.deepEqual(rowsOf(done.steps, "step").map((row) => [row.step, row.target_name, row.http_status, row.outcome]), [["g1", "Sales", 200, "completed"], ["g2", "Costs", 403, "failed"]]);
   assert.equal(done.outcome.errors[0].step, "g2");
   assert.equal(done.outcome.errors[0].error.error_code, "InsufficientPrivileges");
 });

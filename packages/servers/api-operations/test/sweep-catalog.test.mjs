@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
+import { expandedChunks } from "./support/catalog.mjs";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { liveOperations } from "./support/generate.mjs";
 import { planOf, rowsOf } from "./support/plan-groups.mjs";
@@ -11,7 +12,6 @@ import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
-const limits = JSON.parse(readFileSync(new URL("../config/planning/limits.json", import.meta.url), "utf8"));
 const api = await sharedRuntime();
 const requestFor = (id) => ({ goal: { operations: [id] }, answers: {} });
 
@@ -35,9 +35,7 @@ function childRows(list) {
 
 async function expandedRows(request, key, members) {
   const rows = new Map();
-  for (let start = 0; start < members.length; start += limits.max_expand) {
-    const chunk = members.slice(start, start + limits.max_expand);
-    const view = await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) });
+  for await (const { chunk, view } of expandedChunks(api, request, key, members)) {
     for (const row of childRows(view.lists[key])) if (chunk.includes(row.member) && row.expanded !== undefined) rows.set(row.member, { ...row, rows: conditionRows(row.expanded, view), children: childRows(row.expanded) });
   }
   return rows;

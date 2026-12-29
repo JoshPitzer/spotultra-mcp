@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { settledRun, tableRows, writeRows } from "./support/runs.mjs";
+import { settledRun, writeRows } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { treePaths } from "./support/field-tree.mjs";
 import { refusalFacts } from "./support/refusals.mjs";
 
@@ -61,7 +62,7 @@ test("one run creates items that need each other's IDs in inputs of several kind
   const shown = writeRows(stops[0]);
   assert.deepEqual(shown.map((row) => new URL(row.url).pathname), ["/v1/workspaces", "/v1/workspaces/{g1.id}/folders", "/v1/workspaces/{g1.id}/notebooks", "/v1/workspaces/{g1.id}/variableLibraries"].map((path) => encodeURI(path)));
   assert.deepEqual([shown[2].body.folderId, shown[2].body.description], ["{g2.id}", "{g2.displayName}"]);
-  assert.deepEqual(tableRows(stops.at(-1).confirmation.filled_by_earlier_steps).filter((row) => row.ref.includes("body:")).map((row) => [row.ref, row.text, row.value, row.returned_by]).sort(byRef), [
+  assert.deepEqual(rowsOf(stops.at(-1).confirmation.filled_by_earlier_steps).filter((row) => row.ref.includes("body:")).map((row) => [row.ref, row.text, row.value, row.returned_by]).sort(byRef), [
     ["g3/body:description", null, "{g2.displayName}", "g2"], ["g3/body:folderId", null, "{g2.id}", "g2"],
     ["g3/body:definition.parts[].payload", "<WORKSPACE>", "{g1.id}", "g1"], ["g3/body:definition.parts[].payload", "<FOLDER>", "{g2.id}", "g2"],
     ["g4/body:definition.parts[].payload", "<WORKSPACE>", "{g1.id}", "g1"],
@@ -107,7 +108,7 @@ test("a value read back from what the run creates is covered by the one confirma
   const pending = await run({ goal: warehouseGoal, answers: warehouseAnswers(path) });
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
   assert.deepEqual(writeRows(pending).map((row) => row.operation), ["fabric/107", "fabric/658", "fabric/646"]);
-  const filled = tableRows(pending.confirmation.filled_by_earlier_steps).map((row) => [row.ref, row.value]);
+  const filled = rowsOf(pending.confirmation.filled_by_earlier_steps).map((row) => [row.ref, row.value]);
   for (const expected of [["g3/path_parameters:workspaceId", "{g1.id}"], ["g3/path_parameters:warehouseId", "{g2.id}"], ["g4/body:definition.parts[].payload", "{g3.properties.connectionString}"]]) assert.ok(filled.some((row) => isDeepStrictEqual(row, expected)), JSON.stringify(filled));
   assert.deepEqual(calls, []);
   const done = await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -233,7 +234,7 @@ test("an optional input is filled by an earlier step only when it is answered, a
   const request = { goal: { operations: ["fabric/107", "fabric/304", "fabric/304", "fabric/509"] }, answers: { ...home, "g2/body:displayName": value("One"), "g3/body:displayName": value("Two"), "g4/body:displayName": value("Reader") } };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify(plan));
-  const offered = (ref) => plan.forms[tableRows(plan.optional).find((row) => row.ref === ref).form].returned;
+  const offered = (ref) => plan.forms[rowsOf(plan.optional).find((row) => row.ref === ref).form].returned;
   assert.deepEqual(offered("g4/body:folderId"), [returned("g2"), returned("g3")]);
   assert.deepEqual(offered("g3/body:parentFolderId"), [returned("g2")]);
   assert.equal((await confirmed(run, request)).done.status, "completed");
@@ -261,7 +262,7 @@ test("files and inline objects stand in one list: each reaches the request as it
   const request = { ...twoCreates, answers: { ...names, "g2/body:definition.parts": { each: parts } } };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify(plan));
-  assert.deepEqual(tableRows(plan.read_as).filter((row) => row.ref.endsWith("payload")).map((row) => [row.value, row.word]), [["JSON", ["settings.json"]]]);
+  assert.deepEqual(rowsOf(plan.read_as).filter((row) => row.ref.endsWith("payload")).map((row) => [row.value, row.word]), [["JSON", ["settings.json"]]]);
   const { done } = await confirmed(run, request);
   assert.equal(done.status, "completed", JSON.stringify(done));
   const written = sent.at(-1).body.definition.parts;

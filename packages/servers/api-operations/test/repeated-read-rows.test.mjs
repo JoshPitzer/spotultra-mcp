@@ -3,7 +3,8 @@ import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, guid, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { itemRows, settledRun, tableRows } from "./support/runs.mjs";
+import { itemRows, settledRun } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import limits from "../config/runs/limits.json" with { type: "json" };
 
 const child = "fabric/410";
@@ -48,5 +49,5 @@ test("a read where more parents returned records than the reply lists rows for c
   assert.match(run.result.rest, new RegExp(`First ${limits.max_names} of ${count} records.*"offset":${limits.max_names}`, "u"));
   const rest = await settledRun(api, { run_id: run.run_id, read: { step: "g1", offset: limits.max_names } }, signal);
   assert.deepEqual([rest.total, rest.records.length, rest.records[0].parent.id], [count, count - limits.max_names, ids[limits.max_names]]);
-  assert.ok(tableRows(run.items, "id").every((item) => item.records.length === 1));
+  assert.ok(rowsOf(run.items, "id").every((item) => item.records.length === 1));
 });

@@ -1,25 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
+import { contractOf, guid, valueSourceOf } from "./support/generate.mjs";
+import { singleParentLists } from "./support/list-reads.mjs";
 import { fakeService } from "./support/service.mjs";
 import { itemRows, settledRun } from "./support/runs.mjs";
 
 const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 
 function repeatable() {
-  const found = [];
-  for (const id of liveOperations) {
-    const source = valueSourceOf(id);
-    const list = (source.lists ?? []).length === 1 ? source.lists[0] : undefined;
-    const contract = contractOf(id);
-    if (contract.method !== "GET" || list === undefined || plainKey(list.records).includes(".")) continue;
-    const over = source.members.filter((member) => member.kind === "identity" && member.required && member.member.startsWith("path_parameters:"));
-    if (over.length !== 1) continue;
-    const parent = (valueSourceOf(over[0].source.operation).lists ?? []).find((entry) => entry.records === over[0].source.records);
-    found.push({ id, ref: `g1/${over[0].member}`, parentPath: contractOf(over[0].source.operation).path, parentKey: plainKey(over[0].source.records), keyed: parent !== undefined });
-  }
-  return found.filter((entry) => entry.keyed && !entry.parentKey.includes(".") && !entry.parentPath.includes("{"));
+  return singleParentLists().map(({ id, parent: { member, source } }) => {
+    const parent = (valueSourceOf(source.operation).lists ?? []).find((entry) => entry.records === source.records);
+    return { id, ref: `g1/${member}`, parentPath: contractOf(source.operation).path, parentKey: plainKey(source.records), keyed: parent !== undefined };
+  }).filter((entry) => entry.keyed && !entry.parentKey.includes(".") && !entry.parentPath.includes("{"));
 }
 
 function service(state) {

@@ -10,9 +10,10 @@ import { runsConfig } from "../dist/src/runs/config.js";
 import { answered } from "./support/driver.mjs";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun, tableRows, targetRows, writeRows } from "./support/runs.mjs";
+import { settledRun, targetRows, writeRows } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 
-const entriesOf = (value) => Array.isArray(value) ? value : tableRows(value, "id");
+const entriesOf = (value) => Array.isArray(value) ? value : rowsOf(value, "id");
 import { context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
 test("run status and paged reads use the same configured item and unfinished collection names", async (t) => {

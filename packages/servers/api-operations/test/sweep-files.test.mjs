@@ -7,7 +7,8 @@ import { executionConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, corpusSweep, signal } from "./support/corpus.mjs";
 import { liveOperations, sample, sampleFor, setDotted, valueSourceOf } from "./support/generate.mjs";
-import { valueAt as at } from "./support/list-elements.mjs";
+import { requiredInput } from "./support/driver.mjs";
+import { encodedPlace, valueAt as at } from "./support/list-elements.mjs";
 import { fakeService } from "./support/service.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
@@ -53,13 +54,9 @@ test("every input the corpus says a sibling encodes takes a file's bytes as base
   const ungenerated = [];
   for (const { id, member } of encoded) {
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const [list, leaf] = member.member.slice("body:".length).split("[].");
-    const sibling = member.encoded.when.member.split("[].")[1];
+    const { list, leaf, sibling, slot, outside } = encodedPlace(form, member);
     assert.ok(leaf !== undefined && sibling !== undefined, `${id}: ${member.member}`);
-    const top = list.split(".")[0];
-    const input = {};
-    for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.name !== top && !slot.name.startsWith(`${top}.`)) input[slot.key] = sampleFor(id, slot);
-    const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
+    const input = requiredInput(form, (other) => sampleFor(id, other), outside);
     assert.notEqual(slot, undefined, `${id}: no slot for ${list}`);
     const { reply: marked, sent: written } = await call(id, input, { [slot.key]: [element(leaf, sibling, member.encoded.when.values[0], { file: "part.bin" })] });
     const elsewhere = (marked.violations ?? []).length > 0 && marked.violations.every((violation) => violation.key !== slot.key);

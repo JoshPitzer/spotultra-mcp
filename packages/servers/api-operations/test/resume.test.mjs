@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample, setDotted, trackingOperation } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations, setDotted, trackingOperation } from "./support/generate.mjs";
+import { identifiedSlot, requiredInput } from "./support/driver.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
 import { executionConfig } from "@spotultra/server-core";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -134,8 +135,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
   for (const id of reconciled) {
     const read = readOf(id);
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     if (read === undefined) { skipped.push(id); continue; }
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
@@ -184,8 +184,7 @@ test("a write followed by a read that ends failed reports the code and message t
     const read = readOf(id);
     if (read === undefined || !read.completion.failed_values?.length || !JSON.stringify(readContractOf(read)).includes("failureReason")) continue;
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
     const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
@@ -215,8 +214,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     const read = readOf(id);
     if (read === undefined) continue;
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     const entry = api.catalog.entry(id);
     const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
     if (!("composed" in attempt)) continue;
