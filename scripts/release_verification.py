@@ -1,6 +1,5 @@
 import hashlib
 import json
-import tomllib
 
 
 def verify_artifact(item, version, artifacts):
@@ -12,24 +11,10 @@ def verify_artifact(item, version, artifacts):
     return path
 
 
-def component_metadata(component, root):
-    if component == "mcp":
-        package = json.loads((root / "packages/spotultra-mcp/package.json").read_text())
-        version = package["version"]
-        repository = "spotultra-mcp"
-        paths = ["packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"]
-        expected = {f"spotultra-mcp-{version}.tgz"}
-    else:
-        version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
-        repository = "spotultra-cli"
-        paths = [
-            "src",
-            "setup.py",
-            "pyproject.toml",
-            "README.md",
-            "LICENSE",
-            "NOTICE",
-            "release-corpus.json",
-        ]
-        expected = {f"spotultra-{version}-py3-none-any.whl", f"spotultra-{version}.tar.gz"}
+def component_metadata(root):
+    package = json.loads((root / "packages/spotultra-mcp/package.json").read_text())
+    version = package["version"]
+    repository = "spotultra-mcp"
+    paths = ["packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"]
+    expected = {f"spotultra-mcp-{version}.tgz"}
     return version, repository, paths, expected

@@ -138,7 +138,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern provenance.intoto.jsonl --pattern '*.tgz'
       - name: Verify reviewed source and artifact hashes
-        run: python scripts/verify-reviewed-release.py --component mcp --artifacts reviewed --publish-dir dist --tag "$RELEASE_TAG"
+        run: python scripts/verify-reviewed-release.py --artifacts reviewed --publish-dir dist --tag "$RELEASE_TAG"
       - name: Require signed build provenance for the exact release commit
         env:
           GH_TOKEN: ${{ github.token }}

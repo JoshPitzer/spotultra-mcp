@@ -4,9 +4,6 @@ inputs:
   working-directory:
     description: Repository checkout directory relative to the workspace.
     default: '.'
-  install-linux-dependencies:
-    description: Install native credential-store build dependencies on Linux.
-    default: 'true'
 runs:
   using: composite
   steps:
@@ -15,7 +12,7 @@ runs:
         node-version: '26'
         package-manager-cache: false
     - name: Linux credential-store build dependencies
-      if: runner.os == 'Linux' && inputs.install-linux-dependencies == 'true'
+      if: runner.os == 'Linux'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
