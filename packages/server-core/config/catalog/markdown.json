@@ -9,7 +9,8 @@
   },
   "keys": {
     "capability": "capability",
-    "path": "path"
+    "path": "path",
+    "note": "note"
   },
   "summary_section": {
     "source": "^## What it does[ \\t]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))",

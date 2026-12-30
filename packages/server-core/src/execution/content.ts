@@ -9,7 +9,7 @@ const codes = executionConfig.codes;
 const files = executionConfig.files;
 const written = files.written;
 const textEncoding = shared.text.encoding as BufferEncoding;
-const base64 = files.base64.encoding as BufferEncoding;
+const base64 = shared.text.base64 as BufferEncoding;
 const empty = new Uint8Array();
 
 export interface WrittenPiece {
@@ -128,6 +128,12 @@ export function fillingWriter(as: string, fill: Readonly<Record<string, string>>
     },
     absent: () => marks.filter((entry) => !seen.has(entry.text)).map((entry) => entry.text),
   };
+}
+
+export function chosenWriter(as: string, fill: Readonly<Record<string, string>> | undefined): { readonly writing: ContentWriter; readonly filling?: FillingWriter } {
+  if (fill === undefined) return { writing: contentWriter(as) };
+  const filling = fillingWriter(as, fill);
+  return { writing: filling, filling };
 }
 
 export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {

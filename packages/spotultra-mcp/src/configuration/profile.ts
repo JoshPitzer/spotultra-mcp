@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { ValidateFunction } from "ajv";
-import { GatewayError, isObject } from "@spotultra/gateway-core";
+import { isObject, refusal } from "@spotultra/gateway-core";
 import { optionalProfile, readJson, writePrivateJson } from "./json.js";
 import { resourcePath } from "./resources.js";
 import { validated, validator } from "./schema.js";
@@ -8,10 +8,6 @@ import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, TenantChange, UserProfile } from "./types.js";
 
 const { errors, files: fileSettings } = configurationConfig;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export async function readProfile(path: string, maxBytes: number, validate: ValidateFunction): Promise<UserProfile> {
   return validated<UserProfile>(validate, await optionalProfile(path, maxBytes));

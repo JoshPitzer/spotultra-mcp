@@ -1,19 +1,19 @@
 import { runRequestMembers } from "../protocol/runs.js";
-import { answerModes, planRequestMembers, bindings, lookupListRef, requestAnswers, parsePlanRequest, sourceKey, statedAnswers } from "../planning/execution-contract.js";
+import { answerModes, bindings, lookupListRef, parsePlanRequest, planRequestMembers, planView, replyMembers, requestAnswers, sourceKey, statedAnswers, type Question } from "../planning/execution-contract.js";
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
-import { choiceItem, choiceScope, inputOf, listedIn, lookupStepFor, planStep, poolMembers } from "./run-facts.js";
-import { ApiOperationsError, KEYS, interleave, isAnyOfLookup, isLoaded, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
+import { choiceItem, choiceScope, inputOf, listedIn, lookupStepFor, planStep, poolMembers, repetition } from "./run-facts.js";
+import { ApiOperationsError, KEYS, catalogConfig, interleave, isAnyOfLookup, isLoaded, isObject, refuse, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import type { Confirmation, RunState } from "./types.js";
+import type { Confirmation, ReturnedNothing, RunState } from "./types.js";
 import { chosenIn } from "./tokens.js";
 import { Execution } from "./execution.js";
+import { asksReturned, chosenToken } from "./returned-records.js";
 import type { createRunFactory } from "./run-creation.js";
 import type { createRunPersistence } from "./persistence.js";
 
-const { codes, errors, limits, texts } = runsConfig;
+const { codes, errors, limits, members, texts } = runsConfig;
 const statuses = codes.statuses;
 const tokenKinds = codes.token_kinds;
 const requestNames = planRequestMembers;
@@ -21,6 +21,7 @@ const toolArguments = runRequestMembers;
 const modeNames = toolArguments.modes;
 const runModes: readonly string[] = [requestNames.answers, ...Object.values(modeNames)];
 const running = limits.running_status;
+const effects = catalogConfig.effects;
 
 type ExistingRunWork = Pick<ReturnType<typeof createRunFactory>, "plan"> & Pick<ReturnType<typeof createRunPersistence>, "held" | "persist"> & {
   readonly now: () => number;
@@ -81,6 +82,32 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     return true;
   }
 
+  function namedChoice(run: RunState, answers: JsonObject): { readonly question: Question; readonly token: string } | undefined {
+    const [question] = run.questions;
+    if (run.status !== statuses.needs_answer || question === undefined || !asksReturned(question)) return undefined;
+    const token = chosenToken(question, parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers);
+    return token === undefined ? undefined : { question, token };
+  }
+
+  function waitingFor(run: RunState, answers: JsonObject): { readonly producer: string; readonly steps: readonly string[]; readonly rematches: boolean } | undefined {
+    if (!run.sent || run.stop?.reason !== codes.stop_reasons.returned_nothing) return undefined;
+    const { step, inputs, lists, steps } = run.stop.facts as unknown as ReturnedNothing;
+    const refs = Object.keys(answers);
+    const producer = planStep(run, step);
+    if (producer === undefined || producer.repeat !== undefined && producer.effect === effects.read || !refs.every((ref) => inputs.includes(ref) || lists.includes(ref))) return undefined;
+    return { producer: step, steps, rematches: refs.some((ref) => lists.includes(ref)) };
+  }
+
+  async function working<T>(run: RunState, work: () => Promise<T>): Promise<T> {
+    new RunLifecycle(run).busy(true);
+    try { return await work(); }
+    finally { new RunLifecycle(run).busy(false); }
+  }
+
+  function planned(run: RunState, answers: Readonly<Record<string, unknown>>): ReturnType<ExistingRunWork["plan"]> {
+    return working(run, () => plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: answers as JsonObject }));
+  }
+
   return async function existingRunRequest(request: JsonObject, runId: string, owner: string, context: InvocationContext, signal: AbortSignal, pin: (id: string) => void): Promise<JsonObject> {
     pin(runId);
     let run = await held(runId, owner, context);
@@ -104,7 +131,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       signal.throwIfAborted();
       if (confirmed !== undefined && refresh.withdrawn) refuse(errors.confirm_mismatch);
       if (checking && run.confirmation && run.confirmation.evidence !== refresh.original.evidence) {
-        return { ...view(run), review_changed: texts.approval_changed };
+        return { ...view(run), [members.sections.review_changed]: texts.approval_changed };
       }
       if (checking && (confirmed === undefined || !run.confirmation)) return waiting ? settle(run, signal) : view(run);
     }
@@ -115,11 +142,10 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
         const choices = question?.facts?.candidates;
         if (question !== undefined && Array.isArray(choices) && choices.length < Number(question.facts?.candidate_count)) {
           if (run.busy) refuse(errors.run_busy);
-          new RunLifecycle(run).busy(true);
-          try {
+          await working(run, async () => {
             new RunLifecycle(run).questions([await new Execution(deps, run, context, signal, now, sleep).expandChoices(question)]);
             await persist(run);
-          } finally { new RunLifecycle(run).busy(false); }
+          });
         }
       }
       return statusView(run, read);
@@ -138,19 +164,30 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     const answers = request[requestNames.answers];
     if (answers !== undefined) {
       if (!isObject(answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
-      if (run.sent || run.questions.some((question) => typeof question.facts?.request_item === "number")) {
-        new RunLifecycle(run).busy(true);
-        try {
-          if (!await choose(run, answers, context, signal)) {
-            await persist(run);
-            return statusView(run);
-          }
-        } finally { new RunLifecycle(run).busy(false); }
+      const named = namedChoice(run, answers);
+      if (named !== undefined) {
+        await working(run, () => new Execution(deps, run, context, signal, now, sleep).decide(named.question, named.token));
+        new RunLifecycle(run).resetReview();
         return carry(run, context, signal);
       }
-      const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...listPins(run, answers), ...answers };
-      new RunLifecycle(run).busy(true);
-      const computed = await plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: merged as JsonObject }).finally(() => { new RunLifecycle(run).busy(false); });
+      const given = waitingFor(run, answers);
+      if (given !== undefined) {
+        const computed = await planned(run, { ...requestAnswers(run.request.answers), ...answers });
+        if (!computed.plan.runnable) throw new ApiOperationsError(errors.not_runnable.code, errors.not_runnable.message, { [replyMembers.reply]: planView(computed.plan) });
+        if (repetition(computed.plan) !== repetition(run.plan)) refuse(errors.repeats_after_writes);
+        new RunLifecycle(run).valuesGiven(computed, given.producer, given.steps, (composed) => deps.invoker.release(composed));
+        if (given.rematches) new Execution(deps, run, context, signal, now, sleep).matchAgain();
+        return carry(run, context, signal);
+      }
+      if (run.sent || run.questions.some((question) => typeof question.facts?.request_item === "number")) {
+        const chosen = await working(run, async () => {
+          if (await choose(run, answers, context, signal)) return true;
+          await persist(run);
+          return false;
+        });
+        return chosen ? carry(run, context, signal) : statusView(run);
+      }
+      const computed = await planned(run, { ...requestAnswers(run.request.answers), ...listPins(run, answers), ...answers });
       new RunLifecycle(run).replan(computed, (composed) => deps.invoker.release(composed), now);
       if (!computed.plan.runnable) {
         new RunLifecycle(run).status(statuses.needs_answer);
@@ -176,6 +213,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       return carry(run, context, signal);
     }
     if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
+    if (run.stop?.reason === codes.stop_reasons.returned_nothing) new Execution(deps, run, context, signal, now, sleep).readAgain();
     return carry(run, context, signal);
   };
 }

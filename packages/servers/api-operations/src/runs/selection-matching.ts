@@ -1,12 +1,12 @@
-import { canonicalJson, KEYS, catalogConfig, compareModes, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionLeaves, conditionMembers, readable, type PlanStep, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
+import { canonicalJson, KEYS, compareModes, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { bindings, conditionLeaves, conditionMembers, readable, takesPresent, type PlanStep, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
 import type { SelectionMatchingCapability, RunSelectionState, RunItemView } from "./state.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunSelectionLookup } from "./selection-lookup.js";
 import type { ListRead, Excluded } from "./types.js";
 import type { NestedContext, Matching } from "./selection-relations.js";
-import { executionInput, executionGoals, executionAccepted } from "./execution-facts.js";
-import { recordOrigin, planStep } from "./run-facts.js";
+import { executionInput, executionAccepted, executionRequirements } from "./execution-facts.js";
+import { recordOrigin, planStep, readOnly } from "./run-facts.js";
 import { lookupCandidates, selectionTruth, recordName, suppliedMember, memberValues } from "./match.js";
 import { chosen, RunTokens } from "./tokens.js";
 import { RunStop } from "./run-errors.js";
@@ -16,7 +16,6 @@ import { unmatchedConditions } from "./selection-evidence.js";
 import { undecidedExplanation, unmatchedConditionExplanation, unreadableValuesExplanation } from "./selection-explanation.js";
 
 const stops = runsConfig.codes.stop_reasons;
-const effects = catalogConfig.effects;
 
 interface MatchingTraversals {
   readonly childMatches: (source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext) => Promise<{ kept: unknown[]; undecided: unknown[] }>;
@@ -24,7 +23,7 @@ interface MatchingTraversals {
 }
 
 export class RunSelectionMatching {
-  constructor(private readonly run: SelectionMatchingCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: RunTokens, private readonly traversals: MatchingTraversals) {}
+  constructor(private readonly run: SelectionMatchingCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: Pick<RunTokens, "token">, private readonly traversals: MatchingTraversals) {}
 
   async recordMatcher(step: PlanStep, source: IdentitySource, item?: RunItemView) {
     const served = step.serves === undefined ? undefined : executionInput(this.run, step.serves);
@@ -85,7 +84,7 @@ export class RunSelectionMatching {
     const unresolved = [...truths].filter(([, truth]) => truth === undefined).map(([record]) => recordName(record, source));
     undecided.push(...unresolved);
     records = records.filter((record) => truths.get(record) === true);
-    if (unresolved.length && executionGoals(this.run).some((goal) => goal.effect === effects.write)) throw new RunStop(stops.child_list_unreadable, undecidedExplanation(undecided.length), undefined, undefined, { undecided });
+    if (unresolved.length && !readOnly(this.run)) throw new RunStop(stops.child_list_unreadable, undecidedExplanation(undecided.length), undefined, undefined, { undecided });
     this.unreadable(read.records, source[KEYS.records], stated);
     for (const condition of leaves) {
       this.run.childMatches?.delete(keyOf(condition));
@@ -95,7 +94,7 @@ export class RunSelectionMatching {
     const selectedBy = where.map((condition) => condition.member);
     const excluded: Excluded[] = [];
     const rules = member?.[KEYS.records];
-    for (const [taken, requirement] of [...(rules?.[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules?.[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
+    for (const [taken, requirement] of executionRequirements(rules)) {
       const keep = records.filter((record) => executionAccepted(record, source[KEYS.records], requirement, taken));
       const kept = new Set(keep);
       const dropped = records.filter((record) => !kept.has(record));
@@ -116,7 +115,7 @@ export class RunSelectionMatching {
   unreadable(records: readonly unknown[], address: string, where: readonly SetCondition[]): void {
     const checked = new Set<string>();
     for (const condition of conditionLeaves(where)) {
-      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number || condition.tests?.some((test) => test.operator === "present")) continue;
+      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number || takesPresent(condition)) continue;
       for (const path of conditionMembers(condition)) {
         const key = canonicalJson([condition.compare, path]);
         if (checked.has(key)) continue;

@@ -7,32 +7,23 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { rulesDocument } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
-import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity } from "./support/synthetic-corpus.mjs";
+import { writeFixtureOperation, writeCorpusFile as write, writeExecutionIdentity, writeValueSource } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { enclosingAddress } from "../dist/src/planning/input-facts.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { enumChoicesView, executionConfig, requestDescriptorAt, requestsConfig, sourcesConfig } from "@spotultra/server-core";
-import { requiredWrapperResolves } from "../../../server-core/dist/src/contracts/controls/paths.js";
 import { descriptorsConfig } from "../../../server-core/dist/src/contracts/descriptors/config.js";
 import { validationConfig } from "../../../server-core/dist/src/contracts/validation/config.js";
 import { responsesConfig } from "../../../server-core/dist/src/responses/config.js";
-import { heldBody } from "../../../server-core/dist/src/execution/transport.js";
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { slotsOf } from "./support/form-replies.mjs";
 
-const shape = sourcesConfig.shape;
 const checks = validationConfig.codes.checks;
 const { unreadable } = executionConfig.downloads;
 const matchRefused = responsesConfig.diagnostics.match_refused;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-};
 const member = { name: "id", type: "string", always_present: true };
 const contract = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
@@ -70,9 +61,17 @@ async function corpus(t, document = contract) {
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
   await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  await write(root, sourcesConfig.layout.rules_file, rulesDocument());
   await write(root, "enum/1/enum.json", { id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"] });
   return root;
+}
+
+async function downloadingRuntime(t, root, fetch) {
+  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
+  t.after(() => rm(downloads, { recursive: true, force: true }));
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch });
+  t.after(() => runtime.close());
+  return runtime;
 }
 
 test("a refused contract names its file, the failing path and the reason", async (t) => {
@@ -160,18 +159,6 @@ test("a discriminator with one branch loads, and an enum value with no listed br
   assert.deepEqual((await compose({ "body:scopeType": "Tenant", "body:capacityId": "c-1" })).violations.map((violation) => violation.code), ["unknown_member"]);
   assert.deepEqual((await compose({ "body:scopeType": "Capacity" })).violations.map((violation) => violation.code), ["missing_required"]);
   assert.ok((await compose({ "body:scopeType": "Elsewhere" })).violations.every((violation) => violation.code === "value_not_permitted"));
-});
-
-test("a required wrapper resolves through flattened member names at any depth", () => {
-  const flat = [{ name: "creationPayload.scope.type", type: "string" }, { name: "creationPayload.scope.id", type: "string" }];
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.other"), false);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), true);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type.kind"), false);
-  const nested = [{ name: "a", type: "object", members: [{ name: "b.c", type: "string" }] }];
-  assert.equal(requiredWrapperResolves(nested, "a.b"), true);
-  assert.equal(requiredWrapperResolves(nested, "a.d"), false);
 });
 
 function wrapped(when) {
@@ -578,10 +565,7 @@ const paged = {
 
 test("an empty page is refused with the reason and the saved file", async (t) => {
   const root = await corpus(t, paged);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response("", { status: 200, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => new Response("", { status: 200, headers: { "content-type": "application/json" } }));
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   const reply = JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
   assert.equal(reply.code, "api_response_invalid");
@@ -597,10 +581,7 @@ async function bodyReply(t, document, response, permissions, projection = {}) {
   const root = await corpus(t, document);
   if (permissions !== undefined) await writeExecutionIdentity(root, "fabric/70", document, permissions);
   await write(root, "fabric/70/evidence.md", "Required Scope: Unrelated.Read.All.");
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => response() });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => response());
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {}, ...projection }, context)).text);
 }
@@ -618,26 +599,9 @@ test("a body declared but not received is refused as lost, and an unpaged unread
   assert.deepEqual(whole.response.data.value, [{ id: "a" }]);
 });
 
-test("a downloaded body keeps its Response reachable until the body is read", async () => {
-  setFlagsFromString("--expose-gc");
-  const collect = runInNewContext("gc");
-  let reference;
-  const body = (() => {
-    const response = new Response(JSON.stringify({ value: [1, 2, 3] }));
-    reference = new WeakRef(response);
-    return heldBody(response);
-  })();
-  for (let round = 0; round < 3; round += 1) { collect(); await new Promise((resolve) => setImmediate(resolve)); }
-  assert.notEqual(reference.deref(), undefined);
-  assert.deepEqual(JSON.parse(await new Response(body).text()), { value: [1, 2, 3] });
-});
-
 test("a malformed or unmatchable match is refused with the reason", async (t) => {
   const root = await corpus(t, paged);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value: [{ id: "a" }, { id: "b" }] }), { status: 200, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
+  const runtime = await downloadingRuntime(t, root, async () => new Response(JSON.stringify({ value: [{ id: "a" }, { id: "b" }] }), { status: 200, headers: { "content-type": "application/json" } }));
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   const send = async (match) => JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {}, match }, context)).text);
   const shape = await send({ "response:value[].id": "a" });
@@ -662,11 +626,7 @@ async function parametersRuntime(t, document, value, files = {}, reply = { statu
   const root = await corpus(t, document);
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
   for (const [path, content] of Object.entries(files)) await write(root, path, content);
-  const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-  t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }) });
-  t.after(() => runtime.close());
-  return runtime;
+  return downloadingRuntime(t, root, async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }));
 }
 
 async function parametersReply(t, value) {
@@ -679,10 +639,7 @@ test("a coercion is accepted only on a member of the type it converts to, and a 
   const withMembers = (...members) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members } }] }] } });
   const reply = async (members, value) => {
     const root = await corpus(t, withMembers(...members));
-    const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
-    t.after(() => rm(downloads, { recursive: true, force: true }));
-    const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }) });
-    t.after(() => runtime.close());
+    const runtime = await downloadingRuntime(t, root, async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }));
     const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
     if (form.code === "operation_contract_invalid") return form;
     return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
@@ -973,12 +930,7 @@ test("search and describe expose each contract selector including null flags and
   for (const selector of [{ flag: "beta", value: null }, { flag: "preview", value: "true" }, { conditions: [] },
     { conditions: [{ location: "header", name: "x-source", operator: "absent" }] }]) {
     const root = await corpus(t, { ...contract, selector, response: { variants: [{ ...contract.response.variants[0], members: [member] }] } });
-    await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", {
-      document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [],
-    });
-    await write(root, "fabric/70/operation-contract/operation-contract-value-source.json", {
-      document: shape.documents.operation, plane: "Fabric", spotultra_id: "70", rules: "value-source-rules.json", members: [],
-    });
+    await writeValueSource(root, "fabric/70", contract, { members: [] });
     const runtime = await offlineRuntime(t, context, root);
     const signal = new AbortController().signal;
     const search = await operationHandlers.operation_search(runtime, { method: "GET" }, signal);

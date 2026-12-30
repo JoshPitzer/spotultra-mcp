@@ -3,20 +3,15 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { mock } from "node:test";
-import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createMcpHandler, Server } from "@modelcontextprotocol/server";
-import * as authenticationModule from "@spotultra/authentication";
 import { queryServer } from "@spotultra/server-query";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
+import { fixedAuthentication, microsoftHandler } from "./support/microsoft-fixture.mjs";
 
 const bounded = { timeout: 60000 };
-const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
-const identity = { tenant_id: "00000000-0000-4000-8000-0000000000aa", account_id: "tester" };
 const statement = { language: "sql", workspace: "22222222-2222-4222-8222-222222222222", resource: "33333333-3333-4333-8333-333333333333", query: "SELECT Region FROM dbo.Sales" };
 
-mock.module("@spotultra/authentication", { namedExports: { ...authenticationModule, createAuthentication: () => ({
-  status: async () => ({}), context: async () => identity, acquire: async () => "test-token", granted: async () => undefined, optional: async () => ({}),
-}) } });
+mock.module("@spotultra/authentication", { namedExports: fixedAuthentication });
 const { loadConfiguration } = await import("../dist/configuration/load.js");
 const { createApplication } = await import("../dist/composition/application.js");
 const { createGatewayServer } = await import("../dist/server/create-server.js");
@@ -27,15 +22,13 @@ async function connected(t, { profile = {}, call = () => assert.fail("nothing sh
   t.after(() => cleanup.disposeAsync());
   cleanup.defer(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "profile.json"), JSON.stringify(profile));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpus });
+  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json"), corpus_root: corpusRoot });
   await mkdir(join(configuration.data_home, configuration.settings.data.downloads_directory), { recursive: true });
   const sent = [];
-  const handler = createMcpHandler(() => {
-    const server = new Server({ name: "microsoft-fixture", version: "0.0.0" }, { capabilities: { tools: {} } });
-    server.setRequestHandler("tools/list", () => ({ tools: [{ name: "execute_query", description: "SQL", inputSchema: { type: "object", properties: { workspaceId: { type: "string" }, itemId: { type: "string" }, query: { type: "string" } }, additionalProperties: false } }] }));
-    server.setRequestHandler("tools/call", (request) => { sent.push(request.params); return call(request.params); });
-    return server;
-  }, { keepAliveMs: 0 });
+  const handler = microsoftHandler(
+    [{ name: "execute_query", description: "SQL", inputSchema: { type: "object", properties: { workspaceId: { type: "string" }, itemId: { type: "string" }, query: { type: "string" } }, additionalProperties: false } }],
+    (params) => { sent.push(params); return call(params); },
+  );
   cleanup.defer(() => handler.close());
   const network = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (request, init) => {

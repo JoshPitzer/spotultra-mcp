@@ -5,7 +5,7 @@ import { pattern } from "../../shared/pattern.js";
 import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
-import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { isJsonScalar, isPlainJsonArray, isPlainJsonObject, isPositiveInteger, optionalPositiveInteger, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 
 const OCTET_STREAM = shared.http.media_types.octet_stream;
 const BASE64 = shared.text.base64;
@@ -15,17 +15,37 @@ const { credential_modes: MODES, sensitivity: SENSITIVITY, sql_token_encodings: 
 
 export function requireBoundedByteCap(obj: object, key: string, ceiling: number): number {
   const { present, value } = readOwnDataValue(obj, key);
-  if (!present || typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > ceiling) {
+  if (!present || !isPositiveInteger(value) || value > ceiling) {
     fail();
   }
   return value;
 }
 
+export function readSortedUniqueStrings(
+  context: ContractValidationContext,
+  obj: object,
+  key: string,
+  maximum: number,
+  admits: (value: unknown) => boolean,
+): readonly string[] {
+  const found = readOwnDataValue(obj, key);
+  if (!found.present || !isPlainJsonArray(found.value, context.limits.maxArrayLength) || found.value.length > maximum) {
+    fail();
+  }
+  const values: string[] = [];
+  for (const entry of found.value as readonly unknown[]) {
+    if (!admits(entry)) {fail();}
+    values.push(entry as string);
+  }
+  for (let index = 1; index < values.length; index += 1) {
+    if ((values[index - 1] as string) >= (values[index] as string)) {fail();}
+  }
+  return Object.freeze(values);
+}
+
 function statedByteCount(obj: object, key: string): { readonly maxDecodedBytes?: number } {
-  const { present, value } = readOwnDataValue(obj, key);
-  if (!present) return {};
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) fail();
-  return { maxDecodedBytes: value };
+  const maxDecodedBytes = optionalPositiveInteger(obj, key);
+  return maxDecodedBytes === undefined ? {} : { maxDecodedBytes };
 }
 
 export function loadInlineBinary(
@@ -74,22 +94,11 @@ export function loadInlineMultipartFile(
   if (!policyRaw.present || !isPlainJsonObject(policyRaw.value)) {fail();}
   requireClosedKeys(policyRaw.value, CLOSED_KEYS.filename_policy);
   const readNames = (key: string, suffix: boolean): readonly string[] => {
-    const found = readOwnDataValue(policyRaw.value as object, key);
-    if (!found.present || !isPlainJsonArray(found.value, context.limits.maxArrayLength) || found.value.length === 0) {fail();}
-    const names: string[] = [];
-    for (const entry of found.value) {
-      if (
-        typeof entry !== "string" || entry.length === 0 || entry.length > context.limits.maxPrivateFilenameLength ||
-        !SAFE_FILENAME.test(entry) || (suffix ? !entry.startsWith(suffixPrefix) : entry.startsWith(suffixPrefix))
-      ) {
-        fail();
-      }
-      names.push(entry);
-    }
-    for (let index = 1; index < names.length; index += 1) {
-      if ((names[index - 1] as string) >= (names[index] as string)) {fail();}
-    }
-    return Object.freeze(names);
+    const names = readSortedUniqueStrings(context, policyRaw.value as object, key, context.limits.maxArrayLength, (entry) =>
+      typeof entry === "string" && entry.length > 0 && entry.length <= context.limits.maxPrivateFilenameLength &&
+      SAFE_FILENAME.test(entry) && entry.startsWith(suffixPrefix) === suffix);
+    if (names.length === 0) {fail();}
+    return names;
   };
   return Object.freeze({
     partName: PART_NAME as "file",
@@ -121,7 +130,7 @@ function sets(context: ContractValidationContext, raw: object): readonly SqlToke
     const member = requireString(entry, KEYS.member);
     const found = readOwnDataValue(entry, KEYS.value);
     const scalar = found.value;
-    if (!member || !found.present || !(scalar === null || typeof scalar === "string" || typeof scalar === "boolean" || typeof scalar === "number" && Number.isFinite(scalar))) fail();
+    if (!member || !found.present || !isJsonScalar(scalar)) fail();
     return Object.freeze({ member, value: scalar as JsonScalar });
   });
   if (new Set(loaded.map((entry) => entry.member)).size !== loaded.length) fail();

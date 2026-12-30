@@ -2,12 +2,12 @@ import { errorFields, executionConfig, shared, valueAt, type InvocationContext, 
 import { languagesConfig } from "../languages/config.js";
 import { fill } from "../languages/fill.js";
 import { routeFor } from "../languages/route.js";
-import type { Language, Lookup, OperationRoute } from "../languages/types.js";
+import type { Language, Lookup, OperationRoute, Route } from "../languages/types.js";
 import type { ResultStore, SavedResult } from "../results/store.js";
 import { errors, queryError, refuse, ResultUnread, ServiceFailure, StatementRejected } from "../shared/errors.js";
 import { readTables } from "../tables/read.js";
 import { callOperation, type OperationDependencies } from "./operation.js";
-import { effectOf, failureError, outcomes, reasonOf, repeatError, retryChoice, shownDetails, type Failure } from "./outcome.js";
+import { failureError, outcomes, reasonOf, repeatError, retryChoice, shownDetails, type Failure } from "./outcome.js";
 import { callTool, type ToolDependencies } from "./tool.js";
 import type { Answer } from "./types.js";
 
@@ -50,23 +50,22 @@ function serviceFailure({ body }: ServiceFailure, { corpus }: OperationDependenc
   return { outcome: outcomes.answered, text, details: shownDetails(fields) };
 }
 
-function unread(dependencies: OperationDependencies, error: unknown, effect: string, beside?: JsonObject): Error {
-  if (error instanceof ServiceFailure) return failureError(serviceFailure(error, dependencies), effect, beside);
-  if (error instanceof StatementRejected) return failureError({ outcome: outcomes.answered, text: error.message, details: {} }, effect, beside);
+function unread(dependencies: OperationDependencies, error: unknown, route: Route, beside?: JsonObject): Error {
+  if (error instanceof ServiceFailure) return failureError(serviceFailure(error, dependencies), route, beside);
+  if (error instanceof StatementRejected) return failureError({ outcome: outcomes.answered, text: error.message, details: {} }, route, beside);
   return queryError(errors.result_unread, [reasonOf(error)], {}, beside);
 }
 
-async function answered(dependencies: OperationDependencies, { operation }: OperationRoute, input: JsonObject, approval: string | undefined, context: InvocationContext, signal: AbortSignal): Promise<Answer> {
-  const { effect } = operation;
+async function answered(dependencies: OperationDependencies, route: OperationRoute, input: JsonObject, approval: string | undefined, context: InvocationContext, signal: AbortSignal): Promise<Answer> {
   let reply;
-  try { reply = await callOperation(dependencies, { operation, input, approval, context, signal }); }
-  catch (error) { throw error instanceof ResultUnread ? unread(dependencies, error, effect) : failureError({ outcome: outcomes.refused, text: reasonOf(error), details: {} }, effect); }
+  try { reply = await callOperation(dependencies, { operation: route.operation, input, approval, context, signal }); }
+  catch (error) { throw error instanceof ResultUnread ? unread(dependencies, error, route) : failureError({ outcome: outcomes.refused, text: reasonOf(error), details: {} }, route); }
   if ("body" in reply) return { content: reply.body, beside: {} };
-  throw repeatError(reply.code, reply.document) ?? failureError(reply.failure, effect, retryChoice(reply.document));
+  throw repeatError(reply.code, reply.document) ?? failureError(reply.failure, route, retryChoice(reply.document));
 }
 
 export async function runStatement(dependencies: RunDependencies, request: RunRequest, context: InvocationContext, signal: AbortSignal): Promise<RunResult> {
-  const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language);
+  const language = dependencies.languages.get(request.language) ?? refuse(errors.language_unknown, request.language, [...dependencies.languages.keys()].join(languagesConfig.list_separator));
   const { query, retry_confirmation: approval } = request;
   const given = Object.fromEntries(Object.entries(request).filter(([name]) => languagesConfig.given.includes(name)));
   const found = language.lookup === undefined ? {} : await lookedUp(dependencies, language.lookup, given, context, signal);
@@ -77,5 +76,5 @@ export async function runStatement(dependencies: RunDependencies, request: RunRe
     : await answered(dependencies, route, input, approval, context, signal);
   try {
     return { saved: await dependencies.results.save(request.language, readTables(content, route.result, route.row_limit), context, signal), beside };
-  } catch (error) { throw unread(dependencies, error, effectOf(route), beside); }
+  } catch (error) { throw unread(dependencies, error, route, beside); }
 }

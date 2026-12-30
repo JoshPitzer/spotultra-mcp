@@ -1,8 +1,8 @@
-import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DataState } from "../configuration/data.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
+import { isDirectory } from "./directory.js";
 
 const states = dataConfig.status.states;
 
@@ -27,7 +27,7 @@ export async function dataLocationState(configuration: ApplicationConfiguration)
   const root = configuration.data_home;
   const source = dataSourceLabel(configuration);
   if (root === undefined || source === undefined) return { state: (configuration.data_location_invalid ? states.record_invalid : states.not_set_up) as DataState, recorded_in };
-  const present = await stat(root).then((status) => status.isDirectory(), () => false);
+  const present = await isDirectory(root);
   if (!present) return { state: (configuration.data_source === "record" ? states.missing : states.not_created) as DataState, data_root: root, source, recorded_in };
   return { state: states.ready as DataState, data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), files: join(root, configuration.settings.data.files_directory), source, recorded_in };
 }

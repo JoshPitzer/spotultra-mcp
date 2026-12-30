@@ -1,6 +1,6 @@
 Plans REST operations for `operation_run`. Planning sends nothing and keeps nothing between calls.
 
-The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values`, `written_lists` and `runnable`, and the forms `match`, `value`, `branch`, `from_record`, `set`, `returned`, `each` and `file`. Read them with `spotultra_search`:
+The server's instructions state the call order, the ref format, the reply's `questions`, `optional`, `forms`, `values`, `record_sources`, `written_lists` and `runnable`, and the forms `match`, `value`, `branch`, `from_record`, `set`, `returned`, `each` and `file`. Read them with `spotultra_search`:
 `{"mode":"servers","server_id":"spotultra/api-operations"}`
 This page adds only what they leave out.
 
@@ -27,13 +27,13 @@ Only when present:
 |---|---|
 | `if_omitted`, keyed by ref | What the service does when that optional ref is left out: applies `value`, takes the value of the `from` ref, or `effect`. Leave the ref out when that meets the request; answer it otherwise. For an optional ref not listed, the plan has no verified statement of what happens when it is left out. |
 | `refused`, keyed by ref | Values the service refuses for that ref, each with what to do instead. |
-| `by_job` `{ref: {jobType: form}}` | For these job types give run parameters there, in that form, never in the list `parameters`. |
+| `by_job` `{ref: {jobType: form}}` | For these job types give the parameters of a run or a schedule there, in that form, never in the list `parameters`. |
 | `at_most_one` `[[refs]]` | Answer refs under at most one of each list. |
 | `read_as` rows `[ref, value, word]` | A value read from the person's word, a file's path or content given as an object (`JSON`, by path, or by list for several): tell the person when it is not plainly what they said. |
 | `unchecked` rows `[ref, value, lists]` | A value naming an existing thing, used unchecked. With `lists`, the person named the record: answer `match`. Otherwise confirm the value with the person. |
 | `without_content` | These refs are sent without content: tell the person; answer one if their words name the content or a file. |
 | `conditions_read_as` | Tell the person how their conditions were read. |
-| `read_conditions` rows `[ref, list]` | Optional: `{"set":{"where":{...}}}` on that ref keeps only matching records. An operation that returns several lists has one ref for each (`g1/list:<name>`); send `lists: true` to see their conditions. A run then returns only the lists you answer; `{"set":"all"}` asks for one whole. |
+| `read_conditions` rows `[ref, list]` | Optional: `"g1/list":{"set":{"where":{"displayName":"Sales"}}}` keeps only matching records. The ref of a single list is `g1/list`, whatever the list is called; an operation that returns several lists has one for each (`g1/list:<name>`); send `lists: true` to see their conditions. A run then returns only the lists you answer; `{"set":"all"}` asks for one whole. |
 | `blocked` rows `[ref, reason]` | No answer can fill these: the plan cannot run; tell the person why. |
 | `unused_answers` | Answers not used; nothing to do. |
 

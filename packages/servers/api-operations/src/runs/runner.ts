@@ -4,8 +4,8 @@ import { repeatsPerRecord } from "../planning/execution-contract.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
 import { ended } from "./codes.js";
-import { Cancelled, Closing, refuse } from "./run-errors.js";
-import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, ownerKey, type InvocationContext, type JsonObject } from "@spotultra/server-core";
+import { Cancelled, Closing } from "./run-errors.js";
+import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, ownerKey, refuse, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
 import { goalResults, runView, runningView } from "./view.js";
@@ -16,7 +16,8 @@ import { createRunPersistence } from "./persistence.js";
 import { createStartRequestHandler } from "./start-request.js";
 import { createExistingRunHandler } from "./existing-run-request.js";
 
-const { codes, errors, limits, texts } = runsConfig;
+const { codes, errors, limits, members, texts } = runsConfig;
+const sections = members.sections;
 const statuses = codes.statuses;
 const invoked = executionConfig.invoke.statuses;
 const toolArguments = runRequestMembers;
@@ -86,7 +87,7 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
     if (!working.holds(run.id) && run.status !== running) return statusView(run);
     updateRecordProgress(run);
     const shown = runningView(run);
-    return held ? { ...shown, status: running } : { ...shown, status: running, wait_seconds: limits.wait_seconds };
+    return held ? { ...shown, [sections.status]: running } : { ...shown, [sections.status]: running, [sections.wait_seconds]: limits.wait_seconds };
   }
   async function settle(run: RunState, signal: AbortSignal): Promise<JsonObject> {
     const done = working.done(run.id);

@@ -1,5 +1,4 @@
 {
-  "throttled_status": 429,
   "server_error_minimum": 500,
   "timeout_status": 408,
   "active_message": "An identical write is still being dispatched. Check its outcome before requesting another write.",

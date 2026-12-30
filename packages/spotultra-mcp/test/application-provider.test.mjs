@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import * as gatewayCore from "@spotultra/gateway-core";
 import * as authenticationModule from "@spotultra/authentication";
 import * as upstreamMcp from "@spotultra/upstream-mcp";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
+import { configurationWithData } from "./support/configured.mjs";
 
 let upstream;
 let hosted;
@@ -33,10 +32,7 @@ mock.module("../dist/composition/hosted.js", { namedExports: { createHostedServe
 const { createApplication } = await import("../dist/composition/application.js");
 
 async function fixture(t, closeError, authenticationFailure) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-provider-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const config = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json") });
-  await mkdir(config.data_home);
+  const { configuration: config } = await configurationWithData(t, "spotultra-provider-", loadConfiguration);
   state = { authenticationFailure, starts: 0, used: [], forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
   hosted = undefined;
   const application = await createApplication({ ...config, settings: { ...config.settings, direct_host: { ...config.settings.direct_host, servers: [] } } }, async () => config);

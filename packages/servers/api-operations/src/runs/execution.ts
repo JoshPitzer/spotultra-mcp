@@ -1,9 +1,9 @@
 import { RunLifecycle } from "./lifecycle.js";
 import { RunStateOwner } from "./state.js";
-import { choiceItem, stepSourceKey, listedIn, planStep, poolMembers } from "./run-facts.js";
+import { choiceItem, runItems, runsOnce, stepSourceKey, listedIn, planStep, poolMembers, readOnly } from "./run-facts.js";
 import { bindings, type Answer, type Question, type PlanStep } from "../planning/execution-contract.js";
-import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, type InvocationContext, type Sleep } from "@spotultra/server-core";
+import { RunStop, Cancelled } from "./run-errors.js";
+import { KEYS, catalogConfig, refuse, type InvocationContext, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
@@ -18,7 +18,7 @@ import { RunItems } from "./execution-items.js";
 import { RunDispatch } from "./execution-dispatch.js";
 import { RunBatches } from "./execution-batches.js";
 import { RunTransport } from "./execution-transport.js";
-import { executionGoals, executionStagedScopes, executionFileSet } from "./execution-facts.js";
+import { executionStagedScopes, executionFileSet } from "./execution-facts.js";
 import { executionInterrupted } from "./execution-interruption.js";
 import { RunRecovery } from "./execution-recovery.js";
 import type { Restored } from "./recovery-contracts.js";
@@ -38,6 +38,7 @@ export class Execution {
   private readonly batches: RunBatches;
   private readonly recovery: RunRecovery;
   private readonly dispatch: RunDispatch;
+  private readonly lists: RunLists;
   private readonly items: RunItems;
 
   private readonly run: ReturnType<RunStateOwner["execution"]>;
@@ -57,9 +58,10 @@ export class Execution {
     this.review = new RunReview(state.review(), this.lifecycle, now, (ref, item) => this.inputs.anchorRecords(ref, item)?.records ?? []);
     const transport = new RunTransport(deps, state.transport(), this.review, context, signal);
     const lists = new RunLists(deps, state.lists(), signal, this.catalog, transport);
+    this.lists = lists;
     this.selection = new RunSelection(deps, state.selecting(), state.selection, signal, this.catalog, this.inputs, lists, transport, this.tokens);
     const items = new RunItems(deps, state.items(), state.progress, signal, this.catalog, this.inputs, this.selection);
-    this.dispatch = new RunDispatch(deps, state.dispatch(), state.progress, this.lifecycle, context, signal, now, sleep, this.catalog, this.inputs, lists, this.selection, transport, this.tokens, this.review);
+    this.dispatch = new RunDispatch(deps, state.dispatch(), state.progress, this.lifecycle, context, signal, now, sleep, this.catalog, this.inputs, lists, this.selection, transport, this.tokens, this.review, state.selection);
     this.batches = new RunBatches(deps, state.batches(), state.progress, this.lifecycle, signal, items, this.selection, this.dispatch, this.review);
     this.recovery = new RunRecovery(deps, state.recovery(), state.progress, signal, this.selection, items);
     this.items = items;
@@ -76,10 +78,6 @@ export class Execution {
     return this.recovery.result();
   }
 
-  async restoreChoices(question: Question): Promise<Question> {
-    return this.selection.restoreChoices(question);
-  }
-
   async advance(): Promise<void> {
     this.lifecycle.beginAdvance();
     await this.prepare();
@@ -93,7 +91,7 @@ export class Execution {
         return;
       }
       if (this.run.items === undefined) this.progress.setItems(await this.items.buildItems());
-      if (executionGoals(this.run).some((goal) => goal.effect === effects.write) && (this.run.plan.set !== undefined || this.run.items!.some((item) => item.batch !== undefined))) {
+      if (!readOnly(this.run) && (this.run.plan.set !== undefined || this.run.items!.some((item) => item.batch !== undefined))) {
         await this.batches.walkRecords(this.progress.items()!);
       } else await this.batches.walk();
     } catch (thrown) {
@@ -136,6 +134,31 @@ export class Execution {
     await this.tokens.written();
     if (expanded.question === undefined) refuse(runsConfig.errors.read_invalid);
     return { ...question, facts: { ...question.facts, candidates: expanded.question.facts!.candidates! } };
+  }
+
+  async decide(question: Question, token: string): Promise<void> {
+    const goal = planStep(this.run, String(question.facts?.returned_by))!;
+    const item = runsOnce(this.run, goal.key) ? this.run.once : choiceItem(this.run, question);
+    if (item === undefined) refuse(runsConfig.errors.choice_unknown);
+    await this.dispatch.decide(item, goal, question.ref, token);
+  }
+
+  readAgain(): void {
+    this.forgetLacking((step) => { this.lists.forget(step.operation); });
+  }
+
+  matchAgain(): void {
+    this.forgetLacking();
+  }
+
+  private forgetLacking(also?: (step: PlanStep) => void): void {
+    for (const item of runItems(this.run)) {
+      for (const step of this.run.plan.steps) {
+        if (step.effect !== effects.read || !this.dispatch.lacks(item, step)) continue;
+        this.progress.forgetResult(item, step.key);
+        also?.(step);
+      }
+    }
   }
 
   async clarify(step: PlanStep, ref: string, answer: Answer): Promise<string | undefined> {

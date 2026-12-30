@@ -3,10 +3,9 @@ import { open, readdir, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { LocalFile, OperationFileReader } from "../ports/index.js";
 import { shared } from "../shared/config.js";
-import { ApiOperationsError } from "../shared/errors.js";
+import { ApiOperationsError, refuse } from "../shared/errors.js";
 import { interleave } from "../shared/interleave.js";
 import { storageConfig } from "./config.js";
-import { refuse } from "./files.js";
 
 const { errors, local } = storageConfig;
 const resolution = errors.resolution;

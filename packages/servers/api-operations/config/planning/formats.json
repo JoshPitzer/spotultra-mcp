@@ -45,7 +45,7 @@
   },
   "definition_path": {
     "placeholder": {
-      "source": "\\{[^}]+\\}",
+      "source": ".+?",
       "flags": "gu"
     },
     "escaped": {
@@ -53,7 +53,9 @@
       "flags": "gu"
     },
     "escape_with": "\\$&",
-    "name": "[^/]+",
+    "opened": "{",
+    "closed": "}",
+    "name": "([^/]+)",
     "start": "^",
     "end": "$",
     "flags": "u"

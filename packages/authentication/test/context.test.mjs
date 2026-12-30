@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { configuredIdentity } from "../dist/configuration.js";
-import { authenticationInput, deferred, gatewayCode, nextTurn, timeouts } from "./fixtures/authentication.mjs";
+import { authenticationInput, deferred, gatewayCode, holdFirstSelectionRead, nextTurn, timeouts } from "./fixtures/authentication.mjs";
 
 const { selectionKey } = await import("../dist/selection.js");
 let scenario;
@@ -121,16 +121,8 @@ test("context rejects cancellation before reading account metadata", async () =>
 
 test("context cancellation discards a late metadata read without pinning its account", async () => {
   const current = setup();
-  const waiting = deferred();
-  const response = deferred();
+  const { waiting, response } = holdFirstSelectionRead(current);
   const first = structuredClone(current.selection);
-  current.readSelection = async () => {
-    if (current.selectionReads === 1) {
-      waiting.resolve();
-      return response.promise;
-    }
-    return structuredClone(current.selection);
-  };
   const caller = new AbortController();
   const authentication = createAuthentication(current.input);
   const pending = authentication.context(caller.signal);
@@ -161,16 +153,8 @@ test("context metadata reads are deadline bounded and discard late values", asyn
 
 test("a context read cannot resume across completed logout", async () => {
   const current = setup();
-  const waiting = deferred();
-  const response = deferred();
+  const { waiting, response } = holdFirstSelectionRead(current);
   const original = structuredClone(current.selection);
-  current.readSelection = async () => {
-    if (current.selectionReads === 1) {
-      waiting.resolve();
-      return response.promise;
-    }
-    return structuredClone(current.selection);
-  };
   allowLogout(current);
   const authentication = createAuthentication(current.input);
   const pending = authentication.context();

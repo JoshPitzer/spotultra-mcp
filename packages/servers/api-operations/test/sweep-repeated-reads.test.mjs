@@ -1,29 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
-import { fakeService } from "./support/service.mjs";
+import { answered, planned } from "./support/driver.mjs";
+import { guid, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { singleParentLists } from "./support/list-reads.mjs";
+import { fakeService, pathPattern } from "./support/service.mjs";
 import { itemRows, readAs, settledRun } from "./support/runs.mjs";
 
 const wanted = "Wanted Text";
 const parents = [guid(1), guid(2)];
-const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 
 function repeatable() {
-  const found = [];
-  for (const id of liveOperations) {
-    const source = valueSourceOf(id);
-    const list = (source.lists ?? []).length === 1 ? source.lists[0] : undefined;
-    if (contractOf(id).method !== "GET" || list === undefined || plainKey(list.records).includes(".")) continue;
-    const over = source.members.filter((member) => member.kind === "identity" && member.required && member.member.startsWith("path_parameters:"));
+  return singleParentLists().map(({ id, contract, list, key, parent }) => {
     const condition = list.conditions.find((entry) => entry.compare === "value" && entry.basis === undefined && !/[.[]/u.test(shortMember(list.records, entry.member)));
-    if (over.length !== 1) continue;
-    const contract = contractOf(id);
-    const route = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{/u.test(piece) ? "[^/]+" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
-    found.push({ id, list, route, parent: `g1/${over[0].member}`, short: condition === undefined ? undefined : shortMember(list.records, condition.member) });
-  }
-  return found;
+    return { id, key, route: pathPattern(contract.path), parent: `g1/${parent.member}`, short: condition === undefined ? undefined : shortMember(list.records, condition.member) };
+  });
 }
 
 function service(state) {
@@ -34,7 +25,7 @@ function service(state) {
     if (state.entry === undefined || !state.entry.route.test(path)) return reply;
     state.reads.push(path);
     const body = await reply.json();
-    const key = plainKey(state.entry.list.records);
+    const { key } = state.entry;
     const parent = parents.find((candidate) => path.includes(candidate));
     if (state.entry.short !== undefined && Array.isArray(body?.[key])) body[key] = body[key].map((record, index) => ({ ...record, [state.entry.short]: state.matching.includes(parent) && index === 0 ? wanted : `other ${index}` }));
     return json(body, reply.status);
@@ -65,12 +56,12 @@ test("a read with a condition on its own records, repeated over a set, reads eve
     assert.ok(none.notes.some((note) => /^No records of .* satisfy the stated conditions\./u.test(note) && /other 0/u.test(note)), `${entry.id} notes the values the parents hold: ${JSON.stringify(none.notes)}`);
     assert.doesNotMatch(JSON.stringify([none.items, none.notes]), /\bsent\b|not_sent|stopped/iu, `${entry.id}: a read that finds nothing says nothing about sending or stopping`);
     assert.deepEqual([none.counts.records, itemRows(none)], [{ completed: 2 }, []], `${entry.id}: every parent was read, and a parent that returned nothing has no row`);
-    for (const [matching, totals] of [[[parents[1]], [0, 1]], [[parents[0]], [1, 0]], [parents, [1, 1]]]) {
+    for (const matching of [[parents[1]], [parents[0]], parents]) {
       const found = await run(matching);
       assert.deepEqual([found.status, found.error, state.reads.length], ["completed", undefined, 2], `${entry.id} ${matching.length} matching: ${JSON.stringify(found.error)}`);
       const items = itemRows(found);
       assert.deepEqual(items.map((item) => [item.id, item.total, item.records_read]), matching.map((parent) => [parent, 1, 2]), entry.id);
-      assert.deepEqual([found.counts.records, totals.length], [{ completed: 2 }, 2], entry.id);
+      assert.deepEqual(found.counts.records, { completed: 2 }, entry.id);
       assert.ok(items.every((item) => item.records.every((record) => record[entry.short] === wanted)), entry.id);
       assert.deepEqual([found.result.total, found.result.read_for], [matching.length, 2], entry.id);
       assert.equal(readAs(found).length, 1, entry.id);
@@ -90,10 +81,8 @@ test("a read repeated over a set returns each parent's records and total, the to
   let proven = 0;
   for (const entry of repeatable()) {
     state.entry = { ...entry, short: undefined };
-    let made;
-    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: everyParent } }); }
-    catch { continue; }
-    if (made.refusal !== undefined || !made.plan.runnable) continue;
+    const made = await planned(api, entry, everyParent);
+    if (made === undefined) continue;
     state.reads = [];
     const whole = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     if (whole.status !== "completed" || itemRows(whole)[0]?.records === undefined) continue;
@@ -124,10 +113,8 @@ test("a read repeated over a set whose own condition no parent meets ends comple
     if (condition === undefined) continue;
     const short = shortMember(parentList.records, condition.member);
     state.entry = { ...entry, short: undefined };
-    let made;
-    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: { set: { where: { [short]: "zzyzx nothing has this" } } } } }); }
-    catch { continue; }
-    if (made.refusal !== undefined || !made.plan.runnable) continue;
+    const made = await planned(api, entry, { set: { where: { [short]: "zzyzx nothing has this" } } });
+    if (made === undefined) continue;
     state.reads = [];
     const run = await settledRun(api, { goal: made.goal, answers: made.answers }, signal);
     if (run.error?.code === "compose_refused") continue;

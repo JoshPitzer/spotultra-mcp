@@ -1,9 +1,9 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
-import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionRuntimeOptions, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
+import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
 import { ContractViolation } from "./errors.js";
 import { isRawJsonArray, ownEnumerableDataKeys } from "./json.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
-import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { ADDRESS_ROOT, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayItems, memberPath } from "../shared/addresses.js";
 import { responsesConfig } from "./config.js";
 
 const { codes } = responsesConfig;
@@ -33,7 +33,7 @@ function declaredNullAt(
     if (!isPlainJsonObject(current)) {return false;}
     const step = readOwnDataValue(current, segment);
     if (!step.present) {return false;}
-    prefix = prefix.length === 0 ? segment : `${prefix}${MEMBER_SEPARATOR}${segment}`;
+    prefix = prefix.length === 0 ? segment : memberPath(prefix, segment);
     if (step.value === null) {return nullableContainers.has(`${RESPONSE_PREFIX}${prefix}`);}
     current = step.value;
   }
@@ -81,7 +81,7 @@ function rawScalarForMatch(
 ): { readonly kind: "value"; readonly value: string | number | boolean } | { readonly kind: "inactive" } {
   const found = readResponseMemberValue(item, match.leafPath);
   if (found.kind === "container_mismatch") {
-    if (declaredNullAt(item, match.leafPath, `${match.collectionPath}${ARRAY_SUFFIX}`, nullableContainers)) {return { kind: "inactive" };}
+    if (declaredNullAt(item, match.leafPath, arrayItems(match.collectionPath), nullableContainers)) {return { kind: "inactive" };}
     throw new ContractViolation();
   }
   if (found.kind === "absent") {
@@ -125,7 +125,6 @@ export function scanResponseMatch(
   match: NormalizedResponseMatch,
   nullableContainers: ReadonlySet<string>,
   collectionComplete: boolean,
-  incompleteReason: NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>,
   limits: ProjectionLimits,
   slice?: MatchSlice,
 ): MatchScanResult {
@@ -159,7 +158,7 @@ export function scanResponseMatch(
     return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, reason) };
   }
   if (!collectionComplete) {
-    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, incompleteReason) };
+    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, stops.collection_incomplete) };
   }
   if (matchedIndex === undefined) {
     return { kind: "result", metadata: matchMetadata(outcomes.no_match, scannedItems, true, stops.end_of_collection) };

@@ -1,10 +1,9 @@
 import type { OperationExecutorInput, OperationFileReader } from "../ports/index.js";
 import type { BodyFile, StreamedBody } from "../requests/index.js";
-import { shared } from "../shared/config.js";
 import { digestHex, runningDigest } from "../shared/digest.js";
 import { executionConfig } from "./config.js";
-import { contentWriter, fillingWriter } from "./content.js";
-import { OperationExecutorError } from "./errors.js";
+import { chosenWriter } from "./content.js";
+import { fileChanged } from "./errors.js";
 
 export interface Sending {
   changed: boolean;
@@ -13,7 +12,7 @@ export interface Sending {
 
 function changed(sending: Sending): never {
   sending.changed = true;
-  throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
+  fileChanged();
 }
 
 async function* verifiedBlocks(chunks: AsyncIterable<Uint8Array>, size: number, hashes: readonly string[], sending: Sending): AsyncGenerator<Uint8Array> {
@@ -46,7 +45,7 @@ async function* verifiedBlocks(chunks: AsyncIterable<Uint8Array>, size: number, 
 
 export function readerOf(input: OperationExecutorInput, part: BodyFile): OperationFileReader {
   if (part.spooled !== true) return input.files;
-  if (input.spool === undefined) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
+  if (input.spool === undefined) fileChanged();
   return input.spool.files;
 }
 
@@ -54,7 +53,7 @@ export async function* fileBody(input: OperationExecutorInput, body: StreamedBod
   for (const part of body.parts) {
     if (part instanceof Uint8Array) { sending.bytes += part.byteLength; yield part; continue; }
     const digest = runningDigest();
-    const writing = part.fill === undefined ? contentWriter(part.written) : fillingWriter(part.written, part.fill);
+    const { writing } = chosenWriter(part.written, part.fill);
     let read = 0;
     let last: Uint8Array | undefined;
     try {

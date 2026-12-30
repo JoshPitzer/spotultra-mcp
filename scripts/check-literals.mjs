@@ -41,7 +41,7 @@ function structural(node, parent, field) {
   return false;
 }
 
-function inspect(file, record) {
+function inspect(record) {
   function visit(node, parent, field, typed) {
     if (!isNode(node)) return;
     if (moduleDeclarations.has(node.type) && node.source) {
@@ -78,7 +78,7 @@ const parsed = [];
 for (const path of sources) {
   const program = parse(await readFile(path, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins }).program;
   parsed.push({ path, program });
-  inspect(path, (node, parent, field, typed) => {
+  inspect((node, parent, field, typed) => {
     if (typed && node.type === "StringLiteral") tags.add(node.value);
   })(program, null, null, false);
 }
@@ -86,7 +86,7 @@ for (const path of sources) {
 for (const { path, program } of parsed) {
   const file = relative(root, path).split(sep).join("/");
   const report = (node, label, text) => findings.push(interleave(policy.formats.finding, [file, node.loc.start.line, label, text]));
-  inspect(path, (node, parent, field, typed) => {
+  inspect((node, parent, field, typed) => {
     if (typed || parent === null) return;
     if (node.type === "StringLiteral") {
       if (allowedStrings.has(node.value) || tags.has(node.value) || structural(node, parent, field)) return;

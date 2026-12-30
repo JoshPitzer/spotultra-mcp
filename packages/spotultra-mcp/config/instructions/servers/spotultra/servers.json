@@ -1,7 +1,6 @@
 [
   {
     "server_id": "spotultra/api-operations",
-    "name": "Spotultra API operations",
     "when": "Fabric, Power BI, OneLake and Microsoft Graph REST operations: operation_plan then operation_run for named records or more than one REST call, stopping for approval before any write; operation_call for one request whose values you have, including what no microsoft/* tool offers.",
     "tools": [
       "operation_search",
@@ -16,7 +15,6 @@
   },
   {
     "server_id": "spotultra/query",
-    "name": "Spotultra query",
     "when": "SQL, KQL or DAX on one Fabric item whose workspace and item IDs you have, with columns and rows back and later pages read without running it again. Call it as the tool spotultra_query.",
     "tools": [
       "query"

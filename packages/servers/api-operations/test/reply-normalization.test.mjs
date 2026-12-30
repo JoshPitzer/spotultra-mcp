@@ -151,3 +151,41 @@ test("operation_describe loses no fact: each field it leaves out of the contract
   }
   assert.ok(compared > 1000, `${compared} operations`);
 });
+
+test("a form states what operations have in common once: neighbours that differ only in their operation are one entry, and one alone stays as it is", async () => {
+  const runtime = await sharedRuntime();
+  const { reply, input } = await formWithInput(runtime, "fabric/370");
+  const given = input.value_sources.members.find((entry) => entry.member === "path_parameters:itemId").source;
+  const { source } = reply.value_sources.members["path_parameters:itemId"];
+  for (const list of ["handed_over_by", "held_by"]) {
+    assert.ok(given[list].length > 1, list);
+    assert.deepEqual(source[list].map((entry) => entry.operations), [given[list].map((entry) => entry.operation)], list);
+    assert.equal(source[list].some((entry) => Object.hasOwn(entry, "operation")), false, list);
+  }
+  assert.deepEqual(reply.value_sources.members["path_parameters:workspaceId"].source.handed_over_by, [{ operation: "fabric/107", returns: "response:id" }]);
+  assert.deepEqual(expandedForm(reply), input);
+});
+
+test("a form states each reason once, however many lists it stands for", async () => {
+  const runtime = await sharedRuntime();
+  const table = settings.value_sources.reasons;
+  const reasonsOf = (value, found = []) => {
+    if (value === null || typeof value !== "object") return found;
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "reason" && typeof entry === "string") found.push(entry);
+      else if (key !== table) reasonsOf(entry, found);
+    }
+    return found;
+  };
+  let repeated = 0;
+  for (const operation of ["fabric/515", "fabric/369", id]) {
+    const { reply, input } = await formWithInput(runtime, operation);
+    const before = reasonsOf(input.value_sources);
+    const written = reasonsOf(reply.value_sources);
+    assert.equal(new Set(written).size, written.length, operation);
+    const several = new Set(before.filter((reason, index) => before.indexOf(reason) !== index));
+    repeated += several.size;
+    assert.deepEqual(new Set(Object.values(reply.value_sources[table] ?? {})), several, operation);
+  }
+  assert.ok(repeated > 0);
+});

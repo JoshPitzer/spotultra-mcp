@@ -2,7 +2,9 @@ import { shared } from "../shared/config.js";
 import type { LifecycleDispatch } from "../lifecycle/index.js";
 import { catalogConfig } from "../catalog/config.js";
 import { writeCorrelation, recoverWrite, type RecoveryDependencies } from "./recovery.js";
-import { RESPONSE_PREFIX } from "../shared/addresses.js";
+import { RESPONSE_HEADER_PREFIX, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { contractsConfig } from "../contracts/config.js";
+import type { ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { lifecycleKinds } from "../lifecycle/support.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
@@ -10,6 +12,8 @@ import { OperationExecutorError } from "./errors.js";
 import type { ComposedTicket } from "./state.js";
 import type { TransportObservation, TransportResponse } from "./transport.js";
 import { decision, uncertainOutcome, uncertainStatus, writeKey, type UncertainWrites } from "./uncertain.js";
+
+const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 export interface WriteGuardDependencies extends RecoveryDependencies {
   readonly uncertain: Pick<UncertainWrites, "get" | "begin" | "settle">;
@@ -87,11 +91,18 @@ export function withVerifiedPoll(dispatch: LifecycleDispatch, observation: Trans
   };
 }
 
+function trackedByHeaders(read: ReconciliationRead | ReconciliationReadCandidate, headers: Readonly<Record<string, string>>): boolean {
+  if (!read.target || read.bindings.some((binding) => binding.from.startsWith(RESPONSE_PREFIX))) return false;
+  if ("initial" in read && read.initial?.startsWith(RESPONSE_PREFIX) || "match" in read && read.match?.from.startsWith(RESPONSE_PREFIX)) return false;
+  if (headers[read.target.header.toLowerCase()]) return true;
+  const named = read.bindings.filter((binding) => binding.from.startsWith(RESPONSE_HEADER_PREFIX));
+  return read.target.origin === contracted && named.length > 0 && named.every((binding) => !!headers[binding.from.slice(RESPONSE_HEADER_PREFIX.length).toLowerCase()]);
+}
+
 export function headerTracking(ticket: ComposedTicket) {
   return (status: number, headers: Readonly<Record<string, string>>): boolean => {
     const variant = ticket.operation.contract.responseVariants.find((candidate) => candidate.status === status);
     if (variant?.root !== null || variant.lifecycle.kind !== lifecycleKinds.accepted_with_reconciliation_read) return false;
-    const read = variant.lifecycle.read;
-    return !!read?.target && (!read.initial || !read.initial.startsWith(RESPONSE_PREFIX)) && (!read.match || !read.match.from.startsWith(RESPONSE_PREFIX)) && !!headers[read.target.header.toLowerCase()] && read.bindings.every((binding) => !binding.from.startsWith(RESPONSE_PREFIX));
+    return (variant.lifecycle.reads ?? [variant.lifecycle.read]).some((read) => trackedByHeaders(read, headers));
   };
 }

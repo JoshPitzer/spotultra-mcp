@@ -4,6 +4,7 @@ import { outcomesConfig } from "../outcomes/config.js";
 import type { Entry } from "../outcomes/store.js";
 import { errors, refuse, type StepError } from "../shared/errors.js";
 import { workConfig } from "./config.js";
+import { textOf } from "./text.js";
 
 export interface Final {
   readonly status: string;
@@ -34,9 +35,7 @@ function holdSeconds(value: unknown): number | undefined {
 }
 
 function text(value: unknown, name: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length === 0) refuse(errors.input_invalid, name);
-  return value;
+  return value === undefined ? undefined : textOf(value, name);
 }
 
 export function beginRequest(request: JsonObject) {

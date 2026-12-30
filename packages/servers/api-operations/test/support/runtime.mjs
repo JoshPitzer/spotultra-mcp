@@ -14,7 +14,7 @@ WorkRegistry.prototype.add = function (...args) {
 const noNetwork = async () => { throw new Error("no network in this test"); };
 const noAcceptedReads = Object.freeze({ readOnPath: () => undefined, readOfRecord: () => undefined, readAt: () => undefined });
 
-export function operable(runner) {
+function operable(runner) {
   const registries = new Set();
   const handleWithInvocation = (...args) => calls.run(registries, () => runner.handleWithInvocation(...args));
   return Object.freeze({
@@ -42,4 +42,12 @@ export async function createApiOperationsRuntime({ fetch = noNetwork, sleep, wai
   });
   const runtime = await assembleRuntime({ ...input, wait_limit: () => { settling = true; return wait_limit?.(); } });
   return Object.freeze({ ...runtime, runner: operable(runtime.runner) });
+}
+
+export function withNote(runtime, note) {
+  const entry = (id) => {
+    const { note: _own, ...rest } = runtime.catalog.entry(id);
+    return { ...rest, ...(note === undefined ? {} : { note }) };
+  };
+  return { ...runtime, catalog: { ...runtime.catalog, entry } };
 }

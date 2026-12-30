@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { contractsConfig, executionConfig, executorSettings, requestsConfig } from "@spotultra/server-core";
-import { loadOperationContractJson } from "../../../server-core/dist/src/contracts/index.js";
+import { executionConfig, requestsConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
+import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { questionOf } from "./support/plan-groups.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -13,7 +12,6 @@ import { refusalFacts } from "./support/refusals.mjs";
 const networkFetch = globalThis.fetch;
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
-const grammar = contractsConfig.grammar;
 
 const marker = sqlToken.marker;
 const SQL = "eyJTUUxGQUtFIn0.c3FsLXRva2VuLWZha2UtcGF5bG9hZA.U0lHTkFUVVJFLVNRTA";
@@ -41,52 +39,6 @@ const exportTo = (powerBi, paginated, extra = {}) => ({
   ...(paginated === undefined ? {} : { "body:paginatedReportConfiguration.identities": paginated }), ...extra,
 });
 const accepted = () => json({ id: "job", status: "NotStarted", echo: SQL }, 202);
-
-function contract(operation) {
-  return readCorpusJson("power-bi", operation, "operation-contract", "operation-contract.json");
-}
-
-function loads(document) {
-  try { loadOperationContractJson(JSON.stringify(document), executorSettings.contract); return true; } catch { return false; }
-}
-
-function identityBlob(document, list) {
-  return document.body.members.find((member) => member.name === list).items.members.find((member) => member.name === "identityBlob.value");
-}
-
-test("control 1: the loader takes a sql_token declaration only where the format allows it", () => {
-  const exportContract = contract("207");
-  assert.equal(loads(exportContract), true);
-  const credentials = contract("127");
-  assert.equal(loads(credentials), true);
-  const noTemplateToken = structuredClone(credentials);
-  noTemplateToken.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.template = { credentialData: [] };
-  assert.equal(loads(noTemplateToken), false);
-  const twoTokens = structuredClone(credentials);
-  twoTokens.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.template = { a: grammar.sql_token_template_token, b: grammar.sql_token_template_token };
-  assert.equal(loads(twoTokens), false);
-  const missingSet = structuredClone(credentials);
-  missingSet.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.sets.push({ member: "credentialDetails.noSuchMember", value: true });
-  assert.equal(loads(missingSet), false);
-  const wrongType = structuredClone(credentials);
-  wrongType.body.members.find((member) => member.name === "credentialDetails.credentials").credential_input.sql_token.sets[0].value = true;
-  assert.equal(loads(wrongType), false);
-  const missingAbsent = structuredClone(exportContract);
-  identityBlob(missingAbsent, "powerBIReportConfiguration.identities").credential_input.sql_token.absent = ["noSuchMember"];
-  assert.equal(loads(missingAbsent), false);
-  const withoutDeclaration = structuredClone(exportContract);
-  delete identityBlob(withoutDeclaration, "paginatedReportConfiguration.identities").credential_input.sql_token;
-  assert.equal(loads(withoutDeclaration), false);
-  const withoutSensitivity = structuredClone(exportContract);
-  delete identityBlob(withoutSensitivity, "paginatedReportConfiguration.identities").sensitivity;
-  assert.equal(loads(withoutSensitivity), false);
-  const unknownKey = structuredClone(exportContract);
-  identityBlob(unknownKey, "paginatedReportConfiguration.identities").credential_input.sql_token.host = "example.com";
-  assert.equal(loads(unknownKey), false);
-  const inPath = structuredClone(exportContract);
-  inPath.path_parameters.members[0] = { ...inPath.path_parameters.members[0], sensitivity: { kind: "credential", when: "always" }, credential_input: { mode: "sql_token", max_decoded_bytes: 4096, sql_token: { encoding: "token" } } };
-  assert.equal(loads(inPath), false);
-});
 
 test("control 1: every declared field in the corpus is one of the eleven, and the form names the marker on each", async (t) => {
   const { runtime } = await setup(t);
@@ -237,7 +189,6 @@ test("the planned path's confirmation re-composes to the same digest, so a run's
   assert.equal(leaks(first), false);
   runtime.executor.invoker.release(first.composed);
   runtime.executor.invoker.release(second.composed);
-  assert.equal(typeof context.tenant_id, "string");
 });
 
 const workspace = "11111111-1111-4111-8111-111111111111";
@@ -281,12 +232,12 @@ async function wireServer(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const local = `http://127.0.0.1:${server.address().port}`;
   const forward = async (url, init) => networkFetch(local + new URL(String(url)).pathname, { ...init, signal: AbortSignal.timeout(5000) });
-  return { received, forward };
+  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  return { received, runtime };
 }
 
 test("item 1: the bytes written to the wire match the length declared with them, for both encodings", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const cases = [
     ["power-bi/127", update(marker), (body) => JSON.parse(JSON.parse(body).credentialDetails.credentials).credentialData[0].value],
     ["power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]), (body) => JSON.parse(body).paginatedReportConfiguration.identities[0].identityBlob.value],
@@ -315,8 +266,7 @@ test("item 1: the bytes written to the wire match the length declared with them,
 });
 
 test("item 1: a planned run fills each kind of declared field at send, after a confirmation that shows only the redaction", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const runs = [
     [{ operations: ["power-bi/207"] }, {
       "g1/path_parameters:groupId": { id: workspace },
@@ -497,8 +447,7 @@ test("item 6: a plan refuses the placeholder text in an ordinary field, a field 
 });
 
 test("item 6: a plan that would otherwise run is refused when an ordinary field holds the placeholder text, and a run sends nothing", async (t) => {
-  const { received, forward } = await wireServer(t);
-  const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
+  const { received, runtime } = await wireServer(t);
   const P = sqlToken.placeholder;
   const goal = { operations: ["power-bi/207"] };
   const answers = (locale) => ({

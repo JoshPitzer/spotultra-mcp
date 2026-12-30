@@ -26,7 +26,7 @@ test("every list of a request body whose elements a person writes is offered as 
   t.after(() => rm(root, { recursive: true, force: true }));
   const calls = [];
   const api = await corpusRuntime(t, fakeService(calls), { files_root: files });
-  const counts = { operations: 0, lists: 0, planned: 0, confirmed: 0, with_file: 0, refused: {} };
+  const counts = { operations: 0, lists: 0, planned: 0, confirmed: 0, with_file: 0, mixed: 0, refused: {} };
   for (const id of writes) {
     const bare = await planOf(api, { goal: { operations: [id] }, answers: {} });
     const offered = writtenListEntries(bare);
@@ -65,18 +65,28 @@ test("every list of a request body whose elements a person writes is offered as 
       assert.notEqual(run.error?.code, "value_unplaceable", `${id} ${list.ref}: ${run.error?.message}`);
       if (run.status !== "needs_confirmation") continue;
       const body = writeRows(run)[0].body;
-      const sent = address.slice("body:".length).split(".").reduce((value, key) => value?.[key], body);
+      const sent = at(body, address.slice("body:".length));
       assert.equal(sent?.length, 2, `${id} ${list.ref}: ${JSON.stringify(body).slice(0, 300)}`);
       if ((list.files ?? []).some((member) => Object.hasOwn(elements[0], member.split(".")[0]))) {
         const member = list.files[0];
-        assert.deepEqual(sent.map((element) => member.split(".").reduce((value, key) => value?.[key], element)?.file), ["part-one.txt", "part-two.txt"], `${id} ${list.ref}`);
+        assert.deepEqual(sent.map((element) => at(element, member)?.file), ["part-one.txt", "part-two.txt"], `${id} ${list.ref}`);
         counts.with_file += 1;
+        const content = Buffer.from("{}").toString("base64");
+        const mixed = structuredClone(elements);
+        setDotted(mixed[1], member, content);
+        const beside = await settledRun(api, { goal: made.goal, answers: { ...made.answers, [list.ref]: { each: mixed } } }, signal);
+        assert.equal(beside.status, "needs_confirmation", `${id} ${list.ref}: ${beside.error?.message}`);
+        const both = at(writeRows(beside)[0].body, address.slice("body:".length));
+        const shown = both.map((element) => at(element, member));
+        assert.equal(shown[0].file, "part-one.txt", `${id} ${list.ref}`);
+        assert.ok(shown[1] !== undefined && shown[1].file === undefined, `${id} ${list.ref}: ${JSON.stringify(shown)}`);
+        counts.mixed += 1;
       }
       counts.confirmed += 1;
     }
   }
   t.diagnostic(JSON.stringify(counts));
-  assert.ok(counts.lists >= 60 && counts.planned >= 40 && counts.confirmed >= 25 && counts.with_file >= 10, JSON.stringify(counts));
+  assert.ok(counts.lists >= 60 && counts.planned >= 40 && counts.confirmed >= 25 && counts.with_file >= 10 && counts.mixed === counts.with_file, JSON.stringify(counts));
 });
 
 const sortedRules = (rules) => Object.fromEntries(Object.entries(rules ?? {}).sort().map(([member, values]) => [member, Object.fromEntries(Object.entries(values).sort().map(([value, members]) => [value, [...members].sort()]))]));

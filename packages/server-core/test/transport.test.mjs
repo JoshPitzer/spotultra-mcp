@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { Agent } from "undici";
 import test, { after } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { ApiOperationsError } from "../dist/src/index.js";
 import { createOperationTransport, heldBody } from "../dist/src/execution/transport.js";
 
 const dispatcher = new Agent();
 after(() => dispatcher.close());
 
-function setup({ fetch, credentials, limits = {} } = {}) {
+function setup({ fetch, credentials } = {}) {
   const observation = { attempted: 0, successful_write_response: false, downloads: [] };
-  const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits, fetch };
-  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, () => dispatcher) };
+  const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits: {}, fetch };
+  return { observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, () => dispatcher) };
 }
 const request = { method: "POST", url: "https://api.example/items", headers: {}, body: "{}" };
 
@@ -52,6 +54,14 @@ test("response representations retain media and failed-response behavior", async
   }
 });
 
+test("a successful Office body is kept as the bytes the service sent, and an XML body is text whatever the letter case and parameters of its type", async () => {
+  const packaged = Buffer.from([0x50, 0x4b, 3, 4, 0xff, 0xfe]);
+  for (const [media, content] of [["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", packaged], ["Text/XML ; charset=utf-8", "<ok/>"], ["application/Atom+XML;type=entry", "<ok/>"]]) {
+    const state = setup({ fetch: async () => new Response(content, { headers: { "content-type": media } }) });
+    assert.deepEqual((await state.dispatch(request)).body, content, media);
+  }
+});
+
 test("download ownership detaches caller cancellation and forwards stream cancellation", async () => {
   let cancelled;
   const control = new AbortController();
@@ -85,4 +95,51 @@ test("abort during acquisition prevents dispatch and permission updates retain t
   await assert.rejects(state.dispatch(request, control.signal), { code: "operation_cancelled" });
   assert.deepEqual(state.observation.granted, ["read"]);
   assert.equal(state.observation.attempted, 0);
+});
+
+test("an operation that declares Accept is sent without the JSON default, and every other one with it", async () => {
+  const { loadOperationContractJson } = await import("../dist/src/contracts/index.js");
+  const { executorSettings } = await import("../dist/src/index.js");
+  const { responseOverlay } = await import("../dist/src/execution/wire.js");
+  const document = { document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Rows_Query", method: "POST", path: "/v1/rows", host: "api.fabric.microsoft.com", response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "binary" } }] } };
+  const load = (value) => loadOperationContractJson(JSON.stringify(value), executorSettings.contract);
+  const declared = load({ ...document, header_parameters: { members: [{ name: "Accept", type: "string", required: false }] } });
+  const sent = [];
+  const { dispatch } = setup({ fetch: async (_url, init) => { sent.push(new Headers(init.headers).get("accept")); return Response.json({}); } });
+  await dispatch(request, undefined, responseOverlay(declared));
+  await dispatch({ ...request, headers: { accept: "application/x-rows" } }, undefined, responseOverlay(declared));
+  await dispatch(request, undefined, responseOverlay(load(document)));
+  assert.deepEqual(sent, [null, "application/x-rows", "application/json"]);
+});
+
+test("only the read named as the result is sent the first request's Accept, whatever intake a read passes", async () => {
+  const { resultAccept } = await import("../dist/src/execution/wire.js");
+  const contract = { headerParameters: { members: [{ name: "Accept" }] } };
+  const reads = { status: { id: "status" }, result: { id: "result" } };
+  const intake = { download: () => false, final: () => false };
+  for (const [first, expected] of [[{ Accept: "application/x-rows", "x-other": "kept" }, "application/x-rows"], [{}, null]]) {
+    const sent = [];
+    const { dispatch } = setup({ fetch: async (url, init) => { sent.push([String(url), init.method, init.body, Object.fromEntries(init.headers)]); return Response.json({}); } });
+    const tracked = resultAccept(contract, { ...request, headers: first }, reads.result, dispatch);
+    for (const given of [undefined, intake]) {
+      for (const read of [reads.status, reads.result]) await tracked(request, undefined, given, read);
+    }
+    const headers = (accept) => ({ authorization: "Bearer token", ...(accept === null ? {} : { accept }) });
+    const wire = (accept) => [request.url, request.method, request.body, headers(accept)];
+    assert.deepEqual(sent, [wire("application/json"), wire(expected), wire("application/json"), wire(expected)]);
+  }
+});
+
+test("a downloaded body keeps its Response reachable until the body is read", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  let reference;
+  const body = (() => {
+    const response = new Response(JSON.stringify({ value: [1, 2, 3] }));
+    reference = new WeakRef(response);
+    return heldBody(response);
+  })();
+  for (let round = 0; round < 3; round += 1) { collect(); await new Promise((resolve) => setImmediate(resolve)); }
+  assert.notEqual(reference.deref(), undefined);
+  assert.deepEqual(JSON.parse(await new Response(body).text()), { value: [1, 2, 3] });
 });

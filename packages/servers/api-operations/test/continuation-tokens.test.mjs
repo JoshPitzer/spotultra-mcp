@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { guid } from "./support/builders.mjs";
@@ -63,10 +63,7 @@ test("one Fabric inventory follows service-issued tokens on either side of 8 KiB
     return json({ value: [{ id: guid(2), displayName: "Finance", description: "" }], ...(mode === "repeated" ? controls : {}) });
   });
   const client = await connectApiOperations(t, api, { name: "paging-token-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    return decodeToolReply(result);
-  };
+  const call = toolCaller(client);
   const id = "fabric/106";
   await call("operation_form", { id });
   const args = { id, input: {}, select: ["response:value[].displayName"] };

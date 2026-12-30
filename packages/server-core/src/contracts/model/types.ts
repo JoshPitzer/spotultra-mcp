@@ -117,18 +117,11 @@ export interface RequestBodySection {
       readonly allowedSuffixes: readonly string[];
     };
   };
-
-  readonly privateMultipartFile?: {
-    readonly fieldName: "file";
-    readonly maximumBytes: number;
-    readonly allowedFilenames: readonly string[];
-    readonly allowedExtensions: readonly string[];
-    readonly allowedMediaTypes: readonly string[];
-  };
 }
 
 export interface ResponseMember {
   readonly nullable?: boolean;
+  readonly recursive?: true;
   readonly members?: readonly ResponseMember[];
   readonly additionalPropertiesType?: ScalarType;
   readonly name: string;
@@ -182,6 +175,7 @@ export interface ReconciliationCompletion {
   readonly pendingValues: readonly JsonScalar[];
   readonly succeededValues: readonly JsonScalar[];
   readonly failedValues: readonly JsonScalar[];
+  readonly endedValues: readonly JsonScalar[];
 }
 
 export interface ResponseLocationTarget {
@@ -207,6 +201,7 @@ export interface TerminalContinuation {
 
 export type ReconciliationRead = OperationIdentityReference & {
   readonly recoverUncertainWrite?: true;
+  readonly pollDelaySeconds?: number;
   readonly completion: ReconciliationCompletion;
   readonly result?: ReconciliationResult;
   readonly initial?: string;
@@ -315,7 +310,14 @@ export interface ResponseVariant {
     readonly maximumBytes: number;
     readonly allowedMediaTypes: readonly string[];
     readonly logicalFilename: string;
+    readonly text?: true;
   };
+  readonly namesByOpening?: readonly NameByOpening[];
+}
+
+export interface NameByOpening {
+  readonly opening: string;
+  readonly filename: string;
 }
 
 export interface AbsentResponse {

@@ -1,4 +1,4 @@
-import { ApiOperationsError, type JsonObject, type ReplacingWriter, type WorkRegistry } from "@spotultra/server-core";
+import { type JsonObject, type ReplacingWriter, type WorkRegistry } from "@spotultra/server-core";
 import type { PayloadReader } from "../layout/payloads.js";
 import { subjectKey, type Subject } from "../layout/paths.js";
 import type { RefreshPolicy } from "../operations/refresh-policy.js";
@@ -8,7 +8,7 @@ import { type Final } from "./wire.js";
 import { outcomesConfig } from "../outcomes/config.js";
 import { readOutcome, writeOutcome, type Entry, type Outcome } from "../outcomes/store.js";
 import type { SubjectLocks } from "../outcomes/subject-locks.js";
-import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
+import { errors, refuse, stepError, stepErrorOf, type StepError } from "../shared/errors.js";
 
 const statuses = outcomesConfig.statuses;
 
@@ -76,13 +76,8 @@ export function uncertain(error: StepError, values: JsonObject = {}): Final {
   return { status: statuses.uncertain, error, values };
 }
 
-function errorOf(error: unknown): StepError {
-  if (error instanceof ApiOperationsError) return { code: error.code, message: error.message };
-  return stepError(errors.unavailable);
-}
-
 export function finalOf(error: unknown): Final {
-  return error instanceof StepFailure ? error.final : failed(errorOf(error));
+  return error instanceof StepFailure ? error.final : failed(stepErrorOf(error));
 }
 
 async function amend(step: StepContext, change: (entry: Entry) => Entry): Promise<void> {

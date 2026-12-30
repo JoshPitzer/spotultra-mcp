@@ -1,3 +1,4 @@
+import { selectsPlainRequest } from "../contracts/schema/selector.js";
 import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { interleave } from "../shared/interleave.js";
@@ -30,7 +31,8 @@ export function resolveReference(entries: readonly CatalogEntry[], reference: st
   const matches = filterCatalog(entries, { method, path });
   if (matches.length === 0) throw new ApiOperationsError(shared.codes.operation_not_found, interleave(errors.request_not_found.message_parts, [reference]));
   const current = matches.filter((entry) => entry.retired === undefined && entry.deprecated === undefined);
-  const [only, ...others] = current;
+  const plain = current.filter((entry) => selectsPlainRequest(entry.selector));
+  const [only, ...others] = plain.length === 1 ? plain : current;
   if (only === undefined) throw new ApiOperationsError(errors.request_not_current.code, interleave(errors.request_not_current.message_parts, [reference]), choices(matches));
   if (others.length > 0) throw new ApiOperationsError(errors.request_ambiguous.code, interleave(errors.request_ambiguous.message_parts, [reference]), choices(current));
   return only.id;

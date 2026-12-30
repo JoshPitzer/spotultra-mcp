@@ -6,3 +6,7 @@ export class ApiOperationsError extends Error {
     this.name = new.target.name;
   }
 }
+
+export function refuse(error: { readonly code: string; readonly message: string }): never {
+  throw new ApiOperationsError(error.code, error.message);
+}

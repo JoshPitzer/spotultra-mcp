@@ -1,34 +1,38 @@
 import { itemReference, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
 import type { RunProgressState, ProgressItem, BatchesCapability, StateView, StageProgress } from "./state.js";
-import { appliesToItem, runsOnce } from "./run-facts.js";
+import { ending } from "./codes.js";
+import { appliesToItem, planScopes, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { catalogConfig, executionConfig, interleave, type FileSet } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, jsonBytes, type FileSet } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { FileRun, RecordRun, ReviewedStage } from "./types.js";
+import type { FileRun, RecordRun, ReviewedStage, StepResult } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { RunReview } from "./review.js";
-import { inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
+import { inventoriedFiles, batchEnd } from "./file-inventory.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunItems } from "./execution-items.js";
 import type { RunDispatch } from "./execution-dispatch.js";
-import { executionHeld, executionGoals, executionFailedRecord, executionSettled, executionScopes, executionOrderedScopes, executionStagedScopes } from "./execution-facts.js";
+import { executionHeld, executionGoals, executionFailedRecord, executionSettled, executionOrderedScopes, executionStagedScopes } from "./execution-facts.js";
 import { executionWorkBudget } from "./execution-interruption.js";
 
 const { codes, limits, texts } = runsConfig;
 const statuses = codes.statuses;
 const stops = codes.stop_reasons;
 const phases = codes.phases;
-const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const ending: readonly string[] = [invoked.accepted];
+
+function dropResponse(result: StepResult): void {
+  delete result.body;
+  delete result.headers;
+  delete result.located;
+}
 
 export class RunBatches {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: RunItems, private readonly selection: RunSelection, private readonly dispatch: RunDispatch, private readonly review: RunReview) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: Pick<RunItems, "afterReadsOnly" | "loadScope" | "scopeReady">, private readonly selection: Pick<RunSelection, "ownSelections" | "remember">, private readonly dispatch: Pick<RunDispatch, "nextWriteAt" | "walkRange">, private readonly review: Pick<RunReview, "changedReview" | "clearApproved" | "confirmReviewed" | "recordStage" | "reset" | "resetFile">) {}
 
   async walkFiles(named: FileSet): Promise<void> {
-    const files = fileStage(this.progress, this.deps.invoker, named);
-    if (files.phase === phases.inventory) await inventoryFiles(this.run, this.progress, (ref, selection) => this.selection.remember(ref, selection), files, named, executionGoals(this.run), () => executionWorkBudget(this.signal));
+    const files = await inventoriedFiles(this.run, this.progress, this.deps.invoker, (ref, selection) => this.selection.remember(ref, selection), named, executionGoals(this.run), () => executionWorkBudget(this.signal));
     const items = this.progress.items()!;
     const goals = executionGoals(this.run);
     const once = this.run.plan.set?.once?.length && items.length ? this.progress.once() : undefined;
@@ -68,7 +72,7 @@ export class RunBatches {
         return;
       }
       if (files.approved.size) throw new RunStop(stops.compose_refused, executionConfig.files.messages.changed);
-      if (items.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))) || executionFailedRecord(this.run, item))) {
+      if (items.every((item) => this.settled(goals, item) || executionFailedRecord(this.run, item))) {
         this.finishWalk(goals, items, false);
         this.review.clearApproved(files);
         return;
@@ -99,10 +103,9 @@ export class RunBatches {
             if (await this.dispatch.walkRange(goals, [item], once, stage) === undefined) return;
             if (stage.phase === phases.send) {
               this.assertStageConsumed(stage, item, goals, onceStage);
-              if (!onceStage && (executionFailedRecord(this.run, item) || goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))))) {
+              if (!onceStage && (executionFailedRecord(this.run, item) || this.settled(goals, item))) {
                 for (const result of item.steps.values()) {
-                  delete result.body;
-                  delete result.headers;
+                  dropResponse(result);
                 }
               }
             }
@@ -124,7 +127,7 @@ export class RunBatches {
             stage.onceDone = complete;
             continue;
           }
-        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !executionFailedRecord(this.run, item) && goals.some((goal) => appliesToItem(goal, item) && !executionSettled(executionHeld(this.run, item, goal.key))))) {
+        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !executionFailedRecord(this.run, item) && !this.settled(goals, item))) {
           this.review.reset(stage);
           continue;
         }
@@ -149,12 +152,12 @@ export class RunBatches {
         let stalled = false;
         for (const goal of goals) {
           if (stage.phase === phases.review && !stage.reviewed.length) {
-            for (const ready of executionScopes(this.run).filter((candidate) => !this.run.loadedScopes?.has(candidate.ref) && this.items.afterReadsOnly(candidate) && this.items.scopeReady(candidate))) {
+            for (const ready of planScopes(this.run).filter((candidate) => !this.run.loadedScopes?.has(candidate.ref) && this.items.afterReadsOnly(candidate) && this.items.scopeReady(candidate))) {
               await this.items.loadScope(ready);
               stage = this.progress.replaceRecord(this.review.recordStage(items));
             }
           }
-          const scope = executionStagedScopes(this.run) ? executionScopes(this.run).find((candidate) => candidate.ref === goal.repeat) : undefined;
+          const scope = executionStagedScopes(this.run) ? planScopes(this.run).find((candidate) => candidate.ref === goal.repeat) : undefined;
           if (scope && !this.run.loadedScopes?.has(scope.ref)) {
             if (stage.phase === phases.review && stage.reviewed.length) break;
             if (!this.items.scopeReady(scope)) throw new RunStop(stops.handed_value_missing, interleave(texts.scope_not_ready, [scope.ref, (scope.after ?? []).join(texts.list_separator)]), undefined, undefined, { selection: scope.ref, after: [...scope.after ?? []] });
@@ -189,6 +192,10 @@ export class RunBatches {
     }
   }
 
+  private settled(goals: readonly PlanStep[], item: ProgressItem): boolean {
+    return goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key)));
+  }
+
   private clearStoppedStage(stage: StageProgress<RecordRun>): void {
     if (this.run.status === statuses.failed || this.run.status === statuses.stopped) this.review.reset(stage);
   }
@@ -205,11 +212,10 @@ export class RunBatches {
 
   private compactFileResult(item: ProgressItem): void {
     for (const result of item.steps.values()) {
-      delete result.body;
-      delete result.headers;
+      dropResponse(result);
       delete result.records;
       delete result.lists;
-      if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) {
+      if (result.result !== undefined && jsonBytes(result.result) > limits.file_batch.result_bytes) {
         const { operation_error: reported } = result.result;
         result.result = { result_omitted: true, ...(reported === undefined ? {} : { operation_error: reported }) };
       }
@@ -247,7 +253,7 @@ export class RunBatches {
       this.lifecycle.stop({ reason: stops.in_kind_only, detail: interleave(texts.withheld_all, [String(this.run.withheld.length)]) });
       return;
     }
-    const done = active.every((item) => goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key)))) && goals.filter((goal) => runsOnce(this.run, goal.key)).every((goal) => executionSettled(executionHeld(this.run, this.run.once, goal.key)));
+    const done = active.every((item) => this.settled(goals, item)) && goals.filter((goal) => runsOnce(this.run, goal.key)).every((goal) => executionSettled(executionHeld(this.run, this.run.once, goal.key)));
     const failed = active.filter((item) => executionFailedRecord(this.run, item));
     if (!done && failed.length) {
       this.lifecycle.status(statuses.failed);
@@ -255,7 +261,7 @@ export class RunBatches {
       return;
     }
     this.lifecycle.status(done ? statuses.completed : statuses.stopped);
-    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(executionHeld(this.run, item, goal.key)?.outcome ?? "")) && !goals.every((goal) => !appliesToItem(goal, item) || executionSettled(executionHeld(this.run, item, goal.key))));
+    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(executionHeld(this.run, item, goal.key)?.outcome ?? "")) && !this.settled(goals, item));
     if (!done && unfollowed.length) this.lifecycle.stop({ reason: stops.steps_after_accepted, detail: interleave(texts.steps_after_accepted, [String(unfollowed.length), String(active.length)]) });
     else if (!done && stalled) this.lifecycle.stop({ reason: stops.stalled, detail: texts.not_sent });
   }

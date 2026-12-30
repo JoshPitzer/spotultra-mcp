@@ -24,7 +24,7 @@ export function parseRequest(value: unknown, limits: GatewayLimits, kind: string
   const invalid = (problem: string, field?: string): never => {
     throw new GatewayError(requests.code, interleave(texts.invalid_request_parts, [problem]), {
       ...(field === undefined ? {} : { field }),
-      accepted_fields: [...allowed],
+      [requests.members.accepted_fields]: [...allowed],
     });
   };
   assertJson(value, undefined, limits.json_max_depth, requests.json_kind);

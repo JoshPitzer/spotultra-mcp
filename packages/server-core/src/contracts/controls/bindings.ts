@@ -1,7 +1,7 @@
 import type { ContractValidationContext } from "../validation/options.js";
 import { requireSafeControlPath } from "./paths.js";
 import type { OperationIdentityReference, SlotBinding } from "../model/types.js";
-import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR } from "../../shared/addresses.js";
+import { LOCATION_BINDING_PREFIX, slotPath } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
@@ -21,10 +21,6 @@ export function readIdentityReference(obj: object): OperationIdentityReference {
     [KEYS.plane]: readOwnDataValue(obj, KEYS.plane).value,
     [KEYS.spotultra_id]: readOwnDataValue(obj, KEYS.spotultra_id).value,
   }) as object);
-}
-
-export function slotPath(address: string): string {
-  return address.slice(address.indexOf(LOCATION_SEPARATOR) + 1);
 }
 
 export function loadBindings(context: ContractValidationContext, value: unknown, locationSource: boolean, responseSource = false): readonly SlotBinding[] {

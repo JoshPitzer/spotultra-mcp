@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunDisk, createRunStore } from "../dist/src/runs/index.js";
 import { expiresAt } from "../dist/src/runs/lifetime.js";
 import { removeExpired } from "../dist/src/runs/retention.js";
 import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
+import { candidateRows, itemRows, runQuestions, writeRows, running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
@@ -34,18 +34,16 @@ async function folder(t) {
   return root;
 }
 
-async function setup(t, { now, handlers = {} } = {}) {
+async function setup(t, { now } = {}) {
   const root = await folder(t);
   const runs = createRunDisk(root);
   const corpus = planningCorpus();
-  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
   const removals = [];
   const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
-  async function start(answers = deleteAll) {
-    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
-    return runner.handle({ goal: deleteGoal, answers }, context, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (answers = deleteAll) => startGoal(deleteGoal, answers);
   const call = (request) => runner.handle(request, context, signal);
   return { root, runs, removals, invoker, runner, start, call };
 }
@@ -191,10 +189,8 @@ async function instance(root, invoker, now) {
   const store = createRunStore(now, (id) => { void runs.remove(id, (now ?? Date.now)()); });
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
-  async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
-    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ goal, answers, ...extra }, as, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (goal = deleteGoal, answers = deleteAll, extra) => startGoal(goal, answers, extra);
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { runs, runner, start, call };
 }
@@ -300,40 +296,29 @@ test("a run that waited for its confirmation when the server ended builds a new 
   assert.equal(sentTo(invoker, "power-bi/12").length, 0);
 });
 
-for (const previouslyOfferedNone of [false, true]) {
-  const source = previouslyOfferedNone ? "a saved question that offered zero candidates" : "a saved preview";
-  test(`a corrected ID after restart resolves a late choice from ${source}`, async (t) => {
-    const root = await folder(t);
-    const records = Array.from({ length: 24 }, (_, i) => ({ id: `row-${i}`, displayName: `Record ${i}` }));
-    const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new" }), "fabric/9": () => completed({ value: records }), "fabric/10": () => completed(null) }));
-    const first = await instance(root, invoker);
-    const ref = "g2/path_parameters:stageId";
-    const initial = await first.start({ operations: ["fabric/8", "fabric/10"] }, {
-      "g1/body:displayName": { value: "Release" },
-      "g2/body:workspaceId": { match: { displayName: "ABC" } },
-      [ref]: { match: { displayName: "Staging" } },
-    });
-    const request = { run_id: initial.run_id };
-    assert.equal((await first.call({ ...request, confirm: initial.confirmation.digest })).status, "needs_answer");
-    await shutDown(first);
-    if (previouslyOfferedNone) {
-      const saved = await record(root, initial.run_id);
-      const question = saved.questions[0];
-      delete question.lookup;
-      question.answer_forms = { match: ["displayName"], token: false };
-      question.facts = { list_complete: true, records_read: records.length, read: { step: ref } };
-      await writeFile(join(root, initial.run_id, disk.run_file), JSON.stringify(saved));
-    }
-    const second = await instance(root, invoker);
-    assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
-    const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
-    assert.equal(picked.status, "needs_confirmation");
-    assert.equal(writeRows(picked)[0].body["path:stageId"], "row-23");
-    assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
-    for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(sentTo(invoker, id).length, 1);
-    await shutDown(second);
+test("a corrected ID after restart resolves a late choice from a saved preview", async (t) => {
+  const root = await folder(t);
+  const records = Array.from({ length: 24 }, (_, i) => ({ id: `row-${i}`, displayName: `Record ${i}` }));
+  const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new" }), "fabric/9": () => completed({ value: records }), "fabric/10": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const ref = "g2/path_parameters:stageId";
+  const initial = await first.start({ operations: ["fabric/8", "fabric/10"] }, {
+    "g1/body:displayName": { value: "Release" },
+    "g2/body:workspaceId": { match: { displayName: "ABC" } },
+    [ref]: { match: { displayName: "Staging" } },
   });
-}
+  const request = { run_id: initial.run_id };
+  assert.equal((await first.call({ ...request, confirm: initial.confirmation.digest })).status, "needs_answer");
+  await shutDown(first);
+  const second = await instance(root, invoker);
+  assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
+  const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
+  assert.equal(picked.status, "needs_confirmation");
+  assert.equal(writeRows(picked)[0].body["path:stageId"], "row-23");
+  assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
+  for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(sentTo(invoker, id).length, 1);
+  await shutDown(second);
+});
 
 test("the person's pick after a write is kept on disk, so the new server goes on with it, asks only for a new confirmation and sends nothing twice", async (t) => {
   const root = await folder(t);

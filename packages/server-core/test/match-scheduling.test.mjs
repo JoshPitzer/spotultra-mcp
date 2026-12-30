@@ -32,7 +32,7 @@ test("elapsed time changes how many comparisons fit in a slice and the next slic
   t.mock.method(performance, "now", () => { elapsed += comparisonTime; return elapsed; });
   const data = { value: Array.from({ length: 40 }, (_, i) => ({ name: i === 2 || i === 30 ? "Sales" : "Other" })) };
   const match = { rootArray: false, collectionPath: "value", collectionAlwaysPresent: true, leafPath: "name", leafType: "string", leafAlwaysPresent: true, equals: "Sales" };
-  const scan = (slice) => scanResponseMatch(data, match, new Set(), true, "collection_incomplete", settings.limits.projection, slice);
+  const scan = (slice) => scanResponseMatch(data, match, new Set(), true, settings.limits.projection, slice);
   const first = {};
   assert.equal(scan(first).metadata.stopReason, "match_slice_time");
   assert.equal(first.next.matchedIndex, 2);

@@ -1,6 +1,11 @@
 {
   "next_run": "Send this goal with your answers to operation_run, not to operation_plan: it starts when nothing is open, and otherwise returns the open questions.",
   "selection_consumer_missing": "The selected records have no binding to a goal request. Specify which goal input should receive them.",
+  "operation_note": [
+    "",
+    ": ",
+    ""
+  ],
   "relationship_ask": [
     "Which records from ",
     " go with which records from ",
@@ -126,6 +131,10 @@
     "Several earlier goal operations return this value: ",
     ""
   ],
+  "returned_by_several": [
+    "Several earlier steps return this value: ",
+    ". To use one of them, answer returned with that step."
+  ],
   "blocked_resource_gap": [
     "The condition's resource is not listed by any operation (gap ",
     ")."
@@ -134,6 +143,7 @@
     "The list ",
     " read for each record is not described in the corpus, so its conditions cannot be stated."
   ],
+  "returned_list_in_row": "returned cannot fill a list inside each element of a list. Give this input with value, one list for each element.",
   "blocked_list_in_row": "This input takes a list of records inside each element of a list, and a plan cannot build that. Make the request with operation_call, with the IDs written out.",
   "blocked_search_each": [
     "The corpus has ",

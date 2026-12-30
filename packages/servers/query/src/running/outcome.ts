@@ -1,4 +1,4 @@
-import { catalogConfig, executionConfig, OperationExecutorError, refusedStatus, type JsonObject, type JsonValue, type UpstreamToolReply, type WriteOutcome } from "@spotultra/server-core";
+import { catalogConfig, executionConfig, interleave, OperationExecutorError, refusedStatus, type JsonObject, type JsonValue, type UpstreamToolReply, type WriteOutcome } from "@spotultra/server-core";
 import { errors, queryError, type QueryError } from "../shared/errors.js";
 import { blockTexts } from "../tables/blocks.js";
 import { tablesConfig } from "../tables/config.js";
@@ -24,7 +24,7 @@ export function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function effectOf(route: Route): string {
+function effectOf(route: Route): string {
   return "tool" in route ? route.tool.effect : route.operation.effect;
 }
 
@@ -60,10 +60,16 @@ export function retryChoice(details: JsonObject): JsonObject {
   return stated(details, retryMembers);
 }
 
-export function failureError({ outcome, text, details }: Failure, effect: string, beside?: JsonObject): QueryError {
+function remedied(text: string, { remedies }: Route): string {
+  const remedy = remedies.find((entry) => entry.text.test(text));
+  return remedy === undefined ? text : interleave(errors.remedy, [text, remedy.reason, remedy.operation.method, remedy.operation.path, remedy.operation.id]);
+}
+
+export function failureError({ outcome, text, details }: Failure, route: Route, beside?: JsonObject): QueryError {
+  const effect = effectOf(route);
   if (outcome === outcomes.refused) return queryError(errors.not_run, [text], details, beside);
   if (outcome === outcomes.unknown) return queryError(changes(effect) ? errors.outcome_unknown : errors.unanswered, [text], details, beside);
-  return queryError(effect === effects.undetermined ? errors.rejected_undetermined : errors.rejected, [text], details, beside);
+  return queryError(effect === effects.undetermined ? errors.rejected_undetermined : errors.rejected, [remedied(text, route)], details, beside);
 }
 
 export function repeatError(code: string, details: JsonObject): QueryError | undefined {
@@ -72,9 +78,9 @@ export function repeatError(code: string, details: JsonObject): QueryError | und
   return details.retry_confirmation === undefined ? queryError(errors.still_running) : queryError(errors.earlier_unknown, [], {}, retryChoice(details));
 }
 
-export function thrownError(error: unknown, effect: string): QueryError {
-  if (!(error instanceof OperationExecutorError)) return failureError({ outcome: outcomes.unknown, text: reasonOf(error), details: {} }, effect);
+export function thrownError(error: unknown, route: Route): QueryError {
+  if (!(error instanceof OperationExecutorError)) return failureError({ outcome: outcomes.unknown, text: reasonOf(error), details: {} }, route);
   const details = error.details as JsonObject;
   const text = typeof details.message === "string" ? details.message : error.code;
-  return repeatError(error.code, details) ?? failureError({ outcome: outcomes.refused, text, details: shownDetails(details, error.code) }, effect);
+  return repeatError(error.code, details) ?? failureError({ outcome: outcomes.refused, text, details: shownDetails(details, error.code) }, route);
 }

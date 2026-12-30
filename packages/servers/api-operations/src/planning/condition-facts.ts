@@ -1,4 +1,4 @@
-import { KEYS, compareModes, isGapResource, memberName, sameNameKey, shortMember, sourcesConfig, type ListCondition, type ListEntry } from "@spotultra/server-core";
+import { KEYS, compareModes, isGapResource, memberName, sameNameKey, shortMember, shared, type IdentitySource, type ListCondition, type ListEntry } from "@spotultra/server-core";
 import type { SetCondition } from "./types.js";
 import { fragmentOperatorsFor } from "./comparison-primitives.js";
 import { planningConfig } from "./config.js";
@@ -27,7 +27,7 @@ export function statedConditions(list: ListEntry | undefined, offered: readonly 
   const named = keyed.length ? keyed : offered.filter((condition) => namesCondition(list, condition, name));
   if (list[KEYS.key] === null && named.some((condition) => own.includes(condition))) return own;
   if (named.length > 0) return named;
-  return sameNameKey(name) === refs.own_identity ? own : own.filter((condition) => sameNameKey(condition[KEYS.member].split(sourcesConfig.addresses.member_separator).at(-1)!) === sameNameKey(name));
+  return sameNameKey(name) === refs.own_identity ? own : own.filter((condition) => sameNameKey(condition[KEYS.member].split(shared.addresses.member_separator).at(-1)!) === sameNameKey(name));
 }
 
 export function conditionNames(list: ListEntry): string[] {
@@ -48,10 +48,15 @@ export function perRecord(condition: ListCondition): boolean {
   return resource !== undefined && !isGapResource(resource) && (resource[KEYS.context] ?? []).some((binding) => binding[KEYS.from_member] !== undefined);
 }
 
+export function listedResource(condition: ListCondition, source: IdentitySource): IdentitySource | undefined {
+  const resource = condition[KEYS.resource];
+  return condition[KEYS.compare] === compareModes.identity && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records] ? resource : undefined;
+}
+
 export function arrayOf(list: ListEntry, condition: SetCondition): string | undefined {
   const short = shortMember(list[KEYS.records], condition.member);
-  const at = short.indexOf(sourcesConfig.addresses.array_marker);
-  return at < 0 ? undefined : short.slice(0, at + sourcesConfig.addresses.array_marker.length);
+  const at = short.indexOf(shared.addresses.array_suffix);
+  return at < 0 ? undefined : short.slice(0, at + shared.addresses.array_suffix.length);
 }
 
 export function resourceSteps(condition: SetCondition): string[] {

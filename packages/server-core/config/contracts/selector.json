@@ -7,6 +7,6 @@
   },
   "locations": ["query", "header"],
   "equals": "equals",
-  "presence": ["present", "absent"],
+  "presence": { "present": "present", "absent": "absent" },
   "values": ["false", "true", null]
 }

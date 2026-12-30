@@ -1,9 +1,9 @@
 import { runReadMembers, runRequestMembers } from "../protocol/runs.js";
-import { ReplyForms, listsView, roles, setLists, table, tableOf, type Question } from "../planning/execution-contract.js";
+import { ReplyForms, listsView, operationNotes, roles, setLists, table, tableOf, type Question } from "../planning/execution-contract.js";
 import type { RunView } from "./state.js";
 import { multiStepGoal, runProjection } from "./projection.js";
 import { readView } from "./read.js";
-import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntry, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
+import { bytePage, capped, itemView, json, ownReadAs, pageBytes, readOnly, repeatedSteps, returnedEntries, setReadAs, setTargets, withheldView, worded } from "./view-common.js";
 import { progress } from "./view-progress.js";
 import { confirmationView, lookedUp, stepTarget } from "./view-confirmation.js";
 import { itemOutcomes, outcomeOf } from "./progress.js";
@@ -30,13 +30,13 @@ function onceView(run: RunView): JsonObject {
     return {
       [keys.step]: key, [sections.outcome]: outcomeOf(run, run.once, key),
       ...(result?.http_status === undefined ? {} : { [members.error.http_status]: result.http_status }), ...(result?.error === undefined ? {} : { [sections.error]: json(result.error) }), ...(result?.note === undefined ? {} : { [sections.note]: result.note }),
-      ...(result?.returned === undefined ? {} : { [sections.returned]: result.returned.map(returnedEntry) }),
+      ...(result?.returned === undefined ? {} : { [sections.returned]: returnedEntries(result.returned) }),
     };
   }), columns.once, keys.step);
 }
 
 function readAs(run: RunView): JsonObject {
-  const set = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : setReadAs(run);
+  const set = readOnly(run) ? setReadAs(run) : [];
   return conditionsView([...ownReadAs(run), ...set]);
 }
 
@@ -74,12 +74,12 @@ function singleOutcome(outcomes: JsonValue | undefined): JsonValue {
 }
 
 function itemRow(view: JsonObject): JsonObject {
-  const { outcomes, ...rest } = view;
+  const { [sections.outcomes]: outcomes, ...rest } = view;
   return { ...rest, [sections.outcome]: singleOutcome(outcomes) };
 }
 
 function outcomeShown(run: RunView, view: JsonObject): boolean {
-  const { outcomes, ...rest } = view;
+  const { [sections.outcomes]: outcomes, ...rest } = view;
   const plain: readonly string[] = columns.items;
   if (Object.keys(rest).some((key) => !plain.includes(key))) return true;
   return Object.entries(isObject(outcomes) ? outcomes : {}).some(([step, outcome]) => outcome !== run.status && outcome !== outcomeOf(run, undefined, step));
@@ -91,15 +91,21 @@ function itemsView(run: RunView, targets: ReturnType<typeof setTargets>, repeate
     const listed = repeated.rows ?? capped(items);
     const shown = listed.map((item) => itemRow(itemView(run, item, targets, repeated.per)));
     const paged = run.fileRun === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run));
-    return { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets, new Set(listed.slice(0, paged.length))) };
+    return { [sections.item_count]: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : tableOf(sections.items, paged, columns.items, keys.id)), ...progress(run, items, targets, new Set(listed.slice(0, paged.length))) };
   }
   if (items.length !== 1) return {};
-  const view = itemView(run, items[0]!, targets);
+  const whole = itemView(run, items[0]!, targets);
+  const { [sections.outcomes]: _outcomes, ...rest } = whole;
+  const view = stepsShown(run) ? rest : whole;
   return outcomeShown(run, view) ? { [sections.outcome]: view } : {};
 }
 
+function stepsShown(run: RunView): boolean {
+  return multiStepGoal(run) && (run.confirmation === undefined || run.sent);
+}
+
 function stepsView(run: RunView): JsonObject {
-  if (!multiStepGoal(run) || run.confirmation !== undefined && !run.sent) return {};
+  if (!stepsShown(run)) return {};
   const item = run.items![0]!;
   const rows = Object.entries(itemOutcomes(run, item)).map(([key, outcome]) => ({
     [keys.step]: key, [sections.operation]: run.plan.steps.find((step) => step.key === key)?.operation ?? null,
@@ -134,7 +140,8 @@ function returnedRecord(document: Readonly<Record<string, unknown>> | undefined)
   const data = response[sections.data] ?? null;
   const truncated = response[sections.truncated] === true;
   const file = document?.[sections.download] === undefined || data !== null && !truncated ? {} : { [sections.download]: json(document[sections.download]) };
-  const shown = { ...(data === null ? {} : { [sections.total]: limits.singular, [sections.records]: [data] }), ...(truncated ? { [sections.truncated]: true } : {}), ...file };
+  const rest = document?.[sections.next_step] === undefined ? {} : { [sections.result]: json(document[sections.result]), [sections.items]: json(document[sections.items]), [sections.truncated]: json(document[sections.truncated]), [sections.next_step]: json(document[sections.next_step]) };
+  const shown = { ...(data === null ? {} : { [sections.total]: limits.singular, [sections.records]: [data] }), ...(truncated ? { [sections.truncated]: true } : {}), ...file, ...rest };
   return Object.keys(shown).length ? shown : undefined;
 }
 
@@ -155,34 +162,41 @@ function readTargets(run: RunView): JsonObject {
 
 export function runningView(run: RunView): JsonObject {
   const items = run.items ?? [];
-  const { counts } = progress(run, items, setTargets(run), new Set());
-  return { run_id: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length } : {}), ...(counts === undefined ? {} : { counts }), ...readAs(run) };
+  const { [sections.counts]: counts } = progress(run, items, setTargets(run), new Set());
+  return { [runRequestMembers.run_id]: run.id, ...(items.length > 1 || run.plan.set !== undefined ? { [sections.item_count]: items.length } : {}), ...(counts === undefined ? {} : { [sections.counts]: counts }), ...readAs(run) };
+}
+
+function notesView(run: RunView): JsonObject {
+  const operations = run.sent ? [] : operationNotes(run.plan);
+  const noted = run.fileRun === undefined && run.recordRun === undefined ? run.notes : capped(run.notes);
+  return operations.length || noted.length ? { [sections.notes]: [...operations, ...new Set(noted.map((note) => worded(run, note)))] } : {};
 }
 
 export function runView(run: RunView, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
-  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, ...onceView(run) };
+  if (run.discarded !== undefined) return { [runRequestMembers.run_id]: run.id, [sections.status]: run.status, ...onceView(run) };
   const targets = setTargets(run);
   const confirmation = confirmationView(run, targets);
+  const digest = confirmation?.[sections.digest];
   const { repeated, result } = runProjection(run);
   const file = run.fileRun;
   return {
-    run_id: run.id, status: run.status,
+    [runRequestMembers.run_id]: run.id, [sections.status]: run.status,
     ...errorView(run),
     ...questionsView(run, new ReplyForms()),
-    ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? (run.items ?? []).length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
+    ...(file === undefined ? {} : { [sections.file_set]: { [sections.phase]: file.phase, [sections.files_found]: file.inventory?.found.size ?? (run.items ?? []).length, ...(file.inventory === undefined ? { [sections.bytes]: file.totalBytes, [sections.files_in_phase]: file.cursor } : {}), ...(file.phase === phases.review ? { [sections.requests_reviewed]: file.reviewed.length } : {}), ...(file.phase === phases.send ? { [sections.approved_requests_remaining]: file.approved.size } : {}) } }),
     ...onceView(run),
-    ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
+    ...(run.recordRun === undefined ? {} : { [sections.record_set]: { [sections.phase]: run.recordRun.phase, [sections.items_in_phase]: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { [sections.requests_reviewed]: run.recordRun.reviewed.length } : { [sections.approved_requests_remaining]: run.recordRun.approved.size }) } }),
     ...itemsView(run, targets, repeated),
     ...stepsView(run),
     ...stepResults(run),
     ...readTargets(run),
     ...(confirmation === undefined ? {} : { confirmation }),
-    ...(confirmation === undefined || run.status !== statuses.needs_confirmation || typeof confirmation.digest !== "string" ? {} : { next: { if_the_person_approves: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.confirm]: confirmation.digest }, if_not: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.discard]: true } } }),
+    ...(run.status !== statuses.needs_confirmation || typeof digest !== "string" ? {} : { [sections.next]: { [sections.if_the_person_approves]: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.confirm]: digest }, [sections.if_not]: { [runRequestMembers.run_id]: run.id, [runRequestMembers.modes.discard]: true } } }),
     ...readAs(run),
     ...withheldView(run),
-    ...(result === undefined ? {} : { result }),
-    ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
+    ...(result === undefined ? {} : { [sections.run_result]: result }),
+    ...notesView(run),
     ...followUps(run),
   };
 }

@@ -5,7 +5,7 @@ import { lifecycleConfig } from "./config.js";
 import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../model/types.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
-import { compareUtf8, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { compareUtf8, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, optionalPositiveInteger, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { lifecyclePlanePermitted } from "../validation/options.js";
 
 const ACCEPTED_STATUS = lifecycleConfig.bounds.accepted_status;
@@ -81,6 +81,7 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
   const recovery = readOwnDataValue(read, KEYS.recover_uncertain_write);
   if (recovery.present && (recovery.value !== true || status !== ACCEPTED_STATUS || identity.plane !== plane ||
       target?.origin !== lifecycleConfig.grammar.location_target_origins.contracted)) fail();
+  const pollDelaySeconds = optionalPositiveInteger(read, KEYS.poll_delay_seconds);
   const initialRaw = readOwnDataValue(read, KEYS.initial);
   const matchRaw = readOwnDataValue(read, KEYS.match);
   return Object.freeze({
@@ -91,6 +92,7 @@ export function loadLifecycle(context: ContractValidationContext, obj: object, s
       ...(recovery.present ? { recoverUncertainWrite: true } : {}),
       ...(target === undefined ? {} : { target }),
       completion,
+      ...(pollDelaySeconds === undefined ? {} : { pollDelaySeconds }),
       ...(resultRaw.present ? { result: loadReconciliationResult(context, resultRaw.value) } : {}),
       ...(initialRaw.present ? { initial: loadStateAddress(context, initialRaw.value) } : {}),
       ...(matchRaw.present ? { match: loadReconciliationMatch(context, matchRaw.value) } : {}),

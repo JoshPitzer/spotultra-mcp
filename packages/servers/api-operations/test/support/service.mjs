@@ -1,10 +1,13 @@
 import { contractOf, enumOf, guid, liveOperations, setDotted } from "./generate.mjs";
 import { json } from "./fixtures.mjs";
 
+export function pathPattern(template) {
+  return new RegExp(`^${template.split(/(\{[^}]+\})/u).map((piece) => /^\{[^}]+\}$/u.test(piece) ? "[^/]+" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
+}
+
 const routes = liveOperations.map((id) => {
   const contract = contractOf(id);
-  const pattern = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{[^}]+\}$/u.test(piece) ? "[^/]+" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
-  return { id, contract, pattern, literals: contract.path.split("/").filter((segment) => !segment.startsWith("{")).length };
+  return { id, contract, pattern: pathPattern(contract.path), literals: contract.path.split("/").filter((segment) => !segment.startsWith("{")).length };
 });
 
 const directories = { Fabric: "fabric", PowerBI: "power-bi", OneLake: "onelake", Graph: "microsoft-graph" };

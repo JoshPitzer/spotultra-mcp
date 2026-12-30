@@ -3,7 +3,6 @@ import { scopeKinds } from "../catalog/permissions.js";
 import type { GrantedScopes, OperationEntry } from "../ports/index.js";
 import { addressValues } from "../shared/addresses.js";
 import { interleave } from "../shared/interleave.js";
-import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import type { DelegatedScopes, ScopeCondition, ScopeGroup } from "../shared/permissions.js";
 import { executionConfig } from "./config.js";
@@ -75,18 +74,11 @@ export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted:
   const held = grants(granted);
   const granted_scopes = required.filter(scope => held.has(scope.toLowerCase()));
   const not_granted = required.filter(scope => !held.has(scope.toLowerCase()));
-  const groups = details.scope_requirements;
-  if (isObject(groups) && groups.kind === scopeKinds.required && Array.isArray(groups.all_of)) {
-    const { met, missing } = assess(groups.all_of as unknown as ScopeGroup[], held);
-    if (met === true) return { scope_requirements_met: met, scope_hint: other === undefined ? settings.satisfied : interleave(settings.other_reason_met, [reason!]) };
-    const scope_hint = other ?? (met === null ? settings.unresolved : settings.missing_groups);
-    return { granted_scopes, not_granted, scope_requirements_met: met, missing_scope_groups: missing, scope_hint };
-  }
-  const code = reason ?? settings.no_code;
-  const scope_hint = other !== undefined && not_granted.length > 0 ? other : granted_scopes.length === 0 ? settings.hint
-    : not_granted.length === 0 ? interleave(settings.all_granted, [code])
-      : interleave(settings.some_granted, [granted_scopes.join(settings.list_separator), not_granted.join(settings.list_separator), code]);
-  return { granted_scopes, not_granted, scope_hint };
+  const { all_of } = details.scope_requirements as Extract<DelegatedScopes, { readonly kind: "required" }>;
+  const { met, missing } = assess(all_of, held);
+  if (met === true) return { scope_requirements_met: met, scope_hint: other === undefined ? settings.satisfied : interleave(settings.other_reason_met, [reason!]) };
+  const scope_hint = other ?? (met === null ? settings.unresolved : settings.missing_groups);
+  return { granted_scopes, not_granted, scope_requirements_met: met, missing_scope_groups: missing, scope_hint };
 }
 
 export function withScopeAdvice(details: Readonly<Record<string, unknown>>, granted: GrantedScopes | undefined): Readonly<Record<string, unknown>> {

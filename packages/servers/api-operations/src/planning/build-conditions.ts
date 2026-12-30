@@ -1,13 +1,13 @@
 import { operators } from "./comparison-primitives.js";
 import { conditionToken, conditionSelection, matchesByName } from "./identity-inputs.js";
 import { ref } from "./step-context.js";
-import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
+import { KEYS, canonicalJson, compareModes, interleave, isArrayMember, isGapResource, isObject, shortMember, sourcesConfig, type ChildList, type IdentitySource, type JsonValue, type ListCondition, type ListEntry, type Lookup } from "@spotultra/server-core";
 import { appliedModes, bindings, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { conditionInvalid, formInvalid, offeredMembers, type Invalid } from "./request.js";
 import type { Binding, PlanningCorpus, SelectSpec, SetCondition } from "./types.js";
 import { countRange, expressionBranches, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { blank, fittingValues, mapAllowedValue, sameWritten } from "./words.js";
+import { blank, mapAllowedValue, misfitReason, sameWritten } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
@@ -18,6 +18,7 @@ import type { Beside, SupplierQueue } from "./build-types.js";
 
 const { errors, limits, refs, texts, words } = planningConfig;
 const reasons = errors.reasons;
+const { vocabularies } = sourcesConfig.shape;
 
 function singleRecord(stated: JsonValue, resource: ListCondition["resource"]): boolean {
   if (matchOf(stated) !== undefined) return true;
@@ -34,7 +35,7 @@ export class PlanConditions {
 
   get conditionMatches(): ReadonlyMap<string, SelectSpec> { return this._conditionMatches; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "childList" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "lookupEnabled">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf" | "offerable">, private readonly forms: Pick<PlanForms, "conditionQuestion" | "memberLabel" | "offeredValues">, private readonly answers: Pick<PlanAnswers, "answer" | "peek">, private readonly feedback: Pick<PlanFeedback, "ask" | "block">, private readonly suppliers: SupplierQueue) {}
 
   async conditions(setRef: string, offered: readonly ListCondition[], list: ListEntry | undefined, stated: Readonly<Record<string, JsonValue>>, depth: number, child: boolean, consumer?: string): Promise<SetCondition[]> {
     if (depth > limits.max_depth) formInvalid(setRef, reasons.where_expression);
@@ -45,7 +46,7 @@ export class PlanConditions {
     const available = new Map(offered.map((condition) => [conditionKey(list!, condition), condition]));
     const result: SetCondition[] = [];
     for (const { name, raw, found } of named) {
-      if (name === "$or") {
+      if (name === planningConfig.where.groups.any) {
         const invalid: Invalid = conditionInvalid(setRef, name);
         if (available.has(name) && !Array.isArray(raw)) invalid(reasons.where_expression);
         if (!Array.isArray(raw) || raw.length < planningConfig.where.groups.minimum) invalid(reasons.where_group);
@@ -117,7 +118,7 @@ export class PlanConditions {
         if (field === undefined) return test;
         const other = this.scalarField(beside.list, beside.offered, field, invalid);
         if (!comparisonsCompatible(condition, other)) invalid(reasons.where_expression);
-        return { ...test, operand: { field: other[KEYS.member] } };
+        return { ...test, operand: { [planningConfig.where.syntax.field]: other[KEYS.member] } };
       });
       return { ...base, ...parsed, ...(tests === undefined ? {} : { tests }) };
     }
@@ -148,7 +149,7 @@ export class PlanConditions {
       const shown = await this.forms.offeredValues(condition);
       const mapped = mapAllowedValue(given, allowed, condition[KEYS.meanings]);
       if (mapped === undefined) {
-        const reason = fittingValues(given, allowed, condition[KEYS.meanings]).length > 1 ? "fits_several" : "fits_none";
+        const reason = misfitReason([given], allowed, condition[KEYS.meanings]);
         this.feedback.ask(this.forms.conditionQuestion(conditionRef, condition, given, allowed, reason, shown));
         return base;
       }
@@ -205,7 +206,7 @@ export class PlanConditions {
   }
 
   private async childCondition(setRef: string, conditionRef: string, invalid: Invalid, base: SetCondition, child: ChildList, raw: JsonValue, depth: number): Promise<SetCondition> {
-    const list = this.catalog.childList(child);
+    const list = this.catalog.listOf(child);
     if (list === undefined) {
       this.feedback.block(conditionRef, interleave(texts.blocked_child_list, [child[KEYS.operation]]));
       return base;
@@ -223,18 +224,19 @@ export class PlanConditions {
     let latestTieCompare: ListCondition["compare"] | undefined;
     if (isObject(raw) && (Object.hasOwn(raw, planningConfig.where.syntax.count) || Object.hasOwn(raw, planningConfig.where.syntax.latest))) {
       if (Object.keys(raw).length !== 1) invalid(reasons.where_count);
-      const spec = raw.count_where ?? raw.latest_where;
-      if (!isObject(spec) || !isObject(spec.where)) invalid(reasons.where_count);
-      inner = { none: false, where: spec.where as Readonly<Record<string, JsonValue>> };
+      const spec = raw[planningConfig.where.syntax.count] ?? raw[planningConfig.where.syntax.latest];
+      if (!isObject(spec) || !isObject(spec[planningConfig.where.syntax.where])) invalid(reasons.where_count);
+      inner = { none: false, where: spec[planningConfig.where.syntax.where] as Readonly<Record<string, JsonValue>> };
       if (Object.hasOwn(raw, planningConfig.where.syntax.count)) {
-        if (Object.keys(spec).some((key) => ![planningConfig.where.syntax.where, planningConfig.where.syntax.threshold, planningConfig.where.syntax.distinct].includes(key)) || !isObject(spec.count)) invalid(reasons.where_count);
-        const parsed = parseTests(spec.count as JsonValue, invalid, compareModes.number);
+        if (Object.keys(spec).some((key) => ![planningConfig.where.syntax.where, planningConfig.where.syntax.threshold, planningConfig.where.syntax.distinct].includes(key)) || !isObject(spec[planningConfig.where.syntax.threshold])) invalid(reasons.where_count);
+        const parsed = parseTests(spec[planningConfig.where.syntax.threshold] as JsonValue, invalid, compareModes.number);
         if (parsed.or_absent || parsed.tests?.some((test) => typeof test.operand !== "number" || !Number.isInteger(test.operand) || test.operand < 0)) invalid(reasons.where_count);
         count = { ...base, compare: compareModes.number, ...parsed };
         if (countRange(count, 0, Number.POSITIVE_INFINITY) === false) invalid(reasons.where_interval);
-        if (spec.distinct_by !== undefined) {
-          if (typeof spec.distinct_by !== "string") invalid(reasons.where_count);
-          const field = this.scalarField(list, list[KEYS.conditions], spec.distinct_by as string, invalid);
+        const distinctBy = spec[planningConfig.where.syntax.distinct];
+        if (distinctBy !== undefined) {
+          if (typeof distinctBy !== "string") invalid(reasons.where_count);
+          const field = this.scalarField(list, list[KEYS.conditions], distinctBy as string, invalid);
           distinct = field[KEYS.member];
           distinctCompare = field[KEYS.compare];
         }
@@ -246,7 +248,7 @@ export class PlanConditions {
         if (latest!.tie_breaker !== undefined) {
           const tie = this.scalarField(list, list[KEYS.conditions], latest!.tie_breaker!, invalid);
           latestTieCompare = tie[KEYS.compare];
-          if (latest!.tie_direction !== "ascending" && latest!.tie_direction !== "descending") invalid(reasons.where_latest);
+          if (!vocabularies.tie_direction.some((direction) => direction === latest!.tie_direction)) invalid(reasons.where_latest);
         } else if (latest!.tie_direction !== undefined) invalid(reasons.where_latest);
       }
     } else inner = parseChild(raw, invalid, base.compare, offered.map((condition) => conditionKey(list, condition)));
@@ -264,14 +266,16 @@ export class PlanConditions {
   private async coalesced(setRef: string, offered: readonly ListCondition[], list: ListEntry, raw: JsonValue, depth: number, child: boolean, consumer?: string): Promise<SetCondition> {
     const conditionRef = ref(setRef, planningConfig.where.groups.coalesce);
     const invalid: Invalid = conditionInvalid(conditionRef, planningConfig.where.groups.coalesce);
-    if (!isObject(raw) || Object.keys(raw).length !== planningConfig.where.groups.minimum || !Array.isArray(raw.fields) || raw.fields.length < planningConfig.where.groups.minimum || new Set(raw.fields).size !== raw.fields.length || raw.fields.some((field) => typeof field !== "string") || raw.test === undefined) invalid(reasons.where_expression);
-    const fields = (raw.fields as string[]).map((field) => this.scalarField(list, offered, field, invalid));
+    const named = isObject(raw) ? raw[planningConfig.where.coalesce_fields] : undefined;
+    const test = isObject(raw) ? raw[planningConfig.where.coalesce_test] : undefined;
+    if (!isObject(raw) || Object.keys(raw).length !== planningConfig.where.groups.minimum || !Array.isArray(named) || named.length < planningConfig.where.groups.minimum || new Set(named).size !== named.length || named.some((field) => typeof field !== "string") || test === undefined) invalid(reasons.where_expression);
+    const fields = (named as string[]).map((field) => this.scalarField(list, offered, field, invalid));
     if (new Set(fields.map((field) => field[KEYS.member])).size !== fields.length) invalid(reasons.where_expression);
     const first = fields[0]!;
     const allowed = first[KEYS.compare] === compareModes.fixed_values ? canonicalJson(await this.catalog.allowedValues(first)) : undefined;
     const compatible = (await Promise.all(fields.map(async (field) => first[KEYS.compare] === field[KEYS.compare] && (first[KEYS.compare] === compareModes.value ? first[KEYS.basis] === field[KEYS.basis] : first[KEYS.compare] === compareModes.fixed_values ? canonicalJson(await this.catalog.allowedValues(field)) === allowed && canonicalJson(first[KEYS.meanings] ?? {}) === canonicalJson(field[KEYS.meanings] ?? {}) : comparisonsCompatible(first, field))))).every(Boolean);
     if (!compatible) invalid(reasons.where_expression);
-    const parsed = await this.condition(setRef, conditionRef, first, raw.test as JsonValue, depth + 1, child, false, { list, offered, where: {}, ...(consumer === undefined ? {} : { consumer }) });
+    const parsed = await this.condition(setRef, conditionRef, first, test as JsonValue, depth + 1, child, false, { list, offered, where: {}, ...(consumer === undefined ? {} : { consumer }) });
     if (parsed.group || resourceSteps(parsed).length > 0 || parsed.child) invalid(reasons.where_expression);
     return { ...parsed, applied: appliedModes["after-reading"], coalesce: fields.map((field) => field[KEYS.member]) };
   }

@@ -1,4 +1,8 @@
 {
   "versionPattern": "0\\.[1-9]\\d*\\.\\d+",
-  "tagPrefix": "v"
+  "tagPrefix": "v",
+  "packageName": "spotultra-mcp",
+  "repositoryUrl": "git+https://github.com/JoshPitzer/spotultra-mcp.git",
+  "repository": "spotultra-mcp",
+  "reviewedPaths": ["packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"]
 }

@@ -40,29 +40,33 @@ async function* bigPayload(blocks, seed) {
 }
 
 export async function big(blocks, seed) {
-  const raw = createHash("sha256");
   const text = createHash("sha256");
   let bytes = 0;
   for await (const block of bigPayload(blocks, seed)) {
-    raw.update(block);
     const encoded = block.toString("base64");
     text.update(encoded);
     bytes += encoded.length;
   }
-  return { blocks, seed, bytes, sha256: text.digest("hex"), raw_sha256: raw.digest("hex"), async *stream() { for await (const block of bigPayload(blocks, seed)) yield Buffer.from(block.toString("base64")); } };
+  return { blocks, seed, bytes, sha256: text.digest("hex"), async *stream() { for await (const block of bigPayload(blocks, seed)) yield Buffer.from(block.toString("base64")); } };
+}
+
+export const largePartAt = 3;
+const bigMarker = "\u0000big\u0000";
+export const quotedBigMarker = JSON.stringify(bigMarker).slice(1, -1);
+
+export function withLargePart(parts, payload) {
+  return [...parts.slice(0, largePartAt), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload }, ...parts.slice(largePartAt)];
 }
 
 export function withBig(payload, fixture) {
-  const marker = "\u0000big\u0000";
   return {
-    parts: [...fixture.parts.slice(0, 3), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload: marker }, ...fixture.parts.slice(3)],
+    parts: withLargePart(fixture.parts, bigMarker),
     pieces: (text) => {
-      const quoted = JSON.stringify(marker).slice(1, -1);
-      const at = text.indexOf(quoted);
+      const at = text.indexOf(quotedBigMarker);
       return (async function* () {
         yield text.slice(0, at);
         yield* payload.stream();
-        yield `${text.slice(at + quoted.length)}\n`;
+        yield `${text.slice(at + quotedBigMarker.length)}\n`;
       })();
     },
   };

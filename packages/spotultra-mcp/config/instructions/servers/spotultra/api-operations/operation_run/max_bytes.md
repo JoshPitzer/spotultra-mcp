@@ -5,3 +5,4 @@ At the start only: size limit for a single, non-list goal response in the reply,
 ```
 
 - Raise it or leave it out when the response arrives cut short.
+- A large text file, such as a long log, is left out also without `max_bytes`: read it at `download.path` or with `operation_result`.

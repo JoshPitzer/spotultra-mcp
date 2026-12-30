@@ -18,8 +18,7 @@ interface CallSessionFactory {
   withSession<T>(filesRoot: string | undefined, work: (session: CallSession) => Promise<T>): Promise<T>;
 }
 
-export interface CallEnvironment {
-  readonly sessions: CallSessionFactory;
+interface CallServices {
   readonly policies: CliPolicies;
   readonly operationStatus: OperationStatusClassifier;
   readonly polling: PollingPolicy;
@@ -29,15 +28,11 @@ export interface CallEnvironment {
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
-export interface Call extends CallSession {
-  readonly policies: CliPolicies;
-  readonly operationStatus: OperationStatusClassifier;
-  readonly polling: PollingPolicy;
-  readonly artifacts: DownloadedArtifactReader;
-  readonly operations: Operations;
-  readonly identities: OperationIdentities;
-  readonly redact: (value: JsonObject) => JsonObject;
+export interface CallEnvironment extends CallServices {
+  readonly sessions: CallSessionFactory;
 }
+
+export interface Call extends CallSession, CallServices {}
 
 export interface Reply {
   readonly collection?: string;

@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { contractsConfig } from "../contracts/config.js";
-import { isBinaryRoot, utf8Bytes, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
+import { isBinaryRoot, jsonBytes, type LoadedOperationContract, type ResponseMember, type ResponseVariant } from "../contracts/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { UNLIMITED, normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type MatchCheckpoint, type MatchSlice, type ProjectionMatchMetadata, type ProjectionResult } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
@@ -14,13 +14,37 @@ import { OperationExecutorError } from "./errors.js";
 import { decodeXmlResponse } from "./xml.js";
 
 const codes = executionConfig.codes;
-const refusals = responsesConfig.codes.refusals;
+const { outcomes, refusals } = responsesConfig.codes;
 const projection = executionConfig.projection;
 const args = executionConfig.arguments;
 const headerBoolean = pattern(projection.header_boolean);
 const decimalInteger = pattern(shared.patterns.decimal_integer);
 const types = shared.contract.member_types;
 const kinds = contractsConfig.grammar.lifecycle_kinds;
+
+type ReplyHead = Pick<LifecycleResponse, "status" | "headers">;
+type Reply = Readonly<Record<string, unknown>>;
+
+interface ReplyContent extends Reply {
+  readonly data: unknown;
+}
+
+type ReplyFrame = (content: ReplyContent) => Reply;
+
+interface ReplyFrames {
+  readonly fuller: Iterable<ReplyFrame>;
+  readonly omitted: ReplyFrame;
+}
+
+export interface SelectedContent {
+  readonly data: unknown;
+  readonly cut: boolean;
+}
+
+interface ContentSelection<T extends SelectedContent> {
+  readonly none: SelectedContent;
+  readonly within: (maxBytes: number) => Promise<T>;
+}
 
 export interface ResponsePolicy {
   readonly select: readonly string[];
@@ -62,28 +86,26 @@ function headerValue(value: string, member: ResponseMember): unknown {
   throw new OperationExecutorError(codes.api_response_invalid, { header: member.name });
 }
 
-function projectHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): Readonly<Record<string, unknown>> {
+function projectHeaders(variant: ResponseVariant, sent: ReplyHead["headers"]): Reply {
   const result: Record<string, unknown> = {};
-  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
-  for (const member of variant?.headers ?? []) {
+  for (const member of variant.headers ?? []) {
     if (member.name.endsWith(shared.http.response_header_wildcard_suffix) && member.type === types.object) {
       const prefix = member.name.slice(0, -shared.http.response_header_wildcard_suffix.length).toLowerCase();
       const record: Record<string, string> = {};
-      for (const [name, value] of Object.entries(response.headers)) if (name.toLowerCase().startsWith(prefix)) record[name] = value;
+      for (const [name, value] of Object.entries(sent)) if (name.toLowerCase().startsWith(prefix)) record[name] = value;
       if (Object.keys(record).length) result[member.name] = record;
       continue;
     }
-    const found = Object.entries(response.headers).find(([name]) => name.toLowerCase() === member.name.toLowerCase());
+    const found = Object.entries(sent).find(([name]) => name.toLowerCase() === member.name.toLowerCase());
     if (found) result[member.name] = headerValue(found[1], member);
     else if (member.alwaysPresent === true) throw new OperationExecutorError(codes.api_response_invalid, { header: member.name });
   }
   return result;
 }
 
-function absentHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): readonly string[] {
-  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
-  if (variant === undefined || !projection.absent_headers_named_for.includes(variant.lifecycle.kind)) return [];
-  const sent = new Set(Object.keys(response.headers).map((name) => name.toLowerCase()));
+function absentHeaders(variant: ResponseVariant, headers: ReplyHead["headers"]): readonly string[] {
+  if (!projection.absent_headers_named_for.includes(variant.lifecycle.kind)) return [];
+  const sent = new Set(Object.keys(headers).map((name) => name.toLowerCase()));
   return (variant.headers ?? []).filter((member) => !member.name.endsWith(shared.http.response_header_wildcard_suffix) && !sent.has(member.name.toLowerCase())).map((member) => member.name);
 }
 
@@ -91,12 +113,34 @@ function matchFields(match: ProjectionMatchMetadata, scanned = match.scannedItem
   return { match_outcome: match.matchOutcome, scanned_items: scanned, scan_complete: match.scanComplete, stop_reason: match.stopReason };
 }
 
-export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly scanned_items?: number; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
-  const status = options.status ?? response.status;
+function replyHead(contract: LoadedOperationContract, { status, headers }: ReplyHead): { readonly variant: ResponseVariant; readonly headers: Reply; readonly absent: readonly string[] } {
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationExecutorError(refusals.response_contract_violation, { diagnostic: statusDiagnostic(status) });
-  const headers = projectHeaders(contract, response, status);
-  const absent = absentHeaders(contract, response, status);
+  return { variant, headers: projectHeaders(variant, headers), absent: absentHeaders(variant, headers) };
+}
+
+function replyFrames(headers: Reply, absent: readonly string[]): ReplyFrames {
+  const largest = Object.keys(headers).sort((first, second) => jsonBytes(headers[second]) - jsonBytes(headers[first]));
+  const leftOut = (names: readonly string[], explained: boolean): Reply => names.length === 0 ? {} : { headers_left_out: names, ...(explained ? { headers_left_out_reason: projection.headers_left_out } : {}) };
+  const without = (names: readonly string[], explained: boolean): ReplyFrame => {
+    const shown = Object.fromEntries(Object.entries(headers).filter(([name]) => !names.includes(name)));
+    const fields = { ...(Object.keys(shown).length ? { headers: shown } : {}), ...leftOut(names, explained), ...(absent.length ? { headers_not_sent: absent } : {}) };
+    return ({ data, ...rest }) => ({ data, ...fields, ...rest });
+  };
+  function* fuller(): Generator<ReplyFrame> {
+    for (let count = 0; count <= largest.length; count += 1) yield without(largest.slice(0, count), true);
+    if (largest.length > 0) yield without(largest, false);
+  }
+  return { fuller: fuller(), omitted: ({ data, ...rest }) => ({ data, ...leftOut(largest, false), ...rest }) };
+}
+
+function selectedContent({ data, cut }: SelectedContent, outcome: string): ReplyContent {
+  return { data, truncated: cut, truncated_paths: [], projection_outcome: outcome };
+}
+
+export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly scanned_items?: number; readonly signal?: AbortSignal } = {}): Promise<Reply> {
+  const status = options.status ?? response.status;
+  const { variant, headers, absent } = replyHead(contract, { status, headers: response.headers });
   if (contract.method === shared.http.methods.head || contract.transport?.empty_response) return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
   let body = response.body;
   if (variant.wireFormat === shared.xml.wire_format && variant.root) {
@@ -110,13 +154,9 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
   if (match !== undefined && "refused" in match) throw new OperationExecutorError(refusals.invalid_projection_request, { reason: match.refused });
   let checkpoint: MatchCheckpoint | undefined;
   let verified: ProjectionMatchMetadata | undefined;
-  const project = async (left: readonly string[], explained = true) => {
-    const shown = Object.fromEntries(Object.entries(headers).filter(([name]) => !left.includes(name)));
-    const reply = (result: Exclude<ProjectionResult, { readonly outcome: "refused" }>): Readonly<Record<string, unknown>> => ({
+  const project = async (frame: ReplyFrame) => {
+    const reply = (result: Exclude<ProjectionResult, { readonly outcome: "refused" }>): Reply => frame({
       data: "data" in result ? result.data : null,
-      ...(Object.keys(shown).length ? { headers: shown } : {}),
-      ...(left.length ? { headers_left_out: left, ...(explained ? { headers_left_out_reason: projection.headers_left_out } : {}) } : {}),
-      ...(absent.length ? { headers_not_sent: absent } : {}),
       truncated: result.truncated.length > 0,
       truncated_paths: result.truncated,
       projection_outcome: result.outcome,
@@ -139,15 +179,30 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
       await yieldToEventLoop();
     }
   };
-  const largest = Object.keys(headers).sort((first, second) => utf8Bytes(JSON.stringify(headers[second])) - utf8Bytes(JSON.stringify(headers[first])));
-  const tooLarge = (candidate: Awaited<ReturnType<typeof project>>): boolean => candidate.result.outcome === "refused" && candidate.result.code === refusals.projection_too_large;
-  let attempt = await project([]);
-  for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = await project(largest.slice(0, count));
-  if (tooLarge(attempt) && largest.length > 0) attempt = await project(largest, false);
-  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome, ...(verified ? matchFields(verified, options.scanned_items) : {}) };
-  const { reply, result } = attempt;
-  if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
-  return reply(result);
+  const { fuller, omitted } = replyFrames(headers, absent);
+  for (const frame of fuller) {
+    const { reply, result } = await project(frame);
+    if (result.outcome !== "refused") return reply(result);
+    if (result.code !== refusals.projection_too_large) throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
+  }
+  return omitted({ ...selectedContent({ data: null, cut: true }, projection.omitted_outcome), ...(verified ? matchFields(verified, options.scanned_items) : {}) });
+}
+
+export async function replyAround<T extends SelectedContent>(contract: LoadedOperationContract, response: ReplyHead, maxBytes: number, selection: ContentSelection<T>): Promise<{ readonly response: Reply; readonly selected: T }> {
+  const { headers, absent } = replyHead(contract, response);
+  const { fuller, omitted } = replyFrames(headers, absent);
+  const reply = (frame: ReplyFrame, outcome: string) => (content: SelectedContent): Reply => frame(selectedContent(content, outcome));
+  const filled = async (around: (content: SelectedContent) => Reply, left: number) => {
+    const selected = await selection.within(left);
+    return { response: around(selected), selected };
+  };
+  for (const frame of fuller) {
+    const around = reply(frame, outcomes.projected);
+    const left = maxBytes - jsonBytes(around(selection.none));
+    if (left >= 0) return filled(around, left);
+  }
+  const around = reply(omitted, projection.omitted_outcome);
+  return filled(around, maxBytes - jsonBytes(around(selection.none)));
 }
 
 export function isBinaryResponse(contract: LoadedOperationContract, status: number): boolean {

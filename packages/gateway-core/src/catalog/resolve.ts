@@ -1,9 +1,11 @@
+import { contractsConfig } from "../contracts/config.js";
 import { GatewayError } from "../contracts/errors.js";
 import { digestJson } from "../contracts/json.js";
 import type { ResolvedUpstream, UpstreamDefinition } from "../contracts/types.js";
 import { catalogConfig } from "./config.js";
 
-const { codes, messages } = catalogConfig.errors;
+const { codes, members, messages } = catalogConfig.errors;
+const { members: replyMembers } = contractsConfig.replies;
 const { patterns } = catalogConfig;
 const UUID = new RegExp(patterns.uuid.source, patterns.uuid.flags);
 const PLACEHOLDER = new RegExp(patterns.placeholder.source, patterns.placeholder.flags);
@@ -20,15 +22,15 @@ export function resolveUpstream(
   const refused = Object.keys(context).find((key) => !definition.context.includes(key));
   if (refused !== undefined) {
     throw new GatewayError(codes.context_invalid, definition.context.length === 0 ? messages.context_none : messages.context_invalid, {
-      server_id: definition.id,
+      [replyMembers.server_id]: definition.id,
       field: refused,
-      accepted_context: [...definition.context],
+      [members.accepted_context]: [...definition.context],
     });
   }
   for (const key of definition.context) {
     if (!Object.hasOwn(context, key) || !UUID.test(context[key]!)) {
       throw new GatewayError(codes.context_required, messages.context_required, {
-        required_context: [...definition.context],
+        [members.required_context]: [...definition.context],
       });
     }
   }

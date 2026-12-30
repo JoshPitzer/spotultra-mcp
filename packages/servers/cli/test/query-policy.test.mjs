@@ -4,6 +4,7 @@ import test from "node:test";
 import { loadOperationCorpus, shared } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadQueryPolicy } from "../dist/src/operations/query-policy.js";
+import { withContract } from "./support/checked.mjs";
 import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
@@ -52,12 +53,7 @@ test("drift in either query contract stops startup", async () => {
       c => { c.responseVariants[0].root.members.find(m => m.type === "array").name = "other"; },
       c => { c.responseVariants[0].root.members.find(m => m.type === "array").items.members = []; },
     ]) {
-      const resolved = new Map(checked.resolved);
-      const entry = resolved.get(id);
-      const contract = structuredClone(entry.contract);
-      change(contract);
-      resolved.set(id, { ...entry, contract });
-      await assert.rejects(loadQueryPolicy(corpus, { ...checked, resolved }), invalid, String(change));
+      await assert.rejects(loadQueryPolicy(corpus, withContract(checked, id, change)), invalid, String(change));
     }
   }
 });

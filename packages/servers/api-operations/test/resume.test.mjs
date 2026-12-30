@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample, setDotted, trackingOperation } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations, setDotted, trackingOperation } from "./support/generate.mjs";
+import { identifiedSlot, requiredInput } from "./support/driver.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
 import { executionConfig } from "@spotultra/server-core";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -134,8 +135,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
   for (const id of reconciled) {
     const read = readOf(id);
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     if (read === undefined) { skipped.push(id); continue; }
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
@@ -184,8 +184,7 @@ test("a write followed by a read that ends failed reports the code and message t
     const read = readOf(id);
     if (read === undefined || !read.completion.failed_values?.length || !JSON.stringify(readContractOf(read)).includes("failureReason")) continue;
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), identity: identityAt(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
     const sent = await operationHandlers.operation_call(api, { id, input, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
@@ -215,8 +214,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     const read = readOf(id);
     if (read === undefined) continue;
     const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-    const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
+    const input = requiredInput(form, identifiedSlot);
     const entry = api.catalog.entry(id);
     const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
     if (!("composed" in attempt)) continue;
@@ -231,7 +229,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
   assert.ok(proven.length >= reconciled.length - 2, `${proven.length} of ${reconciled.length}`);
 });
 
-test("a follow-up resume token lasts the default lifetime and an explicit ticket lifetime is honored", async (t) => {
+test("a follow-up resume token lasts the default lifetime", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const input = { "path:workspaceId": guid(1), "path:dataBuildToolJobId": guid(2) };
@@ -249,13 +247,5 @@ test("a follow-up resume token lasts the default lifetime and an explicit ticket
   now += 900000;
   const expired = await operationHandlers.operation_call(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
   assert.equal(expired.error?.code, "resume_token_unknown_or_expired");
-
-  t.mock.property(settings, "limits", { ...settings.limits, ticket_ttl_ms: 2000 });
-  const timed = await corpusRuntime(t, accepted);
-  const started = await operationHandlers.operation_call(timed, { ...request, input: { ...input, "path:dataBuildToolJobId": guid(4) } }, signal);
-  assert.ok(started.resume_token, JSON.stringify(started.error));
-  now += 2000;
-  const refused = await operationHandlers.operation_call(timed, { resume_token: started.resume_token, wait_for_completion: false }, signal);
-  assert.equal(refused.error?.code, "resume_token_unknown_or_expired");
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 1);
 });

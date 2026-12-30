@@ -1,34 +1,38 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { join } from "node:path";
+import test, { after } from "node:test";
+import { Client } from "@modelcontextprotocol/client";
 import { createGateway } from "@spotultra/gateway-core";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
-import { createApiOperationsServer } from "../../servers/api-operations/dist/src/server/index.js";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { flatViolations, violationsOf } from "../../../test/support/argument-violations.mjs";
+import { corpusRoot, requireCorpus } from "../../../test/support/corpus.mjs";
+import { ownAppConfiguration } from "./support/configured.mjs";
+import { connectInMemory } from "./support/connect.mjs";
 
-const cli = new URL("../dist/cli.mjs", import.meta.url);
 const toolName = "operation_call";
 const token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMtc2VjcmV0In0.c2lnbmF0dXJlLXN5bnRoZXRpYw";
 
+requireCorpus();
+const downloads = await mkdtemp(join(tmpdir(), "arguments-invalid-downloads-"));
+const authored = await apiOperationsServer.start({
+  corpus_root: corpusRoot, downloads_root: downloads,
+  invocation: async () => assert.fail("no invocation in this test"), credentials: { acquire: async () => assert.fail("no sign-in in this test") },
+});
+after(async () => { await authored.close(); await rm(downloads, { recursive: true, force: true }); });
+
 async function advertised(t) {
-  const server = createApiOperationsServer({});
+  const server = authored.createServer();
   const client = new Client({ name: "arguments-invalid", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  await connectInMemory(t, client, server);
   return JSON.parse(JSON.stringify((await client.listTools()).tools));
 }
 
 async function publicGateway(t, listed, name = toolName) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-arguments-invalid-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const config = await loadConfiguration(cli.href, { home, profile: join(home, "profile.json"), auth_mode: "own-app" });
+  const config = await ownAppConfiguration(t, "spotultra-arguments-invalid-", loadConfiguration);
   const metadata = config.settings.authored_servers["api-operations"];
   const tools = listed ?? await advertised(t);
   const calls = [];
@@ -43,10 +47,7 @@ async function publicGateway(t, listed, name = toolName) {
   });
   const server = createGatewayServer(config, gateway, { dimensions_schema: apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument], compactSearch: apiOperationsServer.compactSearch, instructions: config.instructions, exposed_tools: [], status: async () => ({}) });
   const client = new Client({ name: "arguments-invalid-public", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  await connectInMemory(t, client, server);
   const tool = (await client.listTools()).tools.find((entry) => entry.name === config.settings.tool.name);
   const identity = { server_id: metadata.id, tool: name };
   const invoke = async (args) => client.callTool({ name: tool.name, arguments: args }, { toolDefinition: tool });

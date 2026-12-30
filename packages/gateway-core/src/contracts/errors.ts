@@ -15,6 +15,10 @@ export class GatewayError extends Error {
   }
 }
 
+export function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
+  return new GatewayError(error.code, error.message);
+}
+
 export function assertActive(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new GatewayError(errors.codes.request_cancelled, errors.messages.request_cancelled);

@@ -1,10 +1,10 @@
-export type { ScalarType, ScalarCoercion, JsonScalar, ExecutionIdentity, RequestDescriptor, RequestMember, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, GroupRule, MemberDeprecation, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenField } from './model/types.js';
+export type { ScalarType, ScalarCoercion, JsonScalar, ExecutionIdentity, RequestDescriptor, RequestMember, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, GroupRule, MemberDeprecation, NameByOpening, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenField } from './model/types.js';
 export { OperationContractError } from './validation/errors.js';
-export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
+export { isJsonScalar, isNonblankString, isPlainJsonObject, isPlainJsonArray, jsonBytes, ownDataKeys, ownDataValue, readMemberValue, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { requestDescriptorAt, responseDescriptorAt } from './controls/paths.js';
 export { contextRead, discriminatorApplies, enclosingPaths, heldMembers, membersOutsideScope } from './controls/scopes.js';
 export type { ScopeLookup, ScopeRead } from './controls/scopes.js';
-export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
+export { holdsBytes, isBinaryRoot, isOpenObject, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';
 export { loadOperationContractJson } from './loader/index.js';
 export { runParameters, type RunParameters } from './lifecycle/run-parameters.js';

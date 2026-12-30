@@ -3,6 +3,14 @@
   "catalog_search_kind": "catalog_search",
   "read_only_annotation": "readOnlyHint",
   "listed_tools_field": "tools",
+  "matches_field": "matches",
+  "members": {
+    "error": "error",
+    "code": "code",
+    "message": "message",
+    "automatic_retry": "automatic_retry",
+    "result": "result"
+  },
   "codes": {
     "tool_not_found": "tool_not_found",
     "tool_ambiguous": "tool_ambiguous",

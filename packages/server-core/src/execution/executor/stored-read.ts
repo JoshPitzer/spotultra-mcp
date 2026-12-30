@@ -20,6 +20,10 @@ const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
 const args = executorConfig.arguments;
 
+export function withoutContinuation(body: Readonly<Record<string, unknown>>, continuation: readonly string[]): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name)));
+}
+
 export async function storedBody(parts: SavedBodyDependencies, ticket: StoredTicket, collection: ResponseCollection | undefined, continuation: readonly string[]): Promise<unknown> {
   const bodies: unknown[] = [];
   for (const file of ticket.files) {
@@ -29,8 +33,7 @@ export async function storedBody(parts: SavedBodyDependencies, ticket: StoredTic
   }
   const first = bodies[0];
   if (!ticket.paged || collection === undefined || !isObject(first)) return first;
-  const metadata = Object.fromEntries(Object.entries(first).filter(([name]) => !continuation.includes(name)));
-  return withItems(metadata, collection, bodies.flatMap((body) => itemsOf(body, collection) ?? []));
+  return withItems(withoutContinuation(first, continuation), collection, bodies.flatMap((body) => itemsOf(body, collection) ?? []));
 }
 
 export async function saved(parts: Pick<StoredReadDependencies, "results" | "resolver">, handle: unknown, context: InvocationContext): Promise<{ readonly ticket: StoredTicket; readonly operation: ResolvedOperation; readonly variant: ResponseVariant }> {

@@ -1,7 +1,7 @@
 import { KEYS, type DefaultPart, type IdentitySource } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { bindings } from "./codes.js";
-import type { Binding, DefaultedBinding, ElementLookup, FileFill, FileUse, PlanStep, SelectSpec } from "./types.js";
+import type { Binding, DefaultedBinding, ElementLookup, FileFill, FileUse, PlanStep, SelectSpec, WrittenContent } from "./types.js";
 
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
@@ -25,13 +25,21 @@ export function defaultWaits(binding: DefaultedBinding): string[] {
 
 type FileBinding = Extract<Binding, { readonly kind: "file" | "files" }>;
 
-export function fileUses(binding: FileBinding): readonly FileUse[] {
-  return binding.kind === bindings.file ? [binding] : binding.files;
+export function isWritten(use: FileUse | WrittenContent): use is WrittenContent {
+  return "content" in use;
 }
 
-export function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {
+function fileUses(binding: FileBinding): readonly FileUse[] {
+  return binding.kind === bindings.file ? [binding] : binding.files.filter((use): use is FileUse => !isWritten(use));
+}
+
+function fileFills(binding: Binding | undefined): readonly (FileFill & { readonly text: string })[] {
   if (binding?.kind !== bindings.file && binding?.kind !== bindings.files) return [];
   return fileUses(binding).flatMap((use) => Object.entries(use.fill ?? {}).map(([text, fill]) => ({ text, ...fill })));
+}
+
+export function handedFields(binding: Binding | undefined): readonly (FileFill & { readonly text?: string })[] {
+  return binding?.kind === bindings.hand_over ? [binding] : fileFills(binding);
 }
 
 export function fillSteps(binding: Binding): string[] {
@@ -52,6 +60,10 @@ export function ownListRef(step: string): string {
 
 export function elementStep(key: string, at: readonly number[]): string {
   return ref(key, planningConfig.refs.element_marker + at.join(planningConfig.refs.element_path_joiner));
+}
+
+export function choiceRefAt(step: string, at: string): string {
+  return ref(step, planningConfig.refs.choice_marker + at);
 }
 
 export function lookupListRef(key: string): string {

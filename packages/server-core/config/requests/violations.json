@@ -1,4 +1,10 @@
 {
+  "reply": {
+    "says": "says",
+    "expected": "expected",
+    "expected_list": "expected_list",
+    "expected_lists": "expected_lists"
+  },
   "codes": {
     "wrong_type": "wrong_type",
     "value_not_permitted": "value_not_permitted",
@@ -6,6 +12,7 @@
     "spooled_unavailable": "spooled_check_unavailable",
     "missing_required": "missing_required",
     "unknown_member": "unknown_member",
+    "fixed_value": "fixed_value",
     "malformed_value": "malformed_value",
     "credential_refused": "credential_refused",
     "secret_refused": "secret_refused",

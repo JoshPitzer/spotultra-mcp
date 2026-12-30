@@ -1,6 +1,5 @@
-import { GatewayError, isObject } from "@spotultra/gateway-core";
+import { GatewayError, isObject, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "../config.js";
-import { refusal } from "../errors.js";
 import type { AccountSelection, AuthenticationIdentity } from "../types.js";
 
 const { azureCli, errors } = authenticationConfig;

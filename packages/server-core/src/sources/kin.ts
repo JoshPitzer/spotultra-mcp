@@ -1,4 +1,5 @@
 import { catalogConfig } from "../catalog/config.js";
+import { MEMBER_SEPARATOR } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import { interleave } from "../shared/interleave.js";
@@ -86,7 +87,7 @@ function unavailable(reason: string): KinLayer {
 }
 
 function within(records: string, member: string): boolean {
-  return member.startsWith(records + sourcesConfig.addresses.member_separator);
+  return member.startsWith(records + MEMBER_SEPARATOR);
 }
 
 function problems(read: KinRead, operations: ReadonlyMap<string, KinOperation>, sources: ValueSourceLayer, seen: Set<string>, degraded: string[]): string[] {

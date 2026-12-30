@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
 import { configuredIdentity } from "../dist/configuration.js";
-import { authenticationInput, deferred, gatewayCode, nextTurn } from "./fixtures/authentication.mjs";
+import { authenticationInput, deferred, gatewayCode, holdFirstSelectionRead, nextTurn } from "./fixtures/authentication.mjs";
 
 const { selectionKey } = await import("../dist/selection.js");
 let scenario;
@@ -70,7 +70,6 @@ function setup(settings) {
   };
   const current = {
     input,
-    identity,
     account,
     selection: {
       homeAccountId: account.homeAccountId,
@@ -99,9 +98,8 @@ function setup(settings) {
       assert.equal(homeAccountId, current.selection?.homeAccountId ?? account.homeAccountId);
       return current.lookup ? current.lookup(homeAccountId) : current.account;
     },
-    removeAccount: async (selected) => {
+    removeAccount: async () => {
       current.removals += 1;
-      return current.remove ? current.remove(selected) : undefined;
     },
   };
   current.runtime = {
@@ -254,16 +252,8 @@ test("an external selection change is rejected before another SDK call", async (
 
 test("a selection read started before logout cannot resume acquisition after the selection generation changes", async () => {
   const current = setup();
-  const selectionRead = deferred();
-  const waiting = deferred();
+  const { waiting, response: selectionRead } = holdFirstSelectionRead(current);
   const initialSelection = structuredClone(current.selection);
-  current.readSelection = async () => {
-    if (current.selectionReads === 1) {
-      waiting.resolve();
-      return selectionRead.promise;
-    }
-    return structuredClone(current.selection);
-  };
   const authentication = createAuthentication(current.input);
   const acquire = authentication.acquire("fabric");
   const rejected = assert.rejects(acquire, gatewayCode("auth_selection_changed"));
@@ -339,12 +329,7 @@ test("silent results must retain the selected account and both expected tenant i
 });
 
 test("login keeps the resources that signed in and reports why a later one did not", async () => {
-  const current = setup();
-  current.selection = undefined;
-  current.runtime.app.acquireTokenInteractive = async () => {
-    current.interactiveCalls += 1;
-    return current.result();
-  };
+  const current = signingIn();
   const refused = Object.assign(new Error("invalid_resource: AADSTS650057: Invalid resource. Trace ID: synthetic"), { errorCode: "invalid_resource" });
   const storage = current.input.settings.resources.onelake.scopes[0];
   current.silent = (request) => {

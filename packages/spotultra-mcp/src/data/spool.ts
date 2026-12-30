@@ -71,7 +71,7 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
     state.released = true;
     live.delete(state.id);
     if (!delivered || state.stopWaiting === undefined) await Promise.allSettled([...state.claimed].map(files.release));
-    await files.clearEntries([...state.entries.keys()]);
+    await files.remove([...state.entries.keys()]);
   }
   return {
     folder,
@@ -115,7 +115,7 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
       state.stopWaiting = () => signal.removeEventListener(abortEvent, abort);
       signal.addEventListener(abortEvent, abort, { once: true });
       if (signal.aborted) { await settle(state); return; }
-      await files.clearEntries([...state.entries.keys()]);
+      await files.remove([...state.entries.keys()]);
     },
     writing(scope) { live.get(scope.id)?.stopWaiting?.(); },
     settle,

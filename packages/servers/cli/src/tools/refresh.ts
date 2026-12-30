@@ -1,4 +1,4 @@
-import { digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { digestHex, executionConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { body, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
@@ -12,6 +12,8 @@ import { failure, isPersonal, target, type Target } from "./common.js";
 import { refreshable } from "./model-refreshability.js";
 import { errorCode } from "./codes.js";
 import { endOf } from "./ends.js";
+
+const { status_read: statusRead } = executionConfig.results;
 
 interface RefreshHandle {
   readonly last_refresh_id?: JsonValue;
@@ -108,20 +110,22 @@ async function observe(step: StepContext, on: Target, personal: boolean, track: 
 
 async function awaitRun(step: StepContext, call: Call, on: Target, personal: boolean, track: Tracking): Promise<Ending> {
   const policy = step.environment.refreshPolicy;
-  let misses = 0;
+  const seconds = policy.variant(personal).poll_delay_seconds;
+  let waited = 0;
   for (;;) {
-    await call.sleep(call.polling.delay());
+    const delay = seconds === undefined ? call.polling.delay() : seconds * workConfig.second_ms;
+    await call.sleep(delay);
+    waited += delay;
     const { answer, records } = await history(call, on, personal, policy, policy.history.top);
     if (!answer.ok) return { final: endOf(answer) };
     const found = records && await observe(step, on, personal, track, records);
     if (!records || found === null) return { final: uncertain(stepError(errors.uncertain)) };
     if (!found) {
-      misses += 1;
-      if (misses >= workConfig.refresh_unmatched_polls) return { final: uncertain(stepError(errors.uncertain)) };
+      if (waited >= workConfig.refresh_unmatched_wait_ms) return { final: uncertain(stepError(errors.uncertain)) };
       continue;
     }
     if (!found.pending) return { entry: found.entry };
-    misses = 0;
+    waited = 0;
     track = found.track;
   }
 }
@@ -140,12 +144,13 @@ function finished(policy: RefreshPolicy, entry: JsonObject, tables: readonly str
 
 async function begin(call: Call, on: Target, personal: boolean, policy: RefreshPolicy, values: Readonly<Record<string, unknown>>, reported = true): Promise<Begun> {
   const start = operationFor(call.operations.start_refresh, personal);
-  const answer = await write(call, start, slotValues(start, { ...on, ...values }));
-  if (!answer.ok && !reported && answer.document.http_status === policy.not_refreshable.refused_status) return { final: completed({ status: policy.not_refreshable.status }) };
-  if (!answer.ok) return { final: answer.document.http_status === policy.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
-  const response = answer.document.response;
-  const headers = isObject(response) ? response.headers : undefined;
-  const id = isObject(headers) ? headers[policy.variant(personal).header] : undefined;
+  const answer = await write(call, start, slotValues(start, { ...on, ...values }), undefined, true);
+  const accepted = answer.ok || answer.in_progress;
+  if (!accepted && !reported && answer.document.http_status === policy.not_refreshable.refused_status) return { final: completed({ status: policy.not_refreshable.status }) };
+  if (!accepted) return { final: answer.document.http_status === policy.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
+  const status = answer.document[statusRead.member];
+  const inputs = isObject(status) ? status[statusRead.input] : undefined;
+  const id = isObject(inputs) ? inputs[policy.variant(personal).request_id_slot] : undefined;
   return { requestId: typeof id === "string" && id.trim() ? id : null };
 }
 

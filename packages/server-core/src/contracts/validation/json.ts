@@ -1,11 +1,16 @@
 import { shared } from "../../shared/config.js";
 import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
+import { isObject } from "../../shared/json.js";
 import { fail } from "./errors.js";
 
 const ENCODING = shared.text.encoding as BufferEncoding;
 
 export function utf8Bytes(value: string): number {
   return Buffer.byteLength(value, ENCODING);
+}
+
+export function jsonBytes(value: unknown): number {
+  return utf8Bytes(JSON.stringify(value));
 }
 
 export function compareUtf8(left: string, right: string): number {
@@ -22,18 +27,8 @@ export function isNonblankString(value: unknown): value is string {
 }
 
 export function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  try {
-    if (Array.isArray(value)) {
-      return false;
-    }
-    const proto: unknown = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
-  } catch {
-    return false;
-  }
+  try { return isObject(value); }
+  catch { return false; }
 }
 
 export function isPlainJsonArray(value: unknown, maxLength?: number): value is unknown[] {
@@ -72,46 +67,33 @@ export function isPlainJsonArray(value: unknown, maxLength?: number): value is u
   return true;
 }
 
-export function ownKeys(obj: object): readonly string[] {
-  let rawKeys: readonly (string | symbol)[];
-  try {
-    rawKeys = Reflect.ownKeys(obj);
-  } catch {
-    return fail();
-  }
-  const keys: string[] = [];
-  for (const key of rawKeys) {
-    if (typeof key === "symbol") {
-      fail();
-    }
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(obj, key);
-    } catch {
-      return fail();
-    }
-    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
-      fail();
-    }
-    keys.push(key);
-  }
-  return keys;
+interface OwnDataValue {
+  readonly present: boolean;
+  readonly value: unknown;
 }
 
-export function readOwnDataValue(obj: object, key: string): { present: boolean; value: unknown } {
+export function ownDataValue(obj: object, key: string): OwnDataValue | undefined {
   let descriptor: PropertyDescriptor | undefined;
-  try {
-    descriptor = Object.getOwnPropertyDescriptor(obj, key);
-  } catch {
-    return fail();
-  }
-  if (descriptor === undefined) {
-    return { present: false, value: undefined };
-  }
-  if (!descriptor.enumerable || !("value" in descriptor)) {
-    fail();
-  }
-  return { present: true, value: descriptor.value };
+  try { descriptor = Object.getOwnPropertyDescriptor(obj, key); }
+  catch { return undefined; }
+  if (descriptor === undefined) return { present: false, value: undefined };
+  return descriptor.enumerable && "value" in descriptor ? { present: true, value: descriptor.value } : undefined;
+}
+
+export function ownDataKeys(obj: object): readonly string[] | undefined {
+  let keys: readonly (string | symbol)[];
+  try { keys = Reflect.ownKeys(obj); }
+  catch { return undefined; }
+  const readable = (key: string | symbol): key is string => typeof key === "string" && ownDataValue(obj, key)?.present === true;
+  return keys.every(readable) ? keys : undefined;
+}
+
+export function ownKeys(obj: object): readonly string[] {
+  return ownDataKeys(obj) ?? fail();
+}
+
+export function readOwnDataValue(obj: object, key: string): OwnDataValue {
+  return ownDataValue(obj, key) ?? fail();
 }
 
 type ResponseMemberLookup =
@@ -151,6 +133,11 @@ export function readResponseMemberValue(container: unknown, name: string): Respo
   return { kind: "present", value: current };
 }
 
+export function readMemberValue(container: unknown, name: string): OwnDataValue {
+  const found = readResponseMemberValue(container, name);
+  return found.kind === "present" ? { present: true, value: found.value } : { present: false, value: undefined };
+}
+
 export function requireClosedKeys(obj: object, allowed: ReadonlySet<string>): void {
   for (const key of ownKeys(obj)) {
     if (!allowed.has(key)) {
@@ -186,12 +173,27 @@ export function optionalString(obj: object, key: string): string | undefined {
   return value;
 }
 
+export function optionalPositiveInteger(obj: object, key: string): number | undefined {
+  const { present, value } = readOwnDataValue(obj, key);
+  if (!present) {
+    return undefined;
+  }
+  if (!isPositiveInteger(value)) {
+    fail();
+  }
+  return value;
+}
+
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
 export function isNonnegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+export function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 export function isJsonScalar(value: unknown): boolean {

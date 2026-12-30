@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { loadOperationCorpus, shared } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { deployRoles, loadDeployPolicy } from "../dist/src/operations/deploy-policy.js";
+import { withOperation } from "./support/checked.mjs";
 import { errors } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 
@@ -61,10 +62,6 @@ test("missing request fields, incompatible enums and a changed report URL block 
     ["read_report", op => { op.contract.responseVariants[0].root.members.find(m => m.name === "webUrl").name = "other"; }],
   ]) {
     const id = checked.operations[role].workspace.id;
-    const resolved = new Map(checked.resolved);
-    const operation = structuredClone(resolved.get(id));
-    change(operation);
-    resolved.set(id, operation);
-    await assert.rejects(loadDeployPolicy(corpus, { ...checked, resolved }), invalid, role);
+    await assert.rejects(loadDeployPolicy(corpus, withOperation(checked, id, change)), invalid, role);
   }
 });

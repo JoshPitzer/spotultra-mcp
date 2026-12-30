@@ -9,8 +9,16 @@ export function isScalarLeaf(descriptor: ResponseDescriptor | ResponseMember): b
   return SCALAR_TYPES.has(descriptor.type) && !descriptor.binaryFormat;
 }
 
+export function isOpenObject(descriptor: ResponseDescriptor | ResponseMember): boolean {
+  return descriptor.type === TYPES.object && descriptor.members === undefined && descriptor.sensitivity === undefined && !("recursive" in descriptor);
+}
+
 export function isBinaryRoot(root: ResponseDescriptor | null | undefined): boolean {
   return root?.type === TYPES.binary || root?.binaryFormat === true;
+}
+
+export function holdsBytes(root: ResponseDescriptor): boolean {
+  return root.type === TYPES.binary || root.type === TYPES.string && root.binaryFormat;
 }
 
 export function compileResponsePaths(root: ResponseDescriptor): {
@@ -45,7 +53,7 @@ export function compileResponsePaths(root: ResponseDescriptor): {
       walkDescriptorAsArrayItem(arrayItems(prefix), descriptor.items);
       return;
     }
-    if (isScalarLeaf(descriptor)) {
+    if (isScalarLeaf(descriptor) || isOpenObject(descriptor)) {
       addPath(prefix);
       return;
     }
@@ -72,7 +80,7 @@ export function compileResponsePaths(root: ResponseDescriptor): {
       for (const nested of member.members) walkMember(memberPath(prefix, nested.name), nested);
       return;
     }
-    if (member.type === TYPES.discriminated_scalar || isScalarLeaf(member)) {
+    if (member.type === TYPES.discriminated_scalar || isScalarLeaf(member) || isOpenObject(member)) {
       addPath(prefix);
     }
   }

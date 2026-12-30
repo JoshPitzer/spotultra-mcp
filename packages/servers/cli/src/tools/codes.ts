@@ -1,4 +1,4 @@
-import { isObject } from "@spotultra/server-core";
+import { isObject, valueAt } from "@spotultra/server-core";
 import type { DiagnosticPolicy } from "../operations/diagnostic-policy.js";
 
 function document(value: unknown): unknown {
@@ -23,12 +23,7 @@ function analysisServicesCode(value: unknown, settings: DiagnosticPolicy): strin
   return carried ?? members.map(member => analysisServicesCode(member, settings)).find((code) => code !== undefined);
 }
 
-function memberAt(value: unknown, path: readonly string[]): string | undefined {
-  const found = path.reduce<unknown>((current, segment) => (isObject(current) ? current[segment] : undefined), value);
-  return text(found);
-}
-
 export function errorCode(value: unknown, members: readonly (readonly string[])[], settings: DiagnosticPolicy): string | null {
   const parsed = document(value);
-  return analysisServicesCode(parsed, settings) ?? members.map((path) => memberAt(parsed, path)).find((code) => code !== undefined) ?? null;
+  return analysisServicesCode(parsed, settings) ?? members.map((path) => text(valueAt(parsed, path))).find((code) => code !== undefined) ?? null;
 }

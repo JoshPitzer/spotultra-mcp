@@ -1,4 +1,5 @@
 import type { InvocationContext } from "../ports/index.js";
+import { lifecycleConfig } from "../lifecycle/config.js";
 import { requestsConfig } from "../requests/config.js";
 import { shared } from "../shared/config.js";
 import { canonicalJson, isObject } from "../shared/json.js";
@@ -51,7 +52,7 @@ export function uncertainOutcome(write: boolean, observation: TransportObservati
   if (!write || !observation.write_attempted || observation.successful_write_response || observation.earlier_write_verified === true) return false;
   if (details.outcome_uncertain === true) return true;
   const status = observation.write_response_status ?? details.http_status;
-  if (status === settings.throttled_status) return false;
+  if (status === lifecycleConfig.timing.throttled_status) return false;
   return typeof status !== "number" || uncertainStatus(status);
 }
 

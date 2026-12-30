@@ -1,12 +1,11 @@
 import { runRequestMembers } from "../protocol/runs.js";
 import { buildPlan, parsePlanRequest, planRequestMembers, planView, replyMembers, roles } from "../planning/execution-contract.js";
 import { plannedConditions } from "./condition-sentences.js";
-import { ApiOperationsError, executionConfig, interleave, resolveSelect, returnedFields, type InvocationContext, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, executionConfig, interleave, refuse, resolveSelect, returnedFields, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunState } from "./types.js";
-import type { createRunFactory } from "./run-creation.js";
+import { planRequestOf, type createRunFactory } from "./run-creation.js";
 import type { createRunPersistence } from "./persistence.js";
 
 const { errors, texts } = runsConfig;
@@ -29,7 +28,7 @@ export function createStartRequestHandler(deps: RunnerDependencies, { plan, fres
     if (repeated !== undefined) return settle(repeated, signal);
     const computed = await plan(request);
     if (!computed.plan.runnable) {
-      const asked = await buildPlan(deps.corpus, parsePlanRequest({ [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }) }));
+      const asked = await buildPlan(deps.corpus, parsePlanRequest(planRequestOf(request)));
       throw new ApiOperationsError(errors.not_runnable.code, errors.not_runnable.message, { [replyMembers.reply]: { ...planView(asked), ...plannedConditions(asked) } });
     }
     const projection: Record<string, unknown> = {};

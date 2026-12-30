@@ -1,9 +1,9 @@
-import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, requestsConfig, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, requestsConfig, shared, type FixedSource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid, offeredMembers } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
-import type { Question, Remedy, ValueViolation } from "./types.js";
+import type { PlanningForm, Question, Remedy, ValueViolation } from "./types.js";
 import { blank, mapAllowedValue } from "./words.js";
 
 const { errors, refs, texts } = planningConfig;
@@ -39,11 +39,23 @@ function personNote(context: StepContext, member: ValueMember, prompt: PersonPro
   return note === undefined ? {} : { note };
 }
 
+function greatestLength(form: Pick<PlanningForm, "taken">, member: string): number | undefined {
+  return form.taken(member)?.max_length;
+}
+
+export function statesForm(context: StepContext, member: ValueMember): boolean {
+  return greatestLength(context.form, member[KEYS.member]) !== undefined || member[KEYS.form]?.named !== undefined;
+}
+
+export function longestText(form: Pick<PlanningForm, "taken">, member: string): JsonObject {
+  const longest = greatestLength(form, member);
+  return longest === undefined ? {} : { [refs.form_view.max_length]: longest };
+}
+
 export function personQuestion(context: StepContext, member: ValueMember, why?: string, prompt?: PersonPrompt): Question {
   const credential = context.form.credential(member[KEYS.member]);
   const instruction = credential === undefined ? undefined : context.form.credentialInstruction(member[KEYS.member]);
   const personForm = member[KEYS.form];
-  const longest = context.form.taken(member[KEYS.member])?.max_length;
   const accepts = member[KEYS.accepts];
   const credentialAsk = credential === undefined ? undefined : interleave(texts.credential_ask, [inputLabel(context, member[KEYS.member])]);
   return {
@@ -53,15 +65,15 @@ export function personQuestion(context: StepContext, member: ValueMember, why?: 
     answer_forms: {
       ...prompt?.forms,
       value: true,
-      ...(credential === undefined ? {} : { credential }),
-      ...(instruction === undefined ? {} : { credential_instruction: instruction }),
-      ...(context.form.sqlToken(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
+      ...(credential === undefined ? {} : { [refs.replies.credential]: credential }),
+      ...(instruction === undefined ? {} : { [refs.replies.credential_instruction]: instruction }),
+      ...(context.form.sqlToken(member[KEYS.member]) === undefined ? {} : { [refs.replies.sql_token]: { [refs.replies.marker]: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
       ...(takesFile(context, member) ? { file: true } : {}),
       ...(takesFileSet(context, member) ? { set_of_files: true } : {}),
       ...(personForm === undefined ? {} : { form: { ...personForm } }),
-      ...(personForm?.named === undefined || longest === undefined ? {} : { [refs.form_view.max_length]: longest }),
+      ...longestText(context.form, member[KEYS.member]),
       ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
-      ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
+      ...(accepts === undefined ? {} : { [KEYS.accepts]: accepts.map((entry) => ({ ...entry })) }),
       ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),
     },
   };
@@ -89,7 +101,7 @@ export function takesFileSet(context: StepContext, member: ValueMember): boolean
   return context.goalIndex !== undefined && !isArrayMember(member[KEYS.member]) && takesFile(context, member);
 }
 
-export function checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
+function checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
   const known: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.accepted_forms;
   const forms = member[KEYS.accepts] ?? [];
   if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry[KEYS.form]))) return;
@@ -161,7 +173,7 @@ function refuseViolations(context: StepContext, member: ValueMember, key: string
   if (!violations.length) return;
   const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
   const credential = context.form.credential(member[KEYS.member]) !== undefined;
-  const sentences = violations.map((violation) => (violation.at === undefined || credential ? "" : interleave(reasons.value_at, [violation.at.startsWith(refs.member_separator) ? violation.at.slice(refs.member_separator.length) : violation.at])) + interleave(says[violation.bound ?? violation.code] ?? says.other!, [formSays(member, violation) ?? violation.expected ?? violation.bound ?? violation.code]));
+  const sentences = violations.map((violation) => (violation.at === undefined || credential ? "" : interleave(reasons.value_at, [violation.at.startsWith(shared.addresses.member_separator) ? violation.at.slice(shared.addresses.member_separator.length) : violation.at])) + interleave(says[violation.bound ?? violation.code] ?? says.other!, [formSays(member, violation) ?? violation.expected ?? violation.bound ?? violation.code]));
   const stated = sentences.join(texts.list_separator);
   if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy.says, offeredMembers(remedy.members));
   formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy.says, { violations: violations.map((violation) => ({ ref: key, code: violation.code })), ...offeredMembers(remedy.members) });

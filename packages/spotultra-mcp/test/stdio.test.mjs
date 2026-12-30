@@ -6,11 +6,10 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
+import { connectCli, isolatedHome } from "./support/cli.mjs";
 import { launcherFor } from "../dist/shared/launcher.js";
 import { defaultStateHome } from "../dist/configuration/load.js";
 
@@ -23,12 +22,9 @@ const help = settings.help.replaceAll("{corpus_package}", settings.corpus.packag
   .replaceAll("{program}", launcherFor(settings, await realpath(cli)))
   .replaceAll("{state_home_default}", defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable);
 
-async function isolated(t) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-stdio-regression-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const env = cliEnvironment();
-  return { home, env, flags: ["--home", home, "--config", join(home, "profile.json")] };
-}
+const isolated = (t) => isolatedHome(t, "spotultra-stdio-regression-");
+
+const connected = (t, name, args, env) => connectCli(t, { name, args, env, timeout: 5000 });
 
 async function clientFor(t) {
   const { home, env, flags } = await isolated(t);
@@ -36,10 +32,7 @@ async function clientFor(t) {
   t.after(() => rm(parent, { recursive: true, force: true }));
   const data = join(parent, settings.data.directory);
   await mkdir(data);
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags, "--data-home", data], env, stderr: "pipe" });
-  const client = new Client({ name: "stdio-regression", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const client = await connected(t, "stdio-regression", [...flags, "--data-home", data], env);
   const result = await client.listTools();
   assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.authored_servers.query.exposed_as, settings.tools.instructions.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
@@ -155,10 +148,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.ok(settings.directory_lookup.messages.not_chosen.includes("{program} onboarding --section setup/entra-app/directory-lookup"));
   assert.deepEqual(status.server, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli), ...flags] });
   assert.equal(status.install.program, program);
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
-  const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const client = await connected(t, "stdio-onboarding", flags, env);
   assert.equal(client.getInstructions(), settings.instructions.replace("{authored}", settings.instructions_separator + settings.authored_servers.query.instructions).replace("{servers}", servers));
   assert.ok(servers.length > 0);
   const reported = await client.callTool({ name: settings.tools.status.name, arguments: {} });
@@ -176,10 +166,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
 test("the status tool reports a restart when setup changed after the server started", async (t) => {
   const { home, flags } = await isolated(t);
   const env = cliEnvironment({ registry: await corpusRegistry(t) });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
-  const client = new Client({ name: "stdio-restart", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const client = await connected(t, "stdio-restart", flags, env);
   await run(process.execPath, [cli, "setup", "--data-home", join(home, "chosen"), ...flags], { env, cwd: home });
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
   assert.equal(report.data_state, "ready");
@@ -220,10 +207,7 @@ test("an unreadable data-location record leaves the product working with one war
   const warning = JSON.parse(result.stderr.trim());
   assert.equal(warning.warning.code, "data_location_invalid");
   assert.ok(warning.warning.message.includes(record));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
-  const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const client = await connected(t, "stdio-corrupt-record", flags, env);
   assert.deepEqual((await client.listTools()).tools.map((entry) => entry.name).sort(), ["spotultra_call", "spotultra_query", "spotultra_search", "spotultra_status"]);
   assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
@@ -269,10 +253,7 @@ test("every text that says where the status tool shows something names a field t
   const { home, flags } = await isolated(t);
   const env = { ...cliEnvironment({ registry: await corpusRegistry(t) }), [settings.environment.client_id]: "22222222-2222-4222-8222-222222222222", [settings.environment.tenant_id]: "33333333-3333-4333-8333-333333333333" };
   await run(process.execPath, [cli, "setup", "--data-home", join(home, "chosen"), ...flags], { env, cwd: home });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
-  const client = new Client({ name: "stdio-status-fields", version: "0.0.0" });
-  t.after(() => client.close());
-  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const client = await connected(t, "stdio-status-fields", flags, env);
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
   const texts = [...await shippedTexts(fileURLToPath(new URL("../config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../server-core/config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../servers/api-operations/config", import.meta.url)))];
   const pointing = /spotultra_status`?[^.;:]{0,60}?\b(?:as|under) `?([a-z][a-z_]*(?:\.[a-z_]+)*)`?/gu;

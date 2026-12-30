@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import { GatewayError } from "@spotultra/gateway-core";
+import { refusal } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
@@ -11,15 +11,6 @@ import type { HostWire } from "./private-admission.js";
 export type { HostWire } from "./private-admission.js";
 
 const { errors, http } = hostingConfig;
-
-interface Refusal {
-  readonly code: string;
-  readonly message: string;
-}
-
-function failure(error: Refusal): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 export interface PrivateServerHandle {
   readonly endpoint: string;
@@ -37,7 +28,7 @@ export async function hostPrivateServer(input: {
   const settings = input.settings;
   const wire = input.wire;
   if (!wire.admitted_hosts.includes(settings.hostname)) {
-    throw failure(errors.host_invalid);
+    throw refusal(errors.host_invalid);
   }
   const lifetime = new AbortController();
   const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: http.handler.maxSubscriptions, keepAliveMs: http.handler.keepAliveMs });
@@ -56,7 +47,7 @@ export async function hostPrivateServer(input: {
     server.listen(0, settings.hostname);
     await listening;
     const address = server.address();
-    if (address === null || typeof address === "string") throw failure(errors.host_unavailable);
+    if (address === null || typeof address === "string") throw refusal(errors.host_unavailable);
     endpoint = fill(wire.endpoint, { hostname: settings.hostname, port: String(address.port), path: settings.path });
   } catch (error) {
     lifetime.abort();
@@ -77,7 +68,7 @@ export async function hostPrivateServer(input: {
           await Promise.race([
             Promise.all([stopped, handler.close()]),
             new Promise<never>((_resolve, reject) => {
-              timer = setTimeout(() => reject(failure(errors.shutdown_timeout)), settings.shutdown_timeout_ms);
+              timer = setTimeout(() => reject(refusal(errors.shutdown_timeout)), settings.shutdown_timeout_ms);
             }),
           ]);
         } finally {

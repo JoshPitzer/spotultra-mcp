@@ -1,6 +1,7 @@
 import { lstat, readFile, unlink } from "node:fs/promises";
+import { refusal } from "@spotultra/gateway-core";
+import { absent } from "./absent.js";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import { writeJson } from "./json-writer.js";
 import { selectionKey } from "./selection.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
@@ -13,10 +14,6 @@ interface GrantsRecord {
 }
 
 const { errors, files } = authenticationConfig;
-
-function absent(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === files.missing_error;
-}
 
 function isGrants(value: unknown): value is GrantsRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;

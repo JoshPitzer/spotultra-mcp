@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { Client } from "@modelcontextprotocol/client";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
@@ -11,16 +10,10 @@ import { createGatewayServer } from "../dist/server/create-server.js";
 import { searchTool as searchHandler } from "../dist/server/instructions.js";
 import { createDiagnosticStore } from "../dist/presentation/diagnostics.js";
 import { legacyFixture, provider, tool as fixtureTool } from "./upstream-http-fixture.mjs";
+import { configurationWithData, ownAppConfiguration } from "./support/configured.mjs";
+import { connectInMemory } from "./support/connect.mjs";
 
-const cli = new URL("../dist/cli.mjs", import.meta.url);
-
-async function configuration(t, profile) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-config-regression-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const path = join(home, "profile.json");
-  if (profile) await writeFile(path, JSON.stringify(profile));
-  return loadConfiguration(cli.href, { home, profile: path, auth_mode: "own-app" });
-}
+const configuration = (t, profile) => ownAppConfiguration(t, "spotultra-config-regression-", loadConfiguration, profile);
 
 const dimensionsSchema = apiOperationsServer.searchSchema().properties[apiOperationsServer.search_tool.dimensions_argument];
 const searchParts = { dimensions_schema: dimensionsSchema, compactSearch: apiOperationsServer.compactSearch, exposed_tools: [], status: async () => ({}) };
@@ -29,10 +22,7 @@ async function pair(t, execute, operations = async () => ({}), search = async ()
   const config = await configuration(t);
   const server = createGatewayServer(config, { execute, operations, search }, { ...searchParts, instructions: config.instructions, compactSearch });
   const client = new Client({ name: "gateway-regression", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  await connectInMemory(t, client, server, { timeout: 2000 });
   const tools = await client.listTools();
   assert.deepEqual(tools.tools.map((tool) => tool.name), [config.settings.tool.name, config.settings.tools.instructions.name, config.settings.tools.status.name]);
   return { client, tool: tools.tools[0], search: tools.tools[1] };
@@ -81,20 +71,14 @@ const microsoftError = {
 };
 
 async function upstreamGateway(t, response, limits = {}) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-diagnostics-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = await loadConfiguration(cli.href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"), auth_mode: "own-app" });
-  await mkdir(config.data_home);
+  const { configuration: config } = await configurationWithData(t, "spotultra-diagnostics-", loadConfiguration, { auth_mode: "own-app" });
   const fixture = await legacyFixture(t, { call: async () => response });
   const upstream = provider();
   const definition = { ...fixture.target.definition, id: "microsoft/powerbi-fixture" };
   const gateway = createGateway({ definitions: [definition], limits: { ...config.settings.gateway_limits, ...limits }, upstream, diagnostics: createDiagnosticStore(config) });
   const server = createGatewayServer(config, gateway, { ...searchParts, instructions: config.instructions });
   const client = new Client({ name: "gateway-diagnostics", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close(), upstream.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  await connectInMemory(t, client, server, { timeout: 2000, closing: [upstream] });
   const [gatewayTool] = (await client.listTools()).tools;
   const result = await client.callTool({ name: gatewayTool.name, arguments: { server_id: definition.id, tool: fixtureTool.name, arguments: {} } }, { toolDefinition: gatewayTool });
   return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
@@ -327,10 +311,10 @@ const fullItems = () => [
   chained("power-bi/132", "list", "groups", "GET", "/v1.0/myorg/groups", "Groups_GetGroups", {}),
 ];
 
-const seven = (action, resource = "workspace") => [action, resource, "whole", null, "tenant", null, "user"];
+const seven = (action) => [action, "workspace", "whole", null, "tenant", null, "user"];
 const workspaces = seven("list");
 const echoed = { action: "list", resource: "workspace", part: "whole", parent: null, scope: "tenant", selection: null, access: "user" };
-const fullReply = (items, page = {}) => ({
+const fullReply = (items) => ({
   kind: "operation_search",
   server_id: "spotultra/api-operations",
   tool: "operation_search",
@@ -343,13 +327,12 @@ const fullReply = (items, page = {}) => ({
     items,
     next_offset: 3,
     deprecated_matches: fullDeprecated,
-    ...page,
   },
 });
 
 async function operationsPair(t, reply) {
   const asked = [];
-  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return typeof reply === "function" ? reply(input) : structuredClone(reply); });
+  const { client, search } = await pair(t, async () => ({}), async (input) => { asked.push(input); return structuredClone(reply); });
   const call = async (input) => client.callTool({ name: search.name, arguments: input }, { toolDefinition: search });
   return { asked, call, search };
 }
@@ -452,10 +435,7 @@ async function livePair(t, { tools = liveTools, failure } = {}) {
   const gateway = createGateway({ definitions: config.definitions, limits: config.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(config), directory: async () => [] });
   const server = createGatewayServer(config, gateway, { ...searchParts, instructions: config.instructions });
   const client = new Client({ name: "gateway-live-search", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  await connectInMemory(t, client, server, { timeout: 2000 });
   const [callTool, searchTool] = (await client.listTools()).tools;
   const reply = async (tool, input) => {
     const result = await client.callTool({ name: tool.name, arguments: input }, { toolDefinition: tool });

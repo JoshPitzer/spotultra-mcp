@@ -118,7 +118,7 @@ interface MatchedChild {
   readonly distinct_count?: number;
   readonly missing_values?: number;
   readonly ordering?: JsonObject;
-  readonly outcome?: "match" | "no_match" | "undetermined";
+  readonly outcome?: (typeof runsConfig.codes.child_outcomes)[keyof typeof runsConfig.codes.child_outcomes];
   readonly list: string;
   readonly count: number;
   readonly records: readonly JsonObject[];
@@ -180,6 +180,7 @@ export interface StepResult {
   http_status?: number;
   body?: unknown;
   headers?: Readonly<Record<string, string>>;
+  located?: Readonly<Record<string, unknown>>;
   result?: Readonly<Record<string, unknown>>;
   error?: Readonly<Record<string, unknown>>;
   continuation?: InvocationContinuation;
@@ -190,6 +191,9 @@ export interface StepResult {
   list_complete?: boolean;
   lists?: Readonly<Record<string, StepList>>;
   returned?: readonly Returned[];
+  collected?: readonly string[];
+  undecided?: readonly Undecided[];
+  lacking?: readonly Lacking[];
 }
 
 export interface StepList {
@@ -198,6 +202,26 @@ export interface StepList {
   readonly complete: boolean;
   readonly returned: boolean;
   readonly records_read?: number;
+}
+
+export interface Undecided {
+  readonly ref: string;
+  readonly read: number;
+  readonly gone: boolean;
+  readonly tokens: readonly string[];
+}
+
+export interface ReturnedNothing {
+  readonly step: string;
+  readonly inputs: readonly string[];
+  readonly lists: readonly string[];
+  readonly steps: readonly string[];
+}
+
+export interface Lacking {
+  readonly refs: readonly string[];
+  readonly says: string;
+  readonly seen?: string;
 }
 
 export interface Returned {

@@ -6,7 +6,7 @@ import { runsConfig } from "./config.js";
 import { splitFiles } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { executionInterrupted, executionWorkBudget, executionUnsigned, executionSignInPause } from "./execution-interruption.js";
-import { executionViolationsSay } from "./execution-failures.js";
+import { executionForRecord, executionViolationsSay } from "./execution-failures.js";
 
 const { codes, limits, texts } = runsConfig;
 const stops = codes.stop_reasons;
@@ -38,7 +38,7 @@ export class RunTransport {
       throw executionInterrupted(this.signal);
     }
     if (stage !== undefined) this.review.prepared(stage);
-    if ("error" in attempt) throw new RunStop(stops.compose_refused, interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", executionViolationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
+    if ("error" in attempt) throw new RunStop(stops.compose_refused, interleave(texts.compose_refused, [operation, executionForRecord(record), executionViolationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
     return attempt.composed;
   }
 

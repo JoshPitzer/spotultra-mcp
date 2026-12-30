@@ -1,8 +1,7 @@
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
 import { configuredIdentity, requireIdentity, scopesFor } from "./configuration.js";
 import { bounded } from "./deadline.js";
-import { refusal } from "./errors.js";
 import { inspectionRefusal } from "./failures.js";
 import { checkResult } from "./result.js";
 import { readSelection } from "./selection.js";

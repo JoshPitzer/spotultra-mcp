@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { readFile, readdir, realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { cliEnvironment } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
+import { isolatedHome } from "./support/cli.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
 import { permissionValues } from "../dist/onboarding/values.js";
@@ -26,12 +24,6 @@ const audience = settings.sign_in_scopes.modes["own-app"][lookup.resource].audie
 const named = (scope) => `${audience}${settings.sign_in_scopes.separator}${scope}`;
 const required = Object.keys(settings.authentication.resources).filter((resource) => settings.authentication.resources[resource].optional !== true);
 
-async function isolated(t) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-lookup-regression-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  return { home, env: cliEnvironment(), flags: ["--home", home, "--config", join(home, "profile.json")] };
-}
-
 function configuration(mode, chosen) {
   return {
     settings, entry_path: cli, authentication: { mode, ...(chosen === undefined ? {} : { directory_lookup: chosen }) },
@@ -43,10 +35,8 @@ test("the directory lookup permissions are optional: they are not counted with t
   const values = permissionValues(apis);
   const always = apis.filter((api) => api.optional === undefined);
   assert.equal(values.user_permission_count, String(always.reduce((sum, api) => sum + api.scopes.user.length, 0)));
-  assert.equal(values.permission_count, String(always.reduce((sum, api) => sum + api.scopes.user.length + api.scopes.admin.length, 0)));
   assert.equal(values.graph_count, String(graph.scopes.user.length + graph.scopes.admin.length));
   assert.equal(values.graph_users_names, "`User.ReadBasic.All`");
-  assert.equal(values.graph_kinds, "users,groups,service_principals");
 });
 
 test("a sign-in without the lookup has no Graph resource and asks consent for no Graph permission", () => {
@@ -136,7 +126,7 @@ test("the setup guidance reads lookup consent with app consent, after sign-in fo
 });
 
 test("the command-line status reports the lookup locally, and the option is refused outside auth login or with an unknown kind", async (t) => {
-  const { home, env, flags } = await isolated(t);
+  const { home, env, flags } = await isolatedHome(t, "spotultra-lookup-regression-");
   const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
   assert.equal(status.directory_lookup.enabled, false);
   assert.deepEqual(status.directory_lookup.chosen, []);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createRunDisk } from "../dist/src/runs/index.js";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 import { writeRows } from "./support/runs.mjs";
@@ -31,10 +31,7 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
   }, { runs_root: root });
   t.after(() => rm(root, { recursive: true, force: true }));
   const client = await connectApiOperations(t, api, { name: "capacity-review", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    return decodeToolReply(result);
-  };
+  const call = toolCaller(client);
   const draft = async (goal, answers) => {
     const plan = await call("operation_plan", { goal, answers });
     assert.equal(plan.runnable, true);

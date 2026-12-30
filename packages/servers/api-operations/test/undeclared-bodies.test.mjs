@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { rulesDocument } from "./fixtures/rules.mjs";
 import { readCorpusJson } from "./support/corpus.mjs";
 import { contractOf, trackingOperation } from "./support/generate.mjs";
 import { writeFixtureOperation, writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
@@ -16,12 +17,6 @@ const uncertain = executionConfig.invoke.uncertain_message;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const signal = new AbortController().signal;
 const host = "api.fabric.microsoft.com";
-const shape = sourcesConfig.shape;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-};
 
 const bare = (status) => ({ status, lifecycle: { kind: "terminal" } });
 const declared = (status) => ({ status, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] });
@@ -75,7 +70,7 @@ async function runtime(t, documents, answer) {
     await put(root, `${folder}/search-terms.md`, "## Search terms\n\n1. thing\n");
   }
   await copyServiceDiagnostics(root);
-  await put(root, sourcesConfig.layout.rules_file, rules);
+  await put(root, sourcesConfig.layout.rules_file, rulesDocument());
   const calls = [];
   const api = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" },

@@ -1,4 +1,4 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, classifyOperationState, executorSettings, shared, type TrackingRead, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource } from "@spotultra/server-core";
+import { createCorpusExecutor, createReplacingWriter, defaultSleep, classifyOperationState, executorSettings, shared, type TrackingRead, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
@@ -9,7 +9,7 @@ import { loadRefreshPolicy } from "./operations/refresh-policy.js";
 import { loadJobPolicy } from "./operations/job-policy.js";
 import { checkOperations } from "./operations/bindings.js";
 import { SubjectLocks } from "./outcomes/subject-locks.js";
-import { errors, refuse, stepError } from "./shared/errors.js";
+import { errors, refuse } from "./shared/errors.js";
 import { CliWorkLifetime } from "./work/lifetime.js";
 import type { Environment } from "./work/steps.js";
 
@@ -79,10 +79,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     async invocation() {
       if (closed) refuse(errors.closed);
       const context = await input.invocation();
-      if (!validInvocationContext(context)) {
-        const error = stepError(errors.identity_invalid);
-        throw new ApiOperationsError(error.code, error.message);
-      }
+      if (!validInvocationContext(context)) refuse(errors.identity_invalid);
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     sessions: {

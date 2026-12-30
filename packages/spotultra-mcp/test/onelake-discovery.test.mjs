@@ -1,22 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createEndpointDiscovery } from "../dist/composition/discovery.js";
+import { ownAppConfiguration } from "./support/configured.mjs";
 
-const cli = new URL("../dist/cli.mjs", import.meta.url);
 const workspace = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const item = "11111111-2222-4333-8444-555555555555";
 
-async function configuration(t, profile) {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-onelake-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const path = join(home, "profile.json");
-  if (profile) await writeFile(path, JSON.stringify(profile));
-  return loadConfiguration(cli.href, { home, profile: path, auth_mode: "own-app" });
-}
+const configuration = (t, profile) => ownAppConfiguration(t, "spotultra-onelake-", loadConfiguration, profile);
 
 function onelake(config) {
   const definition = config.definitions.find((entry) => entry.id === "microsoft/onelake");
@@ -24,10 +15,10 @@ function onelake(config) {
   return definition;
 }
 
-function target(definition, itemId = item) {
-  const context = { workspaceId: workspace, itemId };
-  const endpoint = definition.endpoint.replace("{workspaceId}", workspace).replace("{itemId}", itemId);
-  return { definition, context, endpoint, connection_key: `${definition.id}|${workspace}|${itemId}` };
+function target(definition) {
+  const context = { workspaceId: workspace, itemId: item };
+  const endpoint = definition.endpoint.replace("{workspaceId}", workspace).replace("{itemId}", item);
+  return { definition, context, endpoint, connection_key: `${definition.id}|${workspace}|${item}` };
 }
 
 function server(settings, overrides = {}) {

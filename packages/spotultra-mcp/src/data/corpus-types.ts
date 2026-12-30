@@ -10,7 +10,7 @@ interface CorpusInspection {
   readonly problem?: string;
 }
 
-export interface CorpusRevision {
+interface CorpusRevision {
   readonly operations: readonly string[];
   readonly retired: readonly string[];
 }

@@ -6,12 +6,10 @@ import { dataLocationState, type DataLocationState } from "../data/status.js";
 import { dataStatus } from "../presentation/data-status.js";
 import { corpusStatus, type CorpusInspector } from "../data/corpus.js";
 import { longPathRisk, windowsLongPaths } from "../data/long-paths.js";
-import { localSystem } from "../data/system.js";
 import { findSyncFolder } from "../data/sync-notice.js";
 import { authDependencies } from "./auth-dependencies.js";
 import { programFor } from "../shared/launcher.js";
-import { syncFolderWarning } from "../presentation/sync-notice.js";
-import { longPathWarning } from "../presentation/long-paths.js";
+import { dataWarnings } from "../presentation/data-warnings.js";
 import { serverEntry } from "./registration.js";
 import { onboardingNotice } from "../presentation/onboarding-status.js";
 import { onboardingPending, directoryLookup } from "./collector.js";
@@ -32,7 +30,7 @@ async function dataReport(configuration: ApplicationConfiguration, location: Dat
   const notice = { data_root: location.data_root, program: programFor(configuration), flags: configuration.settings.cli.flags };
   const [finding, windows] = await Promise.all([findSyncFolder(notice), windowsLongPaths()]);
   const longPaths = longPathRisk(location.data_root, windows);
-  const warnings = [...finding === undefined ? [] : [syncFolderWarning(finding, notice, localSystem.platform)], ...longPaths === undefined ? [] : [longPathWarning(longPaths, notice)]];
+  const warnings = dataWarnings(finding, longPaths, notice);
   return { ...data, ...(windows === undefined ? {} : { windows_long_paths: windows }), ...(warnings.length === 0 ? {} : { warnings }) };
 }
 

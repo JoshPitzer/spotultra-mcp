@@ -1,9 +1,8 @@
 import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
-import { progressPlace } from "./run-facts.js";
+import { progressPlace, runItems } from "./run-facts.js";
 import { ended } from "./codes.js";
-import { refuse } from "./run-errors.js";
-import type { InvocationContext, JsonObject, JsonValue, Sleep } from "@spotultra/server-core";
+import { refuse, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { repeatsPerRecord } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import { expiresAt } from "./lifetime.js";
@@ -16,6 +15,7 @@ import type { createRunFactory } from "./run-creation.js";
 import { createRunRestoration } from "./restoration.js";
 
 const { codes, errors, limits } = runsConfig;
+const tokenKinds = codes.token_kinds;
 const statuses = codes.statuses;
 const running = limits.running_status;
 
@@ -61,7 +61,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
         await disk.release(id);
         return undefined;
       }
-      for (const [key, token] of Object.entries(current.tokens)) deps.store.keep(key, token, owner);
+      for (const [key, token] of Object.entries(current.tokens)) if (token.kind !== tokenKinds.choice) deps.store.keep(key, token, owner);
       return await restore(current.record, current.tokens, current.reads, replay(current.lines), context);
     }
     catch (error) {
@@ -80,7 +80,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     new RunLifecycle(run).busy(true);
     try {
       const results = new Map<string, ProgressLine>();
-      for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
+      for (const item of runItems(run)) {
         for (const [step, result] of item.steps) {
           if (result.outcome === codes.outcomes.awaiting_confirmation || result.outcome === codes.outcomes.not_sent || result.outcome === codes.outcomes.withheld) continue;
           const once = item === run.once;

@@ -1,5 +1,6 @@
 {
   "wire_format": "xml",
+  "name_pattern": { "source": "^[A-Za-z_][A-Za-z0-9._-]*$", "flags": "u" },
   "markup": {
     "processing_instruction_open": "<?",
     "comment_open": "<!--",

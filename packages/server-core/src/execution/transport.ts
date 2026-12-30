@@ -9,7 +9,7 @@ import { pattern } from "../shared/pattern.js";
 import type { GrantedScopes, InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { isStreamed } from "./content.js";
-import { active, OperationExecutorError } from "./errors.js";
+import { active, fileChanged, OperationExecutorError } from "./errors.js";
 import { fileBody, readerOf, type Sending } from "./file-body.js";
 import { admitsOrigin } from "./origins.js";
 import { errorStatus } from "./service-error.js";
@@ -83,7 +83,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   for (const part of body.parts) {
     if (part instanceof Uint8Array) continue;
     const found = await readerOf(input, part).find(part.location).catch(() => undefined);
-    if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
+    if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) fileChanged();
   }
 }
 
@@ -126,7 +126,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
-    if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
+    if (!headers.has(http.headers.accept) && overlay.accept_declared !== true) headers.set(http.headers.accept, http.media_types.json);
     const streamed = isStreamed(body) ? body : undefined;
     if (streamed !== undefined) await unchanged(input, streamed);
     const sending: Sending = { changed: false, bytes: 0 };
@@ -152,7 +152,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
-      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== http.methods.get && request.method !== http.methods.head });
+      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: !http.read_methods.includes(request.method) });
     } finally { await source?.return(undefined).catch(() => undefined); }
     if (streamed !== undefined && (sending.changed || !errorStatus(response.status) && sending.bytes !== streamed.bytes)) {
       await response.body?.cancel().catch(() => undefined);
@@ -164,7 +164,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       const correlation = overlay.correlationHeader && response.headers.get(overlay.correlationHeader);
       if (correlation) observation.write_correlation = correlation;
     }
-    if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
+    if (mutation && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     return decodeResponse(response, request, overlay, input, deadline, fill !== undefined, filledToken, (headers, mediaType) => {
       bounds.onabort = null;
       return download(response, headers, mediaType, overlay, observation);

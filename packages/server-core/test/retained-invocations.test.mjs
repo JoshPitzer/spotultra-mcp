@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { Agent } from "undici";
 import { corpusExecutor } from "./support/corpus-executor.mjs";
 import { loadOperationCorpus } from "../dist/src/index.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpus = await loadOperationCorpus({ corpus_root: process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url))) });
+const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const entry = corpus.catalog.entry("fabric/113");
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const workspace = "00000000-0000-4000-8000-000000000010";

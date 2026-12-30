@@ -34,20 +34,17 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   const instructions: unknown = JSON.parse(await input.catalog.readText(path, input.limits.value_directory_max_bytes));
   const members = object(instructions) ? instructions[directory.members] : undefined;
   if (!object(instructions) || instructions[directory.plane] !== operation.entry.plane || instructions[directory.spotultra_id] !== operation.entry.reference_id || !Array.isArray(members)) throw new OperationExecutorError(executionConfig.codes.value_directory_invalid);
-  const fixed = operation.entry.fixed_query ?? {};
   const said = directoryInstructions(members);
-  const resolved = resolveRequestSlots(operation.contract, operation.enums);
+  const resolved = resolveRequestSlots(operation.contract, operation.enums, operation.entry.fixed_query);
   const credentialObjects = new Set(resolved.flatMap((slot) => slot.descriptor.credential_input === undefined ? [] : [enclosing(slot.location, slot.name)].filter((key): key is string => key !== undefined)));
   const slots = resolved.map((slot) => {
-    const fixedValue = slot.location === LOCATIONS.query && Object.hasOwn(fixed, slot.name) ? fixed[slot.name] : undefined;
     const whenSent = slot.location === LOCATIONS.body && slot.required && operation.contract.body?.required !== true;
     const instruction = slot.descriptor.credential_input === undefined ? undefined : said.get(requestMember(slot.key));
     const scope = enclosing(slot.location, slot.name);
     const nested = slot.descriptor.credential_input === undefined && holdsCredential(slot.descriptor);
     const sibling = slot.descriptor.credential_input === undefined && (nested || scope !== undefined && credentialObjects.has(scope)) ? said.get(requestMember(slot.key)) : undefined;
     const described = instruction !== undefined ? { ...slot, descriptor: { ...slot.descriptor, credential_input: { ...slot.descriptor.credential_input!, instruction } } } : sibling !== undefined ? { ...slot, instruction: sibling } : slot;
-    const shown = whenSent ? { ...described, required: false, required_when_body_sent: true } : described;
-    return fixedValue === undefined ? shown : { ...shown, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
+    return whenSent ? { ...described, required: false, required_when_body_sent: true } : described;
   });
   return {
     plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,

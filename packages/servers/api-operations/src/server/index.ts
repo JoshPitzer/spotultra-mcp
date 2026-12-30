@@ -1,6 +1,7 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { createApiOperationsRuntime, type ApiOperationsRuntime, type ApiOperationsRuntimeInput } from "../runtime.js";
 import { ApiOperationsError, isObject, toolResult, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
+import { runsConfig } from "../runs/config.js";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
@@ -38,7 +39,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
         const signal = context.mcpReq.signal;
         signal.throwIfAborted();
         const reply = await handler(runtime, withOperationIds(runtime, request), signal);
-        return toolResult(reply, isObject(reply.error) && reply[runRequestMembers.run_id] === undefined, result.content_type as "text");
+        return toolResult(reply, isObject(reply[runsConfig.members.sections.error]) && reply[runRequestMembers.run_id] === undefined, result.content_type as "text");
       } catch (error) {
         return toolResult(apiOperationsErrorResult(error), true, result.content_type as "text");
       }

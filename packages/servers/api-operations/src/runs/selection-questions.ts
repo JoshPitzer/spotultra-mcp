@@ -2,9 +2,11 @@ import { KEYS, interleave, isObject, type IdentitySource, type JsonValue } from 
 import { listLabel, sourceKey, type PlanStep, type Question, type SelectSpec, likelyValues } from "../planning/execution-contract.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
+import { shownCode } from "./execution-failures.js";
 import { matchQuestion, pooledQuestion, unsendableQuestion, type ServedLookup } from "./match-question.js";
 import { lookupCandidates, memberValues, recordName, sentRecordIdentity } from "./match.js";
 import { RunStop } from "./run-errors.js";
+import { membersNotReturnedExplanation } from "./selection-explanation.js";
 import type { ListRead, ProbeRead } from "./types.js";
 import type { RunTokens } from "./tokens.js";
 
@@ -12,6 +14,7 @@ const { codes, limits, members, texts } = runsConfig;
 const stops = codes.stop_reasons;
 const tokenKinds = codes.token_kinds;
 const errorMembers = members.error;
+const keys = members.table_keys;
 
 export interface SelectionQuestionFacts {
   readonly constraints: () => { member: string; value: unknown }[];
@@ -41,14 +44,18 @@ export function incompleteSelectionRead(collection: string, read: ListRead): Run
   const error = stop?.page_error;
   const stated = error?.[errorMembers.http_status];
   const errorCode = error?.[errorMembers.error_code];
-  const plainCode = error?.[errorMembers.code];
   const httpStatus = typeof stated === "number" ? String(stated) : undefined;
-  const code = typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : texts.no_code;
+  const code = shownCode(error) ?? texts.no_code;
   const answer = httpStatus === undefined ? "" : interleave(texts.page_answer, [httpStatus, code, stop?.retry_after_ms === undefined ? "" : interleave(texts.retry_after, [String(stop.retry_after_ms)])]);
   return new RunStop(stops.list_incomplete, interleave(texts.list_incomplete, [collection, reason, String(read.pages), String(read.records.length)]) + answer + texts.list_incomplete_remedy, undefined, undefined, {
     list: collection, stop_reason: cause ?? null, pages_read: read.pages, records_read: read.records.length,
     ...(httpStatus === undefined ? {} : { http_status: Number(httpStatus) }), ...(errorCode === undefined ? {} : { error_code: code }), ...(stop?.retry_after_ms === undefined ? {} : { retry_after_ms: stop.retry_after_ms }), resumable: false,
   });
+}
+
+export function membersNotReturned(collection: string, records: string, members: readonly string[], read: number, rest = ""): RunStop {
+  const { names, detail } = membersNotReturnedExplanation(collection, records, members, read, rest);
+  return new RunStop(stops.member_not_returned, detail, undefined, undefined, { list: collection, members_not_returned: names, records_read: read });
 }
 
 export function unreturnedSelectionMembers(read: ListRead, records: string, members: readonly string[]): string[] {
@@ -70,7 +77,7 @@ function offerable<T extends Found>(found: readonly T[]): Offered<T>[] {
   });
 }
 
-function scoped(question: Question, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): Question {
+function scoped(question: Question, spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts): Question {
   const scope = facts.scope();
   return scope === undefined ? question : {
     ...question, facts: { ...question.facts, ...scope,
@@ -79,9 +86,9 @@ function scoped(question: Question, spec: { readonly match?: Readonly<Record<str
 }
 
 export class RunSelectionQuestions {
-  constructor(private readonly tokens: RunTokens) {}
+  constructor(private readonly tokens: Pick<RunTokens, "register" | "save">) {}
 
-  unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts): RunStop {
+  unsendable(step: PlanStep, source: IdentitySource, record: unknown, name: string, spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts): RunStop {
     const question = scoped(unsendableQuestion(step, source, record, name, facts.served(), facts.needing()), spec, facts);
     return new RunStop(stops.identity_unsendable, question.ask, question);
   }
@@ -104,7 +111,7 @@ export class RunSelectionQuestions {
     return new RunStop(found.length === 0 ? stops.no_match : stops.several_matches, question.ask, question);
   }
 
-  build(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, facts: SelectionQuestionFacts, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
+  build(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: Pick<SelectSpec, "match" | "id">, facts: SelectionQuestionFacts, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return incompleteSelectionRead(listLabel(source), read);
     const everything = candidates.length === 0 && read.complete;
     const eligible = everything ? lookupCandidates(read.records, source, {}, new Map(), facts.constraints()) : candidates;
@@ -121,7 +128,11 @@ export class RunSelectionQuestions {
     const previous = new Map<JsonValue, string>();
     const preview = previousQuestion?.facts?.candidates;
     if (Array.isArray(preview)) {
-      for (const choice of preview) if (isObject(choice) && typeof choice.token === "string" && choice.id != null) previous.set(choice.id, choice.token);
+      for (const choice of preview) {
+        if (!isObject(choice)) continue;
+        const { token, [keys.id]: id } = choice;
+        if (typeof token === "string" && id != null) previous.set(id, token);
+      }
     }
     const shown = this.shown(offered, full, previous);
     const used = Object.keys(spec.match ?? {});

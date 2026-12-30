@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { loadLongRunningPolicy } from "../dist/src/assembly/long-running.js";
 import { loadOperationCorpus, classifyOperationState } from "../dist/src/index.js";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
@@ -14,9 +14,7 @@ const dispatcher = new Agent();
 after(() => dispatcher.close());
 
 const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
-const fixture = JSON.parse(await readFile(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpus_root = process.env[fixture.corpus_environment_variable] ?? fileURLToPath(new URL(fixture.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
-const { catalog } = await loadOperationCorpus({ corpus_root });
+const { catalog } = await loadOperationCorpus({ corpus_root: corpusRoot });
 const policy = catalog.longRunning;
 const origin = settings.providers.fabric.origins[0];
 const regional = "https://wabi-us-east2-b-primary-redirect.analysis.windows.net";
@@ -24,7 +22,7 @@ const operationId = "62e06905-da1b-44c4-81f5-9cc23cdfcaf0";
 const otherId = "11111111-2222-4333-8444-555555555555";
 const limits = {
   max_pages: 10, max_items: 100, max_response_bytes: 1048576, min_delay_ms: 0, default_delay_ms: 0,
-  max_continuation_uri_bytes: 2048, max_continuation_token_bytes: 2048, max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
+  max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
 };
 
 function poll(headers, options = {}) {
@@ -307,4 +305,19 @@ test("result retrieval keeps the HTTP status distinct from the producer schema a
       assert.equal(result.response_contract_status, 201);
     } else assert.equal(result.outcome, code === 400 ? "succeeded_result_unavailable" : "succeeded_result_pending");
   }
+});
+
+test("each tracking request names the read it makes, and the request itself carries only what is sent", async () => {
+  const variant = { status: 202, lifecycle: { kind: "fabric_core_lro", resultStatus: 200 } };
+  const contract = { responseVariants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" } }] };
+  const states = ["Running", "Succeeded", "Succeeded"];
+  const sent = [];
+  const { result } = await poll({ "x-ms-operation-id": operationId }, {
+    variant, contract,
+    dispatch: async (request, _signal, _intake, read) => { sent.push([request, read]); return { status: 200, headers: {}, body: { status: states.shift() } }; },
+  });
+  assert.equal(result.outcome, "completed");
+  assert.deepEqual(sent.map(([, read]) => read), [policy.status, policy.status, policy.result]);
+  const status = { method: "GET", url: `${origin}/v1/operations/${operationId}`, headers: {} };
+  assert.deepEqual(sent.map(([request]) => request), [status, status, { ...status, url: `${status.url}/result` }]);
 });

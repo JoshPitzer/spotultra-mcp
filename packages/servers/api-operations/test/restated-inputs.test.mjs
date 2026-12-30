@@ -1,29 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
-import { fakeService } from "./support/service.mjs";
+import { planned } from "./support/driver.mjs";
+import { guid, shortMember } from "./support/generate.mjs";
+import { singleParentLists } from "./support/list-reads.mjs";
+import { fakeService, pathPattern } from "./support/service.mjs";
 import { itemRows, settledRun } from "./support/runs.mjs";
 
 const parents = [guid(1), guid(2)];
 const elsewhere = guid(9);
-const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 
 function restating() {
-  const found = [];
-  for (const id of liveOperations) {
-    const source = valueSourceOf(id);
-    const list = (source.lists ?? []).length === 1 ? source.lists[0] : undefined;
-    const contract = contractOf(id);
-    if (contract.method !== "GET" || list === undefined || plainKey(list.records).includes(".")) continue;
-    const over = source.members.filter((member) => member.kind === "identity" && member.required && member.member.startsWith("path_parameters:"));
-    const restated = (list.restates ?? []).find((entry) => entry.input === over[0]?.member && !/[.[]/u.test(shortMember(list.records, entry.member)));
-    if (over.length !== 1 || restated === undefined) continue;
-    const route = new RegExp(`^${contract.path.split(/(\{[^}]+\})/u).map((piece) => /^\{/u.test(piece) ? "[^/]+" : piece.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("")}$`, "u");
-    found.push({ id, list, route, parent: `g1/${over[0].member}`, short: shortMember(list.records, restated.member) });
-  }
-  return found;
+  return singleParentLists().flatMap(({ id, contract, list, key, parent }) => {
+    const restated = (list.restates ?? []).find((entry) => entry.input === parent.member && !/[.[]/u.test(shortMember(list.records, entry.member)));
+    return restated === undefined ? [] : [{ id, key, route: pathPattern(contract.path), parent: `g1/${parent.member}`, short: shortMember(list.records, restated.member) }];
+  });
 }
 
 function service(state) {
@@ -33,18 +24,11 @@ function service(state) {
     const path = decodeURIComponent(new URL(url).pathname);
     if (state.entry === undefined || !state.entry.route.test(path)) return reply;
     const body = await reply.json();
-    const key = plainKey(state.entry.list.records);
+    const { key } = state.entry;
     const parent = parents.find((candidate) => path.includes(candidate));
     if (Array.isArray(body?.[key])) body[key] = body[key].map((record, index) => ({ ...record, [state.entry.short]: state.differs && index === 0 ? elsewhere : parent }));
     return json(body, reply.status);
   };
-}
-
-async function planned(api, entry, answer) {
-  try {
-    const made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: answer } });
-    return made.refusal !== undefined || !made.plan.runnable ? undefined : made;
-  } catch { return undefined; }
 }
 
 test("a record member the corpus declares as restating the parent input is left out of each parent's records, stays where the record holds another value, and is returned when selected, for every such list read over a set", async (t) => {

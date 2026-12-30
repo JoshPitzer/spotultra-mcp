@@ -1,10 +1,11 @@
 import { digestHex, sameJson, shared, type LoadedOperationContract, type OperationCorpus } from "@spotultra/server-core";
-import settings from "../../config/tools/queries.json" with { type: "json" };
 import { errors, refuse } from "../shared/errors.js";
 import type { CheckedOperations } from "./bindings.js";
+import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation } from "./table.js";
 import { exact, word } from "./validation.js";
 
+const settings = operationsConfig.querySchema;
 const types = shared.contract.member_types;
 const bodyPrefix = shared.addresses.locations.body + shared.addresses.location_separator;
 type ResponseFields = NonNullable<LoadedOperationContract["responseVariants"][number]["root"]>["members"];

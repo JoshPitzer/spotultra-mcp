@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as apiOperations from "@spotultra/server-api-operations";
 import { loadConfiguration } from "../dist/configuration/load.js";
+import { configurationIn } from "./support/configured.mjs";
 
 const real = apiOperations.apiOperationsServer;
 let published;
@@ -16,11 +14,7 @@ mock.module("@spotultra/server-api-operations", { exports: { ...apiOperations, a
 } } });
 const { createApplication } = await import("../dist/composition/application.js");
 
-async function configured(t) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-search-schema-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  return loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), profile: join(directory, "profile.json") });
-}
+const configured = (t) => configurationIn(t, "spotultra-search-schema-", loadConfiguration);
 
 const schemaMissing = { code: "configuration_invalid", message: "No hosted server publishes the input schema for the dimensions argument of its operations search." };
 const compactionMissing = { code: "configuration_invalid", message: "No hosted server publishes the compaction of its operations search replies." };

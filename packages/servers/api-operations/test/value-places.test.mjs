@@ -19,7 +19,7 @@ test("a refused value is described where it stands, with the type and the bound 
   assert.deepEqual(found({ type: "array", items: { type: "array", items: { type: "integer" } } }, [[1], [2, "3"]]), [["wrong_type", undefined, "[1][1]", "integer"]]);
   assert.deepEqual(found({ type: "array", items: cell }, [{ name: "ab", tags: [3, 1] }, { tags: 5, other: 1 }]), [
     ["constraint_violated", "minimum", "[0].tags[1]", "3"], ["missing_required", undefined, "[1].name", "string"],
-    ["wrong_type", undefined, "[1].tags", "array"], ["unknown_member", undefined, "[1].other", undefined],
+    ["wrong_type", undefined, "[1].tags", "array"], ["unknown_member", undefined, "[1].other", "name, tags"],
   ]);
   assert.deepEqual(found(cell, { name: 5 }), [["wrong_type", undefined, ".name", "string"]]);
 });

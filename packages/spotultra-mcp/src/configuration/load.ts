@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
+import { GatewayError, isObject, refusal, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
 import { readJson, readText } from "./json.js";
 import { applicationPackage, resourcePath } from "./resources.js";
 import { validated, validator } from "./schema.js";
@@ -17,10 +17,6 @@ import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
-
-function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
-  return new GatewayError(error.code, error.message);
-}
 
 function expandHome(value: string, shorthand: string): string {
   if (value === shorthand) return homedir();

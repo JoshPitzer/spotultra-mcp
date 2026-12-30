@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recordName, recordNaming } from "../dist/src/runs/match.js";
+import { namedBy, recordName, recordNaming } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
 import { completed, connectionHandlers, connections as connectionRecords, listHandlers, refreshHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
@@ -226,4 +226,14 @@ test("a confirmation shows a few requests in full with each target's ID and says
   assert.ok(JSON.stringify(pending).length < 14000, String(JSON.stringify(pending).length));
   const dropped = await call({ run_id: pending.run_id, discard: true });
   assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped" });
+});
+
+test("a list that has no name for its records says which field a label comes from, unless it is the ID, and does not call them nameless", () => {
+  const schedules = { records: "response:value[]", name: null, identity: "response:value[].id", match_on: ["response:value[].configuration.localTimeZoneId"] };
+  const by = (record, source, label = recordName(record, source)) => namedBy(source, recordNaming(record, source, []), label);
+  assert.deepEqual(by({ id: "s-1", configuration: { localTimeZoneId: "UTC" } }, schedules), { named_by: "configuration.localTimeZoneId" });
+  assert.deepEqual(by({ id: "s-1" }, schedules), {});
+  for (const name of [null, "response:value[].title"]) assert.deepEqual(by({ id: "s-1", configuration: { localTimeZoneId: "UTC" } }, { ...schedules, name }, "s-1 (not in the list; name not available)"), {});
+  assert.deepEqual(by({ id: "c-1", title: "Sales" }, { ...schedules, name: "response:value[].title" }), {});
+  assert.deepEqual(by({ id: "s-1", configuration: { localTimeZoneId: "UTC" } }, { ...schedules, name: "response:value[].title" }), { no_name: true, named_by: "configuration.localTimeZoneId" });
 });

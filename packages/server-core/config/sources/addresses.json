@@ -1,5 +1,4 @@
 {
-  "separator": ":",
   "request_sections": {
     "host_parameters": "host",
     "path_parameters": "path",
@@ -8,8 +7,5 @@
     "body": "body"
   },
   "response_section": "response",
-  "header_section": "header",
-  "array_marker": "[]",
-  "member_separator": ".",
-  "root": "$root"
+  "header_section": "header"
 }

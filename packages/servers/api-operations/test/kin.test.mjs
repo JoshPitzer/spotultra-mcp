@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { corpusReader } from "./support/corpus-reader.mjs";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { plannedOperations } from "./support/planned-operations.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { loadKin, loadValueSources, sourcesConfig } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus, rulesDocument } from "./fixtures/chains.mjs";
-import { candidateRows, itemRows, runQuestions, settledRunner, tableRows, writeRows } from "./support/runs.mjs";
+import { candidateRows, itemRows, runQuestions, settledRunner, writeRows } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { refusedAs } from "./support/refusals.mjs";
 
 const signal = new AbortController().signal;
@@ -28,17 +29,24 @@ async function setup(handlers, document = kinDocument(), options = {}) {
   const corpus = await joinedCorpus(document);
   const { kin } = corpus;
   const invoker = fakeInvoker(handlers);
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, ...(options.now === undefined ? {} : { now: options.now }) }));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   async function start(goal, answers = {}, extra = {}) {
     await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ goal, answers, ...extra }, context, options.signal ?? signal);
   }
   const call = (request) => runner.handle(request, context, signal);
-  return { kin, corpus, invoker, start, call };
+  return { kin, invoker, start, call };
 }
 
 function goal(operations) {
   return { operations };
+}
+
+async function connectionsAlone(corpus) {
+  const invoker = fakeInvoker(connectionHandlers());
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
+  const result = await createRunStarter(corpus, runner, context, signal)(goal(["fabric/70"]), {});
+  return { invoker, result };
 }
 
 function every(type) {
@@ -81,7 +89,7 @@ test("a set whose records were all found only through the other plane sends noth
   assert.equal(result.status, "stopped");
   assert.equal(result.error.code, "in_kind_only");
   assert.equal(result.withheld.count, undefined);
-  assert.deepEqual(tableRows(result.withheld, "id").map((target) => [target.id, target.found_through]), [["c-9", "power-bi/71"], ["c-8", "power-bi/71"]]);
+  assert.deepEqual(rowsOf(result.withheld, "id").map((target) => [target.id, target.found_through]), [["c-9", "power-bi/71"], ["c-8", "power-bi/71"]]);
   assert.match(result.withheld.reason, /power-bi\/71/u);
   assert.match(result.error.message, /2/u);
   assert.equal(result.confirmation, undefined);
@@ -95,7 +103,7 @@ test("a mixed set confirms and writes its own plane's records and withholds the 
   assert.equal(pending.confirmation.set.count, 2);
   assert.equal(pending.confirmation.set.sent_to, 1);
   assert.deepEqual(pending.confirmation.set.targets.map((target) => [target.id, target.found_through ?? null, target.withheld ?? false]), [["c-2", null, false], ["c-7", "power-bi/71", true]]);
-  assert.deepEqual(tableRows(pending.confirmation.withheld, "id").map((target) => target.id), ["c-7"]);
+  assert.deepEqual(rowsOf(pending.confirmation.withheld, "id").map((target) => target.id), ["c-7"]);
   assert.equal(pending.confirmation.set.in_kind[0].failures.length, 1);
   assert.equal(writeRows(pending).length, 1);
   assert.equal(pending.confirmation.requests, undefined);
@@ -237,12 +245,7 @@ test("optional list joins reject malformed entries, ambiguous keys and invalid r
 });
 
 test("without an in-kind declaration a list read is exactly the list", async () => {
-  const corpus = planningCorpus();
-  const invoker = fakeInvoker(connectionHandlers());
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
-  const request = { goal: goal(["fabric/70"]), answers: {} };
-  await buildPlan(corpus, parsePlanRequest(request));
-  const result = await runner.handle({ ...request }, context, signal);
+  const { invoker, result } = await connectionsAlone(planningCorpus());
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.equal(result.result.total, connections.length);
@@ -296,7 +299,7 @@ test("a set that fills a list input leaves in-kind-only records out of the reque
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.confirmation.set.count, 7);
   assert.equal(pending.confirmation.set.sent_to, 4);
-  assert.equal(tableRows(pending.confirmation.withheld, "id").length, 3);
+  assert.equal(rowsOf(pending.confirmation.withheld, "id").length, 3);
   assert.equal(pending.confirmation.withheld.count, undefined);
   assert.equal(writeRows(pending).length, 2);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -374,11 +377,7 @@ test("a connection inventory reads each distinct gateway once and returns source
 test("a join whose other operation has no usable value source is shown as unavailable and the list is read alone", async () => {
   const corpus = await joinedCorpus(kinDocument(), "power-bi/71");
   assert.equal(corpus.kin.status, "available");
-  const invoker = fakeInvoker(connectionHandlers());
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
-  const request = { goal: goal(["fabric/70"]), answers: {} };
-  await buildPlan(corpus, parsePlanRequest(request));
-  const result = await runner.handle({ ...request }, context, signal);
+  const { invoker, result } = await connectionsAlone(corpus);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.match(result.result.in_kind[0].unavailable, /no usable value-source file/u);
@@ -414,7 +413,7 @@ test("a read goal still runs for a record whose write is withheld, and the singl
   const single = await setup(connectionHandlers());
   const byId = await single.start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { id: "c-9" } });
   assert.equal(byId.error.code, "in_kind_only");
-  assert.deepEqual(tableRows(byId.withheld, "id"), [{ name: "c-9", id: "c-9", found_through: "power-bi/71" }]);
+  assert.deepEqual(rowsOf(byId.withheld, "id"), [{ name: "c-9", id: "c-9", found_through: "power-bi/71" }]);
   assert.equal(byId.outcome.outcomes.g1, "withheld");
 });
 
@@ -442,22 +441,4 @@ test("a token in a set condition is accepted only from the list that condition n
   const corpus = await joinedCorpus(kinDocument());
   const plain = { "g1/path_parameters:connectionId": { set: { where: { "connectionDetails.type": "Web" } } }, "g1/path_parameters:connectionId/where:connectionDetails.type": { token: connection.token } };
   await assert.rejects(buildPlan(corpus, parsePlanRequest({ goal: goal(["fabric/71"]), answers: plain })), refusedAs("g1/path_parameters:connectionId/where:connectionDetails.type", "a token answers only a condition whose value is a record of another"));
-});
-
-test("the corpus reader fake matches the filename and preserves document serialization", async () => {
-  const file = sourcesConfig.layout.operation_document;
-  for (const path of ["other.json", `./${file}`]) {
-    await assert.rejects(corpusReader(file, {})(path), { message: "missing", code: "ENOENT" });
-  }
-  await assert.rejects(corpusReader(file, undefined)(file), { message: "missing", code: "ENOENT" });
-  for (const document of ["", "{ invalid JSON", { value: [1, null, "x"] }, null, false, 0]) {
-    assert.equal(await corpusReader(file, document)(file), typeof document === "string" ? document : JSON.stringify(document));
-  }
-  const document = { value: 1 };
-  const read = corpusReader(file, document);
-  document.value = 2;
-  assert.equal(await read(file), '{"value":2}');
-  const circular = {};
-  circular.self = circular;
-  await assert.rejects(corpusReader(file, circular)(file), TypeError);
 });

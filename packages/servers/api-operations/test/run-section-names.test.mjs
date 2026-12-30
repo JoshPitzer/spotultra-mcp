@@ -10,9 +10,8 @@ import { runsConfig } from "../dist/src/runs/config.js";
 import { answered } from "./support/driver.mjs";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
-import { settledRun, tableRows, targetRows, writeRows } from "./support/runs.mjs";
-
-const entriesOf = (value) => Array.isArray(value) ? value : tableRows(value, "id");
+import { settledRun, targetRows, writeRows } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
 test("run status and paged reads use the same configured item and unfinished collection names", async (t) => {
@@ -20,7 +19,7 @@ test("run status and paged reads use the same configured item and unfinished col
   const deps = { corpus: planningCorpus(), invoker: fakeInvoker(listHandlers()), store: createRunStore(now), now };
   const runner = createRunner(deps);
   t.after(() => runner.close());
-  const factory = createRunFactory(deps, now);
+  const factory = createRunFactory(deps);
   const runtime = { runner, invocation: async () => context };
   const call = (request) => operationHandlers.operation_run(runtime, request, new AbortController().signal);
   const keys = runsConfig.members.sections;
@@ -47,7 +46,7 @@ test("run status and paged reads use the same configured item and unfinished col
       assert.deepEqual(status[keys[name]], original[name]);
       assert.deepEqual(page[keys[name]].map((entry) => entry.item), [names[1]]);
     }
-    assert.deepEqual([entriesOf(original.items).map((entry) => entry.item), original.not_completed.map((entry) => entry.item)], [names.slice(0, -1), names.slice(-1)], `${stage}: each unfinished item is stated once, on its row or in not_completed`);
+    assert.deepEqual([rowsOf(original.items, "id").map((entry) => entry.item), original.not_completed.map((entry) => entry.item)], [names.slice(0, -1), names.slice(-1)], `${stage}: each unfinished item is stated once, on its row or in not_completed`);
   }
 });
 

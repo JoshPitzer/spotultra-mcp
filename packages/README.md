@@ -4,7 +4,7 @@ The root manifest names the application, core, and upstream adapter workspaces, 
 
 | Package | Responsibility |
 | --- | --- |
-| `spotultra-mcp` | Application composition, both client-facing MCP transports, and same-process private authored-server hosting. |
+| `spotultra-mcp` | Application composition, the client-facing stdio transport, and same-process private authored-server hosting. |
 | `@spotultra/gateway-core` | Transport-independent contracts, discovery, and routing. |
 | `@spotultra/upstream-mcp` | Streamable HTTP clients and connection lifecycle for authored and Microsoft upstreams. |
 | `@spotultra/authentication` | Protected local authentication implementing the core credential interface. |

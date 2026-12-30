@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { contractOf, guid, liveOperations, sample } from "./support/generate.mjs";
+import { contractOf, guid, liveOperations } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { requiredInput, sampledSlot } from "./support/driver.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
 
 async function call(api, id, given = {}) {
   const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-  const input = { ...given };
-  for (const slot of form.slots) if (slot.required && !slot.server_owned && input[slot.key] === undefined) input[slot.key] = sample(slot.descriptor, slot.name);
+  const input = { ...given, ...requiredInput(form, sampledSlot, (slot) => given[slot.key] === undefined) };
   return operationHandlers.operation_call(api, { id, input }, signal);
 }
 
@@ -275,4 +275,21 @@ test("a container listing with no containers is returned with an empty list of c
   const result = await call(api, "onelake/83");
   assert.equal(result.code, undefined, JSON.stringify(result.diagnostic));
   assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Containers)), []);
+});
+
+test("an object the XML answer describes without members is shown with its content, and never as empty when it has some", async (t) => {
+  const container = (name, metadata) => `<Container><Name>${name}</Name><Properties><Last-Modified>Thu, 15 Jan 2026 10:00:00 GMT</Last-Modified></Properties>${metadata}</Container>`;
+  const cases = [
+    ["<Metadata><owner>Ann &amp; Bo</owner><stage>test</stage></Metadata>", { owner: "Ann & Bo", stage: "test" }],
+    ["<Metadata><tag>a</tag><tag>b</tag><empty/><nested><deep>1</deep></nested></Metadata>", { tag: ["a", "b"], empty: "", nested: { deep: "1" } }],
+    ["<Metadata Encrypted=\"true\" />", { Encrypted: "true" }],
+    ["<Metadata>plain</Metadata>", "plain"],
+    ["<Metadata />", {}],
+    ["<Metadata>\n  </Metadata>", {}],
+    ["", undefined],
+  ];
+  const body = `<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/"><Containers>${cases.map(([metadata], index) => container(`w${index}`, metadata)).join("")}</Containers></EnumerationResults>`;
+  const api = await corpusRuntime(t, async () => new Response(body, { status: 200, headers: { "content-type": "application/xml" } }));
+  const result = await call(api, "onelake/83", xmlAnswers["onelake/83"].input);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Containers.map((entry) => entry.Metadata ?? null))), cases.map(([, shown]) => shown ?? null));
 });

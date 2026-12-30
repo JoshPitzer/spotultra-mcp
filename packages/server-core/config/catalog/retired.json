@@ -9,25 +9,8 @@
     "removed_on",
     "evidence"
   ],
-  "replacement_keys": [
-    "operation",
-    "when"
-  ],
-  "no_replacement_keys": [
-    "reason"
-  ],
   "keys": {
-    "date": "removed_on",
-    "evidence": "evidence",
-    "replaced_by": "replaced_by",
-    "no_replacement": "no_replacement",
-    "operation": "operation",
-    "when": "when",
-    "reason": "reason"
-  },
-  "date": {
-    "source": "^\\d{4}-\\d{2}-\\d{2}$",
-    "flags": "u"
+    "date": "removed_on"
   },
   "code": "operation_retired",
   "texts": {
@@ -71,12 +54,7 @@
     "reasons": {
       "shape": "it must be an object with removed_on, evidence and exactly one of replaced_by or no_replacement, and nothing else",
       "date": "removed_on must be a YYYY-MM-DD date or null",
-      "evidence": "evidence must be a non-blank string",
-      "replaced_by": "replaced_by must be a non-empty list of distinct entries, each with an operation and an optional non-blank when, and nothing else",
-      "no_replacement": "no_replacement must hold a non-blank reason and nothing else",
-      "replacement_unknown": "its replacement is not in the corpus: ",
-      "replacement_retired": "its replacement is itself retired: ",
-      "replacement_self": "it names itself as its replacement"
+      "replacement_retired": "its replacement is itself retired: "
     }
   }
 }

@@ -9,7 +9,7 @@ import { RequestCompositionError } from "./types.js";
 const xml = requestsConfig.xml;
 const { entities, markup } = shared.xml;
 const errors = requestsConfig.errors;
-const nameText = pattern(xml.name_pattern);
+const nameText = pattern(shared.xml.name_pattern);
 const forbiddenCharacters = pattern(xml.forbidden_characters);
 
 function name(value: string): string {

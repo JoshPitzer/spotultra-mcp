@@ -33,6 +33,14 @@
     "closed_before_request": "The upstream connection closed before the request could run.",
     "cleanup_failed": "An upstream connection did not close cleanly within its configured time limit."
   },
+  "members": {
+    "sdk_code": "sdk_code",
+    "sdk_message": "sdk_message",
+    "http_status": "http_status",
+    "protocol_code": "protocol_code",
+    "protocol_message": "protocol_message",
+    "last_transport_error": "last_transport_error"
+  },
   "operations": {
     "transport": "transport",
     "connection": "connection",

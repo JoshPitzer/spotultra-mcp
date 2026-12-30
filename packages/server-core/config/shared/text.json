@@ -7,6 +7,14 @@
   "normalization": "NFKC",
   "name_normalization": "NFC",
   "digest_algorithm": "sha256",
+  "opening": {
+    "encoding": "latin1",
+    "byte_order_mark": "\u00ef\u00bb\u00bf",
+    "blank": {
+      "source": "^[\\t\\n\\r ]+",
+      "flags": "u"
+    }
+  },
   "true_text": "true",
   "false_text": "false"
 }

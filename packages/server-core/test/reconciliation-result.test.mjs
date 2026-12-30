@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { reconcileAccepted } from "../dist/src/lifecycle/index.js";
+import { reconciliationServices } from "./support/reconciliation.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const contractLimits = (await json("../config/execution/settings.json")).contract;
@@ -41,12 +42,7 @@ const load = (value) => loadOperationContractJson(JSON.stringify(value), contrac
 const loaded = { 2: load(documents.status), 3: load(documents.file) };
 
 function services(answers, calls) {
-  return {
-    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `power-bi/${id}`, locationHosts: [] }),
-    compose: async (operation, values) => ({ method: operation.contract.method, url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => encodeURIComponent(values[`path:${name}`])), headers: {} }),
-    dispatch: async (request) => { calls.push(`${request.method} ${new URL(request.url).pathname}`); return answers.shift(); },
-    sleep: async () => {},
-  };
+  return reconciliationServices({ contracts: loaded, origin, provider: "power-bi" }, answers, calls);
 }
 
 function accept(contract, body, answers, calls, extra = {}) {
@@ -121,11 +117,13 @@ const refresh = {
 loaded[5] = load(refresh.status);
 const regional = /^wabi-[a-z0-9-]+-redirect\.analysis\.windows\.net$/u;
 
-function acceptRefresh(headers, answers, calls) {
-  const contract = load(refresh.start);
+function acceptRefresh(headers, answers, calls, { delaySeconds, ...extra } = {}) {
+  const document = structuredClone(refresh.start);
+  if (delaySeconds !== undefined) document.response.variants[0].lifecycle.read.poll_delay_seconds = delaySeconds;
+  const contract = load(document);
   const base = services(answers, calls);
   const resolve = async (plane, id) => ({ ...(await base.resolve(plane, id)), locationHosts: [regional] });
-  return reconcileAccepted({ contract, variant: contract.responseVariants[0], request: { method: "POST", url: origin + "/v1.0/myorg/groups/g/refreshes", headers: {} }, response: { status: 202, headers, body: null }, limits: lifecycleLimits, values: { "path:groupId": "g" }, retry_after_header: "retry-after", ...base, resolve });
+  return reconcileAccepted({ contract, variant: contract.responseVariants[0], request: { method: "POST", url: origin + "/v1.0/myorg/groups/g/refreshes", headers: {} }, response: { status: 202, headers, body: null }, limits: lifecycleLimits, values: { "path:groupId": "g" }, retry_after_header: "retry-after", ...base, resolve, ...extra });
 }
 
 test("a contracted Location on an allowed regional host is read on the contracted host, and the read's own 202 is pending", async () => {
@@ -136,8 +134,29 @@ test("a contracted Location on an allowed regional host is read on the contracte
   assert.deepEqual(calls, ["GET /v1.0/myorg/groups/g/refreshes/r1", "GET /v1.0/myorg/groups/g/refreshes/r1"]);
 });
 
-test("a contracted Location that is missing, on another host, in another scope or with another id than the header leaves the job untrackable", async () => {
-  for (const headers of [{ "x-ms-request-id": "r1" }, { location: "https://example.com/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/h/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r2" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1" }]) {
+test("an accepted answer without its contracted Location is followed from the id in its header, which its result and its status read carry", async () => {
+  const calls = [];
+  const values = { "path:groupId": "g", "path:refreshId": "r1" };
+  const done = await acceptRefresh({ "x-ms-request-id": "r1" }, [{ status: 202, headers: { "x-ms-request-id": "other" }, body: { status: "Unknown" } }, { status: 200, headers: { "x-ms-request-id": "another" }, body: { status: "Completed" } }], calls);
+  assert.deepEqual([done.outcome, done.polls_fetched, { ...done.located }], [outcomes.completed, 2, values]);
+  assert.deepEqual(calls, ["GET /v1.0/myorg/groups/g/refreshes/r1", "GET /v1.0/myorg/groups/g/refreshes/r1"]);
+  const pending = await acceptRefresh({ "x-ms-request-id": "r1" }, [], [], { defer_polling: true });
+  assert.deepEqual([pending.outcome, pending.stop_reason, { ...pending.tracking.located }], [outcomes.in_progress, stopReasons.accepted_deferred, values]);
+});
+
+test("a followed answer is read at the delay its contract states, unless a pending read states its own", async () => {
+  const waits = [];
+  const sleep = async (milliseconds) => { waits.push(milliseconds); };
+  const limits = { ...lifecycleLimits, min_delay_ms: 1000, default_delay_ms: 2000 };
+  const running = (headers) => ({ status: 202, headers, body: { status: "Unknown" } });
+  const done = await acceptRefresh({ "x-ms-request-id": "r1" }, [running({}), running({ "retry-after": "40" }), { status: 200, headers: {}, body: { status: "Completed" } }], [], { limits, sleep, delaySeconds: 15 });
+  assert.equal(done.outcome, outcomes.completed);
+  assert.equal(waits.reduce((total, wait) => total + wait, 0), 15000 + 15000 + 40000, waits.join(", "));
+  for (const delaySeconds of [0, -1, 1.5, "15", null]) assert.throws(() => acceptRefresh({}, [], [], { delaySeconds }), undefined, String(delaySeconds));
+});
+
+test("a contracted Location that is on another host, in another scope or with another id than the header, or an answer without the header, leaves the job untrackable", async () => {
+  for (const headers of [{}, { location: "https://example.com/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/h/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r2" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1" }]) {
     const calls = [];
     const result = await acceptRefresh(headers, [], calls);
     assert.deepEqual([result.outcome, result.stop_reason, result.tracking, calls.length], [outcomes.accepted_untrackable, stopReasons.accepted_handle_missing, undefined, 0], JSON.stringify(headers));

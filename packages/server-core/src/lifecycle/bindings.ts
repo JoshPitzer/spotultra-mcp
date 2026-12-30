@@ -76,7 +76,17 @@ function scalar(value: string, member: RequestMember): unknown {
   throw new LifecycleError(errors.invalid_location_scalar);
 }
 
-export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LifecycleRequest | null> {
+interface LocatedRead {
+  readonly request: LifecycleRequest;
+  readonly located: Readonly<Record<string, unknown>>;
+}
+
+export async function composeBound(operation: LinkedOperation, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], compose: LinkedComposer, response: LifecycleResponse): Promise<LocatedRead> {
+  const located = linkedValues(values, bindings, response);
+  return { request: await compose(operation, located), located };
+}
+
+export async function composeLocation(operation: LinkedOperation, location: string, values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], limits: LifecycleLimits, compose: LinkedComposer, accepted: { readonly response: LifecycleResponse; readonly contracted: boolean }): Promise<LocatedRead | null> {
   requireLinkedRead(operation.contract);
   if (operation.contract.unsupportedCredentialInputs?.length || operation.contract.conditionalCredentialInputPaths?.length) throw new LifecycleError(errors.credential_linked_read_unsupported);
   try {
@@ -124,6 +134,6 @@ export async function composeLocation(operation: LinkedOperation, location: stri
     const composedUrl = trackingUrl(request.url, limits);
     if (composedUrl.origin !== origin || composedUrl.pathname !== parsed.pathname) return null;
     for (const [name, value] of parsed.searchParams) if (composedUrl.searchParams.get(name) !== value) return null;
-    return request;
+    return { request, located: targetValues };
   } catch { return null; }
 }

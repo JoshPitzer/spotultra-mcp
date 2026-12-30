@@ -4,8 +4,8 @@ import { dirname } from "node:path";
 import type { HeldText, LocalFile, OperationSpool, SpoolRegistry } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
+import { refuse } from "../shared/errors.js";
 import { isObject } from "../shared/json.js";
-import { refuse } from "./files.js";
 import { createFileReader } from "./local.js";
 
 const missing = shared.errors.spooled_missing;

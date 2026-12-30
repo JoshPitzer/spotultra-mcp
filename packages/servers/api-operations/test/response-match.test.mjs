@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { acceptedToolCaller, connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
@@ -9,11 +9,7 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
   let serviceCalls = 0;
   const api = await corpusRuntime(t, () => { serviceCalls++; return json(body); });
   const client = await connectApiOperations(t, api, { name: "response-match-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    assert.ok(!result.isError, result.content[0]?.text);
-    return decodeToolReply(result);
-  };
+  const call = acceptedToolCaller(client);
   const id = "power-bi/198";
   await call("operation_form", { id });
   const match = { path: "response:value[].name", equals: "Quarterly Sales" };
@@ -90,11 +86,7 @@ test("one direct search follows Fabric pages to a verified outcome beyond all th
     return json(body);
   });
   const client = await connectApiOperations(t, api, { name: "paged-search-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    assert.ok(!result.isError, result.content[0]?.text);
-    return decodeToolReply(result);
-  };
+  const call = acceptedToolCaller(client);
   const id = "fabric/106";
   await call("operation_form", { id });
   const path = "response:value[].displayName";

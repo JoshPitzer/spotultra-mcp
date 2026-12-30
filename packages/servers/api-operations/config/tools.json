@@ -131,7 +131,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an operation_search result's id, or the retired.replaced_by[].id whose when fits your task. Then call operation_call with this id and input keyed by the reply's form.slots key column."
           }
         }
@@ -153,7 +153,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, an id from operation_search, or a value_sources source.operation. Pass the same id to operation_call."
           }
         },
@@ -191,7 +191,7 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
+                  "pattern": { "$shape": "shapes.operation_reference" }
                 },
                 "description": "[\"GET /v1/workspaces/{}/reports\"]: the operations for what the person wants done, each as its method and path with {} for each ID or name, or as an id from operation_search when you do not know the path, in run order per record. Lookups of IDs from names are added for you; list a prior operation only when its output is part of the job (e.g. get a definition, then create from it). Step refs g1, g2… follow this order."
               }
@@ -247,7 +247,7 @@
                         "folder": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder's full path, or its path inside the default folder files_to_send. One request per file in it and its subfolders."
+                          "description": "{\"folder\":\"reports\"}: where the form has set_of_files, a folder's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send). One request per file in it and its subfolders."
                         }
                       }
                     },
@@ -265,7 +265,7 @@
                             "type": "string",
                             "minLength": 1
                           },
-                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, full file paths, or paths inside the default folder files_to_send. One request per file."
+                          "description": "{\"files\":[\"report.json\"]}: where the form has set_of_files, full file paths, or paths inside the default folder for files to send (spotultra_status shows it under files_to_send). One request per file."
                         }
                       }
                     }
@@ -289,31 +289,8 @@
                   "description": "{\"value\":\"Q3 report\"}: the value itself, in the input's JSON type: text or a setting the person gave, one of values[<key>] where the form has values (or the person's word for one), or what the form's value describes (e.g. pairs or \"all_combinations\" for which records go together)."
                 },
                 "file": {
-                  "oneOf": [
-                    { "type": "string", "minLength": 1 },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["path", "fill"],
-                      "properties": {
-                        "path": { "type": "string", "minLength": 1 },
-                        "fill": {
-                          "type": "object",
-                          "minProperties": 1,
-                          "additionalProperties": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["step", "member"],
-                            "properties": {
-                              "step": { "type": "string", "minLength": 1 },
-                              "member": { "type": "string", "minLength": 1 }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder files_to_send, whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                  "oneOf": { "$shape": "shapes.file_answer" },
+                  "description": "{\"file\":\"report.json\"}: where the form has file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content becomes the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
                   "type": "object",
@@ -332,7 +309,7 @@
                       "minLength": 1
                     }
                   },
-                  "description": "{\"returned\":{\"step\":\"g1\",\"member\":\"id\"}}: the value an earlier operation of this goal returns, for any input: its step and the field it returns."
+                  "description": "{\"returned\":{\"step\":\"g1\",\"member\":\"id\"}}: the value an earlier operation of this goal returns, for any input: its step and the field it returns. A field in a list, such as value[].id, gives a list input every value and any other input the value of one record; when several fit, the run asks which."
                 },
                 "branch": {
                   "description": "{\"branch\":\"<name>\"}: for a ref g<N>/choice:<input>, where the request has alternative shapes, the branch of one row of the form's branch table that fits the request. That row's members, under the table's under prefix with {branch} replaced, are the inputs to answer next; they can go in the same call."
@@ -421,7 +398,7 @@
                 "minItems": 1,
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$"
+                  "pattern": { "$shape": "shapes.operation_reference" }
                 },
                 "description": "[\"GET /v1/workspaces/{}/reports\"]: the goal's operations, unchanged and in the same order."
               }
@@ -513,31 +490,8 @@
                 },
                 "value": {},
                 "file": {
-                  "oneOf": [
-                    { "type": "string", "minLength": 1 },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["path", "fill"],
-                      "properties": {
-                        "path": { "type": "string", "minLength": 1 },
-                        "fill": {
-                          "type": "object",
-                          "minProperties": 1,
-                          "additionalProperties": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["step", "member"],
-                            "properties": {
-                              "step": { "type": "string", "minLength": 1 },
-                              "member": { "type": "string", "minLength": 1 }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder files_to_send, whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
+                  "oneOf": { "$shape": "shapes.file_answer" },
+                  "description": "{\"file\":\"report.json\"}: for a request-body input the person writes, where the question's form offers file, a file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send), whose content is the value. {\"file\":{\"path\":\"/<folder>/settings.json\",\"fill\":{\"<text in the file>\":{\"step\":\"g1\",\"member\":\"id\"}}}} also replaces each of those texts by a value an earlier step returns."
                 },
                 "returned": {
                   "type": "object",
@@ -599,7 +553,7 @@
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "description": "{\"max_bytes\":4096}, at start only: size cap for a single (non-list) goal response, 256 or more; default no limit. Raise it or leave it out when a response arrives cut short."
+            "description": "{\"max_bytes\":4096}, at start only: size cap for a single (non-list) goal response, 256 or more; default no limit, but a large text file is not in the reply: read it with operation_result. Raise it or leave it out when a response arrives cut short."
           },
           "start_token": {
             "type": "string",
@@ -610,7 +564,7 @@
           "run_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$",
-            "description": "{\"run_id\":\"<run id>\"} on every call after the start, with the one action the last status calls for: running→wait, needs_answer→answers, needs_confirmation→confirm or discard, paused→continue. completed, stopped and failed are final: read still works, and a retry is a new run."
+            "description": "{\"run_id\":\"<run id>\"} on every call after the start, with the one action the last status calls for: running→wait, needs_answer→answers, needs_confirmation→confirm or discard, paused→continue, or answers when error.message asks for values. completed, stopped and failed are final: read still works, and a retry is a new run."
           },
           "confirm": {
             "type": "string",
@@ -619,7 +573,7 @@
           },
           "continue": {
             "const": true,
-            "description": "{\"run_id\":\"<run id>\",\"continue\":true} at paused. If error.message names a problem, such as access or a missing item, fix it outside the run first. Writes already sent are not resent."
+            "description": "{\"run_id\":\"<run id>\",\"continue\":true} at paused. If error.message names a problem, such as access or a missing item, fix it outside the run first. After returned_nothing it reads that step again. Writes already sent are not resent."
           },
           "discard": {
             "const": true,
@@ -791,7 +745,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:[a-z0-9][a-z0-9-]*/[0-9]+|[A-Za-z]+\\s+/\\S*)$",
+            "pattern": { "$shape": "shapes.operation_reference" },
             "description": "{\"id\":\"GET /v1/workspaces/{}/reports\"}: the operation as its method and path with {} for each ID or name, or an id from operation_search. Required on every call except a resume_token call."
           },
           "input": {
@@ -824,7 +778,7 @@
           },
           "from_file": {
             "type": "object",
-            "description": "{\"from_file\":{\"body:content\":{\"file\":\"report.json\"}}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each string to read, at any depth. A file always becomes a string. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you; otherwise its UTF-8 text is sent as is. The path is the file's full path, or its path inside the default folder files_to_send.",
+            "description": "{\"from_file\":{\"body:definition.parts\":[{\"path\":\"<part path>\",\"payload\":{\"file\":\"<path>\"},\"payloadType\":\"InlineBase64\"}]}} fills a body input from local files: write its whole value as usual, with {\"file\":\"<path>\"} in place of each part to read from a file, at any depth. A file becomes what that input takes: its UTF-8 text, or, for a list, object, number or true/false, the JSON it holds. Where the operation takes base64 (e.g. payloadType InlineBase64), point at the original file and its bytes are encoded for you. The path is the file's full path, or its path inside the default folder for files to send (spotultra_status shows it under files_to_send).",
             "additionalProperties": {}
           },
           "retry_confirmation": {
@@ -873,7 +827,7 @@
             "minimum": {
               "$limit": "projection.minMaxBytes"
             },
-            "description": "{\"max_bytes\":4096} caps the reply size, 256 or more, together with max_items; what does not fit is left out and truncated is true. Raise it, or read the rest with operation_result. Default: no limit."
+            "description": "{\"max_bytes\":4096} caps the reply size, 256 or more, together with max_items; what does not fit is left out and truncated is true. Raise it, or read the rest with operation_result. Default: no limit, but a large text file is not in the reply: read it with operation_result."
           },
           "match": {
             "type": "object",
@@ -987,7 +941,7 @@
     {
       "key": "operation_result",
       "name": "operation_result",
-      "description": "{\"result\":\"<result>\",\"offset\":20} reads a response operation_call saved, without calling the API again: the next page, fewer fields, matching items or a count. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
+      "description": "{\"result\":\"<result>\",\"offset\":20} reads a response operation_call saved, without calling the API again: the next page, fewer fields, matching items or a count; in a text file, such as a log, the lines that hold a text. Reply guide: spotultra_search {\"mode\":\"servers\",\"server_id\":\"spotultra/api-operations\",\"tool\":\"operation_result\"}.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -998,7 +952,7 @@
           "result": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "{\"result\":\"9e09…b193\"}: the result from the operation_call reply; the same value on every read of that response."
+            "description": "{\"result\":\"9e09…b193\"}: the result from the operation_call reply, or from an operation_run reply for a text file; the same value on every read of that response."
           },
           "select": {
             "type": "array",
@@ -1061,7 +1015,7 @@
           "search": {
             "type": "string",
             "minLength": 1,
-            "description": "{\"search\":\"finance\"} keeps items with that text in any field, any case. Combines with where."
+            "description": "{\"search\":\"finance\"} keeps items with that text in any field, any case. Combines with where. In a text file it finds the lines that hold the text, each with its offset."
           },
           "offset": {
             "type": "integer",

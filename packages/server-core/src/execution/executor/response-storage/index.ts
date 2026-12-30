@@ -4,15 +4,20 @@ import { declaresNoBody, isBinaryResponse } from "../../projection.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
 import { executorConfig } from "../config.js";
 import { held, received, save, unreadableBody } from "./capture.js";
-import { inline } from "./saved.js";
+import { inline, isParsed } from "./saved.js";
 import type { ResponseTarget } from "./target.js";
+import { declaresText, receivedText, type StoredText } from "./text.js";
 
 export type { ResponseTarget } from "./target.js";
 
-const { file_in_reply_max_bytes: fileInReplyMaxBytes, text_files: textFiles } = executorConfig.downloads;
+const { file_in_reply_max_bytes: fileInReplyMaxBytes } = executorConfig.downloads;
+
+function fitsReply(file: DownloadedFile): boolean {
+  return file.bytes <= fileInReplyMaxBytes;
+}
 
 function parsedInReply(file: DownloadedFile): boolean {
-  return file.bytes <= fileInReplyMaxBytes && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker));
+  return fitsReply(file) && isParsed(file);
 }
 
 async function responseTarget(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult): Promise<ResponseTarget | undefined> {
@@ -31,6 +36,7 @@ export interface StoredResponse {
   readonly file?: DownloadedFile;
   readonly pages?: readonly DownloadedFile[];
   readonly set_aside?: DownloadedFile;
+  readonly text?: StoredText;
   readonly body: unknown;
 }
 
@@ -48,8 +54,9 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   const binary = isBinaryResponse(target.contract, target.status);
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);
+  if (declaresText(target.contract.responseVariants.find((candidate) => candidate.status === target.status))) return { target, file, ...await receivedText(parts.input.downloads, file, fitsReply(file), signal) };
   if (binary) return { target, file, body: parsedInReply(file) ? await inline(parts, file, signal) : undefined };
   const body = await inline(parts, file, signal);
-  if (body === undefined && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker))) throw unreadableBody(result.response, file);
+  if (body === undefined && isParsed(file)) throw unreadableBody(result.response, file);
   return { target, file, body };
 }

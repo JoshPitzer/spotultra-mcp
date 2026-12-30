@@ -94,14 +94,16 @@
   "sign_in_paused": "The run paused because the signed-in account could not be used for its next request (the sign-in may have expired). Nothing more was sent. Have the person sign in again (spotultra_status says how), then continue the run; nothing already sent is sent again.",
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
   "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
+  "refused_write": "A refused write can still have changed part of its target: read the current state before you tell the person that nothing changed.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
+  "accepted_ended": "The service accepted the request, and the work it was about has ended. The state it ended in does not tell whether this request took effect, and nothing more is waited for. If the operation has a note, it says how to find out.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
   "steps_after_accepted": [
     "",
     " of ",
-    " records have a later step that was not sent, because an earlier step for the record was only accepted by the service and this server cannot see when it finishes. Each such record is shown with the step that was not sent. The other records are done and nothing was sent twice."
+    " records have a later step that was not sent, because an earlier step for the record was only accepted by the service and it is not known whether it took effect. Each such record is shown with the step that was not sent. The other records are done and nothing was sent twice."
   ],
-  "after_accepted": "Not sent, because an earlier step for this record was only accepted by the service and this server cannot see when it finishes.",
+  "after_accepted": "Not sent, because an earlier step for this record was only accepted by the service and it is not known whether it took effect.",
   "state_undetermined": [
     "The job's state ",
     " is not one the corpus describes, so completion cannot be determined."
@@ -116,11 +118,55 @@
     ", returned by ",
     ", is a list or an object, and a file takes one text or number there."
   ],
-  "handed_list_incomplete": [
+  "several_returned": [
     "",
-    " takes values from a list of ",
-    " that could not be read to its end."
+    " returned several records, and one of them fills ",
+    ". The person must choose one."
   ],
+  "chosen_gone": [
+    "",
+    " no longer returns the record chosen before, and a record it returns now fills ",
+    ". The person must choose one."
+  ],
+  "returned_nothing": [
+    "",
+    " (",
+    ") ",
+    ", so these inputs have no value yet: ",
+    ". Every completed step is kept and is not repeated. ",
+    ""
+  ],
+  "returned_for": [
+    "",
+    " for ",
+    ""
+  ],
+  "returned_no_records": "returned 0 records",
+  "returned_none_meeting": [
+    "returned no record that meets the stated conditions (records read: ",
+    ")"
+  ],
+  "returned_no_value": "returned no value for them",
+  "returned_without_value": [
+    "returned no record that holds every value needed (records read: ",
+    ")"
+  ],
+  "returned_chosen_without_value": "returned no value for them in the record chosen from its list",
+  "returned_incomplete": "could not be read to its end",
+  "read_again": [
+    "To go on in this run, continue reads ",
+    " again, for example once its records exist, or answers gives these inputs, all in one call: id or match for an ID, each for a list of objects, value for any other input."
+  ],
+  "other_condition": [
+    " answers can also give ",
+    " another condition."
+  ],
+  "read_again_only": [
+    "To go on in this run, continue reads ",
+    " again, for example once its records exist."
+  ],
+  "give_values": "To go on in this run, give these inputs with answers, all in one call: id or match for an ID, each for a list of objects, value for any other input.",
+  "give_values_for_every": "To go on in this run, give these inputs with answers, all in one call: value, or id or match for an ID. What you give is used for every record still to do.",
   "handed_value_missing": [
     "The value ",
     " was not returned by ",

@@ -1,4 +1,4 @@
-import { KEYS, canonicalJson, isObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, canonicalJson, isObject, shared, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { levelsOf } from "./build-facts.js";
 import { formInvalid } from "./request.js";
@@ -38,7 +38,7 @@ export function completed(own: Held, beside: readonly Held[], levels: number, se
 }
 
 export function elementLevels(context: StepContext, member: ValueMember): number {
-  return levelsOf(member[KEYS.member], refs.array_marker) + (context.form.takesArray(member[KEYS.member]) === true ? 1 : 0);
+  return levelsOf(member[KEYS.member], shared.addresses.array_suffix) + (context.form.takesArray(member[KEYS.member]) === true ? 1 : 0);
 }
 
 export function nesting(value: JsonValue): number {
@@ -58,7 +58,7 @@ export function firstAt(levels: number): number[] {
 }
 
 export function memberAt(member: string, at: readonly number[]): readonly number[] {
-  return at.slice(0, levelsOf(member, refs.array_marker));
+  return at.slice(0, levelsOf(member, shared.addresses.array_suffix));
 }
 
 export function within(at: readonly number[], prefix: readonly number[]): boolean {

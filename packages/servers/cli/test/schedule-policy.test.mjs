@@ -6,6 +6,7 @@ import { loadOperationCorpus, shared } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadSchedulePolicy } from "../dist/src/operations/schedule-policy.js";
 import { scheduleOf } from "../dist/src/tools/schedule.js";
+import { withContract } from "./support/checked.mjs";
 import { errors, tools } from "./support/config.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
 
@@ -70,14 +71,13 @@ test("loss of one operation or drift in any schedule response invalidates the po
   for (const role of [policy.refreshable, policy.not_refreshable]) {
     for (const binding of [role.read.workspace, role.write.workspace, role.read.personal, role.write.personal]) {
       const resolved = new Map(checked.resolved);
-      const entry = resolved.get(binding.id);
       resolved.delete(binding.id);
       await assert.rejects(loadSchedulePolicy(corpus, { ...checked, resolved }), invalid, binding.id);
-      const contract = structuredClone(entry.contract);
-      if (contract.method === "GET") contract.responseVariants[0].root.members.find(m => m.name === "days").items.type = "integer";
-      else contract.body.members.find(m => m.name === "value.days").items.enum_ref = 0;
-      resolved.set(binding.id, { ...entry, contract });
-      await assert.rejects(loadSchedulePolicy(corpus, { ...checked, resolved }), invalid, binding.id);
+      const changed = withContract(checked, binding.id, contract => {
+        if (contract.method === "GET") contract.responseVariants[0].root.members.find(m => m.name === "days").items.type = "integer";
+        else contract.body.members.find(m => m.name === "value.days").items.enum_ref = 0;
+      });
+      await assert.rejects(loadSchedulePolicy(corpus, changed), invalid, binding.id);
     }
   }
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, contractOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
+import { bodyOf, contractOf, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -81,7 +81,7 @@ test("the interruption path is unchanged: a refresh the history does not show an
   const fake = tenant({ "fabric/113": group, "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] })), "fabric/353": listed(1) });
   const data = await dataFolder(t);
   const subject = project();
-  const running = (tool, status_tool, handle) => ({ tool, status: "running", files: [], values: {}, handle: { workspace, item: model, ...handle }, status_tool, wait_seconds: 10 });
+  const running = (tool, status_tool, handle) => interruptedStep(tool, status_tool, { workspace, item: model, ...handle });
   await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: running("refresh_model", "refresh_status", { last_refresh_id: 5 }), 2: running("bind_connections", "bind_status", { sent: 2, bindings: [1, 2].map(binding) }) } });
   const { call } = await server(t, fake, data);
   const refreshed = await call("refresh_status", { subject, run_id: "run-1", step: 1 });

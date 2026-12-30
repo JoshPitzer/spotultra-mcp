@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { temporary } from "./corpus-fixture.mjs";
+import { filesUnder } from "./support/streaming-upload-measurements.mjs";
 
 const realPlatform = process.platform;
 const realSystemRoot = process.env.SystemRoot;
@@ -49,8 +51,7 @@ function asWindows(t, root = systemRoot) {
 async function endpoints(t) {
   calls = [];
   reply = async (command) => command === whoami ? `"host\\person","${sid}"\r\n` : "";
-  const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-endpoint-access-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await temporary(t, "spotultra-endpoint-access-");
   return join(root, "spotultra-data", "endpoints", "cli");
 }
 
@@ -60,14 +61,7 @@ function record() {
 
 async function holding(folder, key) {
   const found = [];
-  const walk = async (path) => {
-    for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) await walk(child);
-      else if ((await readFile(child, "utf8")).includes(key)) found.push(child);
-    }
-  };
-  await walk(folder);
+  for (const path of await filesUnder(folder)) if ((await readFile(path, "utf8")).includes(key)) found.push(path);
   return found;
 }
 

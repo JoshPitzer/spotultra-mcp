@@ -1,9 +1,9 @@
 import type { RunProgressState, ItemsCapability } from "./state.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave } from "@spotultra/server-core";
-import { appliesToItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, sourceRef, recordOrigin, runsOnce, planScopes, planStep, readOnly } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { bindings, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/execution-contract.js";
+import { bindings, outerScopes, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { OuterRecord, RunItem, Selection, Withheld } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -11,8 +11,9 @@ import { inventoryFileSelection } from "./file-inventory.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunInputs } from "./execution-inputs.js";
 import type { RunSelection } from "./execution-selection.js";
-import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionScopes } from "./execution-facts.js";
+import { executionInput, executionHeld, executionGoals, executionFailedRecord } from "./execution-facts.js";
 import { executionWorkBudget } from "./execution-interruption.js";
+import { nestedItemName } from "./selection-explanation.js";
 
 const { codes, limits, texts } = runsConfig;
 
@@ -23,7 +24,7 @@ const effects = catalogConfig.effects;
 export class RunItems {
   private readonly fileItems = new Map<string, readonly RunItem[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: ItemsCapability, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: ItemsCapability, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: Pick<RunCatalog, "memberDocument">, private readonly inputs: Pick<RunInputs, "bound" | "listInput" | "sharedCount">, private readonly selection: Pick<RunSelection, "nestedSelection" | "relatedSelection" | "remember" | "resolve">) {}
 
   private batches(fills: string, selection: Selection, size: number, indices?: readonly number[]): RunItem[] {
     const source = planStep(this.run, sourceRef(this.run, fills))?.source;
@@ -63,8 +64,20 @@ export class RunItems {
   }
 
   private ownedName(ref: string, name: string, owner: OuterRecord): string {
-    const combined = executionScopes(this.run).some((scope) => scope.relations?.some((relation) => relation.child === ref && relation.parent === owner.ref) === true);
-    return combined ? interleave(texts.combined_item, [owner.name, name]) : interleave(texts.nested_item, [name, owner.name]);
+    const combined = planScopes(this.run).some((scope) => scope.relations?.some((relation) => relation.child === ref && relation.parent === owner.ref) === true);
+    return combined ? interleave(texts.combined_item, [owner.name, name]) : nestedItemName(name, owner.name);
+  }
+
+  private room(maximum: number, shared: number): number {
+    if (maximum - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(maximum)]));
+    return maximum - shared;
+  }
+
+  private takeSourceSelection(ref: string): void {
+    const source = sourceRef(this.run, ref);
+    if (source === ref || this.run.selections.has(ref)) return;
+    const selection = this.run.selections.get(source);
+    if (selection !== undefined) this.selection.remember(ref, selection);
   }
 
   private namedItems(): RunItem[] {
@@ -80,8 +93,7 @@ export class RunItems {
       if (many === undefined || maxItems === undefined || selection === undefined) continue;
       const shared = this.inputs.sharedCount(goal.key, many);
       if (selection.records.length + shared <= maxItems) continue;
-      if (maxItems - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(maxItems)]));
-      over.push({ input, selection, size: maxItems - shared });
+      over.push({ input, selection, size: this.room(maxItems, shared) });
     }
     if (over.length === 0) return single;
     if (over.length > 1) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(over[0]!.size), over.map((entry) => entry.input.member).join(texts.list_separator), String(over.reduce((count, entry) => count + entry.selection.records.length, 0))]));
@@ -106,8 +118,7 @@ export class RunItems {
   async loadScope(scope: PlanSet): Promise<void> {
     const loaded = this.progress.beginScope();
     if (loaded.has(scope.ref)) return;
-    const parents = scope.ancestors ?? (scope.outer ? [scope.outer] : []);
-    const sources = [scope.ref, ...(scope.collections ?? []), ...parents].map((key) => sourceRef(this.run, key));
+    const sources = [scope.ref, ...(scope.collections ?? []), ...outerScopes(scope)].map((key) => sourceRef(this.run, key));
     await this.selection.resolve(readPrerequisites(this.run.plan.steps, sources));
     const members = await this.buildItems(scope);
     this.progress.appendScope(scope.ref, members, loaded);
@@ -124,16 +135,9 @@ export class RunItems {
       this.selection.remember(input.ref, found.selection);
       this.fileItems.set(input.ref, found.items);
     }
-    for (const scope of only ? [only] : executionScopes(this.run)) {
-      const chain = [...(scope.ancestors ?? (scope.outer ? [scope.outer] : [])), scope.ref];
-      for (const ref of chain) {
-        const original = sourceRef(this.run, ref);
-        const source = original === ref ? undefined : original;
-        if (source !== undefined && !this.run.selections.has(ref)) {
-          const selection = this.run.selections.get(source);
-          if (selection !== undefined) this.selection.remember(ref, selection);
-        }
-      }
+    for (const scope of only ? [only] : planScopes(this.run)) {
+      const chain = [...outerScopes(scope), scope.ref];
+      for (const ref of chain) this.takeSourceSelection(ref);
       for (let i = 1; i < chain.length; i++) {
         const inner = chain[i]!;
         const outer = chain[i - 1]!;
@@ -143,11 +147,7 @@ export class RunItems {
       }
       for (const ref of scope.collections ?? []) {
         if (ref === scope.ref) continue;
-        const source = sourceRef(this.run, ref);
-        if (source !== ref && !this.run.selections.has(ref)) {
-          const selection = this.run.selections.get(source);
-          if (selection !== undefined) this.selection.remember(ref, selection);
-        }
+        this.takeSourceSelection(ref);
         if (scope.outer !== undefined) await this.selection.nestedSelection(ref, scope.outer);
       }
       const members = scope.collections === undefined ? this.itemsForSet(scope) : jointCollectionItems(scope.collections, this.run.selections, (ref, item) => {
@@ -158,7 +158,7 @@ export class RunItems {
       });
       for (const item of members) items.push(this.run.plan.sets ? { ...item, setRef: scope.ref, index: items.length } : item);
     }
-    if (!only && items.length === 0 && !this.run.withheld.length && !this.run.plan.set?.once?.length && executionGoals(this.run).some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, this.run.notes.at(-1) ?? texts.not_sent);
+    if (!only && items.length === 0 && !this.run.withheld.length && !this.run.plan.set?.once?.length && !readOnly(this.run)) throw new RunStop(stops.empty_set, this.run.notes.at(-1) ?? texts.not_sent);
     return items;
   }
 
@@ -180,7 +180,7 @@ export class RunItems {
       return selection.records.map((record, index) => {
         const owner = owners?.[index];
         const name = selection.names[index] ?? "";
-        return { index, name: owner === undefined ? name : interleave(texts.nested_item, [name, owner.name]), record, identity: selection.identities[index]!, ...(owner === undefined ? {} : { outer: owner }), ...(reasons[index] === undefined ? {} : { withheld: reasons[index].reason }), steps: new Map() };
+        return { index, name: owner === undefined ? name : nestedItemName(name, owner.name), record, identity: selection.identities[index]!, ...(owner === undefined ? {} : { outer: owner }), ...(reasons[index] === undefined ? {} : { withheld: reasons[index].reason }), steps: new Map() };
       });
     }
     const input = executionInput(this.run, set.ref) ?? executionInput(this.run, sourceRef(this.run, set.ref));
@@ -188,8 +188,7 @@ export class RunItems {
     const many = member?.[KEYS.many];
     const maxItems = many?.[KEYS.max_items];
     const shared = many === undefined ? 0 : this.inputs.sharedCount(set.step, many);
-    if (maxItems !== undefined && maxItems - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(maxItems)]));
-    const size = maxItems === undefined ? selection.records.length : maxItems - shared;
+    const size = maxItems === undefined ? selection.records.length : this.room(maxItems, shared);
     const kept = selection.records.map((_, index) => index).filter((index) => reasons[index] === undefined);
     const sendable: Selection = kept.length === selection.records.length ? selection : { ...selection, records: kept.map((index) => selection.records[index]), identities: kept.map((index) => selection.identities[index]!), names: kept.map((index) => selection.names[index] ?? ""), ...(owners === undefined ? {} : { owners: kept.map((index) => owners[index]!) }) };
     return this.batches(set.ref, sendable, size, kept);

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection } from "./configuration.js";
+import { loggerOptions } from "./msal-logging.js";
 
 const { dependencies, platforms } = authenticationConfig;
 
@@ -19,7 +20,6 @@ type Extensions = typeof import("@azure/msal-node-extensions");
 async function verifyDataProtection(extensions: Extensions): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), dependencies.probe_prefix));
   try {
-    const loggerOptions = { loggerCallback: () => undefined, piiLoggingEnabled: false };
     const persistence = await extensions.FilePersistenceWithDataProtection.create(join(directory, dependencies.probe_file), extensions.DataProtectionScope.CurrentUser, undefined, loggerOptions);
     if (!await persistence.verifyPersistence()) throw new Error(dependencies.unverified);
   } finally {

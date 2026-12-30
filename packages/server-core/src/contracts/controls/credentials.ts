@@ -1,6 +1,7 @@
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseLifecycle, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
 import { BODY_PREFIX, BODY_ROOT, LOCATIONS, RESPONSE_PREFIX, RESPONSE_ROOT, address, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { controlsConfig } from "./config.js";
+import { scalarMatches } from "../schema/scalar.js";
 import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 
@@ -187,12 +188,7 @@ function declaredTokens(descriptor: RequestDescriptor): number {
 }
 
 function scalarFits(member: RequestMember | undefined, value: SqlTokenSet["value"]): boolean {
-  if (member === undefined || member.credentialInput !== undefined) return false;
-  if (member.type === TYPES.boolean) return typeof value === "boolean";
-  if (member.type === TYPES.string) return typeof value === "string";
-  if (member.type === TYPES.integer) return typeof value === "number" && Number.isSafeInteger(value);
-  if (member.type === TYPES.number) return typeof value === "number";
-  return false;
+  return member !== undefined && member.credentialInput === undefined && scalarMatches(member.type, value);
 }
 
 function sqlTokenField(slot: string, within: string | undefined, member: RequestMember, siblings: readonly RequestMember[]): SqlTokenField {

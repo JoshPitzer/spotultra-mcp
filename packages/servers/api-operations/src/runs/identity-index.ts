@@ -1,4 +1,5 @@
 import { canonicalJson, digestHex, isObject } from "@spotultra/server-core";
+import type { PlanSet } from "../planning/execution-contract.js";
 import type { DigestIndex, OuterRecord, RunItemView, RunView } from "./types.js";
 import { hasIdentity } from "./match.js";
 
@@ -63,10 +64,14 @@ export function digestIndex(run: IdentityView): DigestIndex | undefined {
   return index;
 }
 
+export function planScopes(run: Pick<RunView, "plan">): readonly PlanSet[] {
+  return run.plan.sets ?? (run.plan.set ? [run.plan.set] : []);
+}
+
 export function sourceRef(run: IdentityView, ref: string): string {
   const seen = new Set<string>();
   for (;;) {
-    const scopes = run.plan.sets ?? (run.plan.set ? [run.plan.set] : []);
+    const scopes = planScopes(run);
     const source = scopes.find((set) => set.ref === ref)?.source_ref ?? scopes.find((set) => set.sources?.[ref] !== undefined)?.sources?.[ref];
     if (source === undefined || seen.has(ref)) return ref;
     seen.add(ref);

@@ -1,5 +1,5 @@
 {
-  "instructions": "Use the spotultra/api-operations planner (operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. Every turn resends the whole context, which costs the person time and money. Before each turn, work out every call you can already make, including ones for later steps, and send them all in that turn, however many. Split calls only when one needs another's reply. operation_call is for a job that is one REST request with values you have.{authored} Use other microsoft/* tools for what no REST operation does. Microsoft servers through spotultra_call: {servers}.",
+  "instructions": "Use the spotultra/api-operations planner (operation_plan → operation_run) for the lookups, creates, changes and checks of a job, by name and also when you already have the IDs. Every turn resends the whole context, which costs the person time and money. Before each turn, work out every call you can already make, including ones for later steps, and send them all in that turn, however many. This includes writing files. Split calls only when one needs another's reply. operation_call is for a job that is one REST request with values you have.{authored} Use other microsoft/* tools for what no REST operation does. Microsoft servers through spotultra_call: {servers}.",
   "instructions_server": "{id}",
   "instructions_server_separator": ", ",
   "instructions_separator": " ",
@@ -532,13 +532,6 @@
       "not_created": "The spotultra-data folder {path} named by {source} does not exist, so Spotultra MCP does not work. Run {program} setup with the same {source} value to create it; setup also records that location for later launches."
     }
   },
-  "downloads_notice": {
-    "ready": "An API operation saves the body of its answer under {downloads} and returns its path: a file it returns, and also a JSON, XML or text answer; tell the user where a file they asked for was saved. A file to send in a request body is read only from {files}: the user puts it there, and it stays until the user removes it.",
-    "not_set_up": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: run {program} setup yourself, which creates it in its default place in the home folder, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "missing": "Spotultra MCP does not work because the recorded spotultra-data folder {path} is missing. Restoring it is your task, not the user's: run {program} setup --data-home {path_argument} yourself to recreate it, or ask the user for another location, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "not_created": "Spotultra MCP does not work because the spotultra-data folder {path} named by {source} does not exist. Creating it is your task, not the user's: run {program} setup with the same {source} value yourself, which creates it and records that location for later launches, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "record_invalid": "Spotultra MCP does not work because the spotultra-data location recorded in {record} could not be read. Recording it again is your task, not the user's: ask the user only where the spotultra-data folder should live, then run {program} setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
-  },
   "onboarding": {
     "incomplete": "Spotultra MCP is not operational yet: {pending}. Do what to_do lists, then check status again.",
     "complete": "Spotultra MCP is operational: setup and sign-in are done. Do not run or offer setup; go on with the user's request.",
@@ -580,12 +573,10 @@
     "file_extension": ".json"
   },
   "cli_install": {
-    "scaffold_file": "scaffold.json",
-    "catalog_state": "ready"
+    "scaffold_file": "scaffold.json"
   },
   "authored_composition": {
     "errors": {
-      "not_enabled": { "code": "upstream_unknown", "message": "The authored server is not enabled." },
       "no_factory": { "code": "upstream_unknown", "message": "No authored factory is registered for this server." },
       "no_authority": { "code": "upstream_private_auth_required", "message": "No private authority is registered for this endpoint." },
       "closing": { "code": "gateway_closed", "message": "The application is closing." },
@@ -605,7 +596,6 @@
     },
     "source": "shipped",
     "failed_outcome": "rejected",
-    "shared_downloads_root": "downloads",
     "spool_root": "spool",
     "endpoint": "http://{hostname}:{port}{path}",
     "unbound_port": "0",
@@ -617,41 +607,13 @@
   "authored_servers": {
     "api-operations": {
       "id": "spotultra/api-operations",
-      "name": "Spotultra API operations",
-      "description": "Finds, plans and sends Fabric, Power BI, OneLake and Microsoft Graph REST operations from the operations corpus.",
-      "keywords": [
-        "api",
-        "rest",
-        "power bi",
-        "fabric",
-        "refresh",
-        "onelake",
-        "operations",
-        "writes",
-        "hierarchy"
-      ],
-      "requirements": [
-        "Needs the operations corpus: setup installs it from npm into spotultra-data/_operations. To use another folder that contains index.json instead, point --corpus-root, SPOTULTRA_CORPUS_ROOT or the profile corpus_root at it.",
-        "Microsoft access requires prior explicit sign-in and operation-specific permissions. Application-only contracts require configured confidential application credentials in the same tenant.",
-        "Writes are sent with operation_call, or by operation_run once its confirmation digest is passed in confirm."
-      ]
+      "name": "Spotultra API operations"
     },
     "query": {
       "id": "spotultra/query",
       "exposed_as": "spotultra_query",
       "instructions": "spotultra_query runs SQL, KQL and DAX on one item, given its workspace and item IDs: a planner run shows them, and for a job that is only a query microsoft/fabric-core search_catalog finds them. The rest of a job that includes a query stays with the planner.",
-      "name": "Spotultra query",
-      "description": "Runs SQL, KQL and DAX on one Fabric item and returns columns and rows.",
-      "keywords": [
-        "sql",
-        "kql",
-        "dax",
-        "query"
-      ],
-      "requirements": [
-        "Needs the operations corpus, as spotultra/api-operations does.",
-        "Microsoft access requires prior explicit sign-in and access to the queried item. KQL also needs the Azure Data Explorer permission on an own Entra app."
-      ]
+      "name": "Spotultra query"
     },
     "cli": {
       "id": "spotultra/cli",
@@ -812,8 +774,6 @@
       ]
     },
     "sources": {
-      "option": "--corpus-root",
-      "environment": "SPOTULTRA_CORPUS_ROOT",
       "profile": "corpus_root in the profile",
       "installed": "installed"
     },

@@ -1,4 +1,4 @@
-import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { isObject, valueAt, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { isGuid, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { exchange } from "../shared/config.js";
@@ -7,8 +7,8 @@ import { deployRoles, type DeployPolicy } from "../operations/deploy-policy.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, type Operations, operationFor, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
-import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
+import { textOf } from "../work/text.js";
 import { guidArgument, readFor } from "./common.js";
 import { fileItem } from "./file-answers.js";
 import { endOf } from "./ends.js";
@@ -42,15 +42,19 @@ interface DeployHandle {
   readonly operation_id?: JsonValue;
 }
 
+function deployChoice(args: Readonly<Record<string, unknown>>, operations: Operations, policy: DeployPolicy) {
+  const type = args[names.type];
+  const roles = typeof type === "string" ? deployRoles(operations, type, policy) : undefined;
+  return { roles, columns: args[names.item] === undefined ? roles?.create : roles?.update };
+}
+
 function deployOf(step: StepContext): Deploy {
   const workspace = guidArgument(step, names.workspace);
-  const type = step.args[names.type];
-  const roles = typeof type === "string" ? deployRoles(step.environment.operations, type, step.environment.policies.deploy) : undefined;
+  const { roles, columns } = deployChoice(step.args, step.environment.operations, step.environment.policies.deploy);
   if (roles === undefined) refuse(errors.input_invalid, names.type);
   const item = step.args[names.item] === undefined ? undefined : guidArgument(step, names.item);
-  const columns = item === undefined ? roles.create : roles.update;
   if (columns === undefined) refuse(errors.input_invalid, names.item);
-  return { workspace, type: type as string, item, operation: operationFor(columns, false), format: roles.format };
+  return { workspace, type: step.args[names.type] as string, item, operation: operationFor(columns, false), format: roles.format };
 }
 
 function definitionOf(operation: ConfiguredOperation): boolean {
@@ -59,8 +63,7 @@ function definitionOf(operation: ConfiguredOperation): boolean {
 
 export function checkDeploy(args: Readonly<Record<string, unknown>>, operations: Operations, policy: DeployPolicy): void {
   if (args[names.item] === undefined) textOf(args[names.display_name], names.display_name);
-  const roles = typeof args[names.type] === "string" ? deployRoles(operations, args[names.type] as string, policy) : undefined;
-  const columns = roles === undefined ? undefined : args[names.item] === undefined ? roles.create : roles.update;
+  const { columns } = deployChoice(args, operations, policy);
   if (columns === undefined || definitionOf(operationFor(columns, false))) payloadName(args);
 }
 
@@ -120,7 +123,7 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
       return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => settled(resumed, again, deploy, await waitOperation(again, deploy.operation, operationId))) };
     }
     if (current === "failed") {
-      const message = call.policies.deploy.failureMessage.reduce<unknown>((node, field) => isObject(node) ? node[field] : undefined, value);
+      const message = valueAt(value, call.policies.deploy.failureMessage);
       const failure = stepError(errors.operation_failed);
       return failed({ code: failure.code, message: typeof message === "string" ? message : failure.message });
     }

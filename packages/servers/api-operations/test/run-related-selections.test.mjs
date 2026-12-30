@@ -121,11 +121,13 @@ test("an unfinished child read stops the run unless a record read from it alread
   assert.equal(writes(undecided.invoker, "power-bi/184").length, 0);
 });
 
+const userName = "principal.userDetails.userPrincipalName";
+
 test("a condition on a member three levels deep selects by whole value in one named workspace, and never a record that lacks the member", async () => {
   const { invoker, start, call } = setup(roleHandlers());
   const pending = await start(removeGoal(), { ...abc, ...kelly });
   assert.equal(pending.status, "needs_confirmation");
-  assert.deepEqual(pending.confirmation.set.targets, [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner" } }]);
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner" }, named_by: userName }]);
   assert.equal(pending.confirmation.set.scope, "Only the records of /v1/workspaces/{workspaceId}/roleAssignments that the signed-in account can access were read.");
   assert.deepEqual(deleted(invoker), []);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -160,8 +162,8 @@ test("a set inside a set reads the outer list once and the inner list once per o
   assert.equal(set.targets, undefined);
   assert.equal(set.scope, "Only the records of /v1/workspaces, /v1/workspaces/{workspaceId}/roleAssignments that the signed-in account can access were read.");
   assert.deepEqual(set.groups, [
-    { name: "ABC", id: "ws-abc", count: 1, targets: [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner", "grant.origin.channel.review.state": "Direct" } }] },
-    { name: "Dup", id: "ws-dup-1", count: 1, targets: [{ name: " Kelly@Example.com", id: "ra-6", show: { "principal.type": "User", role: "Viewer" } }] },
+    { name: "ABC", id: "ws-abc", count: 1, targets: [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner", "grant.origin.channel.review.state": "Direct" }, named_by: userName }] },
+    { name: "Dup", id: "ws-dup-1", count: 1, targets: [{ name: " Kelly@Example.com", id: "ra-6", show: { "principal.type": "User", role: "Viewer" }, named_by: userName }] },
   ]);
   assert.equal(pending.items, undefined);
   assert.equal(pending.item_count, 2);

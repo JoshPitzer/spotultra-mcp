@@ -1,9 +1,9 @@
 import { itemReference, repeatsPerRecord, type Question } from "../planning/execution-contract.js";
 import type { ComposedInvocation } from "@spotultra/server-core";
-import { executionConfig } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { ended } from "./codes.js";
-import { runsOnce } from "./run-facts.js";
+import { pausing } from "./execution-interruption.js";
+import { runItems, runsOnce } from "./run-facts.js";
 import { clearStage, clearFileStage } from "./stage.js";
 import type { RunStop } from "./run-errors.js";
 import type { RunState, Confirmation } from "./types.js";
@@ -17,8 +17,6 @@ const statuses = codes.statuses;
 const outcomes = codes.outcomes;
 const phases = codes.phases;
 const running = limits.running_status;
-const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
-const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 type Release = (composed: ComposedInvocation) => void;
 type Computed = Awaited<ReturnType<ReturnType<typeof createRunFactory>["plan"]>>;
 
@@ -52,28 +50,18 @@ export class RunLifecycle {
     }
     if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
     release(texts.not_sent);
-    delete this.run.nestedSelection;
-    delete this.run.childMatches;
-    delete this.run.recordConditions;
-    delete this.run.offsetReads;
+    this.dropUnfinishedSelection();
   }
 
   cancel(release: Release): void {
-    for (const write of this.run.confirmation?.writes ?? []) release(write.composed);
-    delete this.run.confirmation;
-    for (const write of this.run.confirmed.values()) release(write.composed);
-    this.run.confirmed.clear();
-    for (const item of [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []]) {
+    this.releaseHeldWrites(release);
+    for (const item of runItems(this.run)) {
       for (const result of item.steps.values()) {
         if (result.outcome === outcomes.awaiting_confirmation || result.outcome === outcomes.not_sent && result.note === texts.not_sent) { result.outcome = outcomes.not_sent; result.note = texts.not_sent_cancelled; }
       }
     }
-    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
-    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
-    delete this.run.nestedSelection;
-    delete this.run.childMatches;
-    delete this.run.recordConditions;
-    delete this.run.offsetReads;
+    this.clearStages();
+    this.dropUnfinishedSelection();
     delete this.run.in_flight;
     this.run.questions = [];
     this.run.status = statuses.stopped;
@@ -81,7 +69,7 @@ export class RunLifecycle {
   }
 
   replan(computed: Computed, release: Release, now: () => number): void {
-    for (const item of [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []]) {
+    for (const item of runItems(this.run)) {
       for (const result of item.steps.values()) if (result.continuation !== undefined) release(result.continuation.composed);
     }
     if (this.run.stopped_at !== undefined && now() - this.run.stopped_at >= limits.review_recheck_ms) {
@@ -99,19 +87,43 @@ export class RunLifecycle {
     delete this.run.items;
     delete this.run.loadedScopes;
     delete this.run.once;
-    for (const write of this.run.confirmation?.writes ?? []) release(write.composed);
-    delete this.run.confirmation;
+    this.releaseHeldWrites(release);
     delete this.run.on_failure;
-    for (const write of this.run.confirmed.values()) release(write.composed);
-    this.run.confirmed.clear();
     delete this.run.fileRun;
     delete this.run.recordRun;
+    this.dropUnfinishedSelection();
+    delete this.run.discarded;
+    delete this.run.stop;
+  }
+
+  valuesGiven(computed: Computed, producer: string, steps: readonly string[], release: Release): void {
+    this.run.request = computed.request;
+    this.run.plan = computed.plan;
+    for (const [key, write] of this.run.confirmed) {
+      if (!steps.includes(write.step) && !write.pending_values?.some(({ step }) => step === producer)) continue;
+      release(write.composed);
+      this.run.confirmed.delete(key);
+    }
+    this.clearStages();
+  }
+
+  private clearStages(): void {
+    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
+    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+  }
+
+  private dropUnfinishedSelection(): void {
     delete this.run.nestedSelection;
     delete this.run.childMatches;
     delete this.run.recordConditions;
     delete this.run.offsetReads;
-    delete this.run.discarded;
-    delete this.run.stop;
+  }
+
+  private releaseHeldWrites(release: Release): void {
+    for (const write of this.run.confirmation?.writes ?? []) release(write.composed);
+    delete this.run.confirmation;
+    for (const write of this.run.confirmed.values()) release(write.composed);
+    this.run.confirmed.clear();
   }
 
   resetReview(): void {
@@ -122,11 +134,10 @@ export class RunLifecycle {
   discard(confirmation: Confirmation, release: Release, stopped: () => void): void {
     for (const write of confirmation.writes) release(write.composed);
     delete this.run.confirmation;
-    for (const item of [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = texts.discarded_note; }
+    for (const item of runItems(this.run)) for (const result of item.steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = texts.discarded_note; }
     this.run.status = statuses.stopped;
     this.run.discarded = confirmation.reviewed?.length ?? confirmation.writes.length;
-    if (this.run.fileRun !== undefined) clearFileStage(this.run.fileRun);
-    if (this.run.recordRun !== undefined) clearStage(this.run.recordRun);
+    this.clearStages();
     stopped();
     this.run.stop = { reason: limits.discarded_reason, detail: this.run.sent ? texts.discarded_after_writes : texts.discarded };
   }

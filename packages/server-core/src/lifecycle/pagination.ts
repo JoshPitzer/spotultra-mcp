@@ -1,12 +1,12 @@
 import { contractsConfig } from "../contracts/config.js";
-import type { PaginationDeclaration } from "../contracts/index.js";
+import { jsonBytes, type PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
 import { active } from "./timing.js";
-import { bytes, outcomes } from "./support.js";
+import { outcomes } from "./support.js";
 import { deletePath, readPath, setPath } from "./paths.js";
 import { failureCode, LifecycleError } from "./errors.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
@@ -66,7 +66,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
   let response = await settle(input.response, 1);
   let metadata: Record<string, unknown> = {};
   let aggregateBytes = 0;
-  const emptyArrayBytes = bytes([]);
+  const emptyArrayBytes = jsonBytes([]);
   let pages = 1;
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
@@ -100,12 +100,12 @@ export async function followPagination(input: LifecycleInput & { readonly contin
       const collection = pageCollection(page, collectionNames, declared);
       if (pages === 1) {
         metadata = pageMetadata(page, controlled, collection.name === undefined ? collectionNames : [...collectionNames, collection.name]);
-        if (!input.search && input.limits.max_response_bytes != null) aggregateBytes = bytes(aggregate());
+        if (!input.search && input.limits.max_response_bytes != null) aggregateBytes = jsonBytes(aggregate());
       }
       if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
       if (!collection.present && undeclaredArray(page, declared)) throw new LifecycleError(errors.misnamed_pagination_collection);
       const records = collection.present ? collection.value as readonly unknown[] : [];
-      const searchControls = input.search ? continuationControls(page, controlled, input.limits) : undefined;
+      const searchControls = input.search ? continuationControls(page, controlled) : undefined;
       const searchNext = searchControls && (searchControls.uri !== null || searchControls.token !== null) ? continuation(searchControls) : undefined;
       if (input.search) {
         const reason = await input.search.visit(records);
@@ -118,13 +118,13 @@ export async function followPagination(input: LifecycleInput & { readonly contin
       } else {
         for (const item of records) {
           if (input.limits.max_items != null && items.length >= input.limits.max_items) {
-            const remaining = continuationControls(page, controlled, input.limits);
+            const remaining = continuationControls(page, controlled);
             finished = remaining.uri === null && remaining.token === null;
             stopReason = stopReasons.max_items;
             break pagination;
           }
           if (input.limits.max_response_bytes != null) {
-            const itemBytes = bytes([item]) - emptyArrayBytes;
+            const itemBytes = jsonBytes([item]) - emptyArrayBytes;
             aggregateBytes += itemBytes + (items.length === 0 ? 0 : 1);
             if (aggregateBytes > input.limits.max_response_bytes) {
               stopReason = stopReasons.aggregate_limit;
@@ -134,7 +134,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
           items.push(item);
         }
       }
-      const controls = searchControls ?? continuationControls(page, controlled, input.limits);
+      const controls = searchControls ?? continuationControls(page, controlled);
       if (controls.uri === null && controls.token === null) { complete = true; break; }
       if (!input.search && input.limits.max_items != null && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
       if (!input.search && input.limits.max_pages != null && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }

@@ -8,7 +8,7 @@ import { createCorpusWorkflows } from "./corpus-workflows.js";
 import type { CorpusInspector, CorpusMaintenanceInput, CorpusSetupInput } from "./corpus-types.js";
 
 export type { CorpusInspector } from "./corpus-types.js";
-export { corpusInstallStep } from "./corpus-presentation.js";
+export { corpusInstallStep, corpusSourceLabel } from "./corpus-presentation.js";
 
 function corpusWorkflows(settings: CorpusSettings) {
   return createCorpusWorkflows(createNpmCorpusPackage(settings), corpusRecords);

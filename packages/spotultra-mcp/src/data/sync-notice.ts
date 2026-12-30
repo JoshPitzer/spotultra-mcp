@@ -17,7 +17,3 @@ export async function findSyncFolder(input: SyncInspectionInput): Promise<SyncFi
   const suggested = await localFolderSuggestion(system);
   return { ...folder, data_root: input.data_root, ...(suggested === undefined ? {} : { suggested_data_home: suggested }) };
 }
-
-export function syncFolderAllowed(allowed: boolean): boolean {
-  return allowed;
-}

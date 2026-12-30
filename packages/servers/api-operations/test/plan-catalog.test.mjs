@@ -7,7 +7,9 @@ import { listsView } from "../dist/src/planning/view.js";
 import { ReplyForms } from "../dist/src/planning/reply-tables.js";
 import { requestAnswers } from "../dist/src/planning/request.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
+import { operationHandlers } from "../dist/src/server/operations.js";
 import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
+import { sharedRuntime } from "./support/corpus.mjs";
 import { rowsOf, stepEntries } from "./support/plan-groups.mjs";
 import { offeredNames } from "./support/field-tree.mjs";
 import { refusedRef } from "./support/refusals.mjs";
@@ -143,6 +145,22 @@ test("an operator list repeated in lists is sent once under operators, each cond
   const rows = Object.values(plain.lists).flatMap((list) => rowsOf(list.conditions));
   assert.ok(rows.length > 0 && rows.every((row) => row.operators === undefined || Array.isArray(plain.operators[row.operators])));
   assert.equal(new Set(Object.values(plain.operators).map((list) => JSON.stringify(list))).size, Object.keys(plain.operators).length);
+});
+
+test("the records that hold an ID are sent once under record_sources, every input that takes the ID names their key, and an input whose own record is the only one has none", async () => {
+  const sources = (reply) => rowsOf(reply.optional).map((row) => ({ ref: row.ref, from: reply.forms[row.form].from_record })).filter((row) => row.from !== undefined);
+  const folders = ["POST /v1/workspaces/{}/notebooks", "POST /v1/workspaces/{}/environments", "POST /v1/workspaces/{}/dataPipelines"];
+  const runtime = await sharedRuntime();
+  const planned = (references) => operationHandlers.operation_plan(runtime, { goal: { operations: references.map((reference) => runtime.catalog.resolve(reference)) }, answers: {} });
+  const several = await planned(folders);
+  const inputs = sources(several);
+  assert.deepEqual(inputs.map((row) => row.ref), folders.map((_, index) => `g${index + 1}/body:folderId`));
+  assert.deepEqual([...new Set(inputs.map((row) => row.from))], Object.keys(several.record_sources));
+  assert.equal(Object.keys(several.record_sources).length, 1);
+  assert.deepEqual(rowsOf(several.record_sources[inputs[0].from]), inputs.map((row) => ({ set: row.ref, members: ["parentFolderId"] })));
+  const alone = await planned(folders.slice(0, 1));
+  assert.deepEqual(sources(alone), []);
+  assert.equal(alone.record_sources, undefined);
 });
 
 test("questions never use values_in: answer forms name a values key instead of repeating the values", async () => {

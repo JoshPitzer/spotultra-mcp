@@ -1,25 +1,26 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ProjectionAttempt } from "./budget-search.js";
-import type { ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
+import type { OpenObjectFilter, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
 import { BudgetExhausted } from "./errors.js";
 import { credentialWithheld } from "./selection.js";
 import { deepFreeze } from "./json.js";
 import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
 import { UNLIMITED, validProjectionLimits } from "./budget.js";
-import { utf8Bytes } from "../contracts/index.js";
-import { isRootBinary, projectRoot } from "./traversal.js";
+import { holdsBytes, jsonBytes } from "../contracts/index.js";
+import { projectRoot } from "./traversal.js";
 import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection, largestArrayLength } from "./structure.js";
+import { holdsOpenObject } from "./open-objects.js";
 import { normalizeProjectionRequest } from "./request.js";
+import { nullableAddresses } from "./address.js";
 import { scanResponseMatch } from "./match-scan.js";
 import { validateResponseDiscriminators } from "./discriminators.js";
 import { responsesConfig } from "./config.js";
-import { LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { LOCATIONS } from "../shared/addresses.js";
 
 const { codes, diagnostics } = responsesConfig;
 const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
 const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
-const incompleteCollection = codes.stop_reasons.collection_incomplete as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
 
 function tooLarge(limit: number, overBytes?: number): ProjectionResult {
   return refused(refusals.projection_too_large, {
@@ -31,7 +32,7 @@ function tooLarge(limit: number, overBytes?: number): ProjectionResult {
 
 function wholeBody(data: unknown, maxBytes: number, runtime: ProjectionRuntimeOptions): ProjectionResult {
   const candidate = { outcome: outcomes.projected, data, truncated: [] };
-  const bytes = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
+  const bytes = maxBytes === UNLIMITED ? 0 : jsonBytes(runtime.frame === undefined ? candidate : runtime.frame(candidate));
   return bytes > maxBytes ? tooLarge(maxBytes, bytes) : deepFreeze(candidate);
 }
 
@@ -58,7 +59,7 @@ export function projectOperationResponse(
   const activePaths = variant.selectablePaths;
   const withheldPaths = variant.credentialMaterialWithheld ?? [];
   const withheld = new Set(withheldPaths);
-  const nullableContainers = new Set((variant.nullableContainers ?? []).map((path) => `${RESPONSE_PREFIX}${path}`));
+  const nullableContainers = nullableAddresses(variant);
 
   let matchMetadataResult: ProjectionMatchMetadata | undefined;
   if (runtime.match !== undefined) {
@@ -68,7 +69,6 @@ export function projectOperationResponse(
         runtime.match,
         nullableContainers,
         runtime.matchCollectionComplete ?? true,
-        runtime.matchIncompleteReason ?? incompleteCollection,
         limits,
         runtime.matchSlice,
       );
@@ -91,7 +91,7 @@ export function projectOperationResponse(
   }
 
   const root = activeRoot;
-  if (isRootBinary(root)) {
+  if (holdsBytes(root)) {
     if (callerSelected.size !== 0) {
       return refused(refusals.invalid_projection_request);
     }
@@ -126,7 +126,7 @@ export function projectOperationResponse(
     }
   }
 
-  const attempt = (itemLimit: number): ProjectionAttempt => {
+  const attempt = (itemLimit: number, keepsOpenObject: OpenObjectFilter): ProjectionAttempt => {
     const ctx: ProjectionContext = {
       selected,
       withheld,
@@ -134,6 +134,8 @@ export function projectOperationResponse(
       maxItems: itemLimit,
       maxBytes,
       truncatedSeen: new Set<string>(),
+      keepsOpenObject,
+      leftOutObjects: new Map(),
       budget: { scalarBytes: 0 },
       enums,
       branchTypes,
@@ -164,14 +166,15 @@ export function projectOperationResponse(
       ...(withheldPaths.length === 0 ? {} : { credentialMaterialWithheld: withheldPaths }),
       ...(matchMetadataResult === undefined ? {} : { match: matchMetadataResult }),
     };
-    const byteLength = maxBytes === UNLIMITED ? 0 : utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate)));
-    return { candidate, byteLength };
+    const byteLength = maxBytes === UNLIMITED ? 0 : jsonBytes(runtime.frame === undefined ? candidate : runtime.frame(candidate));
+    return { candidate, byteLength, leftOutObjects: ctx.leftOutObjects };
   };
 
   return searchProjectionBudget(
     maxItems,
     maxBytes,
     attempt,
+    () => holdsOpenObject(root),
     (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
     (overBytes) => tooLarge(maxBytes, overBytes),
     () => largestArrayLength(rawResponse),

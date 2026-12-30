@@ -4,7 +4,7 @@ import { loadOperationContractJson } from "../contracts/index.js";
 import { executorSettings } from "../execution/index.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { LongRunningPolicy, TrackingRead } from "../lifecycle/index.js";
-import { acceptedValues, readCorpusEnum } from "../requests/index.js";
+import { acceptedValues, loadCorpusEnum } from "../requests/index.js";
 import { admitsOrigin } from "../execution/origins.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
@@ -55,8 +55,7 @@ async function load(catalog: OperationCatalog): Promise<LongRunningPolicy> {
   for (const variant of status.variants) {
     const member = variant.root?.members?.find(m => m.name === state_path);
     if (!member?.alwaysPresent || member.type !== shared.contract.member_types.string || member.enum_ref === undefined) invalid();
-    const file = [shared.corpus.enum_directory, String(member.enum_ref), shared.corpus.enum_document].join(shared.paths.separator);
-    const definition = readCorpusEnum(JSON.parse(await catalog.readText(file, executorSettings.limits.enum_max_bytes)), member.enum_ref);
+    const definition = await loadCorpusEnum(catalog.readText, member.enum_ref, executorSettings.limits.enum_max_bytes);
     if (!definition || definition.type !== member.type) invalid();
     const values = acceptedValues(definition);
     if (values.length !== all.length || !values.every(v => typeof v === "string" && declared.has(v))) invalid();

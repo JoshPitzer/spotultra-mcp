@@ -1,4 +1,4 @@
-import { KEYS, compareModes, enumChoicesView, fieldTree, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, fieldTree, interleave, isArrayMember, isGapResource, isObject, sameNameKey, shortMember, shared, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRequirement, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
@@ -6,10 +6,11 @@ import { formInvalid, offeredMembers, selectedSet } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Answer, InputState, OwnSource, PlanInput, Question, SelectSpec } from "./types.js";
 import { formsFor, typedMatch } from "./where.js";
+import { listedResource } from "./condition-facts.js";
 import { matchOf, soleForm } from "./element-answers.js";
 import { blank, namesOf } from "./words.js";
 
-const { errors, refs, texts } = planningConfig;
+const { answers: answerNames, errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 type ListForIdentity = (source: IdentitySource) => ListEntry | undefined;
 
@@ -24,7 +25,7 @@ export function ownSource(operation: string, collection: string, list: ListEntry
   const shown = list[KEYS.show][0] ?? null;
   const statedKey = list[KEYS.key];
   const statedName = list[KEYS.name];
-  const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
+  const recordKey = statedKey === undefined ? [list[KEYS.records] + shared.addresses.member_separator + refs.own_identity] : statedKey;
   const name = statedName === undefined ? shown : statedName;
   const identity = recordKey?.[0] ?? list[KEYS.records];
   const label = recordKey === null ? name ?? shown : null;
@@ -124,10 +125,10 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
   return { kind: bindings.select, ...selectSpec(key, answer, source, listFor) };
 }
 
-export function recordMembersFor(anchor: IdentitySource, list: ListEntry | undefined, source: IdentitySource): string[] {
+export function recordMembersFor(anchor: Pick<IdentitySource, "operation" | "records">, list: ListEntry | undefined, source: IdentitySource): string[] {
   return (list?.[KEYS.conditions] ?? []).filter((condition) => {
-    const resource = condition[KEYS.resource];
-    return condition[KEYS.compare] === compareModes.identity && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records]
+    const resource = listedResource(condition, source);
+    return resource !== undefined
       && !(resource[KEYS.operation] === anchor[KEYS.operation] && resource[KEYS.records] === anchor[KEYS.records] && resource[KEYS.identity] === condition[KEYS.member])
       && !isArrayMember(shortMember(anchor[KEYS.records], condition[KEYS.member]));
   }).map((condition) => condition[KEYS.member]);
@@ -158,7 +159,7 @@ function matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObjec
   return { [refs.replies.match_also]: by };
 }
 
-function ruleAllows(member: string, rules: RecordRules | undefined): (value: JsonValue) => boolean {
+export function ruleAllows(member: string, rules: RecordRules | undefined): (value: JsonValue) => boolean {
   const ruled = (list: readonly RecordRequirement[] | undefined) => (list ?? []).filter((rule) => rule[KEYS.member] === member).map((rule) => rule[KEYS.values].map(String));
   const requires = ruled(rules?.[KEYS.requires]);
   const excludes = ruled(rules?.[KEYS.excludes]);
@@ -189,8 +190,8 @@ export function identityQuestion(context: StepContext, member: ValueMember, sour
       ...matchAs(source, list),
       id: shortMember(source[KEYS.records], source[KEYS.identity]),
       set: { ...(listed === undefined ? { conditions: [] } : listed), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
-      ...(many !== undefined ? { each: true } : {}),
-      ...(candidates.length ? { same_as: candidates } : {}),
+      ...(many !== undefined ? { [answerNames.modes.each]: true } : {}),
+      ...(candidates.length ? { [answerNames.modes.same_as]: candidates } : {}),
     },
   };
 }

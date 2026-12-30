@@ -3,8 +3,8 @@ import type { DiscriminatorDefinition, DiscriminatorMemberType, JsonScalar, Resp
 import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./errors.js";
-import { contextRead, discriminatorApplies, heldMembers, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
-import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { contextRead, discriminatorApplies, heldMembers, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readMemberValue, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
+import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayContext, arrayItems, leafName, memberPath, memberPrefix } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { LEADING_MEMBER_SEPARATOR } from "./address.js";
 import { readCandidateWithNullableContainer } from "./members.js";
@@ -45,7 +45,7 @@ export function branchType(
   ctx: ProjectionContext,
 ): DiscriminatorMemberType | undefined {
   const leafContainer = memberLeafContainer(container, member.name);
-  const memberName = member.name.slice(member.name.lastIndexOf(MEMBER_SEPARATOR) + 1);
+  const memberName = leafName(member.name);
   return ctx.branchTypes.get(leafContainer)?.get(memberName);
 }
 
@@ -79,8 +79,8 @@ function discriminatorContexts(
   let traversalPrefix = "";
   for (let index = 0; index < arraySegments.length - 1; index += 1) {
     const name = (arraySegments[index] as string).replace(LEADING_MEMBER_SEPARATOR, "");
-    const memberPath = traversalPrefix.length === 0 ? name : `${traversalPrefix}${MEMBER_SEPARATOR}${name}`;
-    const context = `${memberPath}${ARRAY_SUFFIX}`;
+    const arrayPath = traversalPrefix.length === 0 ? name : memberPath(traversalPrefix, name);
+    const context = arrayItems(arrayPath);
     const next: typeof values = [];
     for (const { value, elements } of values) {
       if (!isPlainJsonObject(value)) {throw new ContractViolation();}
@@ -88,7 +88,7 @@ function discriminatorContexts(
         value,
         name,
         name,
-        `${RESPONSE_PREFIX}${memberPath}`,
+        `${RESPONSE_PREFIX}${arrayPath}`,
         nullableContainers,
       );
       if (found.kind === "container_mismatch") {throw new ContractViolation();}
@@ -103,7 +103,7 @@ function discriminatorContexts(
     traversalPrefix = context;
   }
   const leaf = (arraySegments.at(-1) as string).replace(LEADING_MEMBER_SEPARATOR, "");
-  const leafPath = traversalPrefix.length === 0 ? leaf : `${traversalPrefix}${MEMBER_SEPARATOR}${leaf}`;
+  const leafPath = traversalPrefix.length === 0 ? leaf : memberPath(traversalPrefix, leaf);
   return values.map(({ value, elements }) => {
     if (!isPlainJsonObject(value)) {throw new ContractViolation();}
     const found = readCandidateWithNullableContainer(
@@ -125,18 +125,13 @@ function discriminatorContexts(
   });
 }
 
-function responseLookup(container: unknown, path: string): ScopeLookup {
-  const found = readResponseMemberValue(container, path);
-  return found.kind === "present" ? { present: true, value: found.value } : { present: false, value: undefined };
-}
-
-function branchMemberValue(rawResponse: unknown, context: DiscriminatorContext, discriminatorPath: string, memberPath: string): ReturnType<typeof readResponseMemberValue> {
-  const arrayBoundary = discriminatorPath.lastIndexOf(ARRAY_SUFFIX);
-  const contextPrefix = arrayBoundary < 0 ? "" : discriminatorPath.slice(0, arrayBoundary + ARRAY_SUFFIX.length);
-  if (contextPrefix.length > 0 && memberPath.startsWith(`${contextPrefix}${MEMBER_SEPARATOR}`)) {
-    return readResponseMemberValue(context.container, memberPath.slice(contextPrefix.length + MEMBER_SEPARATOR.length));
+function branchMemberValue(rawResponse: unknown, context: DiscriminatorContext, discriminatorPath: string, member: string): ReturnType<typeof readResponseMemberValue> {
+  const enclosing = arrayContext(discriminatorPath);
+  const prefix = memberPrefix(enclosing);
+  if (enclosing.length > 0 && member.startsWith(prefix)) {
+    return readResponseMemberValue(context.container, member.slice(prefix.length));
   }
-  return readResponseMemberValue(rawResponse, memberPath);
+  return readResponseMemberValue(rawResponse, member);
 }
 
 export function validateResponseDiscriminators(
@@ -157,7 +152,7 @@ export function validateResponseDiscriminators(
       if (context.state === "inactive_nullable") {
         continue;
       }
-      const scoped = contextRead(rawResponse, context.elements, responseLookup);
+      const scoped = contextRead(rawResponse, context.elements, readMemberValue);
       if (!discriminatorApplies(definitions, definition, scoped)) {
         for (const member of membersOutsideScope(definitions, definition, scoped)) {
           if (branchMemberValue(rawResponse, context, definition.path, member).kind !== "absent") {
@@ -203,8 +198,7 @@ export function validateResponseDiscriminators(
         }
       }
       for (const mapping of branch.memberTypes ?? []) {
-        const separator = mapping.path.lastIndexOf(MEMBER_SEPARATOR);
-        const memberName = separator < 0 ? mapping.path : mapping.path.slice(separator + MEMBER_SEPARATOR.length);
+        const memberName = leafName(mapping.path);
         let associations = mutableAssociations.get(context.container);
         if (associations === undefined) {
           associations = new Map<string, DiscriminatorMemberType>();

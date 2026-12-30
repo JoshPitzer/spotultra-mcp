@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows } from "./support/runs.mjs";
+import { itemRows, writeRows } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { readFile } from "node:fs/promises";
@@ -167,7 +168,7 @@ test("a write that depends on an earlier write's result is confirmed with it, an
   const first = await start(goal(["fabric/20", "fabric/21"]), { "g1/body:displayName": { value: "Lab" } });
   assert.equal(first.status, "needs_confirmation");
   assert.deepEqual(writeRows(first).map((entry) => entry.operation), ["fabric/20", "fabric/21"]);
-  assert.deepEqual(tableRows(first.confirmation.filled_by_earlier_steps).map((entry) => [entry.ref, entry.value, entry.returned_by]), [["g2/path_parameters:workspaceId", "{g1.id}", "g1"]]);
+  assert.deepEqual(rowsOf(first.confirmation.filled_by_earlier_steps).map((entry) => [entry.ref, entry.value, entry.returned_by]), [["g2/path_parameters:workspaceId", "{g1.id}", "g1"]]);
   assert.deepEqual([writes(invoker, "fabric/20"), writes(invoker, "fabric/21")], [[], []]);
   const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(done.status, "completed");

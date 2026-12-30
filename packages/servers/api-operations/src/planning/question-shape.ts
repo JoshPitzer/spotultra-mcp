@@ -1,8 +1,8 @@
-import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { questionKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { ref } from "./references.js";
-import type { MemberForms, Question } from "./types.js";
+import type { MemberForms, Question, ReturnedField } from "./types.js";
 
 const { answers: names, refs, texts } = planningConfig;
 
@@ -30,8 +30,21 @@ export function memberForms({ ask, answer_forms }: Question): MemberForms {
   return { ask, answer_forms };
 }
 
+export function returnedForm(offered: readonly ReturnedField[]): JsonObject {
+  return { [names.modes.returned]: offered.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) };
+}
+
+export function listedQuestion(question: Question, listed: readonly ReturnedField[]): Question {
+  return listed.length === 0 ? question : { ...question, answer_forms: { ...question.answer_forms, ...returnedForm(listed) } };
+}
+
+export function returnedQuestion(question: Question, offered: readonly ReturnedField[]): Question {
+  const says = interleave(texts.returned_by_several, [offered.map((entry) => entry.step).join(texts.list_separator)]);
+  return { ...question, note: question.note === undefined ? says : says + texts.sentence_separator + question.note, answer_forms: { ...question.answer_forms, ...returnedForm(offered) } };
+}
+
 export function groupRefs(question: Question): readonly string[] {
-  const listed = question.answer_forms.one_of;
+  const listed = question.answer_forms[refs.replies.one_of];
   return Array.isArray(listed) ? listed.map(String) : [];
 }
 

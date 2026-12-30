@@ -1,9 +1,9 @@
 import type { SpoolWriter } from "../../data/spool.js";
 import { stdioConfig } from "./config.js";
+import { byteOf } from "./grammar.js";
 
 const grammar = stdioConfig.reader;
 const encoding = grammar.encoding as BufferEncoding;
-const byteOf = (text: string): number => Buffer.from(text, encoding)[0]!;
 const QUOTE = byteOf(grammar.quote);
 const ESCAPE = byteOf(grammar.escape);
 const UNICODE = byteOf(grammar.unicode);

@@ -3,7 +3,8 @@ import test from "node:test";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, guid, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
-import { itemRows, settledRun, tableRows } from "./support/runs.mjs";
+import { itemRows, settledRun } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import limits from "../config/runs/limits.json" with { type: "json" };
 
 const child = "fabric/410";
@@ -33,7 +34,7 @@ test("a read over more parents than the reply lists rows for gives a row to each
   const run = await settledRun(api, request, signal);
   assert.deepEqual([run.status, run.item_count, run.counts.records], ["completed", count, { completed: count }]);
   assert.deepEqual(itemRows(run).map((item) => [item.id, item.total, item.records.length]), holding.map((index) => [ids[index], 1, 1]));
-  assert.deepEqual(run.result, { step: "g1", total: 2, read_for: count, records_listed: 2 });
+  assert.deepEqual(run.result, { step: "g1", total: 2, read_for: count, records_listed: 2, without_records: ids.map((_, index) => `Parent ${index + 1}`).filter((_, index) => !holding.includes(index)) });
   const every = await settledRun(api, { run_id: run.run_id, read: { items: true, limit: limits.read_max_limit } }, signal);
   assert.equal(every.total, count, "every parent, with or without records, is still read back by name");
 });
@@ -48,5 +49,5 @@ test("a read where more parents returned records than the reply lists rows for c
   assert.match(run.result.rest, new RegExp(`First ${limits.max_names} of ${count} records.*"offset":${limits.max_names}`, "u"));
   const rest = await settledRun(api, { run_id: run.run_id, read: { step: "g1", offset: limits.max_names } }, signal);
   assert.deepEqual([rest.total, rest.records.length, rest.records[0].parent.id], [count, count - limits.max_names, ids[limits.max_names]]);
-  assert.ok(tableRows(run.items, "id").every((item) => item.records.length === 1));
+  assert.ok(rowsOf(run.items, "id").every((item) => item.records.length === 1));
 });

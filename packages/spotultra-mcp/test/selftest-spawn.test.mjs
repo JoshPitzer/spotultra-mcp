@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test, { mock } from "node:test";
+import { configurationWithData } from "./support/configured.mjs";
 
 const selftestSettings = JSON.parse(await readFile(new URL("../config/onboarding/selftest.json", import.meta.url), "utf8"));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
@@ -34,15 +33,7 @@ mock.module("@modelcontextprotocol/client/stdio", { namedExports: { StdioClientT
 const { selftest } = await import("../dist/onboarding/selftest.js");
 const { loadConfiguration } = await import("../dist/configuration/load.js");
 
-async function configured(t) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-selftest-spawn-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, {
-    home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"),
-  });
-  await mkdir(configuration.data_home);
-  return configuration;
-}
+const configured = async (t) => (await configurationWithData(t, "spotultra-selftest-spawn-", loadConfiguration)).configuration;
 
 function notFound() {
   const syscall = `spawn ${command}`;

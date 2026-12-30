@@ -91,7 +91,7 @@
       "this condition is stated as the ID the person gave, as {\"match\": {...}} naming one record of its list, or as an object with exactly one of these keys: ",
       ". A match may name only the names under members"
     ],
-    "where_fragment": "a text condition is stated as one value, compared with the whole text, or as an object with exactly one key holding non-empty text, compared with the start, the end or any part of the record's text. There are no wildcards or patterns. This condition takes: ",
+    "where_fragment": "a text condition is stated as one value, compared with the whole text, or as an object with exactly one key holding non-empty text, compared with the start, the end or any part of the record's text. An exact match is {\"<member>\": \"<text>\"}. There are no wildcards or patterns. This condition takes: ",
     "where_whole": "this condition is an exact value and is compared as a whole; it is stated as one value and takes no fragment",
     "where_values": "several values are stated as an object with one key holding a non-empty list: any_of (the record's value equals one of them) or none_of (it equals none of them; a record without the field is selected). Each entry of the list is one value, stated as a single value is, never a list or another any_of or none_of, and never a bare list in place of the object. This condition takes: ",
     "where_per_record": "this condition is looked up separately for each record, so it takes one value only, not any_of or none_of",
@@ -100,14 +100,23 @@
     "set_not_allowed": "this input cannot take a set",
     "file_set_not_allowed": "a set of files is given as {\"folder\": \"<folder>\"} or {\"files\": [\"<path>\", ...]}, for an input of a goal operation that takes a file and is not inside a list",
     "each_not_allowed": "only an input that takes many identities accepts each, with one answer for each record; a list the person writes takes each with one object for each element",
-    "elements_not_list": "each with one object for each element is taken only by a list of the request body whose members the person writes. members holds any such lists of this operation, named without body:",
+    "elements_not_list": "each with one object for each element is taken only by a list of the request body whose members the person writes. A list with a looked-up member is answered member by member, as <list>[].<member>: with each for the records, and with a list of values, in the same order, for the others. members holds any such lists of this operation, named without body:",
     "elements_members": "an element of this list may hold only the names under members. A name with a dot is a member of an object, one with [] is in a list of objects; leave out an object or a list of objects that holds nothing, or give the list as []",
     "beside_elements": "an answer beside a list written with each gives a member the elements leave out: one value for every element that takes the member, or a list with one for each element. At least one element must take it, and none may state another value. Otherwise state the member in each element",
-    "elements_file": "a file is given as {\"file\": \"<path>\"} for a member that takes one, in every element or in none. members holds any members of this list that take a file",
+    "elements_file": "a file is given as {\"file\": \"<path>\"} only for a member that takes one, and members holds any of this list that do. When one element gives a file for a member, every element gives that member, each as a file or as its content",
     "named_only": "this input's source cannot be read in full, so its elements can only be named one by one",
+    "record_type_refused": [
+      "this operation takes no record whose ",
+      " is ",
+      ""
+    ],
     "value_required": "this input is answered with value",
+    "selector_branch": [
+      "this input is answered with value, not with branch. The choice it makes can be answered with branch instead, as ",
+      ""
+    ],
     "returned_form": "a value an earlier step returns is given as {\"step\": \"<goal step>\", \"member\": \"<field it returns>\"}: under returned for an input, or in a file's fill for each text of the file it replaces",
-    "file_form": "a file is given as its path, or as {\"path\": \"<path>\", \"fill\": {\"<text in the file>\": {\"step\": \"<goal step>\", \"member\": \"<field it returns>\"}}} to replace texts in it by values earlier steps return",
+    "file_form": "a file is given as its path, or as {\"path\": \"<path>\", \"fill\": {\"<text in the file>\": {\"step\": \"<goal step>\", \"member\": \"<field it returns>\"}}} to replace texts in it by values earlier steps return. In a list written with each, a member that takes base64 also takes a JSON file's content inline, as the object in the member's own place, without file: {\"<member>\": {...}}",
     "returned_step": [
       "",
       " is not an operation of this goal placed before this one, so its result is not there yet. Steps before it: ",
@@ -134,7 +143,7 @@
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
     "value_refused": [
-      "the service refuses ",
+      "do not send ",
       ": ",
       ""
     ],
@@ -164,6 +173,24 @@
       " cannot be sent for this input: ",
       "."
     ],
+    "definition_name": {
+      "file": [
+        "the file ",
+        " has the name ",
+        " where its item definition has ",
+        ", and that name breaks the definition's rule: ",
+        ""
+      ],
+      "pattern": [
+        "it must match \"",
+        "\""
+      ],
+      "between": "; ",
+      "extension": [
+        "it must not end in ",
+        ""
+      ]
+    },
     "definition_format": {
       "apart": [
         "these files cannot be sent together, because no format takes them all: ",
@@ -308,6 +335,5 @@
   },
   "fields": {
     "operations": "goal.operations"
-  },
-  "sql_token_condition_code": "sql_token_condition"
+  }
 }

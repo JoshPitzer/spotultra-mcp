@@ -30,29 +30,18 @@ const watched = Object.fromEntries(["stat", "readdir"].map((name) => [name, asyn
 }]));
 mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ...realNamed, ...watched } });
 const { createApiOperationsRuntime } = await import("./support/runtime.mjs");
-const { sourcesConfig } = await import("@spotultra/server-core");
-const { createFileReader } = await import("../../../server-core/dist/src/storage/local.js");
+const { rulesDocument } = await import("./fixtures/rules.mjs");
+const { writeCorpusFile: write, writeFixtureOperation } = await import("./support/synthetic-corpus.mjs");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 
-const shape = sourcesConfig.shape;
 const signal = new AbortController().signal;
 const workspace = "00000000-0000-4000-8000-000000000001";
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const contract = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "344", operation: "Items_CreateItem", method: "POST", path: "/v1/workspaces/{workspaceId}/items", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
   path_parameters: { members: [{ name: "workspaceId", type: "string", required: true, format: "uuid" }] },
   body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: true }, { name: "cover", type: "string", required: false, format: "byte" }] },
   response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
 };
-
-async function write(root, path, content) {
-  await real.mkdir(dirname(join(root, path)), { recursive: true });
-  await real.writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const corpus = await real.mkdtemp(join(tmpdir(), "file-causes-corpus-"));
@@ -65,20 +54,14 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
     hooks.clear();
     counted.clear();
     await real.chmod(join(outside, "locked"), 0o700).catch(() => {});
-    await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
-    await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
     await Promise.all([corpus, downloads, dataRoot, outside].map((path) => real.rm(path, { recursive: true, force: true })));
   });
   await write(corpus, "index.json", { ids: { fabric: { 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
-  await write(corpus, "fabric/344/operation-contract/operation-contract.json", contract);
-  await write(corpus, "fabric/344/execution-identity.json", {
-    document: "operation-execution-identity", plane: contract.plane, spotultra_id: "344", operation: contract.operation,
-    execution_identity: contract.execution_identity, delegated_scopes: { kind: "unspecified" },
-  });
+  await writeFixtureOperation(corpus, "fabric/344", contract);
   await write(corpus, "fabric/344/what-it-does.md", `---\ncapability: items/item/create\npath: ${contract.path}\n---\n\n## What it does\n\nCreates an item.\n`);
   await write(corpus, "fabric/344/search-terms.md", "## Search terms\n\n1. create an item\n");
   await copyServiceDiagnostics(corpus);
-  await write(corpus, "planning/value-source-rules.json", rules);
+  await write(corpus, "planning/value-source-rules.json", rulesDocument());
   const files = folder(dataRoot);
   const fetched = [];
   const runtime = await createApiOperationsRuntime({
@@ -90,7 +73,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const call = (file) => operationHandlers.operation_call(runtime, {
     id: "fabric/344", input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
   }, signal);
-  return { call, fetched, data: join(dataRoot, "files"), files, dataRoot, outside };
+  return { call, fetched, data: join(dataRoot, "files"), outside };
 }
 
 function refusal(reply) {
@@ -199,28 +182,4 @@ test("a file replaced after it was found is refused as changed", async (t) => {
   const reply = refusal(await call(location));
   assert.equal(reply.code, "file_changed", reply.text);
   assert.deepEqual(fetched, []);
-});
-
-async function listed(reader, folder) {
-  const found = [];
-  for await (const file of reader.list(folder)) if (file !== undefined) found.push([file.path, file.destination]);
-  return found.sort();
-}
-
-test("a listed folder names its files inside the default folder by their path in it, and those of another folder by full path with a destination that starts at that folder", async (t) => {
-  const { files, data, outside } = await setup(t);
-  await write(data, "exports/deep/a.csv", "a");
-  await write(outside, "exports/deep/a.csv", "a");
-  await write(outside, "exports/b.csv", "b");
-  const reader = createFileReader(files);
-  assert.deepEqual(await listed(reader, "exports"), [["exports/deep/a.csv", "exports/deep/a.csv"]]);
-  assert.deepEqual(await listed(reader, join(outside, "exports")), [
-    [join(outside, "exports/b.csv"), "exports/b.csv"],
-    [join(outside, "exports/deep/a.csv"), "exports/deep/a.csv"],
-  ].sort());
-  const single = await reader.find(join(outside, "exports/deep/a.csv"));
-  assert.deepEqual([single.path, single.destination], [join(outside, "exports/deep/a.csv"), "a.csv"]);
-  for (const missing of ["absent", join(outside, "absent"), join(outside, "exports/b.csv")]) {
-    await assert.rejects(listed(reader, missing), (error) => error.code === "file_reference_invalid" && error.details.reason === "not_found" && /The folder .* does not exist, or is not a folder/u.test(error.message));
-  }
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -108,4 +108,18 @@ test("the shipped operation_plan lists instructions define every condition form 
   assert.match(sections.several_values, /no element has any of them/u);
   assert.match(sections.fragment, /part of a name selects nothing/u);
   for (const pattern of [/at least one record/u, /where form never means the latest/u, /conditions gives how many conditions/u, /expand: \[\{"list"/u, /latest: true/u, /complete_below, it is decided only when fewer records than that are read, and a date bound does not change that/u, /retained_from, only within the window that field keeps/u, /A where that finds a match is decided, and so is latest_where when that list's ordering shows includes_newest/u, /operation_describe of that operation also shows fields under value_sources\.lists/u]) assert.match(sections.child_list, pattern);
+});
+
+test("every text that names files_to_send says which tool shows it", async () => {
+  const pages = (await readdir(shipped, { recursive: true })).filter((name) => name.endsWith(files.extension));
+  const texts = [...await Promise.all(pages.map((name) => readFile(join(shipped, name), "utf8"))), ...JSON.stringify(apiTools).split('"description":')];
+  const naming = texts.filter((text) => text.includes("files_to_send"));
+  assert.ok(naming.length > 2, String(naming.length));
+  assert.ok(naming.every((text) => text.includes("spotultra_status")), JSON.stringify(naming));
+});
+
+test("the query instructions say to follow an operation the message names before they say to correct a rejected statement", async () => {
+  const page = await readFile(join(packageRoot, files.package.spotultra, "query", "query", files.tool_file + files.extension), "utf8");
+  const row = page.split("\n").find((line) => line.includes("statement_rejected"));
+  assert.match(row, /names an operation to run first, run it and send the statement again\. Otherwise correct the statement\. When a SQL text holds several statements, earlier ones may have run: send again only the statement that failed, not any before it/u);
 });

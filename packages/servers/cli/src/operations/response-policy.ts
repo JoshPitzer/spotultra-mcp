@@ -1,10 +1,11 @@
 import { collectionPath, isLoaded, isObject, recordMemberPath, shared, type ListEntry, type OperationCorpus } from "@spotultra/server-core";
-import schema from "../../config/tools/workspaces.json" with { type: "json" };
 import { errors, refuse } from "../shared/errors.js";
 import type { CheckedOperations } from "./bindings.js";
+import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation } from "./table.js";
 import { exact, word } from "./validation.js";
 
+const schema = operationsConfig.responseSchema;
 const types = shared.contract.member_types;
 
 function invalid(): never {

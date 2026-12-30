@@ -31,10 +31,7 @@
   },
   "workspace": {
     "id": "id",
-    "name": "name",
-    "state": "state",
-    "active": "Active",
-    "normalization": "NFC"
+    "name": "name"
   },
   "values": {
     "item_id": "item_id",
@@ -54,7 +51,6 @@
   },
   "notebook_format": "ipynb",
   "members": {
-    "workspace_name": "displayName",
     "report_url": "webUrl",
     "report_id": "id"
   },

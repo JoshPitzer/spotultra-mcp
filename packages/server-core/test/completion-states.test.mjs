@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadOperationContractJson } from "../dist/src/contracts/index.js";
 import { reconcileAccepted } from "../dist/src/lifecycle/index.js";
+import { reconciliationServices } from "./support/reconciliation.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const settings = await json("../config/execution/settings.json");
@@ -51,10 +52,7 @@ const loaded = { 2: load(documents.get), 4: load(documents.properties) };
 function follow(contract, response, values, answers, calls, extra = {}) {
   return reconcileAccepted({
     contract, variant: contract.responseVariants[0], request: { method: contract.method, url: origin, headers: {} }, response, limits: settings.lifecycle, values, retry_after_header: "retry-after",
-    resolve: async (_plane, id) => ({ contract: loaded[id], digest: `digest-${id}`, reference: `fabric/${id}`, locationHosts: [] }),
-    compose: async (operation, given) => ({ method: operation.contract.method, url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => encodeURIComponent(given[`path:${name}`])), headers: {} }),
-    dispatch: async (request) => { calls.push(`${request.method} ${new URL(request.url).pathname}`); return answers.shift(); },
-    sleep: async () => {},
+    ...reconciliationServices({ contracts: loaded, origin, provider: "fabric" }, answers, calls),
     ...extra,
   });
 }
@@ -86,6 +84,23 @@ test("a created resource that already reports a settled state is settled with no
   assert.deepEqual(facts(await follow(contract, created("Succeeded"), space, [], calls)), [outcomes.completed, stopReasons.succeeded, true, 0]);
   assert.deepEqual(facts(await follow(contract, created("Failed"), space, [], calls)), [outcomes.failed, stopReasons.operation_failed, true, 0]);
   assert.deepEqual(calls, []);
+});
+
+test("a state that ends the work without deciding it stops the reads and says neither success nor failure, and without that list it stays unknown", async () => {
+  const ending = { ...readiness, ended_values: ["Retired"] };
+  const contract = load(documents.create(readinessRead({ completion: ending })));
+  const state = (value) => ({ status: 200, headers: {}, body: { id: "t1", state: value } });
+  const undecided = [outcomes.accepted_untrackable, stopReasons.ended_undecided, true];
+  const calls = [];
+  const initial = await follow(contract, created("Retired"), space, [], calls);
+  assert.deepEqual([facts(initial), initial.tracking, initial.complete], [[...undecided, 0], undefined, false]);
+  const followed = await follow(contract, created(), space, [state("Provisioning"), state("Retired")], calls);
+  assert.deepEqual([facts(followed), followed.tracking, followed.response.body.state], [[...undecided, 2], undefined, "Retired"]);
+  assert.equal(calls.length, 2);
+  for (const [value, outcome] of [["Succeeded", outcomes.completed], ["Failed", outcomes.failed]]) assert.equal((await follow(contract, created(), space, [state(value)], [])).outcome, outcome);
+  const without = await follow(load(documents.create(readinessRead())), created(), space, [state("Retired")], []);
+  assert.deepEqual([facts(without), without.tracking === undefined], [[outcomes.in_progress, stopReasons.poll_response_invalid, false, 1], false]);
+  for (const wrong of [["Provisioning"], ["Succeeded"], ["Failed"], ["Retired", "Retired"], [], "Retired", null]) assert.throws(() => load(documents.create(readinessRead({ completion: { ...readiness, ended_values: wrong } }))), JSON.stringify(wrong));
 });
 
 test("a created resource still provisioning is not complete: deferred it keeps its read, and followed it is read by its own id until it settles", async () => {

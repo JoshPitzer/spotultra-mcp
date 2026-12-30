@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { cliEnvironment, corpusRegistry, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, corpusRegistry } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
+import { placeIn } from "./support/cli.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -19,12 +20,7 @@ async function run(args, env, cwd) {
   return stdout.trim().startsWith("{") ? JSON.parse(stdout) : stdout;
 }
 
-async function place(t, profile) {
-  const directory = await temporary(t, "spotultra-cli-install-");
-  const config = join(directory, "profile.json");
-  if (profile !== undefined) await writeFile(config, JSON.stringify(profile));
-  return { directory, flags: ["--home", join(directory, "state"), "--config", config], parent: join(directory, "Documents"), data: join(directory, "Documents", settings.data.directory) };
-}
+const place = (t, profile) => placeIn(t, "spotultra-cli-install-", profile);
 
 test("setup creates the empty catalog folder and the CLI server's user folder, and records the profile's tenant in the tenant file", async (t) => {
   const registry = await corpusRegistry(t);
@@ -121,7 +117,6 @@ test("the setup/cli section prints alone, links to setup/verify, and retains set
   assert.doesNotMatch(finish, /keeping this setup chat is not required|can delete this temporary setup chat/u);
   assert.ok(finish.trimEnd().endsWith("To start working with SpotUltra, open a new chat and describe the model or report you want to work on."));
   assert.equal(await exists(join(where.directory, "state")), false);
-  await mkdir(where.parent, { recursive: true });
 });
 
 test("setup guidance points at the supported commands and verifies last, never hand-editing or probing internals", async () => {

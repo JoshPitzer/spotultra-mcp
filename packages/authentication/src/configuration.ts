@@ -1,8 +1,8 @@
 import { createHash, type BinaryToTextEncoding } from "node:crypto";
 import { basename, isAbsolute, join } from "node:path";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
+import { authorityOrigin, tenantAuthority } from "./authority.js";
 import { authenticationConfig } from "./config.js";
-import { refusal } from "./errors.js";
 import type { AuthenticationIdentity, AuthenticationInput } from "./types.js";
 
 const { errors, files, patterns, platforms } = authenticationConfig;
@@ -17,15 +17,8 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
   if (!UUID.test(tenantId) || !UUID.test(clientId)) {
     throw refusal(errors.identifiers_invalid);
   }
-  let origin: URL;
-  try {
-    origin = new URL(input.settings.authority_origin);
-  } catch {
-    throw refusal(errors.authority_invalid);
-  }
-  if (origin.protocol !== authenticationConfig.authority.protocol || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== authenticationConfig.authority.root_path) {
-    throw refusal(errors.authority_invalid);
-  }
+  const origin = authorityOrigin(input.settings.authority_origin);
+  if (!origin) throw refusal(errors.authority_invalid);
   const cache = input.settings.cache;
   if (isAbsolute(cache.directory) || cache.directory.split(pathSeparators).some((part) => part === files.parent_segment || part === files.current_segment || !part)) {
     throw refusal(errors.cache_directory_invalid);
@@ -35,7 +28,7 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
       throw refusal(errors.cache_file_invalid);
     }
   }
-  const authority = new URL(tenantId.toLowerCase(), origin).href;
+  const authority = tenantAuthority(origin, tenantId);
   const partition = createHash(files.partition_digest).update(JSON.stringify([authority, clientId.toLowerCase(), ...(input.mode === azure_cli ? [input.mode] : [])])).digest(files.partition_encoding as BinaryToTextEncoding);
   const directory = join(input.home, cache.directory, partition);
   return {

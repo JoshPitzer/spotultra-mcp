@@ -15,7 +15,7 @@ const queryOrFragment = pattern(patterns.query_or_fragment);
 const unsafePathSegment = pattern(patterns.unsafe_path_segment);
 
 export function trackingUrl(value: string, limits: LifecycleLimits, base?: string): URL {
-  return cleanHttps(value, limits.max_tracking_uri_bytes ?? limits.max_continuation_uri_bytes, base);
+  return cleanHttps(value, limits.max_tracking_uri_bytes, base);
 }
 
 export function cleanHttps(value: string, maxBytes?: number, base?: string): URL {

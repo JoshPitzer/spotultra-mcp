@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { acceptedToolCaller, connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
@@ -23,11 +23,7 @@ test("one ordinary direct call collects and saves every workspace across record 
     return json({ value, ...(pagesRead < pageSizes.length ? { continuationToken: String(pagesRead) } : {}) });
   });
   const client = await connectApiOperations(t, api, { name: "paged-inventory-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    assert.ok(!result.isError, result.content[0]?.text);
-    return decodeToolReply(result);
-  };
+  const call = acceptedToolCaller(client);
   const id = "fabric/106";
   await call("operation_form", { id });
   const select = ["response:value[].displayName"];

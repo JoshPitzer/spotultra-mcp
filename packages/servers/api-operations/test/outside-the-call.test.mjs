@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { repeatsPerRecord } from "../dist/src/planning/repeats.js";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
@@ -27,10 +28,8 @@ function setup({ now, handlers = {} } = {}) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
   const runner = createRunner({ corpus, invoker, store: createRunStore(now), sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
-  async function start(answers = deleteAll, extra = {}, as = context) {
-    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
-    return runner.handle({ goal: deleteGoal, answers, ...extra }, as, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (answers = deleteAll, extra, as) => startGoal(deleteGoal, answers, extra, as);
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { corpus, invoker, runner, start, call };
 }
@@ -99,10 +98,8 @@ function waitSetup(handlers) {
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
   const cap = capped();
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: cap.wait });
-  async function start() {
-    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-    return runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
-  }
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = () => startGoal(deleteGoal, deleteAll);
   const call = (request, as = signal) => runner.handle(request, context, as);
   return { invoker, runner, cap, start, call };
 }
@@ -177,8 +174,7 @@ test("a read-only run that completes returns its goal's results in the reply fro
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: capped().wait });
   const goal = { operations: ["fabric/45"] };
   const answers = { "g1/path_parameters:stageId": { set: "all" } };
-  await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const started = await runner.handle({ goal, answers }, context, signal);
+  const started = await createRunStarter(corpus, runner, context, signal)(goal, answers);
   assert.equal(started.status, "completed");
   const expected = await runner.handle({ run_id: started.run_id, read: { step: "g1" } }, context, signal);
   const page = { total: expected.total, records: expected.records ?? expected.results };
@@ -221,8 +217,7 @@ test("the wait cap is the limit composition passes, and wait_max_ms when it pass
     const corpus = planningCorpus();
     const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
     const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait, ...(given === undefined ? {} : { waitLimit: given }) });
-    await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-    const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
+    const started = await createRunStarter(corpus, runner, context, signal)(deleteGoal, deleteAll);
     assert.equal(started.status, "needs_confirmation");
     assert.deepEqual(caps, [cap]);
   }
@@ -492,8 +487,7 @@ test("a cancel that arrives while the run waits to follow an operation releases 
     else cut?.addEventListener("abort", () => reject(cut.reason), { once: true });
   });
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep, wait: async () => {} });
-  await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
+  const started = await createRunStarter(corpus, runner, context, signal)(deleteGoal, deleteAll);
   await runner.idle();
   const waiting = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
   await runner.handle({ run_id: started.run_id, confirm: waiting.confirmation.digest }, context, signal);
@@ -564,8 +558,7 @@ test("a read repeated over a set reads back the conditions on its own list in it
   const runner = createRunner({ corpus, invoker: fakeInvoker(listHandlers()), store: createRunStore(), sleep: async () => {}, wait: async () => {} });
   const goal = { operations: ["fabric/2"] };
   const answers = { "g1/path_parameters:workspaceId": { set: "all" }, "g1/list": { set: { where: { displayName: { contains: "Sales" } } } } };
-  await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-  const first = await runner.handle({ goal, answers }, context, signal);
+  const first = await createRunStarter(corpus, runner, context, signal)(goal, answers);
   assert.equal(first.status, "running");
   assert.deepEqual(readAs(first), ["displayName contains \"Sales\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
   await runner.close();

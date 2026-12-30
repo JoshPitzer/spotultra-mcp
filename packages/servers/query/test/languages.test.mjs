@@ -3,11 +3,10 @@ import test from "node:test";
 import { loadLanguages } from "../dist/src/languages/load.js";
 import { fill } from "../dist/src/languages/fill.js";
 import { routeFor } from "../dist/src/languages/route.js";
-import { errors, tool } from "./support/config.mjs";
+import { errors, offered } from "./support/config.mjs";
 import { bindings, corpus } from "./support/corpus.mjs";
 
 const file = "servers/microsoft/query-languages.json";
-const offered = tool.input_schema.properties.language.enum;
 const changed = (change) => {
   const document = structuredClone(bindings);
   change(document.languages, document);
@@ -44,6 +43,9 @@ test("bindings that this build could not follow are refused at start", async () 
     "renamed row limit of a route": ({ dax }) => { dax.routes[0].max_rows = dax.routes[0].row_limit; delete dax.routes[0].row_limit; },
     "unknown member of a tool": ({ sql }) => { sql.routes[0].tool.other = "x"; },
     "unknown member of a rejection": ({ sql }) => { sql.routes[0].tool.rejection.other = "x"; },
+    "unknown member of a remedy": ({ sql }) => { sql.routes[0].remedies[0].other = "x"; },
+    "remedy without a reason": ({ sql }) => { delete sql.routes[0].remedies[0].reason; },
+    "remedy through an unknown operation": ({ sql }) => { sql.routes[0].remedies[0].operation = "fabric/999999"; },
     "unknown member of a pattern": ({ kql }) => { kql.routes[0].when.other = "x"; },
     "renamed optional member of a tables format": ({ kql }) => { kql.routes[1].result.exceptions = kql.routes[1].result.errors; delete kql.routes[1].result.errors; },
     "unknown member of a csv format": ({ sql }) => { sql.routes[0].result.other = "x"; },

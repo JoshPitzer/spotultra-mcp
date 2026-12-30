@@ -7,7 +7,6 @@
     "optional": "optional",
     "match_by_list": "match_by_list",
     "unchecked": "unchecked",
-    "says": "says",
     "ref": "ref",
     "value": "value",
     "lists": "lists",
@@ -18,6 +17,7 @@
     "forms": "forms",
     "values": "values",
     "operators": "operators",
+    "record_sources": "record_sources",
     "columns": "columns",
     "rows": "rows",
     "under": "under",
@@ -55,12 +55,19 @@
     "if_omitted": "if_omitted",
     "refused": "refused",
     "by_job": "by_job",
+    "notes": "notes",
     "refused_answers": "refused_answers",
     "at_most_one": "at_most_one",
     "by_value": "by_value",
     "from": "from",
     "effect": "effect",
-    "formats": "formats"
+    "formats": "formats",
+    "one_of": "one_of",
+    "each_element": "each_element",
+    "credential": "credential",
+    "credential_instruction": "credential_instruction",
+    "sql_token": "sql_token",
+    "marker": "marker"
   },
   "definition_input": {
     "format": "format",
@@ -81,16 +88,12 @@
   "source_key_separator": " ",
   "body_section": "body",
   "required_marker": "required:",
-  "element_list_marker": "[].",
-  "array_marker": "[]",
-  "member_separator": ".",
   "file_key": "file",
   "path_key": "path",
   "fill_key": "fill",
   "own_list": "list",
   "own_list_separator": ":",
   "own_identity": "id",
-  "own_member_separator": ".",
   "element_forms": {
     "match": "match",
     "id": "id",
@@ -98,6 +101,7 @@
   },
   "value_set_prefix": "v",
   "operator_set_prefix": "o",
+  "record_source_prefix": "r",
   "incomplete_facts": [
     "complete_below",
     "retained_from"
@@ -121,6 +125,10 @@
     "optional": [
       "ref",
       "form"
+    ],
+    "record_sources": [
+      "set",
+      "members"
     ],
     "branch": [
       "branch",
@@ -231,8 +239,7 @@
     "compare": "compare",
     "answer_forms": "answer_forms",
     "condition_dropped": [
-      "deprecated_values",
-      "says"
+      "deprecated_values"
     ],
     "expanded_kept": [
       "operators",
@@ -240,7 +247,6 @@
       "distinct_by",
       "ordering",
       "coverage"
-    ],
-    "lookup": "lookup"
+    ]
   }
 }

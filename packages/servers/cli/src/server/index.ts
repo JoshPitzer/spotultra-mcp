@@ -4,7 +4,7 @@ import { layoutConfig } from "../layout/config.js";
 import { createWorkDispatcher } from "../dispatch.js";
 import { workConfig } from "../work/config.js";
 import { createCliRuntime, type CliRuntime } from "../runtime.js";
-import { errors, stepError, type StepError } from "../shared/errors.js";
+import { stepErrorOf, type StepError } from "../shared/errors.js";
 import { toolHandlers } from "../tools/index.js";
 import { serverConfig } from "./config.js";
 
@@ -15,8 +15,7 @@ interface ErrorReply {
 }
 
 function errorResult(error: unknown): JsonObject {
-  const known: StepError = error instanceof ApiOperationsError ? { code: error.code, message: error.message } : stepError(errors.unavailable);
-  return { error: known } satisfies ErrorReply;
+  return { error: stepErrorOf(error) } satisfies ErrorReply;
 }
 
 function guidance(text: string): string {
@@ -25,17 +24,36 @@ function guidance(text: string): string {
   return text.replaceAll(waitMarker, String(workConfig.wait_seconds)).replaceAll(folderMarker, String(limits.folder_characters)).replaceAll(fileMarker, String(limits.file_characters));
 }
 
+function subjectSchema(): JsonObject {
+  const { subject } = serverConfig.workSchema;
+  const { kind, project_kind: projectKind } = subject.properties;
+  return {
+    ...subject,
+    properties: {
+      ...subject.properties,
+      kind: { ...kind, enum: Object.keys(layoutConfig.subjects) },
+      project_kind: { ...projectKind, enum: layoutConfig.project_kinds },
+    },
+  };
+}
+
+function controlSchemas(): JsonObject {
+  const { step, run_id: runId, start_token: startToken, hold_seconds: hold } = serverConfig.workSchema;
+  const controls = workConfig.controls;
+  return {
+    [controls.subject]: subjectSchema(),
+    [controls.run_id]: runId,
+    [controls.start_token]: startToken,
+    [controls.step]: { type: step.type, minimum: workConfig.default_step, maximum: step.maximum, description: interleave(step.description, [String(workConfig.default_step)]) },
+    [controls.hold_seconds]: { ...hold, ...workConfig.hold_seconds },
+  };
+}
+
 function schemaOf(schema: JsonObject): JsonObject {
   if (!isObject(schema.properties)) return schema;
-  const properties = { ...schema.properties };
-  const controls = workConfig.controls;
-  if (isObject(properties[controls.step])) {
-    const step = serverConfig.workSchema.step;
-    properties[controls.step] = { type: step.type, minimum: workConfig.default_step, maximum: step.maximum, description: interleave(step.description, [String(workConfig.default_step)]) };
-  }
-  const hold = properties[controls.hold_seconds];
-  if (isObject(hold)) properties[controls.hold_seconds] = { ...hold, ...workConfig.hold_seconds };
-  return { ...schema, properties };
+  const filled = controlSchemas();
+  const properties = Object.entries(schema.properties).map(([name, given]) => [name, isObject(given) && Object.keys(given).length === 0 ? filled[name] ?? given : given]);
+  return { ...schema, properties: Object.fromEntries(properties) };
 }
 
 export function createCliServer(runtime: CliRuntime): McpServer {

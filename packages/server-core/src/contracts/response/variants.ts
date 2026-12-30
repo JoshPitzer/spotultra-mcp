@@ -12,7 +12,7 @@ import { compileResponsePaths } from "./paths.js";
 import { responseConfig } from "./config.js";
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
-import { loadPrivateArtifactOutput } from "../transport/artifacts.js";
+import { loadNamesByOpening, loadPrivateArtifactOutput } from "../transport/artifacts.js";
 import { loadResponseHeaders } from "./headers.js";
 import { loadWireFormat } from "../transport/wire.js";
 import { consumeNode } from "../validation/budget.js";
@@ -153,6 +153,8 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
   if (privateArtifactOutputRaw.present) {
     privateArtifactOutput = loadPrivateArtifactOutput(context, privateArtifactOutputRaw.value, root);
   }
+  const namesByOpeningRaw = readOwnDataValue(obj, KEYS.names_by_opening);
+  const namesByOpening = namesByOpeningRaw.present ? loadNamesByOpening(context, namesByOpeningRaw.value, root) : undefined;
   return Object.freeze({
     status: statusRaw.value,
     lifecycle,
@@ -166,6 +168,7 @@ function loadResponseVariant(context: ContractValidationContext, obj: object, bu
     ...(nullableContainers === undefined ? {} : { nullableContainers }),
     ...(credentialMaterialWithheld.length === 0 ? {} : { credentialMaterialWithheld }),
     ...(privateArtifactOutput === undefined ? {} : { privateArtifactOutput }),
+    ...(namesByOpening === undefined ? {} : { namesByOpening }),
   });
 }
 

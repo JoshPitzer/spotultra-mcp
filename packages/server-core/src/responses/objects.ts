@@ -1,12 +1,12 @@
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
-import { isPlainJsonObject } from "../contracts/index.js";
+import { isOpenObject, isPlainJsonObject } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
 import { branchType } from "./discriminators.js";
 import { readMemberWithAliases } from "./members.js";
 import { ContractViolation, projectAtPath } from "./errors.js";
 import { branchNeeded, credentialWithheld } from "./selection.js";
 import { emitMember } from "./structure.js";
-import { LOCATION_SEPARATOR, MEMBER_SEPARATOR } from "../shared/addresses.js";
+import { LOCATION_SEPARATOR, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 
 const memberTypes = shared.contract.member_types;
@@ -31,11 +31,11 @@ export function projectDeclaredObject(
   }
   const output = Object.create(null) as Record<string, unknown>;
   for (const member of descriptor.members) {
-    const memberPrefix = prefix.endsWith(LOCATION_SEPARATOR) ? `${prefix}${member.name}` : `${prefix}${MEMBER_SEPARATOR}${member.name}`;
-    if (!branchNeeded(memberPrefix, context.selected)) {
+    const path = prefix.endsWith(LOCATION_SEPARATOR) ? `${prefix}${member.name}` : memberPath(prefix, member.name);
+    if (!branchNeeded(path, context.selected)) {
       continue;
     }
-    const raw = readMemberWithAliases(rawValue, member, memberPrefix, context.nullableContainers);
+    const raw = readMemberWithAliases(rawValue, member, path, context.nullableContainers);
     if (raw.kind === "container_mismatch") {
       throw new ContractViolation();
     }
@@ -46,13 +46,13 @@ export function projectDeclaredObject(
       if (member.type === memberTypes.discriminated_scalar && branchType(rawValue, member, context) === undefined) {
         continue;
       }
-      if (member.alwaysPresent === true) {
-        throw new ContractViolation(memberPrefix);
+      if (member.alwaysPresent === true && !isOpenObject(member)) {
+        throw new ContractViolation(path);
       }
       continue;
     }
-    const projected = projectAtPath(memberPrefix, () => projectMember(memberPrefix, member, raw.value, rawValue, context));
-    if (!credentialWithheld(memberPrefix, context.withheld)) {
+    const projected = projectAtPath(path, () => projectMember(path, member, raw.value, rawValue, context));
+    if (projected !== undefined && !credentialWithheld(path, context.withheld)) {
       emitMember(output, member, projected);
     }
   }

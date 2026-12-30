@@ -69,6 +69,12 @@ export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], me
   return several;
 }
 
+export type MisfitReason = "fits_several" | "fits_none";
+
+export function misfitReason(given: readonly JsonValue[], allowed: readonly JsonValue[], meanings?: ValueNames): MisfitReason {
+  return given.some((word) => fittingValues(word, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
+}
+
 function sharesEnd(word: JsonValue, candidate: JsonValue): boolean {
   const text = splitWords(String(word));
   const spelled = splitWords(String(candidate));

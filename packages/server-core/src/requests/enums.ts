@@ -40,6 +40,11 @@ export function readCorpusEnum(document: unknown, id: number): CorpusEnum | unde
   return Object.freeze({ type, closed, values: Object.freeze([...values as readonly JsonScalar[]]), deprecated_values: deprecated });
 }
 
+export async function loadCorpusEnum(read: (relativePath: string, maxBytes: number) => Promise<string>, id: number, maxBytes: number): Promise<CorpusEnum | undefined> {
+  const path = [shared.corpus.enum_directory, String(id), shared.corpus.enum_document].join(shared.paths.separator);
+  return readCorpusEnum(JSON.parse(await read(path, maxBytes)), id);
+}
+
 export function enumRefs(document: unknown): readonly number[] {
   const refs = new Set<number>();
   const collect = (value: unknown): void => {

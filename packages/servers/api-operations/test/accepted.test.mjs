@@ -3,31 +3,38 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { readFileSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { itemRows, settledRun, writeRows } from "./support/runs.mjs";
+import { withNote } from "./support/runtime.mjs";
+import { itemRows, settledRun } from "./support/runs.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const item = "bbbbbbbb-0000-4000-8000-000000000001";
 const capacity = "cccccccc-0000-4000-8000-000000000001";
 const datasets = [{ id: "dddddddd-0000-4000-8000-000000000001", name: "Sales" }, { id: "dddddddd-0000-4000-8000-000000000002", name: "Costs" }];
 
-const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/operation-contract/operation-contract.json"), "utf8")).response.variants.some((variant) => variant.lifecycle.kind === "accepted_with_reconciliation_read");
-
 async function send(api, id, input, wait) {
   return operationHandlers.operation_call(api, { id, input, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 
+function acceptedWrites(api) {
+  return api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
+    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
+    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
+  });
+}
+
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
-  const answers = [{ "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { requestid: "not-declared" }];
+  const answers = [{ requestid: "eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { "x-request-id": "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
   const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" }, false);
-  if (refreshTracked) assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
-  else assert.deepEqual([enhanced.outcome, enhanced.response.headers["x-ms-request-id"]], ["accepted_untrackable", "eeeeeeee-0000-4000-8000-000000000009"]);
+  assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
   const plain = await send(api, "power-bi/111", { "path:datasetId": datasets[1].id });
-  assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", refreshTracked ? "accepted_handle_missing" : "accepted_untrackable"]);
+  assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", "accepted_handle_missing"]);
   assert.equal(plain.response.headers, undefined);
-  assert.deepEqual(plain.response.headers_not_sent, ["location", "x-ms-request-id"]);
+  assert.deepEqual(plain.response.headers_not_sent, ["location", "requestid", "x-ms-request-id"]);
   assert.equal(JSON.stringify(plain).includes("not-declared"), false);
 });
 
@@ -61,7 +68,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(api, { ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error));
-  assert.deepEqual(pending.confirmation.starts_work, refreshTracked ? undefined : ["g1"]);
+  assert.deepEqual(pending.confirmation.starts_work, undefined);
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.error));
   assert.equal(sent, 2);
@@ -73,17 +80,14 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.deepEqual(done.counts.records, { accepted: 2 });
   assert.match(items[0].notes[0], /The operation that reads what this one starts is power-bi\/110 \(Datasets_GetRefreshHistory\), on the same path\./u);
   assert.deepEqual(items.map((entry) => entry.accepted), [
-    [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location"] }],
-    [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["x-ms-request-id"] }],
+    [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location", "requestid"] }],
+    [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["requestid", "x-ms-request-id"] }],
   ]);
 });
 
 test("the accepted note names a read on the same path for the writes that have one, and for no other", async (t) => {
   const api = await corpusRuntime(t, async () => json(undefined, 404));
-  const accepted = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
-    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
-    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
-  });
+  const accepted = acceptedWrites(api);
   assert.ok(accepted.length >= 6, String(accepted.length));
   const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   const named = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) !== undefined);
@@ -97,10 +101,7 @@ test("the accepted note names a read on the same path for the writes that have o
 
 test("an accepted write with no read on its own path names the read of the record it acts on, one step up its path, and a write that has a read on its own path does not", async (t) => {
   const api = await corpusRuntime(t, async () => json(undefined, 404));
-  const accepted = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "write").filter((entry) => {
-    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
-    return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
-  });
+  const accepted = acceptedWrites(api);
   const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   const acting = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) === undefined);
   assert.ok(acting.length >= 2, String(acting.length));
@@ -170,7 +171,6 @@ test("the confirmation of every accepted-only write names its step under starts_
   const writes = api.catalog.list().filter((candidate) => candidate.retired === undefined && candidate.effect === "write");
   for (const entry of writes) {
     const only = (await api.planning.form(entry.id)).accepted_only === true;
-    if (!only && counts.other >= 60) continue;
     let made;
     try { made = await answered(api, [entry.id]); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
@@ -180,4 +180,67 @@ test("the confirmation of every accepted-only write names its step under starts_
     counts[only ? "accepted" : "other"] += 1;
   }
   assert.ok(counts.accepted >= 3 && counts.other >= 40, JSON.stringify(counts));
+});
+
+async function cancelCorpus(t, ended) {
+  const root = await mkdtemp(join(tmpdir(), "cancel-corpus-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "fabric"));
+  for (const folder of ["", "fabric"]) for (const entry of await readdir(join(corpusRoot, folder))) if (!["fabric", "369"].includes(entry)) await symlink(join(corpusRoot, folder, entry), join(root, folder, entry));
+  await cp(join(corpusRoot, "fabric/369"), join(root, "fabric/369"), { recursive: true });
+  const path = join(root, "fabric/369/operation-contract/operation-contract.json");
+  const contract = JSON.parse(readFileSync(path, "utf8"));
+  const { completion } = contract.response.variants.find((variant) => variant.lifecycle.read !== undefined).lifecycle.read;
+  completion.failed_values = completion.failed_values.filter((value) => value !== "Completed");
+  delete completion.ended_values;
+  if (ended) completion.ended_values = ["Completed"];
+  await writeFile(path, JSON.stringify(contract));
+  return root;
+}
+
+const instance = "ffffffff-0000-4000-8000-000000000001";
+
+function cancelService(sent) {
+  return async (url, init) => {
+    sent.push(init.method);
+    if (init.method === "POST") return json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${instance}`, "retry-after": "0" });
+    const run = { id: instance, itemId: item, jobType: "RunNotebook", invokeType: "Manual", status: sent.includes("POST") ? "Completed" : "InProgress", startTimeUtc: "2027-01-01T00:00:00", endTimeUtc: "2027-01-01T00:01:00", failureReason: null };
+    const lists = { workspaces: { id: workspace, displayName: "Sales", type: "Workspace" }, items: { id: item, displayName: "Load", type: "Notebook", workspaceId: workspace }, instances: run };
+    const listed = lists[new URL(url).pathname.split("/").at(-1)];
+    return json(listed === undefined ? run : { value: [listed] });
+  };
+}
+
+test("a cancel whose run ends in a state that does not decide it is over, in a call and in a run, and without that list in the contract it stays in progress", async (t) => {
+  const input = { "path:workspaceId": workspace, "path:itemId": item, "path:jobInstanceId": instance };
+  for (const ended of [true, false]) {
+    const calls = [];
+    const api = await corpusRuntime(t, cancelService(calls), { corpus_root: await cancelCorpus(t, ended) });
+    const reply = await send(api, "fabric/369", input);
+    assert.deepEqual([reply.outcome, reply.stop_reason, reply.operation_complete, typeof reply.resume_token], ended ? ["accepted_untrackable", "ended_undecided", true, "undefined"] : ["in_progress", "poll_response_invalid", false, "string"], JSON.stringify(reply));
+    assert.deepEqual(calls, ["POST", "GET"]);
+    if (ended) assert.equal(reply.response.data.status, "Completed");
+    assert.equal((await send(withNote(api, "Read the session."), "fabric/369", input)).note, ended ? "Read the session." : undefined);
+    calls.length = 0;
+    const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => [`g1/${key.replace("path:", "path_parameters:")}`, { value }]));
+    const pending = await settledRun(api, { goal: { operations: ["fabric/369"] }, answers }, signal);
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
+    const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+    assert.equal(done.status === "completed", ended, JSON.stringify(done));
+    assert.equal(JSON.stringify(done).includes("does not tell whether this request took effect"), ended, JSON.stringify(done));
+    assert.equal(JSON.stringify(done).includes("cannot see when it finishes"), false);
+  }
+});
+
+test("a step after a cancel that ended undecided is not sent, for the reason that is true", async (t) => {
+  const sent = [];
+  const api = await corpusRuntime(t, cancelService(sent), { corpus_root: await cancelCorpus(t, true) });
+  const place = (step) => ({ [`${step}/path_parameters:workspaceId`]: { value: workspace }, [`${step}/path_parameters:itemId`]: { value: item } });
+  const pending = await settledRun(api, { goal: { operations: ["fabric/369", "fabric/370"] }, answers: { ...place("g1"), "g1/path_parameters:jobInstanceId": { value: instance }, ...place("g2"), "g2/path_parameters:jobType": { value: "RunNotebook" } } }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.error ?? pending.questions));
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.deepEqual([done.status, sent.filter((method) => method === "POST").length], ["stopped", 1], JSON.stringify(done));
+  const text = JSON.stringify(done);
+  assert.match(text, /only accepted by the service and it is not known whether it took effect/u);
+  assert.doesNotMatch(text, /cannot see when it finishes/u);
 });

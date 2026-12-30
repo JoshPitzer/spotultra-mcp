@@ -31,11 +31,9 @@ export function permissionValues(apis: readonly PermissionApi[]): Readonly<Recor
     const every = consents.flatMap((consent) => api.scopes[consent]);
     values[fill(valueNames.count, { key })] = String(every.length);
     values[fill(valueNames.query, { key })] = quoted(every);
-    values[fill(valueNames.kinds, { key })] = Object.keys(api.optional).join(formats.kind_separator);
     for (const [kind, scopes] of Object.entries(api.optional)) values[fill(valueNames.kind_names, { key, kind })] = listed(scopes);
   }
   for (const consent of consents) values[fill(valueNames.consent_total, { consent })] = String(totals[consent] ?? 0);
-  values[valueNames.total] = String(Object.values(totals).reduce((sum, count) => sum + count, 0));
   return values;
 }
 

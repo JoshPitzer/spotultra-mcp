@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, context, dataFolder, errors, guid, json, work, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
+import { bodyOf, context, dataFolder, errors, guid, interruptedStep, json, work, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -101,8 +101,10 @@ test("a failed read files the error in place of the answer and maps a missing it
   assert.equal(filed.answer, undefined);
 });
 
+const connection = (id) => ({ id: guid(id), displayName: `C${id}`, connectivityType: "ShareableCloud", privacyLevel: "Organizational", connectionDetails: { type: "SQL", path: "x" }, credentialDetails: { credentialType: "Basic", singleSignOnType: "None", connectionEncryption: "NotEncrypted", skipTestConnection: false } });
+
 test("read_connections lists every page and files the items as the connection list", async (t) => {
-  const page = (ids, next) => bodyOf("fabric/15", 200, { value: ids.map((id) => ({ ...bodyOf("fabric/15", 200).value?.[0], id: guid(id), displayName: `C${id}`, connectivityType: "ShareableCloud", privacyLevel: "Organizational", connectionDetails: { type: "SQL", path: "x" }, credentialDetails: { credentialType: "Basic", singleSignOnType: "None", connectionEncryption: "NotEncrypted", skipTestConnection: false } })), ...(next ? { continuationToken: "t", continuationUri: "https://api.fabric.microsoft.com/v1/connections?continuationToken=t" } : {}) });
+  const page = (ids, next) => bodyOf("fabric/15", 200, { value: ids.map((id) => ({ ...bodyOf("fabric/15", 200).value?.[0], ...connection(id) })), ...(next ? { continuationToken: "t", continuationUri: "https://api.fabric.microsoft.com/v1/connections?continuationToken=t" } : {}) });
   const fake = tenant({ "fabric/15": (call) => json(call.query.continuationToken ? page([3]) : page([1, 2], true)) });
   const { call, data } = await server(t, fake);
   const reply = await call("read_connections", {});
@@ -113,7 +115,6 @@ test("read_connections lists every page and files the items as the connection li
 });
 
 test("read_connections reads every page whatever the number of connections, with no count of pages or items", async (t) => {
-  const connection = (id) => ({ id: guid(id), displayName: `C${id}`, connectivityType: "ShareableCloud", privacyLevel: "Organizational", connectionDetails: { type: "SQL", path: "x" }, credentialDetails: { credentialType: "Basic", singleSignOnType: "None", connectionEncryption: "NotEncrypted", skipTestConnection: false } });
   const page = (from, to, next) => bodyOf("fabric/15", 200, { value: Array.from({ length: to - from }, (_, index) => connection(from + index + 1)), ...(next === undefined ? {} : { continuationToken: next, continuationUri: `https://api.fabric.microsoft.com/v1/connections?continuationToken=${next}` }) });
   const fake = tenant({ "fabric/15": (call) => json(call.query.continuationToken === undefined ? page(0, 150, "p2") : call.query.continuationToken === "p2" ? page(150, 300, "p3") : page(300, 310)) });
   const { call, data } = await server(t, fake);
@@ -257,7 +258,7 @@ test("a read_refresh_schedule step whose read was interrupted is read again, cho
   const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, reported(false))), "power-bi/175": () => json(bodyOf("power-bi/175", 200, { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" })), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: interruptedStep("read_refresh_schedule", "read_status", { workspace, item: model }) } });
   const { call, settle } = await server(t, fake, data);
   const done = await settle(await call("read_status", { subject, run_id: "run-1", step: 1 }), { subject });
   assert.equal(done.status, "completed", JSON.stringify(done));

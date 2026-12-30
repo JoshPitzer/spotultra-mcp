@@ -1,6 +1,7 @@
-import { isObject, isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isObject, isUnder, readPath, requestAddress, requestMember, shared, slotKeyOf, slotKeysWithin, addressParts, type JsonValue } from "@spotultra/server-core";
+import { unindexed } from "../planning/execution-contract.js";
 
-const { addresses } = sourcesConfig;
+const { addresses } = shared;
 
 export class FileReference {
   constructor(readonly path: string, readonly fill?: Readonly<Record<string, string>>) {}
@@ -50,8 +51,8 @@ interface Spread {
 function write(container: Record<string, unknown> | unknown[], key: string | number, rest: string, value: unknown, member: string, spread: Spread[] | undefined, unplaced: string[]): void {
   const target = container as Record<string | number, unknown>;
   if (rest.length === 0) { target[key] = value; return; }
-  if (rest.startsWith(addresses.array_marker)) {
-    const tail = rest.slice(addresses.array_marker.length);
+  if (rest.startsWith(addresses.array_suffix)) {
+    const tail = rest.slice(addresses.array_suffix.length);
     if (!Array.isArray(value)) {
       if (spread !== undefined) { spread.push({ member, container, key, rest, value }); return; }
       const list = target[key];
@@ -74,7 +75,7 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   }
   if (!rest.startsWith(addresses.member_separator)) return;
   const body = rest.slice(addresses.member_separator.length);
-  const cut = [body.indexOf(addresses.member_separator), body.indexOf(addresses.array_marker)].filter((index) => index >= 0);
+  const cut = [body.indexOf(addresses.member_separator), body.indexOf(addresses.array_suffix)].filter((index) => index >= 0);
   const end = cut.length ? Math.min(...cut) : body.length;
   const name = body.slice(0, end);
   const next = target[key] !== null && typeof target[key] === "object" && !Array.isArray(target[key]) ? target[key] as Record<string, unknown> : {};
@@ -88,21 +89,16 @@ export function placed(target: Readonly<Record<string, unknown>>, path: readonly
   return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
 }
 
-export function unindexed(path: string): string {
-  const { index_open: open, index_close: close } = shared.addresses;
-  return path.split(open).map((part, at) => at === 0 ? part : part.slice(part.indexOf(close))).join(open);
-}
-
 export function violationMember(violation: Readonly<Record<string, unknown>>): string | undefined {
   const { key, path } = violation;
   if (typeof key !== "string") return undefined;
-  return requestMember(typeof path === "string" ? key.slice(0, key.indexOf(addresses.separator) + addresses.separator.length) + unindexed(path) : key);
+  return requestMember(typeof path === "string" ? key.slice(0, key.indexOf(addresses.location_separator) + addresses.location_separator.length) + unindexed(path) : key);
 }
 
 export function ownViolations<T extends Readonly<Record<string, unknown>>>(violations: readonly T[], substituted: Iterable<string>, slotKeys: ReadonlySet<string>, placed: Iterable<string> = []): T[] {
   const stood = new Set([...substituted].flatMap((member) => [slotKeyOf(member, slotKeys) ?? member, ...slotKeysWithin(member, slotKeys).map((inner) => inner.key)]));
   const held = [...placed].flatMap((member) => { const address = requestAddress(member); return address === undefined ? [] : [address.path]; });
-  return violations.filter((violation) => !stood.has(String(violation.key ?? "")) && !held.some((path) => isUnder(unindexed(String(violation.path ?? "")), path)));
+  return violations.filter((violation) => !stood.has(String(violation.key ?? "")) && !held.some((path) => [String(violation.path ?? ""), unindexed(String(violation.path ?? ""))].some((found) => isUnder(found, path))));
 }
 
 export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>, unplaced: string[] = []): Record<string, unknown> {
@@ -120,7 +116,7 @@ export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<
       continue;
     }
     if (address === undefined) continue;
-    const slotPath = slot.slice(slot.indexOf(addresses.separator) + addresses.separator.length);
+    const slotPath = addressParts(slot).path;
     write(values, slot, address.path.slice(slotPath.length), entry.value as JsonValue, entry.member, spread, unplaced);
   }
   for (const entry of spread) write(entry.container, entry.key, entry.rest, entry.value, entry.member, undefined, unplaced);

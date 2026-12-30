@@ -1,6 +1,5 @@
-import { shared } from "../../shared/config.js";
 import { catalogConfig } from "../../catalog/config.js";
-import type { LifecycleRequest, LifecycleResponse, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
+import type { LifecycleRequest, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
 import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
 import { operationLifecycle, preconditionRequest } from "../lifecycle.js";
@@ -39,25 +38,34 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
   }
 }
 
-export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, wait: unknown, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+export async function sendRequest(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal) {
   const operation = ticket.operation;
   const dispatch = createOperationTransport(parts.input, context, executionLane(operation), observation, operation.entry.effect === catalogConfig.effects.write, parts.dispatcher);
-  const values = ticket.request.bound_values;
-  const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, dispatch, signal);
+  const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, ticket.request.bound_values, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
   const download = (status: number): boolean => isBinaryResponse(operation.contract, status);
   const final = (status: number): boolean => isFinalResponse(operation.contract, status);
   const response = await dispatchWrite(parts, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.contract), download, final, headerTracked: headerTracking(ticket) }), signal);
+  return { dispatch, prepared, precondition, response };
+}
+
+export function heldPage(page: ReturnType<typeof createPager>["page"], observation: TransportObservation): typeof page {
+  return async (current, number) => {
+    const parsed = await page(current, number);
+    if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
+    return parsed;
+  };
+}
+
+export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, wait: unknown, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+  const operation = ticket.operation;
+  const values = ticket.request.bound_values;
+  const { dispatch, prepared, precondition, response } = await sendRequest(parts, ticket, context, observation, signal);
   const status = response.status;
   const inventory = pagedInventory(operation, status, ticket.policy, parts.input.lifecycle);
   const pager = createPager(parts, ticket, signal, inventory);
   const pageSearch = pagedSearch(operation, status, ticket.policy.match, parts.input.limits.projection, signal);
-  const page = async (current: LifecycleResponse, number: number) => {
-    const parsed = await pager.page(current, number);
-    if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
-    return parsed;
-  };
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, withVerifiedPoll(dispatch, observation), { defer: !observation.earlier_write_verified && wait === false, once: observation.earlier_write_verified === true, follow: wait === true, page, ...(pageSearch ? { search: pageSearch } : {}), ...(signal ? { signal } : {}) });
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, withVerifiedPoll(dispatch, observation), { defer: !observation.earlier_write_verified && wait === false, once: observation.earlier_write_verified === true, follow: wait === true, page: heldPage(pager.page, observation), ...(pageSearch ? { search: pageSearch } : {}), ...(signal ? { signal } : {}) });
   const plan: SendPlan = { ...ticket, ...(precondition ? { precondition } : {}), ...(pageSearch ? { pageSearch } : {}) };
   return report(parts, plan, status, result, context, observation, false, signal, pager.files, inventory?.received);
 }
@@ -65,14 +73,8 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
 export async function followVerifiedWrite(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverWrite>>>, signal?: AbortSignal) {
   const operation = ticket.operation;
   const read = createOperationTransport(parts.input, context, executionLane(operation), observation, false, parts.dispatcher);
-  let first = true;
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, ticket.request, recovered.accepted, ticket.request.bound_values, async (request, abort, intake) => {
-    if (first && request.method === shared.http.methods.get && request.url === recovered.url) {
-      first = false;
-      return recovered.observed;
-    }
-    return read(request, abort, intake);
-  }, { once: true, ...(signal ? { signal } : {}) });
+  observation.verified_poll = { url: recovered.url, response: recovered.observed };
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, ticket.request, recovered.accepted, ticket.request.bound_values, withVerifiedPoll(read, observation), { once: true, ...(signal ? { signal } : {}) });
   return { ...await report(parts, ticket, recovered.accepted.status, result, context, observation, false, signal), earlier_write_verified: true };
 }
 

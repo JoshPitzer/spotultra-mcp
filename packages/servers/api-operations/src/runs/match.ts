@@ -1,6 +1,8 @@
-import { absentValue, orderedReading, fieldOperand, absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type OwnSource, type SetCondition } from "../planning/execution-contract.js";
-import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { absentValue, orderedReading, fieldOperand, absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type OwnSource, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
+import { KEYS, allMet, canonicalJson, collectionPath, isPathIdentityPart, compareModes, isArrayMember, readPath, recordMemberPath, sameNameKey, shared, shortMember, valuesAt, type IdentityPart, type IdentitySource, type PathIdentityPart, type UrlIdentityPart, type JsonObject, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
+
+const { sections } = runsConfig.members;
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
   const path = collectionPath(records);
@@ -111,6 +113,10 @@ interface RecordNaming {
   readonly unnamed: boolean;
 }
 
+function fallbackMember(source: Named): string {
+  return source.label ?? source[KEYS.identity];
+}
+
 export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[]): RecordNaming {
   const nameMember = source[KEYS.name];
   const members = [...(nameMember === null ? [] : [nameMember]), ...(source[KEYS.match_on] ?? []), ...selectedBy];
@@ -119,10 +125,17 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
     const value = memberValue(record, source[KEYS.records], member);
     if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
   }
-  const fallback = source.label ?? source[KEYS.identity];
+  const fallback = fallbackMember(source);
   const value = memberValue(record, source[KEYS.records], fallback);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
   return { name, member: fallback, unnamed: nameMember !== null };
+}
+
+export function namedBy(source: Named, { name, member, unnamed }: RecordNaming, label: string): JsonObject {
+  if (label !== name) return {};
+  const named = { [sections.named_by]: shortMember(source[KEYS.records], member) };
+  if (unnamed) return { [sections.no_name]: true, ...named };
+  return source[KEYS.name] === null && member !== fallbackMember(source) ? named : {};
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {
@@ -183,18 +196,13 @@ export function kinComplete(read: { readonly in_kind?: readonly { readonly failu
   return (read.in_kind ?? []).every((report) => report.failures.length === 0 && !report.incomplete && report.skipped === 0 && report.unavailable === undefined);
 }
 
-interface LookupSpec {
-  readonly match?: Readonly<Record<string, JsonValue>>;
-  readonly id?: string;
-}
-
 export interface Narrowing {
   readonly compare?: string;
   readonly values: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
 
-export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
+export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: Pick<SelectSpec, "match" | "id">, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   const found = matchingRecords(records, source, spec, narrow, constraints, meanings, fit);
   const id = spec.id;
   if (id === undefined || found.length <= 1) return found;
@@ -216,7 +224,7 @@ function matchedValue(value: unknown, given: JsonValue, allowed: Narrowing | und
   return equalValue(value, given);
 }
 
-function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
+function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: Pick<SelectSpec, "match" | "id">, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   const part = source[KEYS.identity_part];
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;

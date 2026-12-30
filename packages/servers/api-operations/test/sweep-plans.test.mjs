@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { expandedChunks } from "./support/catalog.mjs";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { inputEntries, narrowValues, optionalEntries, planOf, questionsOf, rowsOf } from "./support/plan-groups.mjs";
 import { liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
@@ -9,7 +10,6 @@ import { requestsConfig } from "@spotultra/server-core";
 const credentialsConfig = requestsConfig.credentials;
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
-const maxExpand = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/limits.json", import.meta.url), "utf8")).max_expand;
 const isChild = (row) => row.compare === "child_list";
 const branchForms = (reply, form) => rowsOf(form?.branch?.columns?.includes("forms") ? form.branch : undefined).flatMap((row) => Object.values(row.forms ?? {}).map((key) => reply.forms[key]));
 const setsIn = (reply, question) => [question.form, ...branchForms(reply, question.form)].map((form) => form?.set).filter((key) => typeof key === "string");
@@ -22,9 +22,7 @@ function conditionRows(reply, list) {
 async function fullList(request, reply, key) {
   const members = rowsOf(reply.lists[key].child_lists, "member").map((row) => row.member);
   const expanded = new Map();
-  for (let start = 0; start < members.length; start += maxExpand) {
-    const chunk = members.slice(start, start + maxExpand);
-    const view = await operationHandlers.operation_plan(api, { ...request, expand: chunk.map((child) => ({ list: key, child })) });
+  for await (const { chunk, view } of expandedChunks(api, request, key, members)) {
     for (const row of conditionRows(view, view.lists[key])) if (chunk.includes(row.member)) expanded.set(row.member, row);
   }
   return { conditions: conditionRows(reply, reply.lists[key]).map((row) => expanded.get(row.member) ?? row) };

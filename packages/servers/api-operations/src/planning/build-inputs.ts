@@ -15,8 +15,9 @@ import { ownSource } from "./identity-inputs.js";
 import { inputLabel, isExternalGap } from "./input-forms.js";
 import { placeLabel } from "./own-lists.js";
 import { choiceMembers } from "./question-shape.js";
+import { choiceRefAt } from "./references.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, type IdentitySource, type JsonObject, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, choiceStatuses, groupRules, questionKinds, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { branchConflict, formInvalid, selectedSet } from "./request.js";
@@ -28,7 +29,7 @@ import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, baseInput, isComposed, isWithin } from "./input-facts.js";
+import { containerOf, baseInput, isComposed, isWithin, rowOf } from "./input-facts.js";
 import { PlanInputRelations } from "./build-input-relations.js";
 import type { Known } from "./build-types.js";
 
@@ -69,16 +70,16 @@ export class PlanInputPlanner {
   get offers(): ReadonlyMap<string, readonly ReturnedField[]> { return this._offers; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "form" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "reopen" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierGoals" | "earlierProducer" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "memberGroupQuestion" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "close" | "credentials" | "dormant" | "elementLists" | "elements" | "given" | "lookupKind" | "markUsed" | "opens" | "peek" | "read" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "attempt" | "block" | "questions" | "removeAt" | "replaceAt" | "wrong">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "form" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "reopen" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "deferredSource" | "earlierGoals" | "earlierProducer" | "earlierSteps" | "feedsContent" | "holder" | "holds" | "recordGoalContext" | "addOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "holdsList" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf" | "listsOf">, private readonly forms: Pick<PlanForms, "answeredConditions" | "clarify" | "fixedQuestion" | "listConditions" | "memberGroupQuestion" | "offeredValues" | "requiredGroupQuestion" | "withMemberForms">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "close" | "credentials" | "dormant" | "elementLists" | "elements" | "given" | "lookupKind" | "markUsed" | "opens" | "peek" | "read" | "setAside" | "writtenListOf">, private readonly feedback: Pick<PlanFeedback, "ask" | "attempt" | "block" | "questions" | "removeAt" | "replaceAt" | "wrong">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
-    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, feedback, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
+    this.supply = new SourceSupply({ registry, graph, sets, catalog, answers, compiler, relations: this.relations, proposals: this._proposals, offers: this._offers });
     this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, relations: this.relations, supply: this.supply });
     this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, elements: answers.elements, feedback, unanswerable: this._unanswerable, fixedOptions: this._fixedOptions });
-    this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, feedback, supply: this.supply });
     this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, filled: (key) => this.returnedBindings.files(key), personQuestions: this._personQuestions });
     this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
     this.optionBindings = new OptionBindings({ registry, answers, person: this.personBindings.person.bind(this.personBindings) });
-    this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, offers: this._offers, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.returnedBindings = new ReturnedBindings({ corpus, registry, graph, sets, answers, feedback, supply: this.supply, runtime: this.runtimeBindings });
     this.lookupBindings = new LookupBindings({ registry, answers, catalog, graph, feedback, sets, relations: this.relations, supply: this.supply, sources: new LookupSources({ corpus, answers, catalog }), person: this.personBindings.person.bind(this.personBindings) });
     this.fromInputsBindings = new FromInputsBindings({ registry, answers, unanswerable: this._unanswerable });
     this.defaultBindings = new DefaultBindings({ corpus, registry, graph, answers, sets });
@@ -86,6 +87,8 @@ export class PlanInputPlanner {
   }
 
   withdraw(refs: readonly string[]): void { for (const key of refs) this._unanswerable.add(key); }
+
+  listedBefore(key: string): readonly ReturnedField[] { return this.supply.listedBefore(key); }
 
   closed(input: PlanInput): boolean {
     return this._unanswerable.has(input.ref) || input.state === states.not_chosen && !this.answers.opens(input.ref);
@@ -192,7 +195,10 @@ export class PlanInputPlanner {
 
   private async memberForms(context: StepContext, member: ValueMember, known: Known, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
     if (member[KEYS.kind] === valueKinds.identity) return this.identityBindings.answerForms(context, member, earlier);
-    return this.looksUp(member) ? this.lookupBindings.answerForms(context, member, true, known) : undefined;
+    if (member[KEYS.kind] === valueKinds.fixed_values) return this.fixedBindings.answerForms(context, member);
+    if (!this.asksPerson(member)) return undefined;
+    const lookup = member[KEYS.lookup];
+    return lookup === undefined ? this.personBindings.answerForms(context, member) : this.lookupBindings.answerForms(context, member, true, lookup, known);
   }
 
   private withBranchForms(context: StepContext, forms: ReadonlyMap<string, MemberForms>): void {
@@ -263,7 +269,6 @@ export class PlanInputPlanner {
   }
 
   private async requiredGroups(context: StepContext, known: Known): Promise<void> {
-    const marker = sourcesConfig.addresses.array_marker;
     const given = (member: string): boolean => {
       const input = this.registry.byRef.get(ref(context.key, member));
       return input !== undefined && this.given(input);
@@ -272,8 +277,7 @@ export class PlanInputPlanner {
     for (const group of context.form.required_groups) {
       const under = members.filter((member) => isWithin(member[KEYS.member], group.address) && !this._unanswerable.has(ref(context.key, member[KEYS.member])));
       if (this.registry.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isWithin(input.member, group.address)))) continue;
-      const at = group.address.lastIndexOf(marker);
-      const parent = !group.always ? containerOf(group.address) : at < 0 ? undefined : group.address.slice(0, at + marker.length);
+      const parent = group.always ? rowOf(group.address) : containerOf(group.address);
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member[KEYS.member].startsWith(parent) && given(member[KEYS.member]));
       if (!needed) continue;
       const key = ref(context.key, refs.required_marker + group.address);
@@ -300,7 +304,7 @@ export class PlanInputPlanner {
       const known = (member: ValueMember): boolean => Object.hasOwn(this.answers.given, ref(context.key, member[KEYS.member])) || context.bound.has(member[KEYS.member]) || presets.has(member[KEYS.member]);
       const excluded = context.form.member_groups.filter((group) => group.addresses.some((address) => isUnder(entry[KEYS.input], address))).flatMap((group) => group.addresses).filter((address) => !isUnder(entry[KEYS.input], address));
       const stated = under.some(known) || context.loaded.document[KEYS.members].some((member) => excluded.some((address) => isWithin(member[KEYS.member], address)) && known(member));
-      const within = (context.loaded.document[KEYS.choices] ?? []).filter((choice) => isUnder(choice[KEYS.at], entry[KEYS.input]) || isUnder(entry[KEYS.input], choice[KEYS.at])).map((choice) => ref(context.key, refs.choice_marker + choice[KEYS.at]));
+      const within = (context.loaded.document[KEYS.choices] ?? []).filter((choice) => isUnder(choice[KEYS.at], entry[KEYS.input]) || isUnder(entry[KEYS.input], choice[KEYS.at])).map((choice) => choiceRefAt(context.key, choice[KEYS.at]));
       if (stated || within.some((choiceRef) => Object.hasOwn(this.answers.given, choiceRef))) continue;
       for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (within.includes(this.feedback.questions[index]!.ref)) this.feedback.removeAt(index);
       for (const member of under) carried.add(member[KEYS.member]);
@@ -311,6 +315,7 @@ export class PlanInputPlanner {
         this.feedback.block(key, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
         continue;
       }
+      this.answers.close(context.key, entry[KEYS.input]);
       const step = producers[0]!;
       const handOver = entry[KEYS.handed_over_by].find((candidate) => candidate[KEYS.operation] === this.graph.steps.get(step)!.operation)!;
       const returns = handOver[KEYS.returns];
@@ -324,7 +329,7 @@ export class PlanInputPlanner {
     return slotKeyOf(member[KEYS.member], context.form.slot_keys) !== undefined || slotKeysWithin(member[KEYS.member], context.form.slot_keys).length > 0;
   }
 
-  private looksUp(member: ValueMember): boolean {
+  private asksPerson(member: ValueMember): boolean {
     return member[KEYS.kind] === valueKinds.person || member[KEYS.kind] === valueKinds.gap && isExternalGap(member);
   }
 

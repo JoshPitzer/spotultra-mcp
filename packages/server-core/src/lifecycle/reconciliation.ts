@@ -7,10 +7,10 @@ import { failureCode, LifecycleError } from "./errors.js";
 import { header } from "./headers.js";
 import { sameJson } from "../shared/json.js";
 import { lifecycleKinds, outcomes } from "./support.js";
-import { composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
+import { composeBound, composeLocation, followsItself, linkedValues, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
-const { errors, stopReasons } = lifecycleConfig;
+const { errors, stopReasons, timing } = lifecycleConfig;
 const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
@@ -20,6 +20,7 @@ interface SelectedRead {
   readonly operation: LinkedOperation;
   readonly request: LifecycleRequest;
   readonly values?: Readonly<Record<string, unknown>>;
+  readonly located?: Readonly<Record<string, unknown>>;
 }
 
 function completion(definition: ReadDefinition): ReconciliationCompletion | undefined {
@@ -38,19 +39,18 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
       const resume = input.resume;
       if (resume.plane !== definition.plane || resume.id !== definition.spotultraId) continue;
       if (resume.contract_digest !== undefined && resume.contract_digest !== operation.digest || !sameJson(resume.completion, completion(definition))) throw new LifecycleError(errors.resume_binding_changed);
-      selected.push({ definition, operation, request: resume.request, ...(resume.values === undefined ? {} : { values: resume.values }) });
+      selected.push({ definition, operation, request: resume.request, ...(resume.values === undefined ? {} : { values: resume.values }), ...(resume.located === undefined ? {} : { located: resume.located }) });
       continue;
     }
     if (definition.target !== undefined) {
       const location = header(input.response, definition.target.header);
       const scoped = definition.target.origin === contracted;
-      const request = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
-      if (request === null && scoped) throw new LifecycleError(errors.accepted_handle_missing);
-      if (request !== null) selected.push({ definition, operation, request });
+      const found = location === undefined ? scoped ? await composeBound(operation, input.values, definition.bindings, input.compose, input.response).catch(() => null) : null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
+      if (found === null && scoped) throw new LifecycleError(errors.accepted_handle_missing);
+      if (found !== null) selected.push({ definition, operation, ...found });
       continue;
     }
-    const values = linkedValues(input.values, definition.bindings, input.response);
-    const request = await input.compose(operation, values);
+    const { request, located: values } = await composeBound(operation, input.values, definition.bindings, input.compose, input.response);
     selected.push({ definition, operation, request, values });
   }
   if (selected.length > 1) throw new LifecycleError(errors.ambiguous_reconciliation_target);
@@ -70,16 +70,22 @@ async function nextRead(input: ReconciliationInput, selected: SelectedRead): Pro
 }
 
 export async function reconcileAccepted(input: ReconciliationInput): Promise<LifecycleResult> {
-  let response = input.response;
-  let requests = 0;
-  let polls = 0;
+  const response = input.response;
   let selected: SelectedRead | null;
   try { selected = await selectRead(input); }
   catch (error) {
-    if (error instanceof LifecycleError && error.code === errors.accepted_handle_missing) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.accepted_handle_missing, follow_up_requests: requests, retry_safe: false, response_contract_status: input.variant.status };
-    return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
+    if (error instanceof LifecycleError && error.code === errors.accepted_handle_missing) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.accepted_handle_missing, follow_up_requests: 0, retry_safe: false, response_contract_status: input.variant.status };
+    return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: 0, retry_safe: false };
   }
-  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.location_invalid, follow_up_requests: requests, retry_safe: false };
+  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.location_invalid, follow_up_requests: 0, retry_safe: false };
+  const result = await followSelected(input, selected);
+  return selected.located === undefined ? result : { ...result, located: selected.located };
+}
+
+async function followSelected(input: ReconciliationInput, selected: SelectedRead): Promise<LifecycleResult> {
+  let response = input.response;
+  let requests = 0;
+  let polls = 0;
   const definition = selected.definition;
   const expected = completion(definition);
   if (expected === undefined) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.location_untrackable, follow_up_requests: requests, retry_safe: false, response_contract_status: input.variant.status };
@@ -92,13 +98,14 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     if (!given.present || given.value === "" || given.value === null) return untrackable(stopReasons.accepted_handle_missing);
     identity = given.value;
   }
-  const settle = async (succeeded: boolean): Promise<LifecycleResult> => {
+  const settle = async (succeeded: boolean | null): Promise<LifecycleResult> => {
     const next = succeeded ? await nextRead(input, selected) : undefined;
     const settled = { response, contract: selected.operation.contract, operation_complete: true, follow_up_requests: requests, retry_safe: false as const, polls_fetched: polls, retry_after_ms: 0 };
+    if (succeeded === null) return { ...settled, complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.ended_undecided };
     if (next !== undefined) return { ...settled, complete: false, result_complete: false, outcome: next === null ? outcomes.succeeded_result_unavailable : outcomes.succeeded_result_pending, stop_reason: next === null ? stopReasons.result_contract_unavailable : stopReasons.succeeded, ...(next === null ? {} : { next_read: next }) };
     return { ...settled, complete: true, result_complete: true, outcome: succeeded ? outcomes.completed : outcomes.failed, stop_reason: succeeded ? stopReasons.succeeded : stopReasons.operation_failed };
   };
-  const decided = (value: unknown): boolean | undefined => expected.succeededValues.some((entry) => entry === value) ? true : expected.failedValues.some((entry) => entry === value) ? false : undefined;
+  const decided = (value: unknown): boolean | null | undefined => expected.succeededValues.some((entry) => entry === value) ? true : expected.failedValues.some((entry) => entry === value) ? false : expected.endedValues.some((entry) => entry === value) ? null : undefined;
   const initial = "initial" in definition && input.resume === undefined && definition.initial !== undefined ? returned(input.response, definition.initial) : { present: false };
   const already = initial.present ? decided(initial.value) : undefined;
   if (already !== undefined) {
@@ -106,7 +113,9 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     return { ...settled, response_contract_status: input.variant.status };
   }
   const retryHeader = definition.target?.retryAfterHeader ?? input.retry_after_header;
-  let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? input.limits.default_delay_ms : delay(input.response, input.limits, retryHeader));
+  const stated = "pollDelaySeconds" in definition ? definition.pollDelaySeconds : undefined;
+  const limits = stated === undefined ? input.limits : { ...input.limits, default_delay_ms: stated * timing.milliseconds_per_second };
+  let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? limits.default_delay_ms : delay(input.response, limits, retryHeader));
   const tracking = (): ReconciliationTracking => ({
     plane: definition.plane,
     id: definition.spotultraId,
@@ -115,6 +124,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     completion: expected,
     retry_after_ms: delayMs,
     ...(selected.values === undefined ? {} : { values: selected.values }),
+    ...(selected.located === undefined ? {} : { located: selected.located }),
     ...(identity === undefined || match === undefined ? {} : { identity, identity_at: match.to }),
     reference: selected.operation.reference,
   });
@@ -150,7 +160,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     const variant = selected.operation.contract.responseVariants.find((candidate) => candidate.status === response.status);
     if (variant === undefined) return pending(stopReasons.poll_refused, { failed_poll: { response } });
     if (followsItself(selected.operation.contract, variant.lifecycle)) {
-      delayMs = delay(response, input.limits, retryHeader);
+      delayMs = delay(response, limits, retryHeader);
       if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;
@@ -163,7 +173,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     const state = returned(response, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);
     if (expected.pendingValues.some((value) => value === state.value)) {
-      delayMs = definition.target === undefined || definition.target.retryAfterHeader !== undefined ? delay(response, input.limits, retryHeader) : input.limits.default_delay_ms;
+      delayMs = definition.target === undefined || definition.target.retryAfterHeader !== undefined ? delay(response, limits, retryHeader) : limits.default_delay_ms;
       if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;

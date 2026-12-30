@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, readdir, rm, rmdir, writeFile } from "node:fs/p
 import { dirname, join, sep } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
 import { dataConfig } from "./config.js";
-import { alive } from "./process.js";
+import { alive, processId } from "./process.js";
 
 const files = configurationConfig.files;
 const settings = dataConfig.spool;
@@ -75,7 +75,7 @@ export async function sweepSpool(folder: string): Promise<void> {
   const parent = dirname(folder);
   if (!await privateDirectory(parent)) return;
   for (const name of await readdir(parent)) {
-    const pid = Number(name);
-    if (Number.isSafeInteger(pid) && pid > 0 && String(pid) === name && pid !== process.pid && !alive(pid)) await cleanDirectory(join(parent, name));
+    const pid = processId(name);
+    if (pid !== undefined && pid !== process.pid && !alive(pid)) await cleanDirectory(join(parent, name));
   }
 }

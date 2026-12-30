@@ -3,6 +3,12 @@
     "search": "search",
     "operation_search": "operation_search"
   },
+  "members": {
+    "kind": "kind",
+    "servers": "servers",
+    "server_id": "server_id",
+    "tool": "tool"
+  },
   "execution_outcomes": {
     "not_established": "not_established",
     "not_started": "not_started"
@@ -18,5 +24,10 @@
     "type": "type",
     "text": "text"
   },
-  "text_type": "text"
+  "text_type": "text",
+  "table": {
+    "columns": "columns",
+    "keyed": "keyed",
+    "rows": "rows"
+  }
 }

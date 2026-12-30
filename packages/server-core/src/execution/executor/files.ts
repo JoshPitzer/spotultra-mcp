@@ -3,14 +3,15 @@ import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
 import { binaryOverLimit, credentialRefused, isBinaryBody, type BodyFile } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
-import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
+import { ADDRESS_ROOT, BODY_PREFIX, BODY_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex, randomHex } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
 import { isObject } from "../../shared/json.js";
 import { executorConfig } from "./config.js";
 import { held, type FileReview, type HeldFile } from "./file-review.js";
-import { OperationExecutorError } from "../errors.js";
+import { jsonValue } from "./json-file.js";
+import { fileChanged, OperationExecutorError } from "../errors.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ExecutorParts } from "./parts.js";
 
@@ -50,9 +51,17 @@ interface Place {
   readonly top: boolean;
 }
 
+function takesJson(operation: ResolvedOperation, place: Place): boolean {
+  const body = operation.contract.body;
+  if (!body) return false;
+  const members = body.members ?? [{ ...body.root, name: ADDRESS_ROOT, required: body.required }];
+  const descriptor = requestDescriptorAt(members, place.address.slice(BODY_PREFIX.length));
+  return descriptor !== null && files.json_types.includes(descriptor.type);
+}
+
 function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
   const member = place.top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === place.slot) : undefined;
-  if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
+  if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return shared.text.base64 as BufferEncoding;
   const stated = parts.input.encodings?.(operation.entry.id);
   if (stated === undefined) refuse(place.slot, files.messages.encoding_unknown);
   return matchingEncoding(stated, place.address, place.siblings, place.top)?.as as BufferEncoding | undefined;
@@ -62,7 +71,7 @@ function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferE
   const body = operation.contract.body;
   if (place.slot === BODY_ROOT && isBinaryBody(body)) return files.written.bytes;
   if (place.slot === BODY_ROOT && body?.wireFormat === shared.text.wire_format) return files.written.plain_text;
-  if (encoding === files.base64.encoding) return files.written.base64;
+  if (encoding === shared.text.base64) return files.written.base64;
   return body?.wireFormat === shared.xml.wire_format ? files.written.xml_text : files.written.json_text;
 }
 
@@ -113,12 +122,13 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     const { path, fill } = named;
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
-      if (path === expected?.path) throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+      if (path === expected?.path) fileChanged();
       return error instanceof ApiOperationsError ? refuse(place.slot, error.message, error.details) : refuse(place.slot, files.messages.form);
     });
     if (expected !== undefined && path === expected.path && (file.location !== expected.location || file.path !== expected.path || file.bytes !== expected.bytes)) {
-      throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+      fileChanged();
     }
+    if (takesJson(operation, place)) return jsonValue(parts.input.files, place.slot, file, fill);
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
     const limit = largest(operation, place);
     if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
@@ -130,21 +140,24 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   }
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
-    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review, literals));
+    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + ARRAY_SUFFIX, siblings: {}, top: false }, found, review, literals));
     return entries;
   }
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review, literals);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + MEMBER_SEPARATOR + name, siblings: value, top: false }, found, review, literals);
   return output;
+}
+
+function holds(value: unknown, matches: (entry: unknown) => boolean): boolean {
+  if (matches(value)) return true;
+  if (Array.isArray(value)) return value.some((entry) => holds(entry, matches));
+  return isObject(value) && Object.values(value).some((entry) => holds(entry, matches));
 }
 
 export function holdsSpooled(parts: ExecutorParts, value: unknown): boolean {
   const spool = parts.input.spool;
-  if (spool === undefined) return false;
-  if (spool.spooled(value)) return true;
-  if (Array.isArray(value)) return value.some((entry) => holdsSpooled(parts, entry));
-  return isObject(value) && Object.values(value).some((entry) => holdsSpooled(parts, entry));
+  return spool !== undefined && holds(value, (entry) => spool.spooled(entry));
 }
 
 export async function releaseSpooled(parts: ExecutorParts, held: HeldFiles): Promise<void> {
@@ -192,9 +205,8 @@ export async function fileValues(parts: ExecutorParts, operation: ResolvedOperat
   for (const [slot, value] of Object.entries(given)) {
     if (!slot.startsWith(BODY_PREFIX)) refuse(slot, files.messages.not_body);
     if (Object.hasOwn(supplied, slot)) refuse(slot, files.messages.slot_twice);
-    const before = found.held.size;
+    if (!holds(value, (entry) => reference(entry) !== undefined)) refuse(slot, files.messages.form);
     found.values[slot] = await filled(parts, operation, value, { slot, address: slot, siblings: { ...supplied, ...given }, top: true }, found, review);
-    if (found.held.size === before) refuse(slot, files.messages.form);
   }
   return found;
 }

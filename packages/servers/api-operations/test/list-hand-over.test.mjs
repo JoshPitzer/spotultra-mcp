@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner } from "./support/runtime.mjs";
-import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
-import { confirmedRun, settledRunner } from "./support/runs.mjs";
+import { closingRunner } from "./support/run-scenarios.mjs";
+import { confirmedRun } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const corpus = planningCorpus();
@@ -39,8 +38,7 @@ test("a run sends every id the producer returned as the list input of the later 
     "fabric/96": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const goal = { operations: ["fabric/95", "fabric/96"] };
   await plan(goal.operations, applyAnswers);
   const result = await confirmedRun(runner, { goal, answers: applyAnswers}, context, signal);

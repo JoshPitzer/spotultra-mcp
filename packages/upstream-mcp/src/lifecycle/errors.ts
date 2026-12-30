@@ -3,7 +3,7 @@ import { contractsConfig, GatewayError, type JsonObject, type JsonValue } from "
 import { lifecycleConfig } from "./config.js";
 
 const shared = contractsConfig.errors.codes;
-const { codes, messages, timeout_error_names: timeoutErrorNames, detail_message_max_chars: detailMessageMaxChars } = lifecycleConfig.errors;
+const { codes, members, messages, timeout_error_names: timeoutErrorNames, detail_message_max_chars: detailMessageMaxChars } = lifecycleConfig.errors;
 
 function jsonCopy(value: unknown): JsonValue | undefined {
   try {
@@ -17,7 +17,7 @@ function jsonCopy(value: unknown): JsonValue | undefined {
 function identity(error: unknown): JsonObject | undefined {
   if (!(error instanceof Error)) return undefined;
   const message = error.message.slice(0, detailMessageMaxChars);
-  return error instanceof SdkError ? { sdk_code: error.code, sdk_message: message } : { error_name: error.name, error_message: message };
+  return error instanceof SdkError ? { [members.sdk_code]: error.code, [members.sdk_message]: message } : { error_name: error.name, error_message: message };
 }
 
 export function upstreamError(error: unknown, operation: string): GatewayError {
@@ -30,11 +30,11 @@ export function upstreamError(error: unknown, operation: string): GatewayError {
   }
   if (error instanceof SdkHttpError) {
     const text = error.data.text;
-    return new GatewayError(codes.http_error, messages.http_error, { http_status: error.data.status, ...(typeof text === "string" && text.length > 0 ? { response_text: text } : {}) });
+    return new GatewayError(codes.http_error, messages.http_error, { [members.http_status]: error.data.status, ...(typeof text === "string" && text.length > 0 ? { response_text: text } : {}) });
   }
   if (error instanceof ProtocolError) {
     const data = jsonCopy(error.data);
-    return new GatewayError(codes.protocol_error, messages.protocol_error, { protocol_code: error.code, protocol_message: error.message, ...(data === undefined ? {} : { protocol_data: data }) });
+    return new GatewayError(codes.protocol_error, messages.protocol_error, { [members.protocol_code]: error.code, [members.protocol_message]: error.message, ...(data === undefined ? {} : { protocol_data: data }) });
   }
   if (error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed) {
     return new GatewayError(codes.connection_closed, messages.connection_closed);

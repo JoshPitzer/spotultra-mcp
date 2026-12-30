@@ -1,22 +1,20 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { corpusRoot, requireCorpus } from "../../../test/support/corpus.mjs";
 import { corpusExecutor } from "./support/corpus-executor.mjs";
 import { loadOperationCorpus } from "../dist/src/index.js";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
-const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const workspace = "00000000-0000-4000-8000-000000000010";
 const item = "00000000-0000-4000-8000-000000000020";
 const id = "onelake/43";
 
 test("a ranged OneLake read uses its declared 206 variant and saves the download under its logical file name", async (t) => {
-  if (!existsSync(join(corpusRoot, "index.json"))) throw new Error(settings.missing.replace("{path}", corpusRoot).replace("{variable}", settings.corpus_environment_variable));
+  requireCorpus();
   const contract = JSON.parse(readFileSync(join(corpusRoot, id, "operation-contract", "operation-contract.json"), "utf8"));
   const logical = contract.response.variants.find((variant) => variant.status === 206).private_artifact_output.logical_filename;
   const downloads = await mkdtemp(join(tmpdir(), "ranged-read-"));

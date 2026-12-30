@@ -13,8 +13,8 @@ import { validateArguments } from "./argument-validation.js";
 import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds } = contractsConfig.replies;
-const { json_kind: jsonKind, listed_tools_field: listedToolsField, codes, messages } = routingConfig.gateway;
+const { kinds, members } = contractsConfig.replies;
+const { json_kind: jsonKind, listed_tools_field: listedToolsField, matches_field: matchesField, codes, messages } = routingConfig.gateway;
 const { kinds: requestKinds, operations_filters: operationsFilters } = routingConfig.requests;
 
 interface GatewayInput {
@@ -30,8 +30,8 @@ function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
   const exact = tools.find((entry) => entry.name === name);
   if (exact) return exact;
   const matches = tools.filter((entry) => entry.name.toLowerCase() === name.toLowerCase());
-  if (matches.length > 1) throw new GatewayError(codes.tool_ambiguous, messages.tool_ambiguous, { tool: name, matches: matches.map((entry) => entry.name) });
-  if (matches.length === 0) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name, [listedToolsField]: tools.map((entry) => entry.name) });
+  if (matches.length > 1) throw new GatewayError(codes.tool_ambiguous, messages.tool_ambiguous, { [members.tool]: name, [matchesField]: matches.map((entry) => entry.name) });
+  if (matches.length === 0) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { [members.tool]: name, [listedToolsField]: tools.map((entry) => entry.name) });
   return matches[0]!;
 }
 
@@ -57,7 +57,7 @@ export function createGateway(input: GatewayInput): Gateway {
     const entries = await input.directory?.();
     assertActive(signal);
     if (entries === undefined) throw new GatewayError(codes.directory_unavailable, messages.directory_unavailable);
-    return { kind: kinds.search, servers: [...entries] };
+    return { [members.kind]: kinds.search, [members.servers]: [...entries] };
   }
 
   async function operations(request: GatewayRequest, signal: AbortSignal | undefined): Promise<JsonObject> {
@@ -69,7 +69,7 @@ export function createGateway(input: GatewayInput): Gateway {
     const fields = request as unknown as Readonly<Record<string, unknown>>;
     const filters = Object.fromEntries(operationsFilters.flatMap((field) => typeof fields[field] === "string" ? [[field, fields[field] as string]] : []));
     const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration: definition.search_tool!, filters, ...(request.dimensions === undefined ? {} : { dimensions: request.dimensions }), ...(request.offset === undefined ? {} : { offset: request.offset }), ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
-    return { kind: kinds.operation_search, server_id: definition.id, ...part };
+    return { [members.kind]: kinds.operation_search, [members.server_id]: definition.id, ...part };
   }
 
   function finisher(signal: AbortSignal | undefined): <T extends JsonObject>(reply: T) => T {

@@ -4,18 +4,18 @@
       "key": "query",
       "name": "query",
       "exposed": true,
-      "description": "Query SQL, KQL or DAX on a Fabric resource. SQL reads and writes a warehouse, DAX reads, and KQL reads and management commands. Example: {\"language\":\"sql\",\"workspace\":\"<workspace id>\",\"resource\":\"<item id>\",\"query\":\"SELECT TOP 10 * FROM dbo.Sales\"}. In SQL, join checks with `UNION ALL` only when their columns have matching types; send the others as separate queries in the same turn. To read more rows of an earlier query result without running the query again {\"result\":\"<result>\",\"offset\":100}. Find <workspace id> and <item id> with spotultra_call: {\"server_id\":\"microsoft/fabric-core\",\"tool\":\"search_catalog\",\"arguments\":{\"search\":\"<item name>\",\"filter\":\"Type eq 'Warehouse'\"}}. hierarchy.workspace.id is <workspace id> and id is <item id>",
+      "description": "Query T-SQL, KQL or DAX on a Fabric resource. SQL: T-SQL query against the SQL Endpoint of a Microsoft Fabric item, reads and writes a warehouse, reads a lakehouse. DAX reads, and KQL reads and management commands. Example: {\"language\":\"sql\",\"workspace\":\"<workspace id>\",\"resource\":\"<item id>\",\"query\":\"SELECT TOP 10 * FROM dbo.Sales\"}. In SQL, always bracket column aliases; join checks with `UNION ALL` only when their columns have matching types; send the others as separate calls in the same turn. To read more rows of an earlier query result without running the query again {\"result\":\"<result>\",\"offset\":100}. Find <workspace id> and <item id> with spotultra_call: {\"server_id\":\"microsoft/fabric-core\",\"tool\":\"search_catalog\",\"arguments\":{\"search\":\"<item name>\",\"filter\":\"Type eq 'Warehouse'\"}}. hierarchy.workspace.id is <workspace id> and id is <item id>; a number as hierarchy is a key of keyed.hierarchy",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "language": { "type": "string", "enum": ["sql", "kql", "dax"], "description": "sql: warehouse, lakehouse or SQL endpoint. kql: KQL database. dax: semantic model." },
+          "language": { "type": "string", "description": "sql: uses T-SQL to query warehouse, lakehouse or SQL endpoint. kql: KQL database. dax: semantic model." },
           "workspace": { "type": "string", "format": "uuid", "description": "The item's workspace ID." },
           "resource": { "type": "string", "format": "uuid", "description": "The item's ID; for kql the KQL database, not its Eventhouse." },
           "query": { "type": "string", "minLength": 1, "description": "The statement, in that language." },
           "retry_confirmation": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "From a reply with retry_question, after the person agrees to send the same statement again." },
           "result": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "The result of an earlier reply, instead of a query." },
-          "table": { "type": "integer", "minimum": 1, "description": "Which table, when the reply lists tables. Default 1." },
+          "table": { "type": "integer", "minimum": 1, "description": "Only for DAX and KQL: which table, when the reply lists tables. Default 1." },
           "select": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" }, "description": "Column names to return." },
           "where": {
             "type": "array",

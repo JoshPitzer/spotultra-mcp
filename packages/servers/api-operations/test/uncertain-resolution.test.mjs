@@ -3,17 +3,14 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
 async function tools(t, fetch, extra = {}) {
   const api = await corpusRuntime(t, fetch, extra);
   const client = await connectApiOperations(t, api, { name: "uncertain-write-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const reply = await client.callTool({ name, arguments: args });
-    return decodeToolReply(reply);
-  };
+  const call = toolCaller(client);
   async function send(id, input, options = {}) {
     await call("operation_form", { id });
     return call("operation_call", { id, input, ...options });
@@ -75,6 +72,24 @@ test("a Fabric acceptance with a tracking location follows the original job even
   assert.deepEqual(calls, ["POST", "GET"]);
 });
 
+test("an accepted refresh is followed by the ID in its header, with or without a Location, even if its reply body is lost", async (t) => {
+  const args = { "path:groupId": guid(1), "path:datasetId": guid(2) };
+  for (const located of [false, true]) {
+    const calls = [];
+    const api = await tools(t, (url, init) => {
+      calls.push(init.method);
+      if (init.method === "POST") return new Response(new ReadableStream({ start(controller) { controller.error(new Error("lost")); } }), {
+        status: 202, headers: { requestid: guid(4), ...(located ? { location: String(url) + "/" + guid(4) } : {}) },
+      });
+      assert.ok(String(url).endsWith("/refreshes/" + guid(4)));
+      return json({ status: "Completed" });
+    });
+    const result = await api.send("power-bi/184", args);
+    assert.equal(result.outcome, "completed", JSON.stringify(result));
+    assert.deepEqual(calls, ["POST", "GET"]);
+  }
+});
+
 test("a definitive refusal permits a fresh authorized request immediately", async (t) => {
   let writes = 0;
   const api = await tools(t, (url) => ++writes === 1 ? json({ errorCode: "InvalidRequest", message: "Job not accepted" }, 400)
@@ -92,7 +107,7 @@ for (const initiallyVisible of [true, false]) {
     let visible = initiallyVisible, writes = 0, reads = 0;
     const refresh = "power-bi/184", args = { "path:groupId": guid(1), "path:datasetId": guid(2) };
     const api = await tools(t, (url, init) => {
-      if (init.method === "POST") { writes++; return json({ error: { code: "Unavailable" } }, 503, { "x-ms-request-id": guid(4) }); }
+      if (init.method === "POST") { writes++; return json({ error: { code: "Unavailable" } }, 503, { requestid: guid(4) }); }
       assert.equal(init.method, "GET");
       assert.equal(new URL(url).pathname, "/v1.0/myorg/groups/" + guid(1) + "/datasets/" + guid(2) + "/refreshes/" + guid(4));
       reads++;
@@ -122,7 +137,7 @@ test("a pending or throttled evidence read returns after one check and never res
     const calls = [];
     const api = await tools(t, (_url, init) => {
       calls.push(init.method);
-      if (init.method === "POST") return json({ error: { code: "Unavailable" } }, 503, { "x-ms-request-id": guid(4) });
+      if (init.method === "POST") return json({ error: { code: "Unavailable" } }, 503, { requestid: guid(4) });
       if (calls.length > 2) return json({ status: "Completed" });
       return json(status === 202 ? { status: "InProgress" } : { error: { code: "Throttled" } }, status, { "retry-after": "1" });
     });
@@ -143,7 +158,7 @@ test("newly visible evidence prevents even a previously authorized repeat", asyn
   let visible = false, writes = 0;
   const args = { "path:groupId": guid(1), "path:datasetId": guid(2) };
   const api = await tools(t, (_url, init) => {
-    if (init.method === "POST") { writes++; return json({}, 503, { "x-ms-request-id": guid(4) }); }
+    if (init.method === "POST") { writes++; return json({}, 503, { requestid: guid(4) }); }
     return visible ? json({ status: "Completed" }) : json({}, 404);
   });
   const first = await api.send("power-bi/184", args);
@@ -160,7 +175,7 @@ test("a personal refresh recovers through its own details read and a cancelled r
   const api = await tools(t, (url, init) => {
     calls.push([init.method, new URL(url).pathname]);
     return init.method === "POST"
-      ? json({}, 503, { "x-ms-request-id": guid(4) })
+      ? json({}, 503, { requestid: guid(4) })
       : json({ status: "Cancelled" });
   });
   const result = await api.send("power-bi/111", { "path:datasetId": guid(2) });
@@ -180,7 +195,7 @@ test("missing or malformed refresh IDs and inconclusive details cannot authorize
     const calls = [];
     const api = await tools(t, (_url, init) => {
       calls.push(init.method);
-      if (init.method === "POST") return json({}, 503, header ? { "x-ms-request-id": header } : {});
+      if (init.method === "POST") return json({}, 503, header ? { requestid: header } : {});
       return json(details);
     });
     const args = { "path:datasetId": guid(2) };

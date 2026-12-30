@@ -1,9 +1,9 @@
 import type { AuthenticationResult } from "@azure/msal-node";
-import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, refusal, type JsonObject } from "@spotultra/gateway-core";
+import { loginComplete } from "./completion.js";
 import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from "./configuration.js";
 import { bounded } from "./deadline.js";
-import { refusal } from "./errors.js";
 import { microsoftFailure } from "./failures.js";
 import { recordGrants } from "./granted.js";
 import { removeGrants } from "./grants.js";
@@ -91,13 +91,12 @@ export function createInteractiveWorkflows(input: AuthenticationInput, session: 
           ready.push({ resource, ready: false, ...failure });
         }
       }
-      const optional = (resource: string): boolean => input.settings.resources[resource]?.optional === true;
       if (selection) {
         await recordGrants(input, identity, selection, resources, granted);
         assertActive();
       }
       return {
-        complete: ready.every((entry) => entry.ready === true || optional(String(entry.resource))),
+        complete: loginComplete(input.settings.resources, ready),
         account_selected: true,
         mode: input.mode,
         account: { username: selection?.username ?? "", tenant_id: identity.tenantId },

@@ -5,7 +5,8 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
-import { writeFixtureOperation, writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
+import { rulesDocument } from "./fixtures/rules.mjs";
+import { writeDescription, writeFixtureOperation, writeCorpusFile as write, writeValueSource } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -15,7 +16,6 @@ import { formOf, inputEntries, planOf, rowsOf } from "./support/plan-groups.mjs"
 import { expandedForm } from "./support/form-replies.mjs";
 import { refusedRef } from "./support/refusals.mjs";
 
-const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
 const limits = settings.limits.requests;
 const tenant = "11111111-2222-4333-8444-555555555555";
@@ -23,11 +23,6 @@ const workspaceA = "aaaaaaaa-0000-4000-8000-000000000001";
 const workspaceB = "bbbbbbbb-0000-4000-8000-000000000002";
 const item = "cccccccc-0000-4000-8000-000000000003";
 const signal = new AbortController().signal;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 
 const part = { type: "object", members: [{ name: "path", type: "string", always_present: true }, { name: "payload", type: "string", always_present: true }, { name: "payloadType", type: "string", always_present: true, enum_ref: 23 }] };
 const producer = {
@@ -69,12 +64,11 @@ async function setup(t, largest = 30000, extend = async () => {}) {
   for (const document of [producer, consumer]) {
     const id = document.spotultra_id;
     await writeFixtureOperation(root, `fabric/${id}`, document);
-    await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: items/item/${document.operation}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
-    await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
+    await writeDescription(root, `fabric/${id}`, document, `items/item/${document.operation}`);
   }
   await extend(root);
   await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  await write(root, sourcesConfig.layout.rules_file, rulesDocument());
   await write(root, "enum/23/enum.json", { id: 23, type: "string", closed: false, values: ["InlineBase64"] });
   await write(root, "enum/272/enum.json", { id: 272, type: "string", closed: true, values: ["InlineBase64"] });
   const state = { account: "tester", sent: [], definition: definition(largest) };
@@ -201,11 +195,8 @@ const valueSources = {
   },
 };
 
-async function withSources(root) {
-  for (const [id, entry] of Object.entries(valueSources)) {
-    await write(root, `fabric/${id}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: "Fabric", spotultra_id: id, rules: "value-source-rules.json", ...entry });
-    await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
-  }
+async function withSources(root, sources = valueSources) {
+  for (const [id, entry] of Object.entries(sources)) await writeValueSource(root, `fabric/${id}`, { plane: "Fabric", spotultra_id: id }, entry);
 }
 
 async function planned(t) {
@@ -257,10 +248,8 @@ async function withRefresh(t) {
   return setup(t, 30000, async (root) => {
     await write(root, "index.json", { ids: { fabric: Object.fromEntries(["365", "344", "900"].map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
     await writeFixtureOperation(root, "fabric/900", refresh);
-    await write(root, "fabric/900/what-it-does.md", "---\ncapability: things/thing/Things_Refresh\npath: /v1/workspaces/{workspaceId}/refreshes\n---\n\n## What it does\n\nThings_Refresh.\n");
-    await write(root, "fabric/900/search-terms.md", "## Search terms\n\n1. Things_Refresh\n");
-    await write(root, "fabric/900/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "900", rules: "value-source-rules.json", members: [member("path_parameters:workspaceId", true, "person"), member("body:notifyOption", false, "person"), member("body:retryCount", false, "option")] });
-    await write(root, "fabric/900/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "900", members: [] });
+    await writeDescription(root, "fabric/900", refresh, "things/thing/Things_Refresh");
+    await writeValueSource(root, "fabric/900", refresh, { members: [member("path_parameters:workspaceId", true, "person"), member("body:notifyOption", false, "person"), member("body:retryCount", false, "option")] });
   });
 }
 
@@ -305,10 +294,7 @@ async function withFormat(t) {
       365: { members: [...valueSources[365].members, member("query_parameters:format", false, "option")] },
       344: { ...valueSources[344], content: [{ input: "body:definition", handed_over_by: [{ operation: "fabric/365", returns: "response:definition", carries: [{ input: "body:definition.format", from_producer: "query_parameters:format" }] }] }] },
     };
-    for (const [id, entry] of Object.entries(sources)) {
-      await write(root, `fabric/${id}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: "Fabric", spotultra_id: id, rules: "value-source-rules.json", ...entry });
-      await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
-    }
+    await withSources(root, sources);
   });
   const stated = (value) => ({ value });
   const request = {
@@ -427,6 +413,45 @@ test("a file outside the default folder is sent by its full path, a parent folde
   assert.match((await refusal({ "body:definition.format": "ipynb" }))[1], /must hold at least one such reference/u);
   assert.match((await refusal({ "body:definition.format": { file: "bytes.bin" } }))[1], /not valid UTF-8 text/u);
   assert.equal(state.sent.length, outsideReferences.length);
+});
+
+async function withSecretAttachment(root) {
+  const members = consumer.body.members.map((member) => member.name === "attachments" ? { ...member, items: { ...member.items, members: [...member.items.members, { name: "secret", type: "string", required: false, sensitivity: { kind: "credential", when: "always" } }] } } : member);
+  await writeFixtureOperation(root, "fabric/344", { ...consumer, body: { ...consumer.body, members } });
+}
+
+test("a value read from a JSON file meets the refusals of the same value written in the call: an unknown member, a value that is not allowed and a secret", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSecretAttachment);
+  const attachment = { content: "words", contentType: "InlineBase64" };
+  const call = (input, from_file) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, ...from_file }, signal);
+  for (const [code, value] of [["unknown_member", { ...attachment, extra: 1 }], ["value_not_permitted", { ...attachment, contentType: "Other" }], ["secret_refused", { ...attachment, secret: "never-echoed" }]]) {
+    await write(data, "attachments.json", JSON.stringify([value]));
+    const written = await call({ "body:attachments": [value] });
+    const filed = await call({}, { from_file: { "body:attachments": { file: "attachments.json" } } });
+    assert.deepEqual(filed.violations.map((violation) => violation.code), [code]);
+    assert.deepEqual([filed.violations, filed.error, filed.guidance], [written.violations, written.error, written.guidance]);
+    assert.equal(JSON.stringify(filed).includes("never-echoed"), false);
+  }
+  assert.equal(state.sent.length, 0);
+});
+
+test("a file for a list is read as JSON with or without a byte-order mark, a reference written inside it is not followed, and one that is not JSON is refused without its content", async (t) => {
+  const { runtime, state, data } = await setup(t);
+  const call = (value) => operationHandlers.operation_call(runtime, { id: "fabric/344", input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: { "body:attachments": value } }, signal);
+  const list = [{ content: "words", contentType: "InlineBase64" }];
+  await write(data, "marked.json", `\ufeff${JSON.stringify(list)}`);
+  await write(data, "element.json", JSON.stringify(list[0]));
+  for (const value of [{ file: "marked.json" }, [{ file: "element.json" }]]) assert.equal((await call(value)).error, undefined);
+  assert.deepEqual(state.sent.map((entry) => entry.body.attachments), [list, list]);
+  await write(data, "nested.json", JSON.stringify([{ content: { file: "element.json" }, contentType: "InlineBase64" }]));
+  assert.deepEqual((await call({ file: "nested.json" })).violations.map((violation) => [violation.path, violation.code]), [["attachments[0].content", "wrong_type"]]);
+  for (const content of ["", "private words", '[{"content":"private words"', Buffer.from([0x22, 0xff, 0x22])]) {
+    await writeFile(join(data, "broken.json"), content);
+    const reply = await call({ file: "broken.json" });
+    assert.deepEqual([reply.error?.code, reply.message ?? reply.error?.message], ["file_reference_invalid", executionConfig.files.messages.not_json]);
+    assert.equal(JSON.stringify(reply).includes("private"), false);
+  }
+  assert.equal(state.sent.length, 2);
 });
 
 test("a plan answer takes a file for a body input the person writes, and the confirmation shows it by path, size and SHA-256", async (t) => {

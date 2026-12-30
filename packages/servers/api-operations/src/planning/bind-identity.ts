@@ -1,16 +1,19 @@
-import { identityAnswer, identityQuestion } from "./identity-inputs.js";
+import { identityAnswer, identityQuestion, ruleAllows } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isGapResource, isIdentitySource, isLoaded, takesList, type IdentitySource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isIdentitySource, isLoaded, shortMember, type IdentitySource, type ValueMember } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Binding, MemberForms, PlanningCorpus, Question } from "./types.js";
+import { formInvalid } from "./request.js";
+import { mapAllowedValue } from "./words.js";
+import type { Binding, MemberForms, PlanningCorpus, Question, SelectSpec } from "./types.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput } from "./input-facts.js";
+import { acceptsList, baseInput, listInRow } from "./input-facts.js";
+import { listedResource } from "./condition-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { SourceSupply } from "./source-supply.js";
 import { memberForms } from "./question-shape.js";
@@ -20,12 +23,12 @@ interface IdentityBindingsContext {
   readonly registry: Pick<PlanInputRegistry, "record">;
   readonly graph: Pick<PlanGraph, "defer" | "unfilter">;
   readonly sets: Pick<PlanSets, "compatible" | "registerIdentity" | "registerListInput" | "sameAsCandidates">;
-  readonly catalog: Pick<PlanCatalog, "listOf">;
+  readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf">;
   readonly forms: Pick<PlanForms, "answeredConditions" | "listConditions">;
   readonly answers: Pick<PlanAnswers, "answer" | "given">;
   readonly feedback: Pick<PlanFeedback, "ask" | "block">;
   readonly relations: Pick<PlanInputRelations, "deferRecordMember" | "deferSameAs">;
-  readonly supply: Pick<SourceSupply, "selectSet" | "suppliable" | "supplied">;
+  readonly supply: Pick<SourceSupply, "offered" | "selectSet" | "suppliable" | "supplied">;
 }
 
 export interface AwaitedIdentity {
@@ -42,10 +45,10 @@ export class IdentityBindings {
     this.ports.sets.registerIdentity(key, source);
     if (member[KEYS.many] !== undefined) this.ports.sets.registerListInput(key);
     const answer = this.ports.answers.answer(key);
-    if (member[KEYS.member].includes(planningConfig.refs.element_list_marker) && context.form.takesArray(member[KEYS.member]) === true && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
+    if (listInRow(context, member) && (required || answer !== undefined)) this.ports.feedback.block(key, planningConfig.texts.blocked_list_in_row);
     if (answer === undefined) {
-      if (await this.ports.supply.supplied(context, member, required, source, takesList(member), member[KEYS.many] !== undefined)) return;
-      const carried = await this.carriedParent(context, member, source);
+      if (await this.ports.supply.supplied(context, member, required, source, acceptsList(context, member), member[KEYS.many] !== undefined)) return;
+      const carried = required && this.ports.supply.offered(key) ? undefined : await this.carriedParent(context, member, source);
       if (carried !== undefined) {
         this.ports.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: carried.anchor, record_member: carried.record_member } }));
         this.ports.graph.unfilter(carried.anchor, carried.input);
@@ -73,8 +76,18 @@ export class IdentityBindings {
       await this.ports.supply.selectSet(context, member, required, source, binding.where, member[KEYS.many] !== undefined);
       return;
     }
+    for (const spec of binding.kind === bindings.each ? binding.elements : [binding]) await this.checkRecordRules(key, member, source, spec);
     this.ports.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding }));
     if (binding.kind === bindings.each || binding.token === undefined) this.ports.graph.defer({ ref: key, consumer: context.key, depth: context.depth, source, role: roles.lookup });
+  }
+
+  private async checkRecordRules(key: string, member: ValueMember, source: IdentitySource, { match }: SelectSpec): Promise<void> {
+    for (const entry of source[KEYS.select_by] ?? []) {
+      const stated = match?.[entry[KEYS.member]];
+      if (stated === undefined) continue;
+      const value = mapAllowedValue(stated, await this.ports.catalog.allowedValues(entry));
+      if (value !== undefined && !ruleAllows(entry[KEYS.member], member[KEYS.records])(value)) formInvalid(key, interleave(planningConfig.errors.reasons.record_type_refused, [shortMember(source[KEYS.records], entry[KEYS.member]), JSON.stringify(value)]));
+    }
   }
 
   async searched(context: StepContext, member: ValueMember, required: boolean, binding: Extract<Binding, { readonly kind: "searched" }>): Promise<void> {
@@ -92,7 +105,7 @@ export class IdentityBindings {
 
   async answerForms(context: StepContext, member: ValueMember, earlier: readonly AwaitedIdentity[]): Promise<MemberForms | undefined> {
     const source = member[KEYS.source] as IdentitySource;
-    if (this.ports.supply.suppliable(context, member, true, source, takesList(member)) || await this.carriedParent(context, member, source) !== undefined) return undefined;
+    if (this.ports.supply.suppliable(context, member, true, source, acceptsList(context, member)) || await this.carriedParent(context, member, source) !== undefined) return undefined;
     return memberForms(await this.question(context, member, source, earlier));
   }
 
@@ -120,11 +133,7 @@ export class IdentityBindings {
       if (!isLoaded(supplier)) continue;
       if (supplier.document[KEYS.members].find((entry) => entry[KEYS.member] === binding[KEYS.input])?.[KEYS.required] !== false) continue;
       const list = supplier.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === carrier[KEYS.records]);
-      const condition = list?.[KEYS.conditions].find((entry) => {
-        const resource = entry[KEYS.resource];
-        return entry[KEYS.compare] === compareModes.identity && entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input]
-          && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records];
-      });
+      const condition = list?.[KEYS.conditions].find((entry) => entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input] && listedResource(entry, source) !== undefined);
       if (condition !== undefined) return { anchor, input: binding[KEYS.input], record_member: condition[KEYS.member] };
     }
     return undefined;

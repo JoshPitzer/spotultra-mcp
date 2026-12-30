@@ -22,8 +22,6 @@ export interface LifecycleLimits {
   readonly max_response_bytes?: number | null;
   readonly min_delay_ms: number;
   readonly default_delay_ms: number;
-  readonly max_continuation_uri_bytes?: number;
-  readonly max_continuation_token_bytes?: number;
   readonly max_tracking_uri_bytes?: number;
   readonly max_etag_bytes?: number;
   readonly max_continuation_query_names: number;
@@ -68,6 +66,7 @@ export interface ResponseIntake {
 }
 
 export type LifecycleDispatch = (request: LifecycleRequest, signal?: AbortSignal, intake?: ResponseIntake) => Promise<LifecycleResponse>;
+export type TrackingDispatch = (request: LifecycleRequest, signal: AbortSignal | undefined, intake: ResponseIntake | undefined, read: TrackingRead) => Promise<LifecycleResponse>;
 type LinkedResolver = (plane: string, id: string) => Promise<LinkedOperation>;
 export type LinkedComposer = (operation: LinkedOperation, values: Readonly<Record<string, unknown>>) => LifecycleRequest | Promise<LifecycleRequest>;
 
@@ -102,6 +101,7 @@ export interface ReconciliationTracking {
   readonly completion: ReconciliationCompletion;
   readonly retry_after_ms: number;
   readonly values?: Readonly<Record<string, unknown>>;
+  readonly located?: Readonly<Record<string, unknown>>;
   readonly identity?: unknown;
   readonly identity_at?: string;
   readonly reference?: string;
@@ -127,6 +127,7 @@ export interface LifecycleResult {
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
   readonly lost_tracking?: ReconciliationTracking;
+  readonly located?: Readonly<Record<string, unknown>>;
   readonly next_read?: NextRead;
   readonly next_request?: NextRead;
   readonly failed_page?: FailedRequest;

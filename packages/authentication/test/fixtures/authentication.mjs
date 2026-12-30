@@ -29,6 +29,19 @@ export function deferred() {
   return { promise, resolve, reject };
 }
 
+export function holdFirstSelectionRead(current) {
+  const waiting = deferred();
+  const response = deferred();
+  current.readSelection = async () => {
+    if (current.selectionReads === 1) {
+      waiting.resolve();
+      return response.promise;
+    }
+    return structuredClone(current.selection);
+  };
+  return { waiting, response };
+}
+
 export function gatewayCode(code) {
   return (error) => error instanceof GatewayError && error.code === code;
 }

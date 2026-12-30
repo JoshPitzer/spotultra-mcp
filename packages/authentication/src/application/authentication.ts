@@ -1,10 +1,9 @@
 import type { ConfidentialClientApplication } from "@azure/msal-node";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, refusal } from "@spotultra/gateway-core";
 import { authenticationConfig } from "../config.js";
 import { bounded } from "../deadline.js";
-import { refusal } from "../errors.js";
 import { applicationConfig } from "./config.js";
-import { applicationIdentity, applicationScopes, requireApplicationConfiguration } from "./configuration.js";
+import { applicationIdentity, applicationScopes } from "./configuration.js";
 import { createApplicationRuntime } from "./runtime.js";
 import type { ApplicationAuthentication, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./types.js";
 
@@ -17,8 +16,7 @@ export function createApplicationAuthentication(supplied: ApplicationAuthenticat
 
   async function acquire(resource: string, signal?: AbortSignal): Promise<string> {
     return bounded(async (assertActive) => {
-      requireApplicationConfiguration(input);
-      if (!identity) throw refusal(errors.identity_required);
+      if (!identity) throw refusal(errors.configuration_required);
       const scopes = applicationScopes(input, resource);
       assertActive();
       if (!runtime) {

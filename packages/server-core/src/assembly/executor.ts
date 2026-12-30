@@ -5,7 +5,8 @@ import type { CatalogEntry, OperationCatalog } from "../catalog/index.js";
 import { resolveRequestSlots } from "../requests/index.js";
 import { createOperationExecutor as assembleExecutor, createOperationResolver, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationSpool } from "../ports/index.js";
-import { shared } from "../shared/config.js";
+import { operationKey } from "../execution/links.js";
+import { LOCATIONS, address } from "../shared/addresses.js";
 import { conditionalEncodings, isLoaded, misplacedRefusal, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
@@ -25,7 +26,7 @@ interface CorpusExecutorInput {
 }
 
 function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
-  return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(input.limits, input.now), createUncertainWrites(uncertainRoot));
+  return assembleExecutor(input, requestMember, createSavedResultStore<StoredTicket>(), createUncertainWrites(uncertainRoot));
 }
 
 function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput, "providers" | "limits" | "catalog" | "contract" | "longRunning" | "lifecycle"> {
@@ -37,7 +38,7 @@ function corpusSettings(catalog: OperationCatalog): Pick<OperationExecutorInput,
     } : {}),
     catalog: {
       async resolve(provider, id) {
-        const entry = catalog.entry([provider, id].join(shared.paths.separator));
+        const entry = catalog.entry(operationKey(provider, id));
         if (entry.retired !== undefined) throw retiredError(entry.id, entry.retired);
         return entry;
       },
@@ -52,7 +53,7 @@ export async function corpusRequestInputs(catalog: OperationCatalog, entry: Cata
   const slots = resolveRequestSlots(operation.contract, operation.enums, entry.fixed_query);
   const wrappers = (operation.contract.requiredWrappers ?? [])
     .filter(wrapper => wrapper.when === contractsConfig.grammar.required_wrapper_when.always)
-    .map(wrapper => shared.addresses.locations.body + shared.addresses.location_separator + wrapper.path);
+    .map(wrapper => address(LOCATIONS.body, wrapper.path));
   return { slots, wrappers, contract: operation.contract, enums: operation.enums };
 }
 

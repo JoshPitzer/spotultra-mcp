@@ -1,18 +1,17 @@
-import { contractsConfig, requestDescriptorAt, sourcesConfig, type DiscriminatorDefinition, type JsonValue, type LoadedOperationContract } from "@spotultra/server-core";
+import { contractsConfig, requestDescriptorAt, ARRAY_MEMBER_PREFIX, parentPath, shared, type DiscriminatorDefinition, type JsonValue, type LoadedOperationContract } from "@spotultra/server-core";
 import type { MemberNeed } from "../planning/index.js";
 import { bodyAddress } from "../planning/input-facts.js";
 
-const { array_marker: marker, member_separator: separator } = sourcesConfig.addresses;
+const { array_suffix: marker } = shared.addresses;
 const { ownership, required_wrapper_when: wrapperWhen } = contractsConfig.grammar;
 const root = "";
 
 function objectOf(path: string): string {
-  const end = path.lastIndexOf(separator);
-  return end < 0 ? root : path.slice(0, end);
+  return parentPath(path) ?? root;
 }
 
 function rowOf(path: string): string {
-  const end = path.lastIndexOf(marker + separator);
+  const end = path.lastIndexOf(ARRAY_MEMBER_PREFIX);
   return end < 0 ? root : path.slice(0, end + marker.length);
 }
 

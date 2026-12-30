@@ -34,7 +34,6 @@ class ReviewedReleaseTests(unittest.TestCase):
         package = self.root / "packages/spotultra-mcp/package.json"
         package.parent.mkdir(parents=True)
         package.write_text(json.dumps({"version": VERSION}))
-        (self.root / "pyproject.toml").write_text(f'[project]\nversion = "{VERSION}"\n')
         self.artifacts = self.base / "reviewed"
         self.artifacts.mkdir()
         self.publish = self.base / "dist"
@@ -42,25 +41,22 @@ class ReviewedReleaseTests(unittest.TestCase):
         self.cwd.mkdir()
         self.files = []
 
-    def manifest(self, component):
-        names = ([f"spotultra-mcp-{VERSION}.tgz"] if component == "mcp" else
-                 [f"spotultra-{VERSION}.tar.gz", f"spotultra-{VERSION}-py3-none-any.whl"])
-        self.files = []
-        for name in names:
-            data = name.encode()
-            (self.artifacts / name).write_bytes(data)
-            self.files.append({"component": component, "version": VERSION,
-                               "filename": name, "bytes": len(data),
-                               "sha256": hashlib.sha256(data).hexdigest()})
-        self.document = {"sources": {f"spotultra-{component}": {"commit": "reviewed-commit"}},
+    def manifest(self):
+        name = f"spotultra-mcp-{VERSION}.tgz"
+        data = name.encode()
+        (self.artifacts / name).write_bytes(data)
+        self.files = [{"component": "mcp", "version": VERSION,
+                       "filename": name, "bytes": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest()}]
+        self.document = {"sources": {"spotultra-mcp": {"commit": "reviewed-commit"}},
                          "packages": self.files + [{"component": "other"}]}
         self.save_manifest()
 
     def save_manifest(self):
         (self.artifacts / "RELEASE-MANIFEST.json").write_text(json.dumps(self.document))
 
-    def execute(self, component="mcp", mode="run", tag="v" + VERSION, git_failure=None):
-        argv = [str(self.scripts / "verify-reviewed-release.py"), "--component", component,
+    def execute(self, mode="run", tag="v" + VERSION, git_failure=None):
+        argv = [str(self.scripts / "verify-reviewed-release.py"),
                 "--artifacts", str(self.artifacts), "--publish-dir", str(self.publish)]
         if tag is not None:
             argv.extend(["--tag", tag])
@@ -92,32 +88,29 @@ class ReviewedReleaseTests(unittest.TestCase):
         finally:
             os.chdir(previous)
 
-    def test_components_execute_directly_and_on_import_from_another_directory(self):
-        for component in ("mcp", "cli"):
-            for mode in ("run", "import"):
-                with self.subTest(component=component, mode=mode):
-                    self.manifest(component)
-                    namespace = self.execute(component, mode)
-                    self.assertTrue(callable(namespace["verify_artifact"]))
-                    paths = (["packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"]
-                             if component == "mcp" else ["src", "setup.py", "pyproject.toml", "README.md",
-                                                         "LICENSE", "NOTICE", "release-corpus.json"])
-                    self.assertEqual(self.git_calls, [
-                        (["git", "merge-base", "--is-ancestor", "reviewed-commit", "HEAD"],
-                         {"cwd": self.root, "check": True}),
-                        (["git", "diff", "--quiet", "reviewed-commit", "HEAD", "--", *paths],
-                         {"cwd": self.root, "check": True})])
-                    self.assertEqual(self.copy_calls, [(self.artifacts / item["filename"],
-                                                       self.publish / item["filename"]) for item in self.files])
-                    self.assertEqual(self.stdout.getvalue(), "".join(
-                        f'Reviewed artifact verified: {item["filename"]}\n' for item in self.files))
-                    for item in self.files:
-                        self.assertEqual((self.publish / item["filename"]).read_bytes(),
-                                         (self.artifacts / item["filename"]).read_bytes())
-                    shutil.rmtree(self.publish)
+    def test_release_executes_directly_and_on_import_from_another_directory(self):
+        for mode in ("run", "import"):
+            with self.subTest(mode=mode):
+                self.manifest()
+                namespace = self.execute(mode)
+                self.assertTrue(callable(namespace["verify_artifact"]))
+                self.assertEqual(self.git_calls, [
+                    (["git", "merge-base", "--is-ancestor", "reviewed-commit", "HEAD"],
+                     {"cwd": self.root, "check": True}),
+                    (["git", "diff", "--quiet", "reviewed-commit", "HEAD", "--",
+                      "packages/spotultra-mcp", "tooling/build.json", "scripts/bundle.mjs"],
+                     {"cwd": self.root, "check": True})])
+                self.assertEqual(self.copy_calls, [(self.artifacts / item["filename"],
+                                                   self.publish / item["filename"]) for item in self.files])
+                self.assertEqual(self.stdout.getvalue(), "".join(
+                    f'Reviewed artifact verified: {item["filename"]}\n' for item in self.files))
+                for item in self.files:
+                    self.assertEqual((self.publish / item["filename"]).read_bytes(),
+                                     (self.artifacts / item["filename"]).read_bytes())
+                shutil.rmtree(self.publish)
 
     def test_tag_validation_precedes_metadata_and_git(self):
-        self.manifest("mcp")
+        self.manifest()
         for tag, message in (("", "A beta release tag is required."),
                              ("v0.0.1", "A beta release tag is required."),
                              ("v0.01.2", "A beta release tag is required."),
@@ -131,13 +124,13 @@ class ReviewedReleaseTests(unittest.TestCase):
             self.assertFalse(self.publish.exists())
 
     def test_tag_defaults_to_environment(self):
-        self.manifest("mcp")
+        self.manifest()
         with patch.dict(os.environ, {"GITHUB_REF_NAME": "v" + VERSION}):
             self.execute(tag=None)
         self.assertEqual(len(self.copy_calls), 1)
 
     def test_cli_flags_and_help(self):
-        for arguments in ([], ["--component", "unknown"], ["--help"]):
+        for arguments in ([], ["--help"]):
             with self.subTest(arguments=arguments), patch.object(sys, "argv", ["verify-reviewed-release.py", *arguments]), \
                     contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()), \
                     self.assertRaises(SystemExit) as error:
@@ -145,7 +138,7 @@ class ReviewedReleaseTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 0 if arguments == ["--help"] else 2)
 
     def test_git_failures_prevent_directory_creation(self):
-        self.manifest("mcp")
+        self.manifest()
         for failure in (1, 2):
             with self.subTest(failure=failure), self.assertRaises(subprocess.CalledProcessError):
                 self.execute(git_failure=failure)
@@ -153,7 +146,7 @@ class ReviewedReleaseTests(unittest.TestCase):
             self.assertFalse(self.publish.exists())
 
     def test_expected_filenames_checked_before_directory_creation(self):
-        self.manifest("mcp")
+        self.manifest()
         self.files[0]["filename"] = "unexpected.tgz"
         self.save_manifest()
         with self.assertRaises(AssertionError):
@@ -162,7 +155,7 @@ class ReviewedReleaseTests(unittest.TestCase):
         self.assertFalse(self.publish.exists())
 
     def test_nonempty_publish_directory_rejected(self):
-        self.manifest("mcp")
+        self.manifest()
         self.publish.mkdir()
         (self.publish / "existing").write_text("keep")
         with self.assertRaisesRegex(AssertionError, "Publish directory must be empty."):
@@ -170,27 +163,24 @@ class ReviewedReleaseTests(unittest.TestCase):
         self.assertEqual((self.publish / "existing").read_text(), "keep")
         self.assertEqual(self.copy_calls, [])
 
-    def test_artifact_validation_preserves_partial_copy_order(self):
+    def test_artifact_validation_precedes_copying(self):
         for failure in ("version", "missing", "bytes", "sha256", "directory"):
             with self.subTest(failure=failure):
-                self.manifest("cli")
-                item = self.files[1]
+                self.manifest()
+                item = self.files[0]
+                path = self.artifacts / item["filename"]
                 if failure == "missing":
-                    (self.artifacts / item["filename"]).unlink()
+                    path.unlink()
                 elif failure == "directory":
-                    (self.artifacts / item["filename"]).unlink()
-                    (self.artifacts / item["filename"]).mkdir()
+                    path.unlink()
+                    path.mkdir()
                 else:
                     item[failure] = {"version": "0.12.4", "bytes": 0, "sha256": "bad"}[failure]
                 self.save_manifest()
                 with self.assertRaises(AssertionError):
-                    self.execute("cli")
-                self.assertEqual(len(self.copy_calls), 1)
-                self.assertEqual(len(list(self.publish.iterdir())), 1)
-                shutil.rmtree(self.publish)
-                for path in self.artifacts.iterdir():
-                    if path.is_dir():
-                        path.rmdir()
+                    self.execute()
+                self.assertEqual(self.copy_calls, [])
+                self.assertEqual(list(self.publish.iterdir()), [])
 
 
 if __name__ == "__main__":

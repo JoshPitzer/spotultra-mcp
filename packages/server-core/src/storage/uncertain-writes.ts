@@ -1,11 +1,13 @@
 import { constants, closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import settings from "../../config/storage/uncertain-writes.json" with { type: "json" };
 import { executionConfig } from "../execution/config.js";
 import { OperationExecutorError } from "../execution/errors.js";
 import { issueToken, ownerKey } from "../execution/tickets.js";
 import { checkApproval, type UncertainWrites, type WriteAttempt } from "../execution/uncertain.js";
+import { storageConfig } from "./config.js";
+
+const settings = storageConfig.uncertain_writes;
 
 type JournalOperation = "initialize" | "lookup" | "begin" | "settle" | "resolve";
 

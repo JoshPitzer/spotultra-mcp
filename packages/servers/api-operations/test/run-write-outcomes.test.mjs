@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
+import { runsConfig } from "../dist/src/runs/config.js";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, running } from "./support/runs.mjs";
+import { itemRows, running } from "./support/runs.mjs";
+import { rowsOf } from "./support/plan-groups.mjs";
 import { signal, setup, continuePaused, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
 import { deleteHandlers, namedHandlers } from "./support/run-scenario-builders.mjs";
 import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure, byType } from "./fixtures/run-scenarios.mjs";
@@ -13,6 +15,7 @@ import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, rep
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
+const refusedWrite = runsConfig.texts.refused_write;
 const largeSet = 256;
 
 const move = moveAnswers();
@@ -124,7 +127,7 @@ test("with the person's choice a refused record is passed over, every other reco
   const refused = itemRows(done).find((item) => item.id === "m-1");
   assert.deepEqual([refused.outcome, refused.failures, refused.errors.map((entry) => [entry.step, entry.http_status, entry.error.error_code, entry.error.error_message])], ["failed", undefined, [["g1", 403, "InsufficientPrivileges", "The caller is not the owner."]]]);
   const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
-  assert.deepEqual(page.not_completed, [{ item: "Report 1", id: "m-1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
+  assert.deepEqual(page.not_completed, [{ item: "Report 1", id: "m-1", state: "failed", outcomes: { g1: "failed" }, notes: [refusedWrite], failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
   assert.equal(page.total, 1);
   assert.equal(page.not_completed[0].item, "Report 1");
   await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
@@ -222,7 +225,7 @@ test("when a record takes several operations, a refused step skips the rest for 
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/12", "r-1"], ["power-bi/10", "r-2"], ["power-bi/10", "r-3"], ["power-bi/12", "r-3"]]);
   assert.deepEqual(itemRows(done).map((item) => [item.item, item.outcome.g1, item.outcome.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "completed", "completed"]]);
   assert.deepEqual(done.counts, { records: { completed: 2, failed: 1 }, steps: { g1: { completed: 2, failed: 1 }, g2: { completed: 2, not_sent: 1 } } });
-  assert.deepEqual((await unfinished(call, pending))[0].notes, ["Not sent, because an earlier step for this record did not complete."]);
+  assert.deepEqual((await unfinished(call, pending))[0].notes, [refusedWrite, "Not sent, because an earlier step for this record did not complete."]);
   assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3 + 2);
 });
 
@@ -237,8 +240,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
     return outcome;
   };
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
-  await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const started = await runner.handle({ goal: deleteGoal, answers: deleteAll }, context, signal);
+  const started = await createRunStarter(corpus, runner, context, signal)(deleteGoal, deleteAll);
   assert.equal(started.status, running);
   await runner.idle();
   const pending = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
@@ -401,9 +403,9 @@ test("a run of several goal steps on one item lists every step's target and outc
   assert.equal(done.status, "completed");
   assert.deepEqual(deletedReports(invoker), ["r-1", "r-2"]);
   assert.equal(done.result, undefined);
-  assert.deepEqual(tableRows(done.steps, "step"), [
-    { step: "g1", operation: "power-bi/12", name: "Sales", id: "r-1", http_status: 200, outcome: "completed" },
-    { step: "g2", operation: "power-bi/12", name: "Costs", id: "r-2", http_status: 200, outcome: "completed" },
+  assert.deepEqual(rowsOf(done.steps, "step"), [
+    { step: "g1", operation: "power-bi/12", target_name: "Sales", target_id: "r-1", http_status: 200, outcome: "completed" },
+    { step: "g2", operation: "power-bi/12", target_name: "Costs", target_id: "r-2", http_status: 200, outcome: "completed" },
   ]);
 });
 
@@ -412,7 +414,7 @@ test("a failed step among several goal steps shows in the steps table and keeps 
   const pending = await start(twoDeletes, twoDeleteAnswers);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "failed");
-  assert.deepEqual(tableRows(done.steps, "step").map((row) => [row.step, row.name, row.http_status, row.outcome]), [["g1", "Sales", 200, "completed"], ["g2", "Costs", 403, "failed"]]);
+  assert.deepEqual(rowsOf(done.steps, "step").map((row) => [row.step, row.target_name, row.http_status, row.outcome]), [["g1", "Sales", 200, "completed"], ["g2", "Costs", 403, "failed"]]);
   assert.equal(done.outcome.errors[0].step, "g2");
   assert.equal(done.outcome.errors[0].error.error_code, "InsufficientPrivileges");
 });

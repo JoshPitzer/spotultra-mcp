@@ -1,4 +1,5 @@
 import { OperationContractError } from "./errors.js";
+import { isPositiveInteger } from "./json.js";
 
 export interface ContractLimits {
   readonly maxDepth: number;
@@ -10,7 +11,6 @@ export interface ContractLimits {
   readonly maxPrivateMediaTypes: number;
   readonly maxPrivateMediaTypeLength: number;
   readonly maxPrivateFilenameLength: number;
-  readonly maxPrivateExtensionLength: number;
   readonly maxPathBytes: number;
   readonly maxNameBytes: number;
   readonly maxIdentifierBytes: number;
@@ -44,7 +44,7 @@ export function lifecyclePlanePermitted(context: ContractValidationContext, kind
 }
 
 export function createContractValidationContext(options: ContractLoaderOptions): ContractValidationContext {
-  if (!options || !options.limits || Object.values(options.limits).some((limit) => !Number.isSafeInteger(limit) || limit < 1)) {
+  if (!options || !options.limits || Object.values(options.limits).some((limit) => !isPositiveInteger(limit))) {
     throw new OperationContractError("invalid_contract");
   }
   const limits = Object.freeze({ ...options.limits });

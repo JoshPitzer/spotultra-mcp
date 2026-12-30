@@ -4,6 +4,8 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 import { settledRun } from "./support/runs.mjs";
+import { enumOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
+import { fakeService } from "./support/service.mjs";
 import { planOf, questionsOf } from "./support/plan-groups.mjs";
 
 for (const withFolder of [false, true]) {
@@ -138,6 +140,54 @@ for (const count of [3, 51]) {
     assert.deepEqual(sent, [{ datasets: models.map(({ id }) => ({ id })), reports: reports.map(({ id }) => ({ id })) }]);
   });
 }
+
+test("one named record for a member of a list is sent as the list's one element, with the values beside it", async (t) => {
+  const sent = [];
+  const api = await corpusRuntime(t, (address, init) => {
+    if (init.method === "GET") return json({ value: new URL(address).pathname.endsWith("/datasources") ? [{ name: "Orders" }, { name: "Costs" }] : [{ id: guid(1), name: "Finance" }, { id: guid(2), name: "Sales" }] });
+    sent.push(JSON.parse(init.body));
+    return json({});
+  });
+  const goal = { operations: ["power-bi/205"] };
+  const list = "g1/body:updateDetails[]";
+  const answers = {
+    "g1/path_parameters:groupId": { id: guid(1) },
+    "g1/path_parameters:reportId": { id: guid(2) },
+    [`${list}.datasourceName`]: { match: { name: "Orders" } },
+    [`${list}.connectionDetails.server`]: { value: "prod" },
+    [`${list}.connectionDetails.database`]: { value: "sales" },
+  };
+  const plan = await planOf(api, { goal, answers });
+  assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
+  const pending = await settledRun(api, { goal, answers }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(sent, [{ updateDetails: [{ datasourceName: "Orders", connectionDetails: { server: "prod", database: "sales" } }] }]);
+});
+
+test("a record of a type the operation never takes is refused in the plan when the answer states the type, for every input with such a rule", async (t) => {
+  const api = await corpusRuntime(t, fakeService());
+  let refused = 0;
+  for (const id of liveOperations) for (const member of valueSourceOf(id).members) {
+    const typed = member.source?.select_by?.find((entry) => [...member.records?.excludes ?? [], ...member.records?.requires ?? []].some((rule) => rule.member === entry.member));
+    if (typed === undefined || member.member.includes("[]")) continue;
+    const { excludes = [], requires = [] } = member.records;
+    const allowed = enumOf(typed.enum_ref);
+    const rule = (value) => excludes.every((entry) => entry.member !== typed.member || !entry.values.includes(value)) && requires.every((entry) => entry.member !== typed.member || entry.values.includes(value));
+    const name = typed.member.split(".").at(-1);
+    const answer = (value) => ({ goal: { operations: [id] }, answers: { [`g1/${member.member}`]: { match: { displayName: "Sales", [name]: value } } } });
+    const wrong = allowed.find((value) => !rule(value));
+    const right = allowed.find(rule);
+    const outcome = (value) => planOf(api, answer(value)).then(() => undefined, (error) => error.message);
+    assert.match(await outcome(wrong) ?? "", /this operation takes no record whose/u, `${id} ${member.member} ${wrong}`);
+    assert.doesNotMatch(await outcome(right) ?? "", /this operation takes no record whose/u, `${id} ${member.member} ${right}`);
+    refused += 1;
+  }
+  t.diagnostic(String(refused));
+  assert.ok(refused >= 30, String(refused));
+  await assert.rejects(planOf(api, { goal: { operations: ["fabric/372"] }, answers: { "g1/path_parameters:itemId": { match: { displayName: "Sales", type: "paginated report" } } } }), /whose type is "PaginatedReport"/u);
+});
 
 test("a selection on a lookup input resolves the named report separately in each workspace", async (t) => {
   const workspaces = ["East", "West"].map((name, i) => ({ id: guid(i + 1), name }));

@@ -1,4 +1,4 @@
-import { ApiOperationsError, type InvocationOutcome, type JsonObject } from "@spotultra/server-core";
+import type { InvocationOutcome, JsonObject } from "@spotultra/server-core";
 import type { Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 
@@ -15,7 +15,3 @@ export class RunStop extends Error {
 export class Cancelled {}
 
 export class Closing {}
-
-export function refuse(entry: { readonly code: string; readonly message: string }): never {
-  throw new ApiOperationsError(entry.code, entry.message);
-}

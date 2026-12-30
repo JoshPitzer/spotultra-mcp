@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { executorSettings } from "@spotultra/server-core";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { acceptedToolCaller, connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
@@ -29,11 +29,7 @@ test("a single Fabric getDefinition call returns the result when check 1801 succ
     return json({ definition });
   });
   const client = await connectApiOperations(t, api, { name: "long-wait-test", version: "0.0.0" });
-  const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    assert.ok(!result.isError, result.content[0]?.text);
-    return decodeToolReply(result);
-  };
+  const call = acceptedToolCaller(client);
   const id = "fabric/586";
   await call("operation_form", { id });
   const result = await call("operation_call", { id, input: { "path:workspaceId": workspace, "path:semanticModelId": model } });

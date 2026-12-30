@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
+import { connectApiOperations, toolCaller } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/builders.mjs";
 
 async function connect(t, runtime) {
   const client = await connectApiOperations(t, runtime, { name: "saved-result-test", version: "0.0.0" });
-  async function call(name, args) {
-    const reply = await client.callTool({ name, arguments: args });
-    return decodeToolReply(reply);
-  }
+  const call = toolCaller(client);
   async function operation(id) {
     return { id};
   }
@@ -203,7 +200,7 @@ test("a long Fabric item list is validated through its last ID before one bulk w
     "path:workspaceId": guid(1), "body:targetFolderId": guid(2), "body:items": ids,
   } });
   const invalid = await send(items.with(-1, "invalid-id"));
-  assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format" }]);
+  assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format", expected: "uuid" }]);
   assert.equal(writes.length, 0);
   const sent = await send(items);
   assert.equal(sent.http_status, 200, JSON.stringify(sent.error));

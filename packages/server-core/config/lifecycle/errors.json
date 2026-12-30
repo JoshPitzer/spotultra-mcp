@@ -32,6 +32,5 @@
   "resume_binding_changed": "resume_binding_changed",
   "ambiguous_reconciliation_target": "ambiguous_reconciliation_target",
   "operation_aborted": "operation_aborted",
-  "invalid_lifecycle_json": "invalid_lifecycle_json",
   "unsafe_lifecycle_url": "unsafe_lifecycle_url"
 }

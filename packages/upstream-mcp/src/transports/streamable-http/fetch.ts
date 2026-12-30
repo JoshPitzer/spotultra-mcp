@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { GatewayError, type CredentialProvider, type ResolvedUpstream } from "@spotultra/gateway-core";
+import { GatewayError, refusal, type CredentialProvider, type ResolvedUpstream } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
 import { streamableHttpConfig } from "./config.js";
@@ -29,10 +29,6 @@ export interface UpstreamTransportSettings {
   readonly private_token: { readonly max_chars: number; readonly pattern: string; readonly flags: string };
   readonly request: { readonly redirect: RequestRedirect; readonly credentials: RequestCredentials };
   readonly errors: Readonly<Record<"private_auth_required" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", TransportError>>;
-}
-
-function transportError(error: TransportError): GatewayError {
-  return new GatewayError(error.code, error.message);
 }
 
 function requestSignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
@@ -65,17 +61,17 @@ export function createUpstreamFetch(input: {
     for (const name of settings.removed_headers) headers.delete(name);
     if (input.target.definition.kind === settings.private_kind) {
       if (input.authorize_private_request === undefined) {
-        throw transportError(errors.private_auth_required);
+        throw refusal(errors.private_auth_required);
       }
       let token: string;
       try {
         token = await abortable(input.authorize_private_request(input.target, signal), signal);
       } catch (error) {
         if (error instanceof GatewayError) throw error;
-        throw transportError(errors.private_auth_unavailable);
+        throw refusal(errors.private_auth_unavailable);
       }
       if (typeof token !== "string" || token.length === 0 || token.length > settings.private_token.max_chars || !tokenPattern.test(token)) {
-        throw transportError(errors.private_auth_invalid);
+        throw refusal(errors.private_auth_invalid);
       }
       headers.set(settings.authorization_header, settings.authorization_prefix + token);
       for (const [name, value] of Object.entries(input.private_headers?.() ?? {})) headers.set(name, value);
@@ -87,7 +83,7 @@ export function createUpstreamFetch(input: {
     const response = await abortable(fetch(request, { ...init, headers, signal, redirect: settings.request.redirect, credentials: settings.request.credentials, dispatcher } as RequestInit), signal);
     if (response.url !== "" && new URL(response.url).href !== input.endpoint.href) {
       await response.body?.cancel().catch(() => undefined);
-      throw transportError(errors.response_endpoint_refused);
+      throw refusal(errors.response_endpoint_refused);
     }
     signal.throwIfAborted();
     return streamingResponse(response, signal);

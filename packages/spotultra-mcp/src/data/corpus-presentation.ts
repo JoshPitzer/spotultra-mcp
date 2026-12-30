@@ -1,6 +1,6 @@
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
+import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusSource, CorpusState, CorpusStatusStep, CorpusWayForward, RuntimeSettings } from "../configuration/types.js";
 import { quoteArgument } from "../shared/launcher.js";
 import { dataConfig } from "./config.js";
 import { CorpusRefusal, CorpusRetrievalFailure, NpmFailure, NpmUnavailable, filesystemFailure } from "./corpus-errors.js";
@@ -29,6 +29,12 @@ function describeChange(settings: CorpusSettings, changes: JsonObject): string {
 
 function dataHomeArgument(configuration: ApplicationConfiguration): string {
   return configuration.data_home === undefined ? "" : quoteArgument(configuration.data_home);
+}
+
+export function corpusSourceLabel(settings: RuntimeSettings, source: CorpusSource): string {
+  if (source === "option") return settings.cli.options.corpus_root;
+  if (source === "environment") return settings.environment.corpus_root;
+  return settings.corpus.sources[source];
 }
 
 export function corpusInstallStep(configuration: ApplicationConfiguration, program: string): string {
@@ -93,7 +99,7 @@ export function formatCorpusOutcome(settings: CorpusSettings, outcome: CorpusOut
       case "not_installed":
         return { state: states.not_installed, path: result.path, message: corpusInstallStep(configuration!, base.program!) };
       case "not_managed":
-        return { state: states.not_managed, path: result.path, message: message(settings, "not_managed", { ...base, source: settings.sources[result.source] }) };
+        return { state: states.not_managed, path: result.path, message: message(settings, "not_managed", { ...base, source: corpusSourceLabel(configuration!.settings, result.source) }) };
       case "up_to_date": {
         const { path, installed, available } = result;
         return { state: states.up_to_date, path, installed, available, message: message(settings, "up_to_date", { ...base, version: installed }) };
@@ -122,7 +128,7 @@ export function formatCorpusStatus(configuration: ApplicationConfiguration, prog
   const settings = configuration.settings.corpus;
   const root = configuration.corpus_root;
   const source = configuration.corpus_source;
-  const label = source === undefined ? null : settings.sources[source];
+  const label = source === undefined ? null : corpusSourceLabel(configuration.settings, source);
   const state = (value: Exclude<CorpusState, "missing">, extra: JsonObject, values: Values = {}, step: CorpusStatusStep = value): JsonObject => ({
     state: value, root: root ?? null, source: label, ...extra, next_step: fill(settings.messages.status[step], { program, path: root ?? "", ...values }),
   });

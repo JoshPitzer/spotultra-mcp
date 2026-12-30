@@ -4,7 +4,7 @@ import { duplicatesExplanation } from "./selection-explanation.js";
 import { runsConfig } from "./config.js";
 import { executionInput } from "./execution-facts.js";
 import { copiedMembers, planStep } from "./run-facts.js";
-import { memberValue, sameRecordKey, sentIdentity, type Narrowing } from "./match.js";
+import { memberValue, sameRecordKey, type Narrowing } from "./match.js";
 import { RunStop } from "./run-errors.js";
 import type { SelectionLookupCapability, RunItemView } from "./state.js";
 import type { Fits, ListRead, OutsideList, ProbeRead } from "./types.js";
@@ -22,7 +22,7 @@ const stops = codes.stop_reasons;
 export class RunSelectionLookup {
   private readonly probes: RunUnlistedProbe;
 
-  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "enumValues"> }, private readonly run: SelectionLookupCapability, private readonly catalog: Pick<RunCatalog, "slots" | "listEntry">, private readonly inputs: Pick<RunInputs, "memberValues" | "resolveBinding" | "bound">, private readonly lists: Pick<RunLists, "readList" | "readBase">, transport: Pick<RunTransport, "read">, signal: AbortSignal) {
+  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "enumValues"> }, private readonly run: SelectionLookupCapability, private readonly catalog: Pick<RunCatalog, "slots" | "listEntry">, private readonly inputs: Pick<RunInputs, "memberValues" | "resolveBinding" | "bound" | "sentIdentity">, private readonly lists: Pick<RunLists, "readList" | "readBase">, transport: Pick<RunTransport, "read">, signal: AbortSignal) {
     this.probes = new RunUnlistedProbe(lists, transport, signal);
   }
 
@@ -43,7 +43,7 @@ export class RunSelectionLookup {
     const listed = await this.readEntries(search, searchSource, this.entries(search, item, resolved), item, resolved);
     const each: ListRead[] = firstRead === undefined ? [] : [firstRead];
     for (const record of listed.records) {
-      const value = sentIdentity(searchSource, (member) => this.inputs.bound(record, searchSource[KEYS.records], member, search.key));
+      const value = this.inputs.sentIdentity(record, searchSource, search.key);
       if (value !== undefined && value !== null && value !== first) each.push(await this.readWith(step, source, [...entries, { member: searched.member, value }]));
     }
     const united = this.unique(unitedRead([{ ...listed, records: [] }, ...each]), source, step);

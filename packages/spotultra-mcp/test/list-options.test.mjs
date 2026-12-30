@@ -6,7 +6,7 @@ import { mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { cliEnvironment } from "./corpus-fixture.mjs";
+import { isolatedHome } from "./support/cli.mjs";
 import { parseArguments } from "../dist/cli/arguments.js";
 import { loadListChoices, loadRuntimeSettings } from "../dist/configuration/load.js";
 import { launcherFor } from "../dist/shared/launcher.js";
@@ -163,10 +163,7 @@ test("which options are lists, their separators and their empty word all come fr
 });
 
 test("the shim-split value of every list option reaches the CLI as one argument and is accepted", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "spotultra-list-options-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const flags = ["--home", home, "--config", join(home, "profile.json")];
-  const env = cliEnvironment();
+  const { home, env, flags } = await isolatedHome(t, "spotultra-list-options-");
   const outcome = async (command, values) => {
     const result = await run(process.execPath, [cli, ...command, ...flags, ...values], { env, cwd: home }).catch((error) => error);
     const last = result.stderr.trim().split("\n").at(-1);

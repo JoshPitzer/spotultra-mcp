@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment } from "./corpus-fixture.mjs";
 import { everySection } from "./setup-guidance.mjs";
+import { placeIn } from "./support/cli.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -27,12 +28,7 @@ async function run(args, env, cwd) {
   }
 }
 
-async function place(t, profile) {
-  const directory = await temporary(t, "spotultra-setup-commands-");
-  const config = join(directory, "profile.json");
-  if (profile !== undefined) await writeFile(config, JSON.stringify(profile));
-  return { directory, config, flags: ["--home", join(directory, "state"), "--config", config], parent: join(directory, "Documents"), data: join(directory, "Documents", settings.data.directory) };
-}
+const place = (t, profile) => placeIn(t, "spotultra-setup-commands-", profile);
 
 test("tenant set with a different tenant removes the old tenant's app ID, keeps the rest of the profile and says auth login needs a new app", async (t) => {
   const where = await place(t, { authentication: { mode: "own-app", client_id: client, tenant_id: earlier, directory_lookup: ["users"] }, corpus_root: "/elsewhere" });

@@ -2,7 +2,7 @@ import { matchNames, recordMembersFor } from "./identity-inputs.js";
 import { KEYS, canonicalJson, deprecationView, digestHex, interleave, isArrayMember, isIdentitySource, isLoaded, isUnder, shortMember, type IdentitySource } from "@spotultra/server-core";
 import { bindings, roles, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanInput, PlannedDefinition, PlanningCorpus, PlanSet, PlanRequest, WrittenList } from "./types.js";
+import type { Plan, PlanInput, PlannedDefinition, PlanningCorpus, PlanningForm, PlanSet, PlanRequest, WrittenList } from "./types.js";
 import { expandedRows } from "./catalog.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -12,17 +12,18 @@ import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputPlanner } from "./build-inputs.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { readPrerequisites, goalsBefore } from "./graph-queries.js";
+import { outerScopes, readPrerequisites, goalsBefore } from "./graph-queries.js";
+import { longestText } from "./input-forms.js";
 import { namedForm, omittedInputs, refusedInputs } from "./unanswered-inputs.js";
 import { ref } from "./references.js";
-import { choiceOptional, groupRefs } from "./question-shape.js";
+import { choiceOptional, groupRefs, returnedForm } from "./question-shape.js";
 import { shownUnopened } from "./view.js";
 
-const { answers: names, texts } = planningConfig;
+const { texts } = planningConfig;
 
 export class PlanResultBuilder {
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "layer" | "valueSource">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "holdsList" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "listOf" | "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "given" | "unopened" | "writtenListOf" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "exclusive" | "fixedOptions" | "offers" | "proposals" | "readConditions" | "closed">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "layer" | "valueSource">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "listOf" | "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists" | "shownLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "given" | "unopened" | "writtenListOf" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "exclusive" | "fixedOptions" | "listedBefore" | "offers" | "proposals" | "readConditions" | "closed">) {}
 
   private fromRecord(key: string, source: IdentitySource): { readonly from_record?: readonly { readonly set: string; readonly members: readonly string[] }[] } {
     const open: readonly string[] = [states.unresolved, states.left_out, states.not_chosen, states.awaiting_choice];
@@ -31,14 +32,14 @@ export class PlanResultBuilder {
       return (isLoaded(loaded) ? loaded.document[KEYS.members] : []).flatMap((member) => {
         const anchorSource = member[KEYS.source];
         const anchorRef = ref(step, member[KEYS.member]);
-        if (anchorRef === key || member[KEYS.kind] !== valueKinds.identity || !isIdentitySource(anchorSource) || member[KEYS.many] !== undefined || isArrayMember(member[KEYS.member])) return [];
+        if (member[KEYS.kind] !== valueKinds.identity || !isIdentitySource(anchorSource) || member[KEYS.many] !== undefined || isArrayMember(member[KEYS.member])) return [];
         const anchor = this.registry.byRef.get(anchorRef);
         if (anchor !== undefined && anchor.binding?.kind !== bindings.select && (!open.includes(anchor.state) || this.inputPlanner.closed(anchor))) return [];
         const members = recordMembersFor(anchorSource, this.catalog.listOf(anchorSource), source).map((entry) => shortMember(anchorSource[KEYS.records], entry));
         return members.length ? [{ set: anchorRef, members }] : [];
       });
     });
-    return found.length ? { from_record: found } : {};
+    return found.some(({ set }) => set !== key) ? { from_record: found } : {};
   }
 
   private closedList(list: WrittenList): boolean {
@@ -46,7 +47,7 @@ export class PlanResultBuilder {
     return under.length > 0 && under.every((input) => this.inputPlanner.closed(input));
   }
 
-  result(unused: readonly string[], definitions: readonly PlannedDefinition[], byJob: Plan["by_job"]): Plan {
+  result(unused: readonly string[], definitions: readonly PlannedDefinition[], byJob: Plan["by_job"], forms: ReadonlyMap<string, Pick<PlanningForm, "taken">>, notes: Plan["notes"]): Plan {
     const goals = new Set(this.graph.goalSteps);
     const steps = this.graph.ordered(this.compiler.conditionMatches);
     this.sets.unplaceable(goals);
@@ -71,8 +72,7 @@ export class PlanResultBuilder {
     });
     const stagedReads = readPrerequisites(steps, sets.flatMap((set) => {
       if (!set.after?.length) return [];
-      const ancestors = set.ancestors ?? (set.outer ? [set.outer] : []);
-      return [set.source_ref ?? set.ref, ...ancestors, ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
+      return [set.source_ref ?? set.ref, ...outerScopes(set), ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
     }));
     for (const step of steps) {
       if (goals.has(step.key)) continue;
@@ -92,9 +92,9 @@ export class PlanResultBuilder {
     const optional = leftOut.flatMap((input) => {
       const source = this.sets.identitySources.get(input.ref);
       const fixed = this.inputPlanner.fixedOptions.get(input.ref);
-      const offers = this.inputPlanner.offers.get(input.ref);
+      const offers = this.inputPlanner.offers.get(input.ref) ?? this.inputPlanner.listedBefore(input.ref);
       const listed = this.answers.writtenListOf(input.ref) !== undefined;
-      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) }), ...(offers === undefined ? {} : { [names.modes.returned]: offers.map(({ step, member }) => ({ [names.returned.step]: step, [names.returned.member]: member })) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      const entry = this.answers.credentials.withSecretNotice({ ref: input.ref, ...(listed ? {} : namedForm(this.corpus, operationOf, input)), ...longestText(forms.get(input.step)!, input.member), ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]), ...this.fromRecord(input.ref, source) }), ...(offers.length === 0 ? {} : returnedForm(offers)), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
       const { ref: _ref, ...facts } = entry;
       return listed && Object.keys(facts).length === 0 ? [] : [entry];
     });
@@ -114,7 +114,7 @@ export class PlanResultBuilder {
     ].filter((input) => !Object.hasOwn(this.answers.given, ref(input.step, input.member)) && !Object.hasOwn(refused, ref(input.step, input.member)));
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional), unopened: Object.freeze(unopened),
-      if_omitted: omittedInputs(this.corpus, operationOf, omitted), refused, by_job: byJob, exclusive: Object.freeze([...this.inputPlanner.exclusive]), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
+      if_omitted: omittedInputs(this.corpus, operationOf, omitted), refused, by_job: byJob, notes, exclusive: Object.freeze([...this.inputPlanner.exclusive]), lists: Object.freeze(lists), shown_lists: Object.freeze(this.forms.shownLists(lists, this.inputPlanner.readConditions, expand)),
       ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.filter((list) => !this.closedList(list))), definitions: Object.freeze([...definitions]), without_content: Object.freeze(this.graph.withoutContent().filter((key) => !this.feedback.questions.some((question) => groupRefs(question).includes(key)))),
       steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked),
       secret_inputs: Object.freeze(this.answers.credentials.secretInputsForPlan()),

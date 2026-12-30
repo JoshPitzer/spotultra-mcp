@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner } from "./support/runtime.mjs";
-import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { inputOf as input } from "./support/plan-groups.mjs";
-import { confirmedRun, settledRunner, writeRows } from "./support/runs.mjs";
+import { closingRunner } from "./support/run-scenarios.mjs";
+import { confirmedRun, writeRows } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const corpus = planningCorpus();
@@ -92,8 +91,7 @@ test("with a one-time write in between, one confirmation shows the held records 
     "fabric/96": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tagged, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const first = await runner.handle({ goal: tagged, answers: given}, context, signal);
@@ -122,8 +120,7 @@ test("a held item combined with the workspaces of its request's elements is conf
     "fabric/14": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const made = await buildPlan(corpus, parsePlanRequest({ goal: shortcuts, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
   const pending = await runner.handle({ goal: shortcuts, answers: given}, context, signal);
@@ -153,8 +150,7 @@ test("a lookup behind a held input takes a value from the same record as its own
     "fabric/16": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
   assert.equal(made.runnable, true, JSON.stringify([made.questions, made.blocked]));
   const pending = await runner.handle({ goal: tables, answers: given}, context, signal);
@@ -180,8 +176,7 @@ test("a lookup nested inside the lookup of a held item's input is resolved for e
     "fabric/28": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
   assert.deepEqual(made.blocked, []);
   assert.equal(made.runnable, true, JSON.stringify(made.questions));
@@ -200,8 +195,7 @@ test("a run writes to exactly the records the earlier read selected, in each wor
     "fabric/99": () => completed(null),
   };
   const invoker = fakeInvoker(listHandlers(handlers));
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
-  t.after(() => runner.close());
+  const runner = closingRunner(t, corpus, invoker);
   await plan(answers);
   const result = await confirmedRun(runner, { goal, answers}, context, signal);
   assert.equal(result.status, "completed", JSON.stringify(result.error));

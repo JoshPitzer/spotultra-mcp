@@ -10,7 +10,7 @@ const stops = codes.stop_reasons;
 const phases = codes.phases;
 const effects = catalogConfig.effects;
 
-export function fileStage(progress: Pick<RunProgressState, "file">, invoker: OperationInvoker, named: FileSet): StageProgress<FileRun> {
+function fileStage(progress: Pick<RunProgressState, "file">, invoker: OperationInvoker, named: FileSet): StageProgress<FileRun> {
   return progress.file(() => ({
     phase: phases.inventory, inventory: { scan: invoker.files(named), found: new Map() },
     cursor: 0, batchEnd: 0, onceDone: false, nextWriteAt: 0, digest: "", totalBytes: 0,
@@ -47,13 +47,19 @@ export async function inventoryFileSelection(invoker: OperationInvoker, named: F
   finally { await scan.return(undefined); }
 }
 
-export async function inventoryFiles(run: Pick<RunView, "plan">, progress: Pick<RunProgressState, "setItems">, remember: (ref: string, selection: Selection) => void, files: StageProgress<FileRun>, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
+async function inventoryFiles(run: Pick<RunView, "plan">, progress: Pick<RunProgressState, "setItems">, remember: (ref: string, selection: Selection) => void, files: StageProgress<FileRun>, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
   const { selection, items, totalBytes } = await collectFiles(files.inventory!, named, goals, checkBudget);
   delete files.inventory;
   remember(run.plan.set!.ref, selection);
   progress.setItems(items);
   files.totalBytes = totalBytes;
   files.phase = phases.review;
+}
+
+export async function inventoriedFiles(run: Pick<RunView, "plan">, progress: Pick<RunProgressState, "file" | "setItems">, invoker: OperationInvoker, remember: (ref: string, selection: Selection) => void, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<StageProgress<FileRun>> {
+  const files = fileStage(progress, invoker, named);
+  if (files.phase === phases.inventory) await inventoryFiles(run, progress, remember, files, named, goals, checkBudget);
+  return files;
 }
 
 export function batchEnd(items: readonly RunItemView[], start: number, stepsPerItem: number): number {

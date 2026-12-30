@@ -2,35 +2,35 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createQueryCapability } from "../../dist/src/capability.js";
+import { installFetch } from "../../../../../test/support/process.mjs";
 import { context, ids } from "./config.mjs";
 import { corpus } from "./corpus.mjs";
 
-const systemFetch = globalThis.fetch;
 export const address = "https://trd-abc123.z4.kusto.fabric.microsoft.com";
 export const database = { id: ids.resource, type: "KQLDatabase", workspaceId: ids.workspace, displayName: "Sales events", properties: { queryServiceUri: address } };
 export const csv = (text) => ({ state: "answered", is_error: false, content: [{ type: "resource", resource: { text } }, { type: "text", text: "Query returned rows." }] });
 export const texts = (value, is_error = false) => ({ state: "answered", is_error, content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 export const lost = (details = {}) => ({ state: "failed", sent: true, code: "upstream_unavailable", message: "The connection closed.", details: { execution_outcome: "not_established", ...details } });
 
-async function place(t) {
+export async function place(t, prefix) {
   const cleanup = new AsyncDisposableStack();
   t.after(() => cleanup.disposeAsync());
-  const home = await mkdtemp(join(tmpdir(), "query-"));
+  const home = await mkdtemp(join(tmpdir(), prefix));
   cleanup.defer(() => rm(home, { recursive: true, force: true }));
   return { home, cleanup };
 }
 
 export async function harness(t, { answer = () => csv("n\n1\n"), respond = () => Response.json({}), item = () => Response.json(database), acquire = async () => "token", previous } = {}) {
-  const { home, cleanup } = previous ?? await place(t);
+  const { home, cleanup } = previous ?? await place(t, "query-");
   const calls = [];
   const requests = [];
   const acquired = [];
-  globalThis.fetch = async (url, init) => {
+  installFetch(async (url, init) => {
     const request = { url: String(url), method: init.method, headers: new Headers(init.headers), body: init.body === undefined ? undefined : JSON.parse(init.body), signal: init.signal };
     requests.push(request);
     return request.method === "GET" ? item(request) : respond(request);
-  };
-  cleanup.defer(() => { globalThis.fetch = systemFetch; });
+  });
+  cleanup.defer(() => installFetch());
   const open = async () => {
     const capability = await createQueryCapability({
       corpus, downloads_root: join(home, "query"), uncertain_root: join(home, "runs"),
@@ -43,5 +43,5 @@ export async function harness(t, { answer = () => csv("n\n1\n"), respond = () =>
   const capability = await open();
   const run = (language, query, more = {}, signal = new AbortController().signal) => capability.run({ language, ...ids, query, ...more }, context, signal);
   const read = (result, more = {}, as = context) => capability.read({ result, ...more }, as, new AbortController().signal);
-  return { home, cleanup, open, capability, run, read, calls, requests, acquired };
+  return { home, cleanup, capability, run, read, calls, requests, acquired };
 }

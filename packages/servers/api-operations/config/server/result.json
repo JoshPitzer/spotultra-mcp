@@ -1,15 +1,31 @@
 {
   "content_type": "text",
   "chains_unavailable": "chains_unavailable",
+  "execution_metrics": "execution_metrics",
+  "deprecated": "deprecated",
   "compact": {
+    "notes": "notes",
     "retired": "retired",
     "filters": "filters",
     "offset": "offset",
-    "next_offset": "next_offset"
+    "next_offset": "next_offset",
+    "id": "id",
+    "operation": "operation",
+    "method": "method",
+    "path": "path",
+    "sources": "sources",
+    "replaced_by": "replaced_by",
+    "items": "items",
+    "deprecated_matches": "deprecated_matches",
+    "source_lists": "source_lists",
+    "produced_for": "produced_for",
+    "selectors": "selectors",
+    "by_name": "by_name",
+    "linked_operations": "linked_operations"
   },
   "reply": "reply",
   "summary": {
-    "fields": ["id", "operation", "method", "path", "effect", "domain", "area", "by_name", "selector"],
+    "fields": ["id", "operation", "method", "path", "effect", "domain", "area", "by_name", "selector", "note"],
     "trimmed": { "retired": ["replaced_by", "message"] }
   }
 }

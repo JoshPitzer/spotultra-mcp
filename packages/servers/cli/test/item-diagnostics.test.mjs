@@ -6,7 +6,9 @@ import { loadAbsencePolicy } from "../dist/src/operations/absence-policy.js";
 import { loadItemDiagnostics } from "../dist/src/operations/item-diagnostics.js";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { failureOf, notFoundReply, read } from "../dist/src/operations/call.js";
+import { withContract } from "./support/checked.mjs";
 import { corpusRoot } from "./support/corpus.mjs";
+import { failedCall } from "./support/failed-call.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog, []);
@@ -28,19 +30,14 @@ test("observed 404s produce item diagnostics only for the matching GET, never re
     const other = code === "ItemNotFound" ? "PowerBIEntityNotFound" : "ItemNotFound";
     for (const [status, value, expected] of [[404, code, true], [404, other, false], [403, code, false], [404, undefined, false]]) {
       const doc = { http_status: status, error_code: value, request_ids: { requestid: "fixture" } };
-      let sent = 0;
-      const call = {
-        identities: new Map([[id, {}]]), redact: v => v,
-        policies: { absence, itemDiagnostics, responses: { collection: () => undefined } },
-        executor: { async send() { sent++; return { outcome: "failed", text: JSON.stringify(doc) }; } },
-      };
+      const { call, sent } = failedCall({ absence, itemDiagnostics }, new Map([[id, {}]]), doc);
       const reply = await read(call, { id }, {});
       const error = failureOf(reply);
       assert.equal(error.code, expected ? "item_not_found" : "operation_failed", id);
       assert.equal(error.details.http_status, status);
       assert.deepEqual(error.details.request_ids, doc.request_ids);
       assert.equal(notFoundReply(reply), false, id);
-      assert.equal(sent, 1);
+      assert.equal(sent(), 1);
     }
   }
 });
@@ -106,8 +103,7 @@ test("only the bound file read can report path_not_found, without settling a wri
     [403, "PathNotFound", false, "operation_failed"],
   ]) {
     const doc = { http_status: status, error_code: code, outcome_uncertain: uncertain, request_ids: { requestid: "probe" } };
-    const call = { identities: checked.identities, redact: v => v, policies: { absence, itemDiagnostics, responses: { collection: () => undefined } },
-      executor: { send: async () => ({ outcome: "failed", text: JSON.stringify(doc) }) } };
+    const { call } = failedCall({ absence, itemDiagnostics }, checked.identities, doc);
     const reply = await read(call, file, {});
     assert.equal(notFoundReply(reply), false);
     assert.equal(failureOf(reply).code, expected);
@@ -138,14 +134,13 @@ test("personal reads cannot borrow a workspace diagnostic or follow the other sc
     const pair = checked.operations[role];
     const operations = { ...checked.operations, [role]: { workspace: pair.workspace } };
     await assert.rejects(loadItemDiagnostics(corpus, { ...checked, operations }), invalid);
-    const entry = checked.resolved.get(pair.personal.id);
-    const contract = structuredClone(entry.contract);
-    if (role === "start_refresh") {
-      contract.recovery.read.spotultraId = checked.resolved.get(pair.workspace.id).contract.recovery.read.spotultraId;
-    } else {
-      delete contract.notFoundDiagnostic;
-    }
-    const resolved = new Map(checked.resolved).set(pair.personal.id, { ...entry, contract });
-    await assert.rejects(loadItemDiagnostics(corpus, { ...checked, resolved }), invalid);
+    const changed = withContract(checked, pair.personal.id, (contract) => {
+      if (role === "start_refresh") {
+        contract.recovery.read.spotultraId = checked.resolved.get(pair.workspace.id).contract.recovery.read.spotultraId;
+      } else {
+        delete contract.notFoundDiagnostic;
+      }
+    });
+    await assert.rejects(loadItemDiagnostics(corpus, changed), invalid);
   }
 });

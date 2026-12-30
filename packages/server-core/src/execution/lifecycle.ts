@@ -12,6 +12,7 @@ import { operationKey } from "./links.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
 import { requiredScopes } from "./scopes.js";
 import { serviceErrorCodes, unmatchedResponse } from "./service-error.js";
+import { resultAccept } from "./wire.js";
 
 const http = shared.http;
 const codes = executionConfig.codes;
@@ -67,7 +68,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   if (variant.lifecycle.kind === kinds.fabric_core_lro) {
     const policy = operation.longRunning;
     if (!policy) throw new OperationExecutorError(codes.lifecycle_configuration_required);
-    return pollLongRunningOperation({ ...shared, policy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
+    return pollLongRunningOperation({ ...shared, dispatch: resultAccept(operation.contract, request, policy.result, dispatch), policy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
   }
   if (variant.lifecycle.kind === kinds.accepted_with_reconciliation_read) {
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.follow ? { follow_itself: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });

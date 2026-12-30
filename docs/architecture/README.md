@@ -23,7 +23,6 @@ spotultra-mcp/
         configuration/
         data/
         hosting/
-        instructions/
         onboarding/
         server/
         transports/

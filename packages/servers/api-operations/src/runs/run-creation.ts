@@ -8,9 +8,13 @@ const { codes } = runsConfig;
 const statuses = codes.statuses;
 const requestNames = planRequestMembers;
 
+export function planRequestOf(request: JsonObject): Readonly<Record<string, unknown>> {
+  return { [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }) };
+}
+
 export function createRunFactory(deps: RunnerDependencies) {
   async function plan(request: JsonObject): Promise<{ readonly plan: Plan; readonly request: ReturnType<typeof parsePlanRequest> }> {
-    const parsed = parsePlanRequest({ [requestNames.goal]: request[requestNames.goal], ...(request[requestNames.answers] === undefined ? {} : { [requestNames.answers]: request[requestNames.answers] }), [requestNames.lists]: true });
+    const parsed = parsePlanRequest({ ...planRequestOf(request), [requestNames.lists]: true });
     return { plan: await buildPlan(deps.corpus, parsed), request: parsed };
   }
 

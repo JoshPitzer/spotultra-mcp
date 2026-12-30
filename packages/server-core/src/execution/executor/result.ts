@@ -29,7 +29,7 @@ function savedDocument(stored: StoredResponse): Readonly<Record<string, unknown>
 async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, stored: StoredResponse, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
   const { target, file, body, set_aside: aside } = stored;
   if (!target) return { document: {}, truncated: false };
-  if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
+  if (file !== undefined && body === undefined) return { document: { download: file }, truncated: stored.text !== undefined };
   const response = await projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
     status: target.status, ...(plan.pageSearch ? { scanned_items: plan.pageSearch.scanned } : {}), ...(signal ? { signal } : {}),
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
@@ -51,7 +51,7 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
 }
 
 function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
-  const { response, contract: _contract, tracking, lost_tracking: lost, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
+  const { response, contract: _contract, tracking, lost_tracking: lost, located: _located, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
   const entry = plan.operation.entry;
   return { plane: entry.provider, id: entry.reference_id, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...nextOf(next, results.result_read), ...nextOf(step, results.next_request), ...statusReadOf(tracking, results.status_read.text), ...statusReadOf(lost, results.status_read.lost_text) };
 }
@@ -62,10 +62,11 @@ function nextOf(next: LifecycleResult["next_read"], names: typeof results.result
 }
 
 function statusReadOf(tracking: LifecycleResult["tracking"], text: string): Readonly<Record<string, unknown>> {
-  if (tracking?.reference === undefined || tracking.values === undefined) return {};
+  const values = tracking?.values ?? tracking?.located;
+  if (tracking?.reference === undefined || values === undefined) return {};
   const names = results.status_read;
   const expected = tracking.identity_at === undefined ? {} : { [names.expects]: { [tracking.identity_at]: tracking.identity } };
-  return { [names.member]: { [names.id]: tracking.reference, [names.input]: tracking.values, ...expected, [names.instruction]: text } };
+  return { [names.member]: { [names.id]: tracking.reference, [names.input]: values, ...expected, [names.instruction]: text } };
 }
 
 function preconditionOf(plan: SendPlan): Readonly<Record<string, unknown>> {

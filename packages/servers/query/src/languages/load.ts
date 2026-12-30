@@ -3,7 +3,7 @@ import { errors, refuse } from "../shared/errors.js";
 import { languagesConfig } from "./config.js";
 import { references } from "./fill.js";
 import { closed, count, integer, list, object, resultFormat, text, texts } from "./shape.js";
-import type { Language, Lookup, Rejection, Route } from "./types.js";
+import type { Language, Lookup, Rejection, Remedy, Route } from "./types.js";
 
 const { document: documentName, effects, given, members, problems } = languagesConfig;
 
@@ -16,12 +16,18 @@ async function documentIn(catalog: OperationCatalog): Promise<JsonObject> {
   catch { return invalid(problems.unreadable); }
 }
 
-async function requestInputs(catalog: OperationCatalog, id: string) {
+function liveOperation(catalog: OperationCatalog, id: string): CatalogEntry {
   try {
     const entry = catalog.entry(id);
-    if (entry.retired === undefined) return { entry, slots: (await corpusRequestInputs(catalog, entry)).slots.filter((slot) => !slot.server_owned) };
+    if (entry.retired === undefined) return entry;
   } catch { return invalid(problems.operation); }
   return invalid(problems.operation);
+}
+
+async function requestInputs(catalog: OperationCatalog, id: string) {
+  const entry = liveOperation(catalog, id);
+  try { return { entry, slots: (await corpusRequestInputs(catalog, entry)).slots.filter((slot) => !slot.server_owned) }; }
+  catch { return invalid(problems.operation); }
 }
 
 async function operationOf(catalog: OperationCatalog, id: string, input: JsonObject): Promise<CatalogEntry> {
@@ -61,6 +67,11 @@ function toolOf(value: JsonValue | undefined) {
   return { server: text(source.server), name: text(source.name), effect, ...(source.rejection === undefined ? {} : { rejection: rejectionOf(source.rejection) }) };
 }
 
+function remedyOf(catalog: OperationCatalog, value: JsonValue): Remedy {
+  const source = closed(value, members.remedy);
+  return { text: matcher(object(source.text)), operation: liveOperation(catalog, text(source.operation)), reason: text(source.reason) };
+}
+
 async function routeOf(catalog: OperationCatalog, value: JsonValue, known: readonly string[]): Promise<Route> {
   const source = closed(value, members.route);
   if ((source.tool === undefined) === (source.operation === undefined)) invalid(problems.route);
@@ -68,6 +79,7 @@ async function routeOf(catalog: OperationCatalog, value: JsonValue, known: reado
     ...(source.when === undefined ? {} : { when: matcher(source.when) }),
     ...(source.row_limit === undefined ? {} : { row_limit: count(source.row_limit) }),
     input: inputOf(source.input, known), result: resultFormat(source.result),
+    remedies: source.remedies === undefined ? [] : list(source.remedies).map((remedy) => remedyOf(catalog, remedy)),
   };
   return source.tool === undefined ? { ...target, operation: await operationOf(catalog, text(source.operation), target.input) } : { ...target, tool: toolOf(source.tool) };
 }

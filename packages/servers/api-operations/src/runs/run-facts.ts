@@ -1,13 +1,13 @@
-import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-index.js";
+import { digestGroup, digestIndex, planScopes, recordDigest, sourceRef } from "./identity-index.js";
 import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
-import { bindings, ownListPrefix, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
+import { bindings, ownListPrefix, poolFor, pooledSpec, questionRef, roles, sourceKey, type Binding, type Plan, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
 import type { RunState, GoneParent, OuterRecord, RecordOrigin, RecordToken, StepList } from "./types.js";
 import { hasIdentity } from "./match.js";
 
-export { sourceRef } from "./identity-index.js";
+export { planScopes, sourceRef } from "./identity-index.js";
 
 const { sections } = runsConfig.members;
 
@@ -15,6 +15,10 @@ export type HeldList = Omit<StepList, "asked">;
 
 export function recordOrigin(run: Pick<RunView, "origins">, record: unknown): RecordOrigin | undefined {
   return record !== null && typeof record === "object" ? run.origins.get(record) : undefined;
+}
+
+export function runItems<T>(run: { readonly once?: T | undefined; readonly items?: readonly T[] | undefined }): readonly T[] {
+  return [...run.once === undefined ? [] : [run.once], ...run.items ?? []];
 }
 
 export function targetScope(item: RunItemView): readonly unknown[] | undefined {
@@ -112,6 +116,10 @@ export function progressPlace(run: Pick<RunView, "once">, item: RunItemView, ste
   };
 }
 
+export function repetition(plan: Plan): string {
+  return canonicalJson([plan.set?.ref ?? null, (plan.sets ?? []).map(({ ref }) => ref), plan.steps.filter(({ role }) => role === roles.goal).map(({ key, repeat }) => [key, repeat ?? null])]);
+}
+
 export function runsOnce(run: Pick<RunView, "plan">, key: string): boolean {
   return run.plan.set?.once?.includes(key) === true;
 }
@@ -172,7 +180,7 @@ export function resultItem(run: Pick<RunView, "items" | "once" | "plan">, item: 
 }
 
 export function selectionRefs(run: Pick<RunView, "plan">): string[] {
-  return [...new Set((run.plan.sets ?? (run.plan.set ? [run.plan.set] : [])).flatMap((set) => set.collections ?? [set.ref]))];
+  return [...new Set(planScopes(run).flatMap((set) => set.collections ?? [set.ref]))];
 }
 
 export function choiceScope(run: Pick<RunView, "items" | "plan">, item: RunItemView, step: PlanStep | undefined): string {

@@ -1,18 +1,13 @@
-import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
+import { writeCorpusFile as write, writeSyntheticCorpus } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { sourcesConfig } from "@spotultra/server-core";
-import { candidateRows, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
+import { candidateRows, restartFolder, runQuestions, settledRun, targetRows } from "./support/runs.mjs";
 import { formOf, inputEntries, planOf, stepEntries } from "./support/plan-groups.mjs";
 import { refusedAs, refusedRef } from "./support/refusals.mjs";
 
-const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const errors = JSON.parse(await readFile(new URL("../config/planning/errors.json", import.meta.url), "utf8"));
 const tenant = "11111111-2222-4333-8444-555555555555";
@@ -22,11 +17,6 @@ const other = "aaaaaaaa-0000-4000-8000-000000000003";
 const kelly = "bbbbbbbb-0000-4000-8000-000000000002";
 const finance = "cccccccc-0000-4000-8000-000000000004";
 const signal = new AbortController().signal;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const kinds = ["Group", "ServicePrincipal", "User"];
 const uuid = (name, extra = {}) => ({ name, type: "string", format: "uuid", ...extra });
 const text = (name, extra = {}) => ({ name, type: "string", ...extra });
@@ -170,23 +160,7 @@ const tablesOf = {
 const foldersOf = { [createdItem]: [{ name: "orders", location: location(createdItem, "Files/orders") }] };
 
 async function setup(t, granted = ["User.Read.All", "Group.Read.All"], runs_root) {
-  const root = await mkdtemp(join(tmpdir(), "element-lookup-corpus-"));
-  const downloads = await mkdtemp(join(tmpdir(), "element-lookup-downloads-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
-  const ids = {};
-  for (const [key, document] of Object.entries(contracts)) {
-    const [plane, id] = key.split("/");
-    (ids[plane] ??= {})[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await write(root, `${key}/operation-contract/operation-contract.json`, document);
-    await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...valueSources[key] });
-    await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
-    await write(root, `${key}/what-it-does.md`, `---\ncapability: onelake/elements/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
-    await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-  }
-  await writePermissions(root, contracts, scopes);
-  await write(root, "index.json", { ids });
-  await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
+  const { root, downloads } = await writeSyntheticCorpus(t, { name: "element-lookup", capability: "onelake/elements", contracts, valueSources, scopes });
   await write(root, "enum/264/enum.json", { id: 264, type: "string", closed: false, values: kinds });
   const state = { tableReads: [], sent: [] };
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
@@ -366,15 +340,14 @@ test("a matched element that needs a pick at run time is asked at its own step r
 });
 
 test("an element question survives a restart and is still answered at its step ref", async (t) => {
-  const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-runs-"));
-  let second;
-  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
+  const restart = await restartFolder(t, "element-lookup-runs-");
   const request = paged([named("lake"), named("other")], { each: [table("customer"), { value: "Files/raw" }] });
-  const first = await setup(t, undefined, runs_root);
+  const first = await setup(t, undefined, restart.root);
   const pending = await first.run(request);
   assert.equal(pending.status, "needs_answer");
   await first.runtime.close();
-  second = await setup(t, undefined, runs_root);
+  const second = await setup(t, undefined, restart.root);
+  restart.runtime = second.runtime;
   const restored = await second.run({ run_id: pending.run_id, status: true });
   assert.equal(runQuestions(restored)[0]?.ref, "g1/body:requests[].path/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));
   const token = candidateRows(restored, "g1/body:requests[].path/each:0").find((entry) => entry.name === "customer").token;
@@ -383,14 +356,12 @@ test("an element question survives a restart and is still answered at its step r
 });
 
 test("after a write, a record picked from the second of two lists for one element keeps its list when the run is restored, and the next element is still asked", async (t) => {
-  const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-pooled-"));
-  let second;
-  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
+  const restart = await restartFolder(t, "element-lookup-pooled-");
   const request = {
     goal: { operations: ["fabric/74", "fabric/76"] },
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:displayName": { value: "fresh" }, "g2/path_parameters:workspaceId": { value: workspace }, "g2/body:paths": { each: [table("orders"), table("orders")] } },
   };
-  const first = await setup(t, undefined, runs_root);
+  const first = await setup(t, undefined, restart.root);
   let view = await first.run(request);
   for (let round = 0; view.status === "needs_confirmation" && round < 3; round += 1) view = await first.run({ run_id: view.run_id, confirm: view.confirmation.digest });
   assert.equal(runQuestions(view)[0]?.ref, "g2/body:paths/each:0", JSON.stringify(view.error ?? null));
@@ -398,7 +369,8 @@ test("after a write, a record picked from the second of two lists for one elemen
   const next = await first.run({ run_id: view.run_id, answers: { "g2/body:paths/each:0": { token: folder.token } } });
   assert.equal(runQuestions(next)[0]?.ref, "g2/body:paths/each:1", JSON.stringify(next.error ?? null));
   await first.runtime.close();
-  second = await setup(t, undefined, runs_root);
+  const second = await setup(t, undefined, restart.root);
+  restart.runtime = second.runtime;
   const restored = await second.run({ run_id: view.run_id, status: true });
   const question = runQuestions(restored)[0];
   assert.equal(question?.ref, "g2/body:paths/each:1", JSON.stringify(restored.error ?? restored.questions ?? null));
@@ -461,21 +433,20 @@ test("keyed elements may mix a stated ID with a looked-up one", async (t) => {
 });
 
 test("after a write, an element question restored from disk still offers its records and takes a pick", async (t) => {
-  const runs_root = await mkdtemp(join(tmpdir(), "element-lookup-sent-"));
-  let second;
-  t.after(async () => { await second?.runtime.close(); await rm(runs_root, { recursive: true, force: true }); });
+  const restart = await restartFolder(t, "element-lookup-sent-");
   const request = {
     goal: { operations: ["fabric/74", "fabric/75"] },
     answers: { "g1/path_parameters:workspaceId": { value: workspace }, "g1/body:displayName": { value: "fresh" }, "g2/path_parameters:workspaceId": { value: workspace }, "g2/body:paths": { each: [table("orders"), { value: "Files/raw" }] } },
   };
-  const first = await setup(t, undefined, runs_root);
+  const first = await setup(t, undefined, restart.root);
   let view = await first.run(request);
   for (let round = 0; view.status === "needs_confirmation" && round < 3; round += 1) view = await first.run({ run_id: view.run_id, confirm: view.confirmation.digest });
   assert.equal(view.status, "needs_answer", JSON.stringify(view.error ?? null));
   assert.deepEqual(first.state.sent, [{ displayName: "fresh" }]);
   assert.equal(runQuestions(view)[0].ref, "g2/body:paths/each:0");
   await first.runtime.close();
-  second = await setup(t, undefined, runs_root);
+  const second = await setup(t, undefined, restart.root);
+  restart.runtime = second.runtime;
   const restored = await second.run({ run_id: view.run_id, status: true });
   const question = runQuestions(restored)[0];
   assert.equal(question?.ref, "g2/body:paths/each:0", JSON.stringify(restored.error ?? restored.questions ?? null));

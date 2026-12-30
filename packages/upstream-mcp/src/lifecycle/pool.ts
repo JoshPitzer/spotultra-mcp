@@ -5,7 +5,7 @@ import { lifecycleConfig } from "./config.js";
 import { upstreamError } from "./errors.js";
 import { RequestQueue } from "./request-queue.js";
 
-const { codes, messages, operations } = lifecycleConfig.errors;
+const { codes, members, messages, operations } = lifecycleConfig.errors;
 
 interface ConnectionFactory {
   prepare(target: ResolvedUpstream): (lifetime: AbortSignal) => { client: Client; transport: Transport };
@@ -34,7 +34,6 @@ export class ConnectionPool {
   private readonly retiring = new Set<Promise<void>>();
   private readonly requests: RequestQueue;
   private cleanupFailures = 0;
-  private closing: Promise<void> | undefined;
   private readonly factory: ConnectionFactory;
 
   constructor(private readonly limits: UpstreamLimits, factory: () => ConnectionFactory) {
@@ -114,7 +113,7 @@ export class ConnectionPool {
       clearTimeout(entry.idle_timer);
       if (!expected) {
         entry.failure ??= new GatewayError(codes.connection_closed, messages.connection_closed, entry.transport_error === undefined ? undefined : {
-          last_transport_error: entry.transport_error.code,
+          [members.last_transport_error]: entry.transport_error.code,
           ...entry.transport_error.details,
         });
       }
@@ -186,11 +185,10 @@ export class ConnectionPool {
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
-    this.closing = Promise.all(disposals).then(() => this.factory.close()).then(() => {
+    return Promise.all(disposals).then(() => this.factory.close()).then(() => {
       if (this.cleanupFailures > 0) {
         throw new GatewayError(codes.cleanup_failed, messages.cleanup_failed);
       }
     });
-    return this.closing;
   }
 }

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
-import { candidateRows, defaultedRows, itemRows, runQuestions, tableRows, targetRows, writeRows, settledRunner } from "./support/runs.mjs";
+import { candidateRows, writeRows, settledRunner } from "./support/runs.mjs";
 import { signal } from "./support/fixtures.mjs";
 import { interleave } from "@spotultra/server-core";
 
@@ -26,10 +26,8 @@ function setup(parameters, key, copied) {
   }
   const invoker = fakeInvoker({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));
-  const start = async (answers) => {
-    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ goal, answers }, context, signal);
-  };
+  const startGoal = createRunStarter(corpus, runner, context, signal);
+  const start = (answers) => startGoal(goal, answers);
   const call = (request) => runner.handle(request, context, signal);
   const sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");
   return { start, call, sent, clock };

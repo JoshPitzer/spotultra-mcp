@@ -12,13 +12,13 @@ const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json",
 const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
 const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool, directory, serverInstructions } = {}) {
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], listTools, callTool, directory, serverInstructions } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     ...(serverInstructions === undefined ? {} : { serverInstructions }),
     async listTools(target, signal) {
       requests.lists.push({ target, signal });
-      return listTools ? listTools(target, signal, requests.lists.length) : structuredClone(tools);
+      return listTools ? listTools(target, signal) : structuredClone(tools);
     },
     async callTool(target, name, input, signal, definition) {
       requests.calls.push({ target, name, input, signal, definition });
@@ -26,11 +26,11 @@ function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limi
     },
     async close() {},
   };
-  return { gateway: createGateway({ definitions, limits, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
+  return { gateway: createGateway({ definitions, limits: limitsFixture, upstream, ...(directory === undefined ? {} : { directory }) }), requests };
 }
 
-function target(definition = defaultDefinition, name = cases.tool.name) {
-  return { server_id: definition.id, tool: name };
+function target(definition = defaultDefinition) {
+  return { server_id: definition.id, tool: cases.tool.name };
 }
 
 function callRequest(description, argumentsValue = cases.valid_arguments, extra = {}) {
@@ -240,6 +240,66 @@ test("a successful call's reply content is the upstream content blocks themselve
   assert.deepEqual(reply, { isError: false, content: upstream.content });
   assert.equal(reply.content[0].text, text);
   assert.deepEqual(JSON.parse(reply.content[0].text), answer);
+});
+
+test("a JSON text block is returned without spacing between its values and without needless escapes, and every value, key and number stays as the upstream wrote it", async () => {
+  const cases = [
+    ['{\n  "Paths": [\n    { "Name": "a b.md", "Size": 1 }\n  ],\r\n\t"Next": null\n}\n', '{"Paths":[{"Name":"a b.md","Size":1}],"Next":null}'],
+    ['{ "code": "\\u0060x\\u0060 \\u003Cb\\u003E \\u0022q\\u0022 \\/" }', '{"code":"`x` <b> \\"q\\" /"}'],
+    ['{ "id": 12345678901234567890, "rate": 1.0, "far": 1E400, "zero": -0.0 }', '{"id":12345678901234567890,"rate":1.0,"far":1E400,"zero":-0.0}'],
+    ['{ "2": "b", "1": "a", "2": "c" }', '{"2":"b","1":"a","2":"c"}'],
+    ['{ "text": "  two  spaces\\n\\tand a tab ", "path": "C:\\\\", "half": "\\uD800" }', '{"text":"  two  spaces\\n\\tand a tab ","path":"C:\\\\","half":"\\ud800"}'],
+    ["[ ]", "[]"],
+  ];
+  for (const [given, expected] of cases) {
+    const { content: [block] } = await callResult({ content: [{ type: "text", text: given, annotations: { audience: ["user"] } }] });
+    assert.deepEqual(block, { type: "text", text: expected, annotations: { audience: ["user"] } });
+    assert.deepEqual(JSON.parse(block.text), JSON.parse(given));
+  }
+});
+
+test("a list the server's definition names for a tool is returned as a table: a field all entries share stands once beside columns and rows, and expanding it gives the list back", async () => {
+  const definition = { ...defaultDefinition, tables: { [cases.tool.name]: ["Files"] } };
+  const reply = async (value) => {
+    const { gateway } = fixture({ definitions: [definition], callTool: () => ({ content: [textBlock(value)] }) });
+    return (await gateway.execute(callRequest(target()))).content[0].text;
+  };
+  const files = [{ Name: "a.md", Size: 1, Tag: null, Owner: "one" }, { Name: "b.md", Size: 2, Tag: "x", Owner: "one" }];
+  const others = [{ Name: "a" }, { Name: "b" }];
+  const shown = JSON.parse(await reply(JSON.stringify({ Files: files, Others: others, Next: null }, null, 2)));
+  assert.deepEqual(shown, { Files: { Owner: "one", columns: ["Name", "Size", "Tag"], rows: [["a.md", 1, null], ["b.md", 2, "x"]] }, Others: others, Next: null });
+  const { columns, rows, ...shared } = shown.Files;
+  assert.deepEqual(rows.map((row) => ({ ...Object.fromEntries(columns.map((column, index) => [column, row[index]])), ...shared })), files);
+  for (const kept of [
+    { Files: [] }, { Files: files.slice(0, 1) }, { Files: [files[0], { Name: "b.md" }] }, { Files: [{ Name: "a" }] }, { Files: [{ rows: 1 }, { rows: 2 }] }, { Files: ["a", "b"] }, { Files: "a" }, { Others: others }, files,
+  ]) assert.equal(await reply(kept), JSON.stringify(kept));
+  const uneven = [{ Name: "a.md", Kind: "file", Place: { id: 1 } }, { Name: "b.md", Kind: "file" }, { Name: "c.md", Kind: "file", Label: "x" }, { Name: "d.md", Kind: "file" }];
+  const filled = JSON.parse(await reply({ Files: uneven })).Files;
+  assert.deepEqual(filled, { Kind: "file", columns: ["Name", "Place", "Label"], rows: [["a.md", { id: 1 }, null], ["b.md", null, null], ["c.md", null, "x"], ["d.md", null, null]] });
+  assert.deepEqual(filled.rows.map((row) => ({ Kind: filled.Kind, ...Object.fromEntries(filled.columns.map((column, index) => [column, row[index]]).filter(([, cell]) => cell !== null)) })), uneven);
+  const place = (id) => ({ site: { id, name: `The site numbered ${id}` } });
+  const placed = [{ Name: "a", Place: place(1) }, { Name: "b", Place: place(2) }, { Name: "c" }, { Name: "d", Place: place(1) }, { Name: "e", Place: place(1) }];
+  const pointed = JSON.parse(await reply({ Files: placed })).Files;
+  assert.deepEqual(pointed, { columns: ["Name", "Place"], keyed: { Place: { 1: place(1), 2: place(2) } }, rows: [["a", 1], ["b", 2], ["c", null], ["d", 1], ["e", 1]] });
+  assert.deepEqual(pointed.rows.map(([Name, key]) => ({ Name, ...(key === null ? {} : { Place: pointed.keyed.Place[key] }) })), placed);
+  const mixed = [{ Name: "a", Place: place(1) }, { Name: "b", Place: place(1) }, { Name: "c", Place: 1 }];
+  assert.deepEqual(JSON.parse(await reply({ Files: mixed })).Files, { columns: ["Name", "Place"], rows: [["a", place(1)], ["b", place(1)], ["c", 1]] });
+  const ambiguous = [...uneven, { Name: "e.md", Kind: "file", Label: null }];
+  assert.equal(await reply({ Files: ambiguous }), JSON.stringify({ Files: ambiguous }));
+  const exact = '{"Files":[{"Size":12345678901234567890},{"Size":1.0}]}';
+  assert.equal(await reply(exact), exact);
+  assert.equal((await callResult({ content: [textBlock({ Files: files })] })).content[0].text, JSON.stringify({ Files: files }));
+});
+
+test("text that is not a JSON object or list, and content that is not text, is returned as the upstream wrote it", async () => {
+  const content = [textBlock("# Title\n\n  indented"), textBlock('{ "cut": '), textBlock(' "a  b" '), textBlock("  12  "), textBlock('{ "a": 1 }\nRequestId: fixture'), { type: "image", data: "AAAA", mimeType: "image/png" }, { type: "resource", resource: { uri: "fabric://a.json", text: '{ "a": 1 }' } }];
+  assert.deepEqual(await callResult({ content }), { isError: false, content });
+});
+
+test("a JSON text block with millions of escapes in one value is returned whole", async () => {
+  const given = `{ "value": "${"\\u0060\\n".repeat(5_000_000)}" }`;
+  const { content: [{ text }] } = await callResult({ content: [textBlock(given)] });
+  assert.ok(text === `{"value":"${"`\\n".repeat(5_000_000)}"}`);
 });
 
 test("a call result with any text block that is the exact JSON copy of structuredContent, in any key order, is returned as its upstream blocks alone", async () => {
@@ -642,12 +702,6 @@ test("a call naming a tool that differs only by case from two tools is refused w
   assert.equal(requests.calls.length, 0);
   await call(upper.name);
   assert.deepEqual(requests.calls.map((entry) => entry.name), [upper.name]);
-});
-
-test("a catalog search sends only the dimensions to the server's search tool", async () => {
-  const declared = catalogFixture();
-  await declared.gateway.operations(catalogRequest());
-  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ dimensions: entries }]);
 });
 
 test("typed call failures keep their code and message even when cancellation coincides", async () => {

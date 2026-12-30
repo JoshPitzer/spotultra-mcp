@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
+import { bodyOf, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const lakehouse = guid(30);
@@ -307,7 +307,7 @@ test("a refused shortcut carries Microsoft's status, error, body and request ids
 });
 
 function interrupted(tool, status, handle) {
-  return { run_id: "run-1", steps: { 1: { tool, status: "running", files: [], values: {}, handle, status_tool: status, wait_seconds: 10 } } };
+  return { run_id: "run-1", steps: { 1: interruptedStep(tool, status, handle) } };
 }
 
 test("an interrupted job is found among the item's jobs started after it was sent, waited for, and never run again", async (t) => {

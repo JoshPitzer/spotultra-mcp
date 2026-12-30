@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import * as corpus from "./support/corpus.mjs";
 
-const settings = JSON.parse(readFileSync(new URL("./support/settings.json", import.meta.url), "utf8"));
+const settings = JSON.parse(readFileSync(new URL("../../../../test/support/corpus.json", import.meta.url), "utf8"));
 
 test("live corpus support retains its named exports and neutral fixture behavior", async () => {
   assert.deepEqual(Object.keys(corpus).sort(), ["context", "corpusRoot", "corpusRuntime", "corpusSweep", "json", "readCorpusJson", "sharedRuntime", "signal", "sleep"].sort());

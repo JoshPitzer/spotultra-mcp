@@ -1,11 +1,11 @@
 import { runReadMembers } from "../protocol/runs.js";
-import { bindings, fileFills, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
+import { bindings, handedFields, readAsView, roles, tableOf, uncheckedView, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
-import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, canonicalJson, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, shownHeaders, withheldView, writeRequest, type Targets } from "./view-common.js";
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { linkedOrigin, listedIn, poolMembers, runsOnce } from "./run-facts.js";
+import { linkedOrigin, listedIn, poolMembers, runItems, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { pendingReference } from "./sealed-request.js";
@@ -28,18 +28,18 @@ interface WriteGroup {
 }
 
 function cutTargets(total: number): JsonObject {
-  return total > limits.max_names ? { targets_listed: limits.max_names } : {};
+  return total > limits.max_names ? { [sections.targets_listed]: limits.max_names } : {};
 }
 
 function acceptedOutside(run: RunView): JsonObject {
-  const accepted = [...run.selections.entries()].flatMap(([step, selection]) => (selection.outside_list ?? []).map((entry) => ({ step, ...entry })));
-  if (run.recordRun === undefined) return accepted.length ? { accepted_outside_list: json(accepted) } : {};
+  const accepted = [...run.selections.entries()].flatMap(([step, selection]) => (selection.outside_list ?? []).map((entry) => ({ [keys.step]: step, ...entry })));
+  if (run.recordRun === undefined) return accepted.length ? { [sections.accepted_outside_list]: json(accepted) } : {};
   const shown = bytePage(capped(accepted), pageBytes(run));
-  return shown.length ? { accepted_outside_list: json(shown), ...(shown.length < accepted.length ? { accepted_outside_list_count: accepted.length } : {}) } : {};
+  return shown.length ? { [sections.accepted_outside_list]: json(shown), ...(shown.length < accepted.length ? { [sections.accepted_outside_list_count]: accepted.length } : {}) } : {};
 }
 
 function awaitedReads(run: RunView): string[] {
-  const items = [...run.once === undefined ? [] : [run.once], ...run.items ?? []];
+  const items = runItems(run);
   return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && items.some((item) => item.steps.get(step.key)?.outcome === outcomes.awaiting_confirmation)).map((step) => step.key);
 }
 
@@ -48,23 +48,30 @@ function filledBy(run: RunView, writes: ReadonlySet<string>): JsonObject {
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
     if (!steps.has(input.step)) return [];
-    return (binding?.kind === bindings.hand_over ? [binding] : fileFills(binding)).flatMap((handed) => filledRow(run, input, handed));
+    return handedFields(binding).flatMap((handed) => filledRow(run, input, handed));
   });
-  return tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref, [keys.ref, sections.text]);
+  const producers = run.plan.steps.filter((step) => filled.some((row) => row[sections.returned_by] === step.key));
+  return {
+    ...tableOf(sections.filled_by_earlier_steps, filled, columns.filled, keys.ref, [keys.ref, sections.text]),
+    ...tableOf(sections.earlier_steps, producers.map((step) => earlierStep(run, step)), columns.earlier_steps, keys.step),
+  };
+}
+
+function earlierStep(run: RunView, step: PlanStep): JsonObject {
+  const given = run.plan.inputs.flatMap((input) => {
+    const value = input.step === step.key && input.binding?.kind === bindings.value ? input.binding.value : undefined;
+    const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+    return scalar && String(value).length <= limits.max_given_length ? [{ [keys.ref]: input.ref, [sections.value]: value }] : [];
+  });
+  return { [keys.step]: step.key, [sections.operation]: step.operation, [sections.name]: step.name, ...(given.length ? { [sections.given]: given } : {}) };
 }
 
 function filledRow(run: RunView, input: PlanInput, { step, returns, text }: { readonly step: string; readonly returns: string; readonly text?: string }): JsonObject[] {
   const items = run.items ?? [];
   const holder = runsOnce(run, step) ? run.once : items.length === 1 ? items[0] : undefined;
   const entry = holder?.steps.get(step)?.returned?.find((candidate) => candidate.ref === input.ref && candidate.text === text);
-  const producer = run.plan.steps.find((candidate) => candidate.key === step);
-  const given = run.plan.inputs.flatMap((other) => {
-    const value = other.step === step && other.binding?.kind === bindings.value ? other.binding.value : undefined;
-    const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-    return scalar && String(value).length <= limits.max_given_length ? [{ ref: other.ref, value }] : [];
-  });
   const awaited = holder?.steps.get(step)?.outcome === outcomes.awaiting_confirmation;
-  return entry === undefined && !awaited ? [] : [{ ref: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), value: entry?.value ?? pendingReference({ member: input.member, step, returns }), returned_by: step, operation: producer?.operation ?? "", name: producer?.name ?? "", ...(given.length ? { given } : {}) }];
+  return entry === undefined && !awaited ? [] : [{ [keys.ref]: input.ref, ...(text === undefined ? {} : { [sections.text]: text }), [sections.value]: entry?.value ?? pendingReference({ member: input.member, step, returns }), [sections.returned_by]: step }];
 }
 
 function setGroups(run: RunView, selection: Selection, items: readonly RunItemView[], targets: Targets): JsonObject {
@@ -76,16 +83,16 @@ function setGroups(run: RunView, selection: Selection, items: readonly RunItemVi
     groups.set(owner, group);
     group.count += 1;
     if (group.targets.length < limits.max_names && groups.size <= limits.max_names) {
-      group.targets.push({ ...(targets.get(item.record) ?? { name: selection.names[item.index] ?? "", id: json(item.identity ?? null) }), ...(item.withheld === undefined ? {} : { withheld: true }) });
+      group.targets.push({ ...(targets.get(item.record) ?? { [sections.name]: selection.names[item.index] ?? "", [keys.id]: json(item.identity ?? null) }), ...(item.withheld === undefined ? {} : { [sections.withheld]: true }) });
     }
   }
-  const seen = capped([...groups.values()]).map(({ targets, ...group }) => ({ ...group, [sections.targets]: targets }));
-  return { group_count: groups.size, groups: bytePage(seen, pageBytes(run)) };
+  const seen = capped([...groups.values()]).map((group) => ({ [sections.name]: group.name, [keys.id]: group.id, [sections.count]: group.count, [sections.targets]: group.targets }));
+  return { [sections.group_count]: groups.size, [sections.groups]: bytePage(seen, pageBytes(run)) };
 }
 
 function callerScope(run: RunView, set = run.plan.set): JsonObject {
   const scoped = run.plan.steps.filter((step) => (step.key === set?.ref || step.key === set?.outer || set?.ancestors?.includes(step.key)) && step.source?.[KEYS.scope] === listScopes.caller).map((step) => step.source![KEYS.collection]);
-  return scoped.length ? { scope: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
+  return scoped.length ? { [sections.scope]: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
 }
 
 function defaultedInputs(run: RunView, steps: ReadonlySet<string>): JsonObject {
@@ -112,8 +119,8 @@ export function stepTarget(run: RunView, step: string): JsonObject {
   for (const row of lookedUpRows(run, new Set([step]))) byRef.set(row[keys.ref], [...byRef.get(row[keys.ref]) ?? [], row]);
   const found = [...byRef.values()].reverse().find((rows) => rows.length === 1)?.[0];
   if (found === undefined) return {};
-  const { name, id } = found;
-  return { ...(name === undefined ? {} : { name }), ...(id === undefined ? {} : { id }) };
+  const { [sections.name]: name, [keys.id]: id } = found;
+  return { ...(name === undefined ? {} : { [sections.target_name]: name }), ...(id === undefined ? {} : { [sections.target_id]: id }) };
 }
 
 function lookedUpRows(run: RunView, steps: ReadonlySet<string>): JsonObject[] {
@@ -136,13 +143,17 @@ function lookedUpRows(run: RunView, steps: ReadonlySet<string>): JsonObject[] {
 }
 
 function unnamedView(targets: Targets): JsonObject {
-  const unnamed = [...targets.values()].filter((target) => target.no_name === true).length;
-  return unnamed ? { unnamed: interleave(texts.unnamed_targets, [String(unnamed), String(targets.size)]) } : {};
+  const unnamed = [...targets.values()].filter((target) => target[sections.no_name] === true).length;
+  return unnamed ? { [sections.unnamed]: interleave(texts.unnamed_targets, [String(unnamed), String(targets.size)]) } : {};
+}
+
+function confirmedLater(run: RunView, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
+  return writes.every((write) => runsOnce(run, write.step)) ? { [sections.confirmed_later]: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
 }
 
 function laterView(run: RunView, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
   const follows = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && !runsOnce(run, step.key));
-  return follows && writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
+  return follows ? confirmedLater(run, writes, count) : {};
 }
 
 function writesTable(run: RunView, rows: readonly JsonObject[], total: number): JsonObject {
@@ -185,15 +196,15 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
   const shown = bytePage(first, limits.file_batch.manifest_page_bytes);
   const files = run.fileRun!.fileSample.map((entry) => entry.file);
   const count = run.items?.length ?? 0;
-  const steps = new Set(shown.map((write) => String(write.step)));
+  const steps = new Set(shown.map((write) => String(write[keys.step])));
   return {
-    digest: confirmation.digest,
+    [sections.digest]: confirmation.digest,
     ...writesTable(run, writeOrder(shown), reviewed.length),
     ...afterView(reviewed.map((write) => [write.step, write.after] as const)),
     ...startsWorkView(reviewed.filter((write) => write.accepted_only === true).map((write) => write.step)),
     ...(files.length ? { [sections.files]: files } : {}),
-    set: { count, records_read: count, bytes: run.fileRun!.totalBytes,
-      ...(reviewed.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {}),
+    [sections.set]: { [sections.count]: count, [sections.records_read]: count, [sections.bytes]: run.fileRun!.totalBytes,
+      ...confirmedLater(run, reviewed, count),
     },
     ...filledBy(run, steps),
     ...readAsView(run.plan.inputs),
@@ -205,7 +216,14 @@ function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]):
 
 function filesOf(writes: readonly PendingWrite[]): JsonObject {
   const files = writes.flatMap((write) => filesIn(write.composed.display.body));
-  return files.length ? { files } : {};
+  return files.length ? { [sections.files]: files } : {};
+}
+
+function unshownFiles(files: JsonObject, rows: readonly JsonObject[]): JsonObject {
+  const listed = files[sections.files];
+  const shown = new Set(filesIn(rows).map(canonicalJson));
+  const left = Array.isArray(listed) ? listed.filter((file) => !shown.has(canonicalJson(file))) : [];
+  return left.length ? { [sections.files]: left } : {};
 }
 
 export function confirmationView(run: RunView, targets: Targets): JsonObject | undefined {
@@ -227,15 +245,15 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     const previews = group.sample.map((write) => ({ [keys.step]: key, ...("composed" in write ? writeRequest(write, pendingItem(run, write)) : reviewedRecordRequest(run, write, false)) }));
     return run.recordRun === undefined ? previews : bytePage(previews, pageBytes(run));
   });
-  const files = confirmation.reviewed === undefined ? filesOf(confirmation.writes) : { files: entries.flatMap((write) => "files" in write ? [...write.files] : []) };
+  const files = confirmation.reviewed === undefined ? filesOf(confirmation.writes) : { [sections.files]: entries.flatMap((write) => "files" in write ? [...write.files] : []) };
   const set = run.plan.set;
   const selection = set === undefined ? undefined : run.selections.get(set.ref);
   const sizes = items.flatMap((item) => item.batch === undefined ? [] : [item.batch.records.length]);
   const batches = sizes.length;
-  const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ step, ...kinView(run, held.read, held) }));
+  const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ [keys.step]: step, ...kinView(run, held.read, held) }));
   const withheldIds = new Set(run.withheld.map((entry) => entry.id));
   return {
-    digest: confirmation.digest,
+    [sections.digest]: confirmation.digest,
     ...skipView(confirmation.skip_digest),
     ...filledBy(run, new Set(byStep.keys())),
     ...tableOf(sections.converted, capped(run.conversions).map((entry) => ({ [keys.ref]: entry.ref, [keys.read]: entry.read, [keys.sent]: entry.sent })), columns.converted, keys.ref),
@@ -243,34 +261,34 @@ export function confirmationView(run: RunView, targets: Targets): JsonObject | u
     ...readAsView(run.plan.inputs),
     ...uncheckedView(run.plan.inputs),
     ...defaultedInputs(run, new Set(byStep.keys())),
-    ...(run.plan.sets ? { sets: run.plan.sets.map((group) => {
+    ...(run.plan.sets ? { [sections.sets]: run.plan.sets.map((group) => {
       const selected = run.selections.get(group.ref);
-      return { ref: group.ref, step: group.step, count: selected?.records.length ?? 0, records_read: selected?.read.records.length ?? 0,
-        ...(selected ? { list_complete: selected.read.complete, ...conditionsReadAs(run, group), ...callerScope(run, group), ...kinView(run, selected.read, selected), ...outsideView(selected), ...(selected.excluded?.length ? { excluded: json(selected.excluded) } : {}) } : {}) };
+      return { [keys.ref]: group.ref, [keys.step]: group.step, [sections.count]: selected?.records.length ?? 0, [sections.records_read]: selected?.read.records.length ?? 0,
+        ...(selected ? { [sections.list_complete]: selected.read.complete, ...conditionsReadAs(run, group), ...callerScope(run, group), ...kinView(run, selected.read, selected), ...outsideView(selected), ...(selected.excluded?.length ? { [sections.excluded]: json(selected.excluded) } : {}) } : {}) };
     }) } : selection === undefined ? {} : {
-      set: {
-        count: selection.records.length, sent_to: selection.records.length - run.withheld.length, records_read: selection.read.records.length,
+      [sections.set]: {
+        [sections.count]: selection.records.length, [sections.sent_to]: selection.records.length - run.withheld.length, [sections.records_read]: selection.read.records.length,
         ...laterView(run, entries, selection.records.length - run.withheld.length),
         ...conditionsReadAs(run),
         ...unnamedView(targets),
         ...(set?.outer === undefined
-          ? { [sections.targets]: capped(selection.records).map((record, index) => ({ ...(targets.get(record) ?? { name: selection.names[index] ?? "", id: json(selection.identities[index] ?? null) }), ...(origin(run, record) === undefined ? {} : { found_through: origin(run, record)! }), ...(withheldIds.has(selection.identities[index] ?? null) ? { withheld: true } : {}) })), ...cutTargets(selection.records.length) }
+          ? { [sections.targets]: capped(selection.records).map((record, index) => ({ ...(targets.get(record) ?? { [sections.name]: selection.names[index] ?? "", [keys.id]: json(selection.identities[index] ?? null) }), ...(origin(run, record) === undefined ? {} : { [sections.found_through]: origin(run, record)! }), ...(withheldIds.has(selection.identities[index] ?? null) ? { [sections.withheld]: true } : {}) })), ...cutTargets(selection.records.length) }
           : setGroups(run, selection, items, targets)),
         ...callerScope(run),
         ...kinView(run, selection.read, selection),
-        ...(selection.unreadable === undefined ? {} : { unreadable: selection.unreadable.map((entry) => ({ says: unreadableSays(entry), member: entry.member, count: entry.count, example: entry.example })) }),
-        ...(selection.gone === undefined ? {} : { gone: { says: goneSays(selection.gone), count: selection.gone.length, [sections.records]: capped(selection.gone).map((entry) => ({ name: entry.name, id: entry.id, list: entry.list, ...(entry.http_status === undefined ? {} : { http_status: entry.http_status }), ...(entry.error_code === undefined ? {} : { error_code: entry.error_code }) })) } }),
-        ...(selection.excluded === undefined ? {} : { excluded: selection.excluded.map((entry) => ({ says: excludedSays(entry), count: entry.names.length, names: capped(entry.names) })) }),
+        ...(selection.unreadable === undefined ? {} : { [sections.unreadable]: selection.unreadable.map((entry) => ({ [sections.says]: unreadableSays(entry), [sections.member]: entry.member, [sections.count]: entry.count, [sections.example]: entry.example })) }),
+        ...(selection.gone === undefined ? {} : { [sections.gone]: { [sections.says]: goneSays(selection.gone), [sections.count]: selection.gone.length, [sections.records]: capped(selection.gone).map((entry) => ({ [sections.name]: entry.name, [keys.id]: entry.id, [sections.list]: entry.list, ...(entry.http_status === undefined ? {} : { [members.error.http_status]: entry.http_status }), ...(entry.error_code === undefined ? {} : { [members.error.error_code]: entry.error_code }) })) } }),
+        ...(selection.excluded === undefined ? {} : { [sections.excluded]: selection.excluded.map((entry) => ({ [sections.says]: excludedSays(entry), [sections.count]: entry.names.length, [sections.names]: capped(entry.names) })) }),
       },
     }),
     ...withheldView(run),
     ...acceptedOutside(run),
-    ...(run.recordRun === undefined ? {} : { targets_read: { [readNames.targets]: true }, evidence_read: { [readNames.evidence]: true } }),
-    ...(lookups.length ? { in_kind_lookups: lookups } : {}),
+    ...(run.recordRun === undefined ? {} : { [sections.targets_read]: { [readNames.targets]: true }, [sections.evidence_read]: { [readNames.evidence]: true } }),
+    ...(lookups.length ? { [sections.in_kind_lookups]: lookups } : {}),
     ...(batches > 1 ? { [sections.batches]: [batches, Math.max(0, ...sizes)] } : {}),
     ...writesTable(run, writeOrder(rows), entries.length),
     ...afterView([...byStep.entries()].map(([key, group]) => [key, group.after] as const)),
     ...startsWorkView([...byStep.entries()].filter(([, group]) => group.startsWork).map(([key]) => key)),
-    ...(Array.isArray(files.files) && files.files.length ? files : {}),
+    ...unshownFiles(files, rows),
   };
 }

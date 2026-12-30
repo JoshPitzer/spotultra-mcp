@@ -1,11 +1,12 @@
 import { shareIdentityIndex } from "./identity-index.js";
 import type { JsonObject } from "@spotultra/server-core";
+import type { PlanStep } from "../planning/execution-contract.js";
 import type { RunState, RunItem, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, StateView, RunItemView, RunView } from "./types.js";
 
 export type { StateView, RunItemView, RunView } from "./types.js";
 
 export type ProgressItem = Omit<RunItemView, "steps"> & Pick<RunItem, "steps">;
-export type SelectionItem = Omit<RunItemView, "selections" | "lookups"> & Pick<RunItem, "selections" | "lookups">;
+type SelectionItem = Omit<RunItemView, "selections" | "lookups"> & Pick<RunItem, "selections" | "lookups">;
 type StageProgressKeys = "phase" | "cursor" | "onceDone" | "nextWriteAt" | "batchEnd" | "totalBytes" | "inventory" | "progress";
 export type StageProgress<T extends ReviewedStage> = Omit<StateView<T>, StageProgressKeys> & Pick<T, Extract<keyof T, StageProgressKeys>>;
 type OwnedFields<K extends keyof RunState> = {
@@ -24,6 +25,7 @@ export type ListsCapability = ReturnType<RunStateOwner["lists"]>;
 export type ReadStepCapability = RunCapability<"id" | "plan" | "projection", "origins" | "ownReads">;
 export type RecoveryCapability = ReturnType<RunStateOwner["recovery"]>;
 export type SelectionCapability = ReturnType<RunStateOwner["selecting"]>;
+export type ReturnedValuesCapability = RunCapability<"items" | "ownReads" | "picks" | "plan" | "request", never>;
 export type StepResultsCapability = RunCapability<"id" | "once" | "plan", never>;
 export type TrackedReadsCapability = RunCapability<"items" | "once" | "plan", never>;
 export type TransportCapability = ReturnType<RunStateOwner["transport"]>;
@@ -38,9 +40,11 @@ export class RunSelectionState {
   constructor(private readonly run: RunCapability<"plan", "selections" | "picks">) {}
 
   selectedAt(ref: string, item?: RunItemView): Selection | undefined {
-    const step = this.run.plan.steps.find((candidate) => candidate.key === ref);
-    const selections = step?.repeat !== undefined && item !== undefined ? this.item(item)!.selections ??= new Map() : this.run.selections;
-    return selections.get(ref);
+    return this.selectionsFor(this.run.plan.steps.find((candidate) => candidate.key === ref), item).get(ref);
+  }
+
+  selectionsFor(step: PlanStep | undefined, item?: RunItemView): Map<string, Selection> {
+    return step?.repeat !== undefined && item !== undefined ? this.item(item)!.selections ??= new Map() : this.run.selections;
   }
 
   remember(ref: string, selection: Selection): void { this.run.selections.set(ref, selection); }
@@ -112,11 +116,11 @@ export class RunStateOwner {
   lists() { return this.capability({ id: "read", plan: "read", kinFailures: "write", notes: "write", origins: "write", unions: "write", offsetReads: "write", reads: "write" }); }
   selecting() { return this.capability({ items: "read", on_failure: "read", once: "read", origins: "read", ownReads: "read", picks: "read", plan: "read", recheckTargets: "read", sent: "read", selections: "write", lookups: "write", unlisted: "write", notes: "write", childMatches: "write", recordConditions: "write", nestedSelection: "write", goneParents: "write", gone: "write", unreadable: "write", matched: "write", childReads: "write" }); }
   items() { return this.capability({ items: "read", loadedScopes: "read", notes: "read", on_failure: "read", once: "read", origins: "read", plan: "read", selections: "read", withheld: "read" }); }
-  dispatch() { return this.capability({ confirmed: "read", fileRun: "read", id: "read", items: "read", on_failure: "read", once: "read", plan: "read", projection: "read", recordRun: "read", sent: "read", ownReads: "write", origins: "write", notes: "write" }); }
+  dispatch() { return this.capability({ confirmed: "read", picks: "read", request: "read", fileRun: "read", id: "read", items: "read", on_failure: "read", once: "read", plan: "read", projection: "read", recordRun: "read", sent: "read", ownReads: "write", origins: "write", notes: "write" }); }
   batches() { return this.capability({ items: "read", loadedScopes: "read", on_failure: "read", once: "read", plan: "read", status: "read", withheld: "read" }); }
   recovery() { return this.capability({ items: "read", on_failure: "read", once: "read", plan: "read", recheckTargets: "read" }); }
   review() { return this.capability({ id: "read", items: "read", kinFailures: "read", matched: "read", on_failure: "read", origins: "read", owner: "read", plan: "read", previousApproval: "read", selections: "read", unlisted: "read", withheld: "read", confirmation: "write", confirmed: "write", fileRun: "review", recordRun: "review" }); }
-  execution() { return this.capability({ items: "read", owner: "read", plan: "read", questions: "read", recheckTargets: "read", selections: "read", tokens: "read", picked: "write" }); }
+  execution() { return this.capability({ once: "read", items: "read", owner: "read", plan: "read", questions: "read", recheckTargets: "read", selections: "read", tokens: "read", picked: "write" }); }
 
   private capability<const T extends RunAccess>(fields: T): FieldCapability<T> {
     const entries = Object.entries(fields);

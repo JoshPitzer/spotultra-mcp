@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
-import { rowsOf } from "./support/plan-groups.mjs";
+import { branchMembersOf, formOf, rowsOf } from "./support/plan-groups.mjs";
 import { refusedAs } from "./support/refusals.mjs";
 
 const planWith = async (id, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [id] }, answers });
@@ -14,23 +14,35 @@ const composed = async (id, values) => {
 };
 const refOf = (address) => `g1/${address.replace(/^path:/u, "path_parameters:")}`;
 
-const runs = liveOperations.filter((id) => contractOf(id).job?.role === "run");
+const jobsOf = (role) => liveOperations.filter((id) => contractOf(id).job?.role === role);
+const runs = jobsOf("run");
+const schedules = jobsOf("schedule");
 const alone = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.alone !== undefined).map((member) => ({ id, member })));
+
+const plainForm = { value: { parameters: { "<name>": "<value>" } } };
+
+async function assertParameterForms(id, forms) {
+  const { inputs, job_types } = contractOf(id).job;
+  const execution = refOf(inputs.execution);
+  assert.deepEqual(Object.values(job_types).map((entry) => entry.job_type).sort(), Object.keys(forms).sort(), id);
+  assert.deepEqual((await planWith(id)).by_job, { [execution]: forms }, id);
+  for (const [jobType, form] of Object.entries(forms)) {
+    assert.deepEqual((await planWith(id, { [refOf(inputs.job_type)]: jobType })).by_job, { [execution]: { [jobType]: form } }, `${id} ${jobType}`);
+    assert.equal((await planWith(id, { [refOf(inputs.job_type)]: jobType, [execution]: form })).by_job, undefined, `${id} ${jobType}`);
+  }
+  assert.equal((await planWith(id, { [refOf(inputs.job_type)]: "Execute" })).by_job, undefined, id);
+}
 
 test("the plan shows where each job type takes its parameters, before and after the job type is given, and nothing for another", async () => {
   assert.deepEqual(runs, ["fabric/370"]);
-  for (const id of runs) {
-    const { inputs, job_types } = contractOf(id).job;
-    const execution = refOf(inputs.execution);
-    const forms = { RunNotebook: { value: { parameters: { "<name>": { value: "<value>", type: "string" } } } }, Pipeline: { value: { parameters: { "<name>": "<value>" } } } };
-    assert.deepEqual(Object.values(job_types).map((entry) => entry.job_type).sort(), Object.keys(forms).sort());
-    assert.deepEqual((await planWith(id)).by_job, { [execution]: forms });
-    for (const [jobType, form] of Object.entries(forms)) {
-      assert.deepEqual((await planWith(id, { [refOf(inputs.job_type)]: jobType })).by_job, { [execution]: { [jobType]: form } });
-      assert.equal((await planWith(id, { [refOf(inputs.job_type)]: jobType, [execution]: form })).by_job, undefined);
-    }
-    assert.equal((await planWith(id, { [refOf(inputs.job_type)]: "Execute" })).by_job, undefined);
-  }
+  const forms = { RunNotebook: { value: { parameters: { "<name>": { value: "<value>", type: "string" } } } }, Pipeline: plainForm };
+  for (const id of runs) await assertParameterForms(id, forms);
+});
+
+test("the plan shows a schedule's parameters in the form its job type takes, before and after the job type is given, and nothing for another", async () => {
+  assert.ok(schedules.length > 0);
+  const forms = { RunNotebook: { value: { parameters: [{ name: "<name>", type: "String", value: "<value>" }] } }, Pipeline: plainForm };
+  for (const id of schedules) await assertParameterForms(id, forms);
 });
 
 test("a list of parameters is refused for a job type that takes them elsewhere, in the plan and in the request, and sent for another", async () => {
@@ -120,6 +132,82 @@ test("a name with a stated form is asked for with its greatest length", async ()
     const contract = await (await sharedRuntime()).planning.form(id);
     assert.equal(contract.violations("body:displayName", "a".repeat(longest + 1))[0].bound, "max_length");
   }
+});
+
+test("every text the contract limits is on offer with its greatest length, also a required one beside the branch it belongs to", async () => {
+  const api = await sharedRuntime();
+  const counts = { shown: 0, in_branch: 0, after_branch: 0 };
+  for (const id of liveOperations) {
+    const contract = await api.planning.form(id);
+    const limited = valueSourceOf(id).members.filter((member) => member.kind === "person" && contract.taken(member.member)?.max_length !== undefined);
+    if (limited.length === 0) continue;
+    const bare = await planWith(id);
+    for (const { member } of limited) {
+      const ref = `g1/${member}`;
+      const longest = contract.taken(member).max_length;
+      const choice = valueSourceOf(id).choices?.find(({ branches }) => branches.some((branch) => branch.members.includes(member)));
+      const listed = choice === undefined ? undefined : branchMembersOf(bare, `g1/choice:${choice.at}`).find((entry) => entry.ref === ref);
+      if (listed?.optional === false) { assert.equal(bare.forms[listed.form]?.max_length, longest, `${id} ${member}`); counts.in_branch += 1; }
+      const shown = formOf(bare, ref);
+      if (shown !== undefined) { assert.equal(shown.max_length, longest, `${id} ${member}`); counts.shown += 1; continue; }
+      const { name, value } = choice.branches.find((branch) => branch.members.includes(member));
+      const opened = await planWith(id, { [`g1/choice:${choice.at}`]: { branch: listed?.branch ?? name ?? value } });
+      assert.equal(formOf(opened, ref)?.max_length, longest, `${id} ${member}`);
+      counts.after_branch += 1;
+    }
+  }
+  assert.ok(counts.shown >= 45 && counts.in_branch >= 3 && counts.after_branch >= 1, JSON.stringify(counts));
+});
+
+test("a member a branch requires that is not looked up shows the form of its later question beside the branch when it has a greatest length or a named format, and none otherwise", async () => {
+  const api = await sharedRuntime();
+  const counts = { named: 0, limited: 0, plain: 0 };
+  for (const id of liveOperations) {
+    const { members, choices = [] } = valueSourceOf(id);
+    const typed = new Map(members.filter((member) => ["person", "gap"].includes(member.kind) && member.lookup === undefined).map((member) => [`g1/${member.member}`, member]));
+    if (choices.length === 0) continue;
+    const contract = await api.planning.form(id);
+    const bare = await planWith(id);
+    for (const { at } of choices) {
+      const choice = `g1/choice:${at}`;
+      for (const { ref, branch, form, optional } of branchMembersOf(bare, choice)) {
+        const member = typed.get(ref);
+        if (member === undefined || optional) continue;
+        const named = member.form?.named;
+        const longest = contract.taken(member.member)?.max_length;
+        if (named === undefined && longest === undefined) { assert.equal(form, undefined, `${id} ${ref}`); counts.plain += 1; continue; }
+        const shown = bare.forms[form];
+        assert.deepEqual([shown?.format, shown?.max_length], [named, longest], `${id} ${ref}`);
+        const { written_list: list, ...later } = formOf(await planWith(id, { [choice]: { branch } }), ref);
+        assert.deepEqual(shown, later, `${id} ${ref}`);
+        if (list !== undefined) assert.ok(rowsOf(bare.written_lists).some((row) => row.ref === list && ref.startsWith(`${list}[].`)), `${id} ${ref}`);
+        counts[named === undefined ? "limited" : "named"] += 1;
+      }
+    }
+  }
+  assert.ok(counts.named >= 40 && counts.limited >= 3 && counts.plain >= 40, JSON.stringify(counts));
+});
+
+test("a branch shows the values of each member it requires from a fixed list, beside the branch and before it is chosen", async () => {
+  let shown = 0;
+  for (const id of liveOperations) {
+    const { members, choices = [] } = valueSourceOf(id);
+    const listed = choices.flatMap(({ at, branches }) => branches.flatMap((branch) => branch.required.map((member) => ({ at, member })))).filter(({ member }) => members.find((entry) => entry.member === member)?.kind === "fixed_values");
+    if (listed.length === 0) continue;
+    const bare = await planWith(id);
+    for (const { at, member } of listed) {
+      const entry = branchMembersOf(bare, `g1/choice:${at}`).find((row) => row.ref === `g1/${member}` && !row.optional);
+      if (entry === undefined) continue;
+      if (members.find((held) => held.member === member).source.fixed_value !== undefined) continue;
+      assert.ok(Array.isArray(bare.values[bare.forms[entry.form]?.values]), `${id} ${member}`);
+      shown += 1;
+    }
+  }
+  assert.ok(shown >= 30, String(shown));
+});
+
+test("a list whose members are looked up says in its refusal how it is answered", async () => {
+  await assert.rejects(planWith("fabric/223", { "g1/body:executionData.parameters": { each: [{ parameterName: "Region", value: "west" }] } }), /answered member by member, as <list>\[\]\.<member>: with each for the records/u);
 });
 
 test("only a full or half hour is taken where the source allows no other", async () => {

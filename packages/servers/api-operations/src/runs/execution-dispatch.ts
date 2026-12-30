@@ -1,7 +1,9 @@
 import { itemReference, states, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
-import type { RunProgressState, ProgressItem, DispatchCapability, StageProgress } from "./state.js";
-import { appliesToItem, resultItem, runsOnce } from "./run-facts.js";
+import type { RunProgressState, RunSelectionState, RunItemView, ProgressItem, DispatchCapability, StageProgress } from "./state.js";
+import { ending, failing, passable } from "./codes.js";
+import { appliesToItem, resultItem, runItems, runsOnce } from "./run-facts.js";
+import { RunReturnedValues } from "./execution-returned-values.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type Sleep } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -22,7 +24,7 @@ import { RunOwnLists } from "./execution-own-lists.js";
 import { RunReadStep } from "./execution-read-step.js";
 import { RunWriteStep } from "./execution-write-step.js";
 import { RunStepResults, TraversalOutcome, type PassGoneParent, type PassOverStep } from "./execution-step-results.js";
-import { executionStepSays } from "./execution-failures.js";
+import { executionStepName, executionStepSays } from "./execution-failures.js";
 
 const { codes, texts } = runsConfig;
 const statuses = codes.statuses;
@@ -31,8 +33,6 @@ const stops = codes.stop_reasons;
 const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const passable: readonly string[] = [invoked.failed, invoked.refused];
-const ending: readonly string[] = [invoked.accepted];
 
 export class RunDispatch {
   private readonly trackedReads: RunTrackedReads;
@@ -43,9 +43,9 @@ export class RunDispatch {
   get nextWriteAt(): number { return this.writeStep.nextWriteAt; }
   set nextWriteAt(value: number) { this.writeStep.nextWriteAt = value; }
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: DispatchCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, private readonly selection: RunSelection, transport: RunTransport, tokens: RunTokens, private readonly review: RunReview) {
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: DispatchCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "forgetResult" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, private readonly selection: RunSelection, transport: RunTransport, tokens: RunTokens, private readonly review: RunReview, selections: Pick<RunSelectionState, "accept">) {
     this.trackedReads = new RunTrackedReads(run, progress, inputs, catalog, transport, tokens, sleep, signal);
-    this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens);
+    this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens, new RunReturnedValues(run, tokens, catalog, selections));
     const passOver: PassOverStep = (item, goal, outcome) => this.passOver(item, goal, outcome);
     const passGone: PassGoneParent = (item, goal, outcome) => this.passGone(item, goal, outcome);
     this.readStep = new RunReadStep(progress, new RunOwnLists(run, catalog, lists, selection), selection, this.trackedReads, this.results, passOver, passGone);
@@ -68,8 +68,12 @@ export class RunDispatch {
           item.steps.set(goal.key, { outcome: outcomes.withheld, note: item.withheld });
           continue;
         }
+        const done = item.steps.get(goal.key);
+        if ((done?.outcome === invoked.completed || done?.outcome === invoked.accepted) && !await this.readsAgain(item, goal)) {
+          this.results.awaitValues(item, goal);
+          continue;
+        }
         const current = item.steps.get(goal.key);
-        if (current?.outcome === invoked.completed || current?.outcome === invoked.accepted) continue;
         const key = itemReference(goal.key, item.index);
         if (stage?.phase === phases.review && stage.approved.has(key)) continue;
         if (executionPassed(this.run, current)) break;
@@ -81,6 +85,7 @@ export class RunDispatch {
           const disposition = await this.resume(item, goal, current.continuation);
           if (disposition === TraversalOutcome.Break) break;
           if (disposition === TraversalOutcome.Return) return;
+          this.results.awaitValues(item, goal);
           continue;
         }
         if (records && goal.effect === effects.write && stage?.phase === phases.send && !stage.approved.has(key)) {
@@ -104,6 +109,7 @@ export class RunDispatch {
         if (outcome === TraversalOutcome.Stall) { stalled = true; break; }
         if (outcome === TraversalOutcome.Break) break;
         if (outcome === TraversalOutcome.Return) return;
+        this.results.awaitValues(item, goal);
       }
     }
     if (stage?.phase === phases.review) {
@@ -122,6 +128,24 @@ export class RunDispatch {
       return;
     }
     return stalled;
+  }
+
+  decide(item: RunItemView, goal: PlanStep, ref: string, token: string): Promise<void> {
+    return this.results.decide(this.progress.item(item), goal, ref, token);
+  }
+
+  lacks(item: RunItemView, goal: PlanStep): boolean {
+    return this.results.lacks(item, goal);
+  }
+
+  private async readsAgain(item: ProgressItem, goal: PlanStep): Promise<boolean> {
+    if (!this.results.outdated(item, goal)) return false;
+    if (this.results.keptInLists(item, goal)) {
+      this.progress.forgetResult(item, goal.key);
+      return true;
+    }
+    await this.results.collectAgain(item, goal);
+    return false;
   }
 
   private givenValues(goal: PlanStep, item: ProgressItem, waitsOn: readonly string[]): SealedValues | undefined {
@@ -177,7 +201,7 @@ export class RunDispatch {
       this.deps.invoker.release(write.composed);
       this.review.forgetConfirmed(key);
     }
-    for (const other of item === undefined ? [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []] : [item]) for (const result of this.progress.item(other).steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = note; }
+    for (const other of item === undefined ? runItems(this.run) : [item]) for (const result of this.progress.item(other).steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = note; }
   }
 
   private halt(item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome): void {
@@ -186,9 +210,8 @@ export class RunDispatch {
       this.lifecycle.stop({ reason: outcome.status, detail: goal.key });
       return;
     }
-    this.lifecycle.status(outcome.status === invoked.failed || outcome.status === invoked.refused ? statuses.failed : statuses.stopped);
-    const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
-    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(where, goal.operation, outcome) });
+    this.lifecycle.status(failing.includes(outcome.status) ? statuses.failed : statuses.stopped);
+    this.lifecycle.stop({ reason: outcome.status, detail: executionStepSays(executionStepName(goal.key, item.name), goal.operation, outcome) });
     this.release(texts.not_sent);
   }
 }

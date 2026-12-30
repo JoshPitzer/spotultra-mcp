@@ -334,7 +334,7 @@ test("in a list of shortcuts, each element whose target is a table of the tables
   await assert.rejects(operationHandlers.operation_plan(runtime, { goal: bulk, answers: { ...mixedTargets, [`${element}path`]: { value: ["Tables/dbo", null] } } }, signal), (error) => error.code === "answers_refused" && error.message.includes("[[0]]"));
   const calls = [];
   const tables = service(calls);
-  const listed = async (address, init) => new URL(String(address)).pathname.endsWith("/unity-catalog/tables") ? json({ tables: ["customer", "orders"].map((name) => ({ name, catalog_name: erpLakehouse, schema_name: "dbo", table_type: "EXTERNAL", storage_location: `https://onelake.dfs.fabric.microsoft.com/${erpWorkspace}/${erpLakehouse}/Tables/dbo/${name}` })) }) : tables(address, init);
+  const listed = async (address, init) => new URL(String(address)).pathname.endsWith("/unity-catalog/tables") ? json({ tables: ["customer", "orders"].map((name) => tableRecord("dbo", name)) }) : tables(address, init);
   const first = await settledRun(await corpusRuntime(t, listed), { goal: bulk, answers: given }, signal);
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.error ?? first.questions ?? null));
   assert.deepEqual(defaultedRows(first), [{ ref: `${element}path`, elements: [[0], [1]], value: "Tables/dbo", from: "CRM_Silver" }]);

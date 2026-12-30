@@ -11,8 +11,8 @@ import { argumentsRejected, argumentValidator } from "./argument-validation.js";
 
 const settings = routingConfig.spooled;
 const { codes, messages } = routingConfig.tools;
-const { pointer } = routingConfig.tools.argument_diagnostics;
-const { lengths, pattern, format, constant, regexp_flags: regexpFlags } = settings.keywords;
+const { pointer, pattern_flags: patternFlags } = routingConfig.tools.argument_diagnostics;
+const { lengths, pattern, format, constant } = settings.keywords;
 const stringType = settings.string_type as "string";
 const numberType = settings.number_type as "number";
 const encoding = contractsConfig.json.encoding as BufferEncoding;
@@ -107,7 +107,7 @@ function spoolAware(validator: Ajv, spooled: SpooledStrings, keyOf: (value: unkn
   validator.removeKeyword(pattern);
   validator.addKeyword({ keyword: pattern, type: stringType, schemaType: stringType, validate: (source: string, data: string, parent?: unknown) => {
     const content = text(data);
-    if (content !== undefined) return new RegExp(source, regexpFlags).test(content);
+    if (content !== undefined) return new RegExp(source, patternFlags).test(content);
     if (outsideLengths(parent, spooled.facts(data)!.characters)) return true;
     missed({ value: data, keyword: pattern, schema: source, parentSchema: parent });
     return false;

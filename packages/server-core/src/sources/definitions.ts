@@ -1,3 +1,4 @@
+import type { CorpusReader } from "../catalog/reader.js";
 import { interleave } from "../shared/interleave.js";
 import { shared } from "../shared/config.js";
 import { rowsOf, type JsonObject } from "../shared/json.js";
@@ -19,13 +20,11 @@ interface StatedDocument {
   readonly stated: JsonObject;
 }
 
-type DefinitionReader = (relativePath: string, maxBytes: number) => Promise<string>;
-
 const { definitions, errors, layout, shape } = sourcesConfig;
 const definitionDocument = { name: shape.documents.definition, shape: shape.root_shapes.definition };
 const partDocument = { name: shape.documents.described_part, shape: shape.root_shapes.described_part };
 
-async function readDocument(read: DefinitionReader, id: number, segments: readonly string[], expected: typeof definitionDocument): Promise<StatedDocument | ItemDefinitionFailure> {
+async function readDocument(read: CorpusReader, id: number, segments: readonly string[], expected: typeof definitionDocument): Promise<StatedDocument | ItemDefinitionFailure> {
   const file = [shared.corpus.item_definitions, String(id), ...segments].join(shared.paths.separator);
   const failure = (parts: readonly string[], ...details: readonly string[]): ItemDefinitionFailure => ({ problem: interleave(parts, [file, ...details]) });
   const acquired = await acquireSource(read, file, definitions.max_bytes);
@@ -37,7 +36,7 @@ async function readDocument(read: DefinitionReader, id: number, segments: readon
   return document === expected.name && named === id ? { stated } : failure(errors.definition.identity);
 }
 
-export async function readItemDefinition(read: DefinitionReader, id: number): Promise<ItemDefinition | ItemDefinitionFailure> {
+export async function readItemDefinition(read: CorpusReader, id: number): Promise<ItemDefinition | ItemDefinitionFailure> {
   const definition = await readDocument(read, id, [shared.corpus.item_definition], definitionDocument);
   if ("problem" in definition) return definition;
   const { [KEYS.parts]: listed, ...rules } = definition.stated;

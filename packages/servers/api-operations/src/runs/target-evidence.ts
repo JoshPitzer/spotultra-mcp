@@ -2,9 +2,13 @@ import type { RunView } from "./state.js";
 import { KEYS, shortMember, type JsonObject } from "@spotultra/server-core";
 import { bindings, stepSpec, type Binding, type PlanStep } from "../planning/execution-contract.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
-import { shownRecords } from "./match.js";
+import { namedBy, shownRecords } from "./match.js";
 import { inputOf } from "./run-facts.js";
+import { runsConfig } from "./config.js";
 import type { Selection } from "./types.js";
+
+const { members } = runsConfig;
+const sections = members.sections;
 
 function matchedMembers(binding: Binding | undefined, step: PlanStep): readonly string[] | undefined {
   const own = stepSpec(binding, step.key);
@@ -34,11 +38,11 @@ export function targetsOf(run: Pick<RunView, "matched" | "plan">, step: PlanStep
     const binding = run.plan.inputs.find((input) => input.binding?.kind === bindings.set && input.binding.step === step.key)?.binding;
     const fallback = fallbackEvidence(record, source[KEYS.records], binding?.kind === bindings.set ? binding.where : []);
     targets.set(record, {
-      name, id: selection.identities[index] ?? null,
-      ...(fallback.length ? { coalesce: fallback } : {}),
-      ...(Object.keys(show).length ? { show } : {}),
-      ...(naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], naming.member) } : {}),
-      ...(record !== null && typeof record === "object" && run.matched.has(record) ? { matched_in: run.matched.get(record)!.map((entry) => ({ ...entry, records: [...entry.records] })) } : {}),
+      [sections.name]: name, [members.table_keys.id]: selection.identities[index] ?? null,
+      ...(fallback.length ? { [sections.coalesce]: fallback } : {}),
+      ...(Object.keys(show).length ? { [sections.show]: show } : {}),
+      ...namedBy(source, naming, name),
+      ...(record !== null && typeof record === "object" && run.matched.has(record) ? { [sections.matched_in]: run.matched.get(record)!.map((entry) => ({ ...entry, records: [...entry.records] })) } : {}),
     });
   });
   return targets;

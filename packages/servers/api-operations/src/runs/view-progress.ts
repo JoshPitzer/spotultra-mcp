@@ -17,12 +17,12 @@ function recordProgressView(run: RunView, items: readonly RunItemView[], targets
   const current = stage.progress.snapshot(limits.max_names + rows.size);
   const open = current.unfinished.filter((item) => !rows.has(item)).slice(0, limits.max_names).map((item) => unfinished(run, item, targets)!);
   return {
-    counts: {
-      records: current.counts.records,
-      steps: current.counts.steps,
-      ...(items[0]?.batch === undefined ? {} : { targets: current.counts.targets }),
+    [sections.counts]: {
+      [sections.records]: current.counts.records,
+      [sections.steps]: current.counts.steps,
+      ...(items[0]?.batch === undefined ? {} : { [sections.targets]: current.counts.targets }),
     },
-    ...(current.unfinishedCount ? { not_completed_count: current.unfinishedCount, ...(open.length ? { [sections.not_completed]: bytePage(open, pageBytes(run)) } : {}) } : {}),
+    ...(current.unfinishedCount ? { [sections.not_completed_count]: current.unfinishedCount, ...(open.length ? { [sections.not_completed]: bytePage(open, pageBytes(run)) } : {}) } : {}),
   };
 }
 
@@ -43,5 +43,5 @@ export function progress(run: RunView, items: readonly RunItemView[], targets: T
       if (open.length < limits.max_names && !rows.has(item) && !unreachedRead(run, item)) open.push(unfinished(run, item, targets)!);
     }
   }
-  return { counts: { records, steps }, ...(openCount ? { not_completed_count: openCount, ...(open.length ? { [sections.not_completed]: run.fileRun === undefined ? open : bytePage(open, pageBytes(run)) } : {}) } : {}) };
+  return { [sections.counts]: { [sections.records]: records, [sections.steps]: steps }, ...(openCount ? { [sections.not_completed_count]: openCount, ...(open.length ? { [sections.not_completed]: run.fileRun === undefined ? open : bytePage(open, pageBytes(run)) } : {}) } : {}) };
 }

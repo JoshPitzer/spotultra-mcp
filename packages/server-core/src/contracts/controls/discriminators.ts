@@ -3,7 +3,7 @@ import { scalarMatches } from "../schema/scalar.js";
 import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves } from "./paths.js";
 import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
 import { controlsConfig } from "./config.js";
-import { ARRAY_SUFFIX, MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
+import { ARRAY_SUFFIX, arrayContext, arrayItems, memberPath, memberPrefix, parentPath } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -288,11 +288,6 @@ export function discriminatedPaths(root: TypedShape): readonly string[] {
   return Object.freeze(paths);
 }
 
-function parentControlPath(path: string): string {
-  const separator = path.lastIndexOf(MEMBER_SEPARATOR);
-  return separator < 0 ? "" : path.slice(0, separator);
-}
-
 export function validateDiscriminatedMembers(
   placeholders: readonly string[],
   definitions: readonly DiscriminatorDefinition[],
@@ -306,7 +301,7 @@ export function validateDiscriminatedMembers(
         const descriptor = descriptorAt(mapping.path);
         if (
           !fitsPlaceholder(descriptor, mapping) ||
-          parentControlPath(mapping.path) !== parentControlPath(definition.path)
+          parentPath(mapping.path) !== parentPath(definition.path)
         ) {
           fail();
         }
@@ -380,8 +375,8 @@ export function validateSchema3RequestControls(
     if (!requiredWrapperResolves(body.members, wrapper.path)) {fail(CHECKS.required_wrapper_unresolved, wrapper.path);}
   }
   for (const group of groups) {
-    const parent = parentControlPath(group.members[0] as string);
-    const unresolved = group.members.find((member) => parentControlPath(member) !== parent || member.endsWith(ARRAY_SUFFIX) || !requiredWrapperResolves(members, member));
+    const parent = parentPath(group.members[0] as string);
+    const unresolved = group.members.find((member) => parentPath(member) !== parent || member.endsWith(ARRAY_SUFFIX) || !requiredWrapperResolves(members, member));
     if (unresolved !== undefined) {fail(CHECKS.member_group_unresolved, unresolved);}
     const required = group.members.find((member) => {
       const descriptor = requestDescriptorAt(members, member);

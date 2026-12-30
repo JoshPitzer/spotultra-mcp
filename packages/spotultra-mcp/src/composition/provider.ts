@@ -1,4 +1,4 @@
-import { GatewayError, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { refusal, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { fill } from "../configuration/text.js";
 import { expandSpooled, type Spool } from "../data/spool.js";
@@ -20,7 +20,6 @@ interface ApplicationProviderInput {
 export function createApplicationProvider({ settings, clients, discovery, hosted, start, waiting, stopped, stop, spool }: ApplicationProviderInput): UpstreamProvider {
   const composition = settings.authored_composition;
   const failures = composition.errors;
-  const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
 
   async function selectedTarget(target: ResolvedUpstream, signal?: AbortSignal): Promise<ResolvedUpstream> {
     if (stopped()) throw refusal(failures.closing);

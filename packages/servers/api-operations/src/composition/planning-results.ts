@@ -1,5 +1,4 @@
-import { KEYS, addressParts, executorSettings, isLoaded, requestMember, shared, sourcesConfig, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
-import { compositionConfig } from "./config.js";
+import { KEYS, addressParts, executorSettings, isLoaded, requestMember, shared, sourcesConfig, operationKey, type HandOver, type JobState, type LoadedOperationContract, type OperationCatalog, type ValueSourceLayer } from "@spotultra/server-core";
 
 type Result = { result_operation: string; result_context: JobState["context"] };
 
@@ -8,12 +7,12 @@ export function createResultIndex(catalog: OperationCatalog, layer: ValueSourceL
   function declareResults(id: string, contract: LoadedOperationContract): void {
     const toSource = (address: string): string => {
       const { section, path } = addressParts(address);
-      const rest = sourcesConfig.addresses.separator + path;
-      if (section === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
-      if (section === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
+      const rest = shared.addresses.location_separator + path;
+      if (section === shared.addresses.locations.response) return sourcesConfig.addresses.response_section + rest;
+      if (section === shared.addresses.locations.response_header) return sourcesConfig.addresses.header_section + rest;
       return requestMember(address);
     };
-    const reference = (plane: string, spotultraId: string): string => [Object.entries(executorSettings.providers).find(([, provider]) => provider.plane === plane)?.[0] ?? plane, spotultraId].join(shared.paths.separator);
+    const reference = (plane: string, spotultraId: string): string => operationKey(Object.entries(executorSettings.providers).find(([, provider]) => provider.plane === plane)?.[0] ?? plane, spotultraId);
     const found: Result[] = [];
     for (const variant of contract.responseVariants) {
       const lifecycle = variant.lifecycle;

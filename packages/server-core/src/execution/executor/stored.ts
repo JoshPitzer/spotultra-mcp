@@ -1,3 +1,4 @@
+import type { LoadedOperationContract } from "../../contracts/index.js";
 import type { LifecycleResult } from "../../lifecycle/index.js";
 import type { CapabilityExecution, InvocationContext } from "../../ports/index.js";
 import { isObject } from "../../shared/json.js";
@@ -5,13 +6,14 @@ import { responsesConfig } from "../../responses/config.js";
 import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems, type ItemCondition, type ResponseCollection } from "../collection.js";
 import { executorConfig } from "./config.js";
 import { OperationExecutorError } from "../errors.js";
-import { projectResponse, responsePolicy, selectedPaths } from "../projection.js";
+import { projectResponse, replyAround, responsePolicy, selectedPaths, type ResponsePolicy } from "../projection.js";
 import type { StoredTicket } from "../state.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 import type { StoredResponse } from "./response-storage/index.js";
+import { declaresText, noLines, readLines } from "./response-storage/text.js";
 import { inline, scanCollection } from "./response-storage/saved.js";
-import { continuationOf, saved, storedBody } from "./stored-read.js";
+import { continuationOf, saved, storedBody, withoutContinuation } from "./stored-read.js";
 
 const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
@@ -24,16 +26,22 @@ function projectedItems(response: unknown, collection: ResponseCollection): numb
   return isObject(response) ? itemsOf(response.data, collection)?.length : undefined;
 }
 
+function shownLines(response: unknown, total: number): Document {
+  if (isObject(response) && typeof response.data === "string") return { items: { total, returned: total } };
+  return { items: { total, returned: 0 }, next_step: results.more_lines.replace(results.placeholders.total, String(total)) };
+}
+
 export async function describeStored(parts: ExecutorParts, result: LifecycleResult, stored: StoredResponse, document: Document, context: InvocationContext, received?: number, inventoryTotal?: number): Promise<Document> {
-  const target = stored.target;
+  const { target, text } = stored;
   const files = stored.file === undefined ? stored.pages ?? [] : [stored.file];
-  if (target === undefined || files.length === 0 || stored.body === undefined) return document;
+  if (target === undefined || files.length === 0 || stored.body === undefined && text === undefined) return document;
   const provider = parts.resolver.providerForPlane(target.contract.plane);
   const operation = await parts.resolver.load(provider, target.contract.spotultraId);
   const handle = parts.results.issue({
     provider, id: target.contract.spotultraId, source_digest: operation.entry.contract_sha256, status: target.status,
     headers: result.response.headers, files, paged: stored.file === undefined,
   }, context);
+  if (text !== undefined) return { ...document, result: handle, ...shownLines(document.response, text.lines) };
   const variant = target.contract.responseVariants.find((candidate) => candidate.status === target.status);
   const collection = variant === undefined ? undefined : responseCollection(variant);
   const returned = collection === undefined ? undefined : projectedItems(document.response, collection);
@@ -74,11 +82,24 @@ async function storedSelection(
       return { body };
     }
     if (index === 0) {
-      const first = ticket.paged && isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name))) : body;
+      const first = ticket.paged && isObject(body) ? withoutContinuation(body, continuation) : body;
       metadata = withItems(first, collection, selected);
     }
   }
   return { body: metadata, total, matched };
+}
+
+function countsOf(total: number, matched: number, offset: number, returned: number): Document {
+  return { items: { total, matched, offset, returned, ...(offset + returned < matched ? { next_offset: offset + returned } : {}) } };
+}
+
+async function storedLines(parts: ExecutorParts, ticket: StoredTicket, contract: LoadedOperationContract, policy: ResponsePolicy, search: string | undefined, offset: number, signal?: AbortSignal): Promise<Document> {
+  const file = ticket.files[0]!;
+  const request = { ...(search === undefined ? {} : { search }), offset, maxItems: policy.maxItems };
+  const { response, selected: page } = await replyAround(contract, { status: ticket.status, headers: ticket.headers }, policy.maxBytes, {
+    none: noLines(request), within: (maxBytes) => readLines(parts.input.downloads, file, { ...request, maxBytes }, signal),
+  });
+  return { response, ...countsOf(page.total, page.matched, offset, page.returned), truncated: page.cut };
 }
 
 function conditionsOf(input: Record<string, unknown>, allowed: readonly string[]): readonly ItemCondition[] {
@@ -107,13 +128,12 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const collection = responseCollection(variant);
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
+    if (declaresText(variant)) return { plane: ticket.provider, id: ticket.id, result: input[args.result], ...await storedLines(parts, ticket, operation.contract, policy, search, offset, signal) };
     const selection = await storedSelection(parts, ticket, collection, continuationOf(variant), conditions, search, searchable, offset, policy.maxItems, signal);
     const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(signal ? { signal } : {}) });
     const returned = collection === undefined ? undefined : projectedItems(response, collection);
     const { total, matched } = selection;
-    const counted = total === undefined || matched === undefined || returned === undefined ? {} : {
-      items: { total, matched, offset, returned, ...(offset + returned < matched ? { next_offset: offset + returned } : {}) },
-    };
+    const counted = total === undefined || matched === undefined || returned === undefined ? {} : countsOf(total, matched, offset, returned);
     return { plane: ticket.provider, id: ticket.id, result: input[args.result], response, ...counted, truncated: response.truncated === true };
   });
 }

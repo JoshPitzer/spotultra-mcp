@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
-import { answered } from "./support/driver.mjs";
-import { contractOf, guid, liveOperations, sample, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { answered, requiredInput, sampledSlot } from "./support/driver.mjs";
+import { contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { expandedForm } from "./support/form-replies.mjs";
@@ -15,9 +15,7 @@ const namesOf = (paths) => paths.map((path) => path.slice("response:".length)).s
 
 async function inputFor(api, id) {
   const form = expandedForm(await operationHandlers.operation_form(api, { id }));
-  const input = {};
-  for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
-  return { form, base: { id, input } };
+  return { form, base: { id, input: requiredInput(form, sampledSlot) } };
 }
 
 test("on a single call, select takes a member by its name within a record, by its name within the response and by its full address, and a name that selects nothing is refused before any request, naming what can be selected; for every list of the corpus", async (t) => {

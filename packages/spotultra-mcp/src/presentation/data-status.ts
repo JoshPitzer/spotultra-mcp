@@ -25,10 +25,6 @@ function placeholders(configuration: ApplicationConfiguration, location: DataLoc
   };
 }
 
-export function downloadsNotice(configuration: ApplicationConfiguration, location: DataLocationState): string {
-  return fill(configuration.settings.downloads_notice[location.state], placeholders(configuration, location));
-}
-
 export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): DataReport {
   const messages = configuration.settings.data_messages;
   const template = location.state === states.record_invalid ? messages.record_invalid : messages.status[location.state as Exclude<DataState, "record_invalid">];

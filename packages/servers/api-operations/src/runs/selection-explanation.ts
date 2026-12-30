@@ -8,11 +8,15 @@ import type { Matching, ObservedCondition, UnmatchedCondition } from "./selectio
 
 const { limits, texts } = runsConfig;
 
+export function valuesSeen(member: string, values: readonly string[]): string {
+  return values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
+}
+
 export function emptySelectionExplanation(source: IdentitySource, read: ListRead, found: Matching, observed: readonly ObservedCondition[], unreadable: readonly Unreadable[], gone: readonly Gone[], callerScoped: boolean): { readonly missingRest: () => string; readonly none: () => string } {
   const seen = observed.map(({ member, value, values, holding, containing, fragments }) => {
     const hint = holding.length ? interleave(texts.part_of_text, [member, JSON.stringify(value), String(containing)]) + (fragments ? texts.part_of_text_remedy : "") : "";
     const ordered = [...holding, ...values.filter((value) => !holding.includes(value))];
-    return hint + (ordered.length ? interleave(texts.values_seen, [member, ordered.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "");
+    return hint + valuesSeen(member, ordered);
   }).join("");
   const left = (found.excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
     + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
@@ -33,7 +37,7 @@ export function outsideListExplanation(report: OutsideList): string {
 export function unmatchedConditionExplanation(evidence: UnmatchedCondition): string {
   const stop = [evidence.collection, evidence.member, evidence.unmatched.join(texts.list_separator)];
   if (!evidence.excluded) return interleave(evidence.fragments ? texts.included_fragment_unmatched : texts.included_unmatched, stop);
-  const seen = evidence.values.length ? interleave(texts.values_seen, [evidence.member, evidence.values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
+  const seen = valuesSeen(evidence.member, evidence.values);
   const scope = evidence.otherConditions ? interleave(texts.exclusion_scope_others, [String(evidence.meeting)]) : texts.exclusion_scope_all;
   return interleave(evidence.fragments ? texts.exclusion_fragment_unmatched : texts.exclusion_unmatched, [...stop, scope]) + seen;
 }

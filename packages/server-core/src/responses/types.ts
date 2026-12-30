@@ -48,7 +48,7 @@ export interface ProjectionDiagnostic {
 
 export type ProjectionMatchOutcome = "unique" | "no_match" | "multiple_matches" | "match_incomplete";
 
-export type ProjectionMatchStopReason = "end_of_collection" | "collection_incomplete" | "second_match" | "match_slice_time" | "max_scan_items" | "projection_work_limit";
+export type ProjectionMatchStopReason = "end_of_collection" | "collection_incomplete" | "second_match" | "match_slice_time" | "projection_work_limit";
 
 export interface ProjectionMatchMetadata {
   readonly matchOutcome: ProjectionMatchOutcome;
@@ -95,6 +95,8 @@ export interface NormalizedProjectionRequest {
   readonly maxBytes: number;
 }
 
+export type OpenObjectFilter = (value: unknown) => boolean;
+
 interface ProjectionBudget {
   scalarBytes: number;
 }
@@ -106,6 +108,8 @@ export interface ProjectionContext {
   readonly maxItems: number;
   readonly maxBytes: number;
   readonly truncatedSeen: Set<string>;
+  readonly keepsOpenObject: OpenObjectFilter;
+  readonly leftOutObjects: Map<unknown, number>;
   readonly budget: ProjectionBudget;
   readonly enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }>;
   readonly branchTypes: WeakMap<object, ReadonlyMap<string, DiscriminatorMemberType>>;
@@ -119,8 +123,6 @@ export interface ProjectionRuntimeOptions {
 
   readonly matchCollectionComplete?: boolean;
   readonly matchSlice?: MatchSlice;
-
-  readonly matchIncompleteReason?: Exclude<ProjectionMatchStopReason, "end_of_collection" | "second_match">;
 
   readonly frame?: (candidate: ProjectedCandidate) => unknown;
 }

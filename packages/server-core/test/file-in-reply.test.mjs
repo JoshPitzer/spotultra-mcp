@@ -2,17 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { corpusRoot } from "../../../test/support/corpus.mjs";
 import { corpusExecutor } from "./support/corpus-executor.mjs";
 import { loadOperationCorpus } from "../dist/src/index.js";
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const read = (path) => readJson(new URL(path, import.meta.url));
-const settings = read("./support/settings.json");
 const limit = read("../config/execution/downloads.json").file_in_reply_max_bytes;
-const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, new URL("./support/settings.json", import.meta.url)));
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const uuid = "00000000-0000-4000-8000-000000000010";
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
@@ -34,6 +32,15 @@ async function send(t, { entry, contract }, body, mediaType, extra = {}) {
   const result = JSON.parse(reply.text);
   assert.deepEqual(await readFile(result.download.path), Buffer.from(body));
   return { result, executor };
+}
+
+const office = "application/vnd.openxmlformats-officedocument.";
+for (const [mediaType, ending] of [[`${office}spreadsheetml.sheet`, ".xlsx"], [`${office}wordprocessingml.document`, ".docx"], [`${office}presentationml.presentation`, ".pptx"], ["application/pdf", ".pdf"], ["text/csv", ".csv"], ["multipart/related; boundary=part", ".mhtml"], ["application/xml", ".xml"], ["application/octet-stream", ".bin"]]) {
+  test(`a file sent as ${mediaType} is saved with the ending ${ending} and stays out of the reply`, async (t) => {
+    const { result } = await send(t, fileReads[0], "content", mediaType);
+    assert.equal(extname(result.download.path), ending);
+    assert.equal(result.response, undefined);
+  });
 }
 
 test("the corpus has several operations that declare a file", () => {

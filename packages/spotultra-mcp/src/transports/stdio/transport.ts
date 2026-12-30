@@ -17,7 +17,7 @@ export class SpoolingStdioTransport implements Transport {
   private started = false;
   private closed = false;
 
-  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings, private readonly processMessage: MessageProcessor) {
+  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Pick<Spool, "open" | "remove" | "scope" | "within" | "close" | "current" | "writing" | "settle"> | undefined, settings: LineReaderSettings, private readonly processMessage: MessageProcessor) {
     this.reader = createLineReader(settings, async () => spool?.open(), (paths) => this.remove(paths));
   }
 

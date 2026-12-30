@@ -1,9 +1,10 @@
 import { bindings, type PlanStep } from "../planning/execution-contract.js";
-import { KEYS, executionConfig, interleave, isReturnedAddress, readPath, returnedValue, sourcesConfig, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
+import { KEYS, executionConfig, interleave, isReturnedAddress, readPath, returnedValue, addressParts, shared, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
 import type { TrackedReadsCapability, RunProgressState, ProgressItem } from "./state.js";
 import { planStep, resultItem } from "./run-facts.js";
 import { executionHeld } from "./execution-facts.js";
 import { runsConfig } from "./config.js";
+import type { StepResult } from "./types.js";
 import { RunStop } from "./run-errors.js";
 import { assemble, type MemberValue } from "./values.js";
 import type { RunInputs } from "./execution-inputs.js";
@@ -12,13 +13,13 @@ import type { RunTransport } from "./execution-transport.js";
 import type { RunTokens } from "./tokens.js";
 
 const { codes, limits, members, texts } = runsConfig;
-const { addresses } = sourcesConfig;
+const { addresses } = shared;
 const invoked = executionConfig.invoke.statuses;
 const stops = codes.stop_reasons;
 const errorMembers = members.error;
 
 export class RunTrackedReads {
-  constructor(private readonly run: TrackedReadsCapability, private readonly progress: Pick<RunProgressState, "item">, private readonly inputs: RunInputs, private readonly catalog: RunCatalog, private readonly transport: RunTransport, private readonly tokens: RunTokens, private readonly sleep: Sleep, private readonly signal: AbortSignal) {}
+  constructor(private readonly run: TrackedReadsCapability, private readonly progress: Pick<RunProgressState, "item">, private readonly inputs: Pick<RunInputs, "memberValues">, private readonly catalog: Pick<RunCatalog, "slots">, private readonly transport: Pick<RunTransport, "read">, private readonly tokens: Pick<RunTokens, "headerValue">, private readonly sleep: Sleep, private readonly signal: AbortSignal) {}
 
   tracked(goal: PlanStep): boolean {
     return this.run.plan.inputs.some((input) => input.step === goal.key && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined);
@@ -47,10 +48,9 @@ export class RunTrackedReads {
     for (;;) {
       const outcome = await this.transport.read(state[KEYS.operation], poll, state[KEYS.operation] === goal.operation);
       if (outcome.status !== invoked.completed) return outcome;
-      const value = readPath(outcome.body, state[KEYS.member].slice(state[KEYS.member].indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
+      const value = readPath(outcome.body, addressParts(state[KEYS.member]).path.split(addresses.member_separator));
       if (state[KEYS.succeeded].some((entry) => entry === value)) {
-        const producerItem = resultItem(this.run, item, producer);
-        const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+        const result = this.produced(producer, item);
         if (result !== undefined) result.outcome = invoked.completed;
         return state[KEYS.operation] === goal.operation ? outcome : undefined;
       }
@@ -60,14 +60,18 @@ export class RunTrackedReads {
     }
   }
 
-  private async stateValues(state: JobState, producer: string, item: ProgressItem): Promise<Record<string, unknown>> {
+  private produced(producer: string, item: ProgressItem): StepResult | undefined {
     const producerItem = resultItem(this.run, item, producer);
-    const result = producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+    return producerItem === undefined ? undefined : this.progress.item(producerItem).steps.get(producer);
+  }
+
+  private async stateValues(state: JobState, producer: string, item: ProgressItem): Promise<Record<string, unknown>> {
+    const result = this.produced(producer, item);
     const sent = this.inputs.memberValues(producer, resultItem(this.run, item, producer));
     const entries: MemberValue[] = [];
     for (const binding of state[KEYS.context]) {
       const from = binding[KEYS.from_producer];
-      const value = isReturnedAddress(from) ? returnedValue(result?.body, from, (name) => this.tokens.headerValue(result?.headers, name, state[KEYS.operation], binding[KEYS.input])) : sent.find((entry) => entry.member === from)?.value;
+      const value = isReturnedAddress(from) ? returnedValue(result?.body, from, (name) => this.tokens.headerValue(result, name, binding[KEYS.input])) : sent.find((entry) => entry.member === from)?.value;
       if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state[KEYS.operation]]));
       entries.push({ member: binding[KEYS.input], value });
     }

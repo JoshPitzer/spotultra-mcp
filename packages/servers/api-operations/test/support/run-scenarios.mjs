@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildPlan, parsePlanRequest } from "../../dist/src/planning/index.js";
+import { createRunStarter } from "./plan-and-start.mjs";
 import { createRunner } from "./runtime.mjs";
 import { createRunStore } from "../../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
@@ -14,12 +14,15 @@ export function setup(handlers, now, corpus = planningCorpus(), disk) {
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
   const runner = settledRunner(createRunner({ corpus, invoker, ...(disk ? { disk } : {}), store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
-  async function start(goal, answers, extra = {}) {
-    await buildPlan(corpus, parsePlanRequest({ goal, answers }));
-    return runner.handle({ goal, answers, ...extra }, context, signal);
-  }
+  const start = createRunStarter(corpus, runner, context, signal);
   const call = (request, as = context) => runner.handle(request, as, signal);
   return { invoker, runner, start, call, sleeps };
+}
+
+export function closingRunner(t, corpus, invoker) {
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  return runner;
 }
 
 export async function continuePaused(call, initial, phase) {

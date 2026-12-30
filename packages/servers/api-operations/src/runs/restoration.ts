@@ -35,9 +35,8 @@ export function createRunRestoration(deps: RunnerDependencies, now: () => number
     for (const kept of record.picks ?? []) {
       const step = lookupStepFor(run, kept.ref);
       const token = run.tokens.get(kept.token) ?? deps.store.resolve(kept.token, owner);
-      if (!step) continue;
       run.picks.push(kept);
-      if (token && !run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosenIn(token, poolMembers(run, step)));
+      if (step && token && !run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosenIn(token, poolMembers(run, step)));
     }
     new RunLifecycle(run).busy(true);
     let restored: Restored;
@@ -46,7 +45,6 @@ export function createRunRestoration(deps: RunnerDependencies, now: () => number
     try { restored = await execution.restore(progress); }
     finally { new RunLifecycle(run).busy(false); }
     new RunLifecycle(run).settleLoaded(record, replayed, restored);
-    if (run.sent && run.status === statuses.needs_answer) new RunLifecycle(run).questions(await Promise.all(run.questions.map((question) => execution.restoreChoices(question))));
     return adoptRestored(run, record);
   }
 

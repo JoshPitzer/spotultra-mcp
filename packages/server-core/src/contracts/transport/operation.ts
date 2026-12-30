@@ -1,14 +1,17 @@
-import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
+import { memberPath } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
+import { pattern } from "../../shared/pattern.js";
 import { requestDescriptorAt } from "../controls/paths.js";
 import type { LoadedOperationContract, ResponseDescriptor } from "../model/types.js";
-import { CLOSED_KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, requireClosedKeys } from "../validation/json.js";
 import { transportConfig } from "./config.js";
 
 type Transport = NonNullable<LoadedOperationContract["transport"]>;
 type Shape = Pick<LoadedOperationContract, "body" | "pathParameters" | "queryParameters" | "headerParameters" | "responseVariants">;
+
+const xmlNameText = pattern(shared.xml.name_pattern);
 
 function entries(raw: unknown): [string, unknown][] {
   if (raw === undefined) return [];
@@ -18,14 +21,14 @@ function entries(raw: unknown): [string, unknown][] {
 
 function responsePaths(root: Pick<ResponseDescriptor, "members">, paths: Map<string, string>, prefix = ""): void {
   for (const member of root.members ?? []) {
-    const path = prefix ? prefix + MEMBER_SEPARATOR + member.name : member.name;
+    const path = prefix ? memberPath(prefix, member.name) : member.name;
     paths.set(path, member.type);
     responsePaths(member.items ?? member, paths, path);
   }
 }
 
 function xmlName(value: unknown): boolean {
-  return typeof value === "string" && PATTERNS.xml_name.test(value);
+  return typeof value === "string" && xmlNameText.test(value);
 }
 
 export function loadTransport(raw: unknown, shape: Shape): Transport | undefined {
@@ -33,12 +36,12 @@ export function loadTransport(raw: unknown, shape: Shape): Transport | undefined
   if (!isPlainJsonObject(raw) || !Object.keys(raw).length) fail();
   requireClosedKeys(raw, CLOSED_KEYS.transport);
   const { body, pathParameters, queryParameters, responseVariants } = shape;
-  const syntax = transportConfig.syntax;
+  const { grammar, syntax } = transportConfig;
   for (const [name, encoding] of entries(raw.path_encoding)) {
-    if (encoding !== syntax.segments || !pathParameters?.members.some((m) => m.name === name && m.type === TYPES.string)) fail();
+    if (encoding !== grammar.path_encoding.segments || !pathParameters?.members.some((m) => m.name === name && m.type === TYPES.string)) fail();
   }
   for (const [name, encoding] of entries(raw.query_serialization)) {
-    if (typeof encoding !== "string" || !syntax.query_serialization.includes(encoding) || !queryParameters?.members.some((m) => m.name === name && m.type === TYPES.array)) fail();
+    if (typeof encoding !== "string" || !Object.values(grammar.query_serialization).includes(encoding) || !queryParameters?.members.some((m) => m.name === name && m.type === TYPES.array)) fail();
   }
   if (raw.metadata_header !== undefined) {
     const member = shape.headerParameters?.members.find((m) => m.name === raw.metadata_header);

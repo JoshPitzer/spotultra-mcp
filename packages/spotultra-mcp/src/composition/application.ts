@@ -1,6 +1,6 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
+import { createGateway, GatewayError, refusal, type Gateway, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
@@ -10,10 +10,11 @@ import { createSpool, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusVersion } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { dataLocationState } from "../data/status.js";
-import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
+import { dataStatus } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { queryServer } from "@spotultra/server-query";
+import { abortable } from "../shared/abortable.js";
 import type { ExposedTool } from "../shared/exposed-tool.js";
 import { createOperationalStatus } from "../onboarding/operational.js";
 import { clientWaitLimit, exposedTool, searchParts, type AuthoredServerPackage, type SearchParts } from "./authored.js";
@@ -35,7 +36,6 @@ import { createUpstreamTools } from "./upstream-tools.js";
 
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
-const abortEvent = contractsConfig.platform.events.abort;
 
 export interface Application {
   readonly gateway: Gateway;
@@ -56,19 +56,8 @@ export function createLocalAuthentication(configuration: ApplicationConfiguratio
   return createAuthentication({ home: configuration.home, mode, ...(tenant_id === undefined ? {} : { tenant_id }), ...(client_id === undefined ? {} : { client_id }), settings: configuration.sign_in.settings, consent_scopes: configuration.sign_in.consent_scopes });
 }
 
-async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  const cancelled = (): GatewayError => new GatewayError(lifecycleConfig.errors.codes.cancelled, readinessCancelled.message);
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    throw cancelled();
-  }
-  let abort: (() => void) | undefined;
-  const cancellation = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(cancelled());
-    signal.addEventListener(abortEvent, abort, { once: true });
-  });
-  try { return await Promise.race([promise, cancellation]); }
-  finally { if (abort) signal.removeEventListener(abortEvent, abort); }
+function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return abortable(promise, signal, () => new GatewayError(lifecycleConfig.errors.codes.cancelled, readinessCancelled.message));
 }
 
 export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration>): Promise<Application> {
@@ -91,7 +80,6 @@ export async function createApplication(configuration: ApplicationConfiguration,
     if (metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id)) hosted.set(metadata.id, { package: selected, metadata });
   }
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
-  const notice = downloadsNotice(configuration, await dataLocationState(configuration));
   const registration = await cliRegistration(configuration);
   const registeredCli = registration.state === "registered" ? registration.cli : undefined;
   const instructions = registeredCli === undefined ? configuration.instructions
@@ -108,16 +96,14 @@ export async function createApplication(configuration: ApplicationConfiguration,
     if ("gateway" in metadata) continue;
     const parts = searchParts(selected, { schema: searchRequired.search_schema_missing, compaction: searchRequired.search_compaction_missing });
     search ??= parts;
-    const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
     const { exposed_as: exposedAs, instructions: _instructions, ...described } = metadata;
     if (exposedAs !== undefined) exposedTools.push(exposedTool(selected, metadata.id, exposedAs, failures.no_exposed_tool));
-    definitions.push({ ...described, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
+    definitions.push({ ...described, source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
   }
   if (search === undefined) throw new GatewayError(searchRequired.search_schema_missing.code, searchRequired.search_schema_missing.message);
   const { dimensions_schema: dimensionsSchema, compactSearch } = search;
   let stopped = false;
   let closing: Promise<void> | undefined;
-  const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
 
   async function dataRequired(): Promise<GatewayError | undefined> {
     const location = await dataLocationState(configuration);

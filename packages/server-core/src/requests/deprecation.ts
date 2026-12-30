@@ -1,7 +1,6 @@
-import { isPlainJsonObject, type MemberDeprecation } from "../contracts/index.js";
+import { isPlainJsonObject, readMemberValue, type MemberDeprecation } from "../contracts/index.js";
 import type { JsonObject } from "../shared/json.js";
 import { arrayItems, memberPath } from "../shared/addresses.js";
-import { dotted } from "./json.js";
 import type { RequestSlot, ResolvedDescriptor } from "./types.js";
 
 export interface DeprecatedInput extends MemberDeprecation {
@@ -19,7 +18,7 @@ export function deprecatedInputs(slots: readonly RequestSlot[], values: Readonly
     if (descriptor.items !== undefined && Array.isArray(value)) for (const item of value) visit(arrayItems(path), descriptor.items, item);
     if (descriptor.members === undefined || !isPlainJsonObject(value)) return;
     for (const member of descriptor.members) {
-      const lookup = dotted(value, member.name);
+      const lookup = readMemberValue(value, member.name);
       if (lookup.present) visit(memberPath(path, member.name), member, lookup.value);
     }
   };

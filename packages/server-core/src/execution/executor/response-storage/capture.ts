@@ -1,19 +1,26 @@
 import type { LifecycleResponse } from "../../../lifecycle/index.js";
 import type { DownloadedFile } from "../../../ports/index.js";
+import type { NameByOpening } from "../../../contracts/index.js";
 import { shared } from "../../../shared/config.js";
+import { openingText } from "../../../shared/opening.js";
 import { dispositionFilename } from "../../disposition.js";
 import { watchBody } from "../../download.js";
 import { active, OperationExecutorError } from "../../errors.js";
+import { isXmlMediaType } from "../../media-type.js";
 import { executorConfig } from "../config.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
 import type { ResponseTarget } from "./target.js";
 
 const codes = executorConfig.codes;
-const textFiles = executorConfig.downloads.text_files;
-const { unreadable } = executorConfig.downloads;
+const { file_names: fileNames, parsed_files: parsedFiles, unreadable, xml_filename: xmlFilename } = executorConfig.downloads;
+const named = [...fileNames, ...parsedFiles];
 
 function mediaTypeOf(response: LifecycleResponse): string {
   return "media_type" in response && typeof response.media_type === "string" && response.media_type ? response.media_type : shared.http.media_types.octet_stream;
+}
+
+function filenameOf(mediaType: string): string | undefined {
+  return isXmlMediaType(mediaType) ? xmlFilename : named.find((rule) => mediaType.includes(rule.marker))?.filename;
 }
 
 export async function write(parts: ExecutorParts, plan: SendPlan, response: LifecycleResponse, filenames: readonly string[], folder?: string, signal?: AbortSignal): Promise<DownloadedFile> {
@@ -30,10 +37,20 @@ export async function write(parts: ExecutorParts, plan: SendPlan, response: Life
   }
 }
 
-export function save(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, signal?: AbortSignal): Promise<DownloadedFile> {
-  const declared = target.contract.responseVariants.find((variant) => variant.status === target.status)?.privateArtifactOutput?.logicalFilename;
-  const mediaType = mediaTypeOf(response);
-  const filenames = [dispositionFilename(response.headers), declared, textFiles.find((rule) => mediaType.includes(rule.marker))?.filename].filter((name): name is string => typeof name === "string");
+async function openingNamed(response: LifecycleResponse, names: readonly NameByOpening[], signal?: AbortSignal): Promise<{ readonly response: LifecycleResponse; readonly filename?: string }> {
+  if (!(response.body instanceof ReadableStream)) return { response };
+  const longest = Math.max(...names.map((entry) => entry.opening.length));
+  const start = await opened(response, response.body, (bytes) => openingText(bytes).length >= longest, signal);
+  const text = start === undefined ? "" : openingText(start.opening);
+  const filename = names.find((entry) => text.startsWith(entry.opening))?.filename;
+  return { response: { ...response, body: start?.body ?? new Blob([]).stream() }, ...(filename === undefined ? {} : { filename }) };
+}
+
+export async function save(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, received: LifecycleResponse, signal?: AbortSignal): Promise<DownloadedFile> {
+  const variant = target.contract.responseVariants.find((candidate) => candidate.status === target.status);
+  const declared = variant?.privateArtifactOutput?.logicalFilename;
+  const { response, filename: byOpening } = variant?.namesByOpening === undefined ? { response: received, filename: undefined } : await openingNamed(received, variant.namesByOpening, signal);
+  const filenames = [dispositionFilename(response.headers), declared, byOpening, filenameOf(mediaTypeOf(response))].filter((name): name is string => typeof name === "string");
   return write(parts, plan, response, filenames, undefined, signal);
 }
 
@@ -43,8 +60,18 @@ export function unreadableBody(response: LifecycleResponse, file: DownloadedFile
   return new OperationExecutorError(codes.api_response_invalid, { http_status: response.status, body_unreadable: true, reason, media_type: file.media_type, content_length: declared ?? null, download: file });
 }
 
+interface OpenedBody {
+  readonly opening: Uint8Array;
+  readonly body: ReadableStream<Uint8Array>;
+}
+
 export async function received(response: LifecycleResponse, body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+  return (await opened(response, body, () => true, signal))?.body;
+}
+
+async function opened(response: LifecycleResponse, body: ReadableStream<Uint8Array>, enough: (opening: Uint8Array) => boolean, signal?: AbortSignal): Promise<OpenedBody | undefined> {
   const reader = body.getReader();
+  let opening = new Uint8Array();
   const watch = AbortSignal.any(signal ? [signal] : []);
   watch.onabort = () => { void reader.cancel(watch.reason).catch(() => undefined); };
   try {
@@ -54,18 +81,19 @@ export async function received(response: LifecycleResponse, body: ReadableStream
       try { chunk = await reader.read(); }
       catch { throw new OperationExecutorError(codes.download_incomplete, { http_status: response.status }); }
       active(watch);
-      if (chunk.done) return undefined;
-      if (chunk.value.byteLength === 0) continue;
-      const opening = chunk.value;
-      return new ReadableStream<Uint8Array>({
-        start(controller) { controller.enqueue(opening); },
+      if (chunk.done && opening.byteLength === 0) return undefined;
+      if (!chunk.done) opening = Buffer.concat([opening, chunk.value]);
+      if (!chunk.done && (opening.byteLength === 0 || !enough(opening))) continue;
+      const read = opening;
+      return { opening: read, body: new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(read); },
         async pull(controller) {
           const next = await reader.read();
           if (next.done) controller.close();
           else controller.enqueue(next.value);
         },
         cancel: (reason) => reader.cancel(reason),
-      }, { highWaterMark: 0 });
+      }, { highWaterMark: 0 }) };
     }
   } finally { watch.onabort = null; }
 }

@@ -1,6 +1,6 @@
 import { planningConfig } from "../../dist/src/planning/config.js";
 import { bindings, states } from "../../dist/src/planning/codes.js";
-import { buildPlan, parsePlanRequest } from "../../dist/src/planning/index.js";
+import { buildPlan, parsePlanRequest, planView } from "../../dist/src/planning/index.js";
 
 const { separator, choice_marker: choiceMarker, branch_placeholder: placeholder } = planningConfig.refs;
 
@@ -8,12 +8,17 @@ export function planOf(runtime, request) {
   return buildPlan(runtime.planning, parsePlanRequest(request));
 }
 
+export async function plannedReply(runtime, request) {
+  const internal = await planOf(runtime, request);
+  return { internal, reply: planView(internal) };
+}
+
 export function rowsOf(table, key = table?.columns?.[0]) {
   if (table === undefined || table === null) return [];
   const { columns, rows, ...rare } = table;
   return rows.map((row) => {
     const entry = Object.fromEntries(columns.map((column, index) => [column, row[index]]));
-    const extra = Object.fromEntries(Object.entries(rare).filter(([, values]) => values !== null && typeof values === "object" && Object.hasOwn(values, String(entry[key]))).map(([field, values]) => [field, values[String(entry[key])]]));
+    const extra = Object.fromEntries(Object.entries(rare).filter(([, values]) => values !== null && typeof values === "object" && !Array.isArray(values) && Object.hasOwn(values, String(entry[key]))).map(([field, values]) => [field, values[String(entry[key])]]));
     return { ...entry, ...extra };
   });
 }

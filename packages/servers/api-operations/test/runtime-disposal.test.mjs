@@ -6,6 +6,7 @@ import * as core from "@spotultra/server-core";
 import * as runs from "../dist/src/runs/index.js";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { pending } from "./support/promises.mjs";
 
 let state;
 const corpus = planningCorpus();
@@ -55,13 +56,6 @@ function setup() {
     diskGate: Promise.withResolvers(), executorGate: Promise.withResolvers(),
   };
   return { corpus_root: "/unused", downloads_root: "/unused", runs_root: "/unused", credentials: {}, invocation: async () => context, wait_limit: () => 0 };
-}
-
-async function pending(promise) {
-  let settled = false;
-  void promise.then(() => { settled = true; }, () => { settled = true; });
-  await setImmediate();
-  assert.equal(settled, false);
 }
 
 test("authored close drains an operation_run admitted before its invocation context resolves, then releases disk, store and executor", async (t) => {

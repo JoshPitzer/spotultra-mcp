@@ -7,7 +7,7 @@ import { temporary } from "./corpus-fixture.mjs";
 import { localSystem } from "../dist/data/system.js";
 import { onSystem } from "./support/local-system.mjs";
 import { localFolderSuggestion, syncFolderFor } from "../dist/data/sync-folders.js";
-import { findSyncFolder, syncFolderAllowed } from "../dist/data/sync-notice.js";
+import { findSyncFolder } from "../dist/data/sync-notice.js";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const syncSettings = JSON.parse(await readFile(new URL("../config/data/sync-folders.json", import.meta.url), "utf8"));
@@ -15,25 +15,25 @@ const flags = runtime.cli.flags;
 
 const missing = () => Promise.reject(Object.assign(new Error("missing"), { code: "ENOENT" }));
 
-function windows({ home = "C:\\Users\\Person", environment = {}, links = {}, existing = [], registry = "", files = {} } = {}) {
-  const present = new Set([home, ...existing].map((path) => path.toLowerCase()));
+function windows({ home = "C:\\Users\\Person", environment = {}, links = {}, registry = "", files = {} } = {}) {
   return {
     platform: "win32",
     home,
     environment,
-    realpath: async (path) => links[path] ?? (present.has(path.toLowerCase()) ? path : missing()),
+    realpath: async (path) => links[path] ?? (path.toLowerCase() === home.toLowerCase() ? path : missing()),
     readText: async (path) => files[path] ?? missing(),
     run: async () => registry,
   };
 }
 
-function mac({ home = "/Users/person", links = {}, files = {} } = {}) {
+function mac({ links = {} } = {}) {
+  const home = "/Users/person";
   return {
     platform: "darwin",
     home,
     environment: {},
     realpath: async (path) => links[path] ?? (path === home ? path : missing()),
-    readText: async (path) => files[path] ?? missing(),
+    readText: missing,
     run: missing,
   };
 }
@@ -110,11 +110,6 @@ test("the refusal and the warning are machine-readable and suggest a quoted loca
   assert.ok(warning.message.includes(flags.move_data));
   assert.ok(!warning.message.includes("npx"));
   assert.equal(await onSystem(system, () => findSyncFolder({ ...notice, data_root: `${suggested}\\spotultra-data` })), undefined);
-});
-
-test("the shipped policy refuses a sync folder unless the user allows it", () => {
-  assert.equal(syncFolderAllowed(true), true);
-  assert.equal(syncFolderAllowed(false), false);
 });
 
 test("the shared local adapter preserves the text byte limit and missing-file fallback", async (t) => {

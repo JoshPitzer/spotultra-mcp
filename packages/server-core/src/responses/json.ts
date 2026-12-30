@@ -1,3 +1,4 @@
+import { ownDataKeys, ownDataValue } from "../contracts/index.js";
 import { InvalidRequest } from "./errors.js";
 
 export function isRawJsonArray(value: unknown): value is unknown[] {
@@ -18,46 +19,16 @@ export function isRawJsonArray(value: unknown): value is unknown[] {
   }
 }
 
-export function ownEnumerableDataKeys(obj: object): string[] {
-  let rawKeys: readonly (string | symbol)[];
-  try {
-    rawKeys = Reflect.ownKeys(obj);
-  } catch {
-    throw new InvalidRequest();
-  }
-  const keys: string[] = [];
-  for (const key of rawKeys) {
-    if (typeof key === "symbol") {
-      throw new InvalidRequest();
-    }
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(obj, key);
-    } catch {
-      throw new InvalidRequest();
-    }
-    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
-      throw new InvalidRequest();
-    }
-    keys.push(key);
-  }
+export function ownEnumerableDataKeys(obj: object): readonly string[] {
+  const keys = ownDataKeys(obj);
+  if (keys === undefined) throw new InvalidRequest();
   return keys;
 }
 
-export function readRequestValue(obj: object, key: string): { present: boolean; value: unknown } {
-  let descriptor: PropertyDescriptor | undefined;
-  try {
-    descriptor = Object.getOwnPropertyDescriptor(obj, key);
-  } catch {
-    throw new InvalidRequest();
-  }
-  if (descriptor === undefined) {
-    return { present: false, value: undefined };
-  }
-  if (!descriptor.enumerable || !("value" in descriptor)) {
-    throw new InvalidRequest();
-  }
-  return { present: true, value: descriptor.value };
+export function readRequestValue(obj: object, key: string): NonNullable<ReturnType<typeof ownDataValue>> {
+  const found = ownDataValue(obj, key);
+  if (found === undefined) throw new InvalidRequest();
+  return found;
 }
 
 export function deepFreeze<T>(value: T): T {

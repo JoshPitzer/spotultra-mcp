@@ -1,27 +1,26 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { digestHex, loadOperationCorpus } from "@spotultra/server-core";
+import { digestHex, executorSettings, loadOperationCorpus } from "@spotultra/server-core";
 import { checkOperations } from "../dist/src/operations/bindings.js";
 import { loadRefreshPolicy } from "../dist/src/operations/refresh-policy.js";
-import { bodyOf, corpusRoot, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
+import { withContract } from "./support/checked.mjs";
+import { bodyOf, corpusRoot, dataFolder, errors, guid, interruptedStep, json, project, projectAnswers, readJson, server, tenant, work, writeJson } from "./support/harness.mjs";
 
 const corpus = await loadOperationCorpus({ corpus_root: corpusRoot });
 const checked = await checkOperations(corpus.catalog, []);
 const workspace = guid(10), item = guid(20);
 const row = (id, requestId, status = "Completed", refreshType = "ViaApi") => ({ id, requestId, status, refreshType, startTime: "2026-01-01T00:00:00Z" });
 const old = row(5, "old");
+const wanted = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 const { read_model: model, start_refresh: start, refresh_history: history } = checked.operations;
+const statedDelay = checked.resolved.get(start.workspace.id).contract.recovery.read.pollDelaySeconds * work.second_ms;
+const unmatchedWaits = delay => Array(Math.ceil(work.refresh_unmatched_wait_ms / delay)).fill(delay);
 const invalid = { code: errors.refresh_policy_invalid.code };
 
 function fixture(id, change) {
-  const resolved = new Map(checked.resolved);
-  const original = resolved.get(id);
-  const contract = structuredClone(original.contract);
-  change(contract.sourceDocument.refresh, contract);
-  resolved.set(id, { ...original, contract });
-  return { ...checked, resolved };
+  return withContract(checked, id, (contract) => change(contract.sourceDocument.refresh, contract));
 }
 
 test("each refresh role has one workspace declaration and a personal reference to that same role", async () => {
@@ -114,9 +113,10 @@ test("each start must track its own execution details and matching completion st
   }
 });
 
-async function setup(t, { personal = false, pages, baseline = [old], header = "wanted", reported = true, handle, full = false, override }) {
+async function setup(t, { personal = false, pages, baseline = [old], header = wanted, reported = true, handle, full = false, override }) {
   const ids = personal ? ["power-bi/93", "power-bi/110", "power-bi/111"] : ["power-bi/164", "power-bi/183", "power-bi/184"];
   let reads = 0;
+  const waits = [];
   const fake = tenant({
     "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: "Test", type: personal ? "Personal" : "Workspace" })),
     [ids[0]]: () => json(bodyOf(ids[0], 200, { id: item, isRefreshable: reported, name: "Test" })),
@@ -124,26 +124,26 @@ async function setup(t, { personal = false, pages, baseline = [old], header = "w
       const rows = request.query.$top === "1" ? baseline : pages[Math.min(reads++, pages.length - 1)];
       return json(bodyOf(ids[1], 200, { value: rows }));
     },
-    [ids[2]]: () => json(undefined, 202, header ? { "x-ms-request-id": header } : {}),
+    [ids[2]]: () => json(undefined, 202, header ? { requestid: header } : {}),
   });
   const data = await dataFolder(t);
   const subject = project();
   const args = { subject, workspace, item, ...(full ? { full_tables: ["Sales"] } : {}) };
   if (handle) {
-    const entry = { tool: "refresh_model", status: "running", files: [], values: {}, handle: { workspace, item, ...handle }, status_tool: "refresh_status", wait_seconds: 10 };
+    const entry = interruptedStep("refresh_model", "refresh_status", { workspace, item, ...handle });
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "interrupted", steps: { 1: entry } });
   }
-  const { call, settle, runtime } = await server(t, fake, data);
+  const { call, settle, runtime } = await server(t, fake, data, undefined, async delay => { waits.push(delay); });
   if (override) runtime.environment.refreshPolicy = await loadRefreshPolicy(corpus, override);
   const first = handle ? await call("refresh_status", { subject, step: 1, run_id: "interrupted" }) : await call("refresh_model", args);
   const result = await settle(first, args);
-  return { result, reads, sent: fake.of(ids[2]), history: fake.of(ids[1]) };
+  return { result, reads, waits, sent: fake.of(ids[2]), history: fake.of(ids[1]) };
 }
 
 for (const personal of [true, false]) {
   test("request ID takes priority over every newer entry until the actual refresh appears, personal=" + personal, async t => {
     const other = row(6, "other");
-    const { result, sent, reads } = await setup(t, { personal, pages: [[other], [row(7, "WANTED", "Unknown"), other], [row(7, "wanted", "Failed"), other]], full: true });
+    const { result, sent, reads } = await setup(t, { personal, pages: [[other], [row(7, wanted.toUpperCase(), "Unknown"), other], [row(7, wanted, "Failed"), other]], full: true });
     assert.equal(result.status, "completed");
     assert.equal(result.values.status, "Failed");
     assert.equal(sent.length, 1);
@@ -160,27 +160,61 @@ for (const personal of [true, false]) {
   });
 }
 
+test("a start whose reply names no usable refresh falls back to the one new API entry", async t => {
+  const { result } = await setup(t, { header: "not-an-id", pages: [[row(6, "via-api"), old]] });
+  assert.equal(result.status, "completed");
+  assert.equal(result.handle.request_id, null);
+  assert.equal(result.handle.matched_id, 6);
+});
+
 test("an unmatched request times out without attaching an unrelated result or starting a full refresh", async t => {
-  const { result, sent, reads } = await setup(t, { pages: [[row(6, "other")]], full: true });
+  const { result, sent, reads, waits } = await setup(t, { pages: [[row(6, "other")]], full: true });
   assert.equal(result.status, "uncertain");
-  assert.equal(reads, work.refresh_unmatched_polls);
+  assert.deepEqual(waits, unmatchedWaits(statedDelay));
+  assert.equal(reads, waits.length);
   assert.equal(sent.length, 1);
   assert.deepEqual(result.files, []);
 });
 
+test("the time an unmatched request is looked for holds at any delay between reads, stated by the contract or not", async t => {
+  for (const [seconds, delay] of [[1, work.second_ms], [undefined, executorSettings.lifecycle.default_delay_ms]]) {
+    const override = fixture(start.workspace.id, (_, contract) => { contract.recovery.read.pollDelaySeconds = seconds; });
+    const { result, reads, waits } = await setup(t, { override, pages: [[row(6, "other")]] });
+    assert.equal(result.status, "uncertain");
+    assert.deepEqual(waits, unmatchedWaits(delay));
+    assert.equal(reads, waits.length);
+    assert.ok(reads > unmatchedWaits(statedDelay).length);
+  }
+});
+
+test("a refresh seen in the history starts the time an unmatched request is looked for again", async t => {
+  const other = [row(6, "other")];
+  const { result, reads, waits } = await setup(t, { pages: [other, [row(7, wanted, "Unknown")], other] });
+  assert.equal(result.status, "uncertain");
+  assert.deepEqual(waits, [statedDelay, statedDelay, ...unmatchedWaits(statedDelay)]);
+  assert.equal(reads, waits.length);
+});
+
 test("ambiguous, unbounded or unknown evidence cannot trigger another refresh", async t => {
   for (const options of [
-    { pages: [[row(7, "wanted"), row(6, "wanted")]] },
+    { pages: [[row(7, wanted), row(6, wanted)]] },
     { header: null, pages: [[row(7, "b"), row(6, "a"), old]] },
     { header: null, pages: [[row(11, "b"), ...[10,9,8,7].map(id => row(id, "s", "Completed", "Scheduled"))]] },
     { header: null, reported: false, pages: [[old]] },
-    { pages: [[row(6, "wanted", "FutureState")]] },
+    { pages: [[row(6, wanted, "FutureState")]] },
   ]) {
     const { result, sent } = await setup(t, { ...options, full: true });
     assert.equal(result.status, "uncertain", JSON.stringify(result));
     assert.equal(sent.length, 1);
     assert.deepEqual(result.files, []);
   }
+});
+
+test("the refresh history is read at the delay the start contract states", async t => {
+  const { result, reads, waits } = await setup(t, { pages: [[row(6, wanted, "Unknown")], [row(6, wanted)]] });
+  assert.equal(result.status, "completed");
+  assert.equal(reads, 2);
+  assert.deepEqual(waits, [statedDelay, statedDelay]);
 });
 
 test("headerless polling keeps its selected run when another API refresh appears", async t => {
@@ -191,8 +225,8 @@ test("headerless polling keeps its selected run when another API refresh appears
 
 test("a restart cannot convert another request into a full-table write or adopt the wrong enhanced result", async t => {
   for (const handle of [
-    { last_refresh_id: 5, request_id: "wanted", full_tables: ["Sales"] },
-    { last_refresh_id: 5, request_id: "before", full_after: 6, full_request_id: "wanted", full_tables: ["Sales"] },
+    { last_refresh_id: 5, request_id: wanted, full_tables: ["Sales"] },
+    { last_refresh_id: 5, request_id: "before", full_after: 6, full_request_id: wanted, full_tables: ["Sales"] },
     { last_refresh_id: 5, matched_id: 6, full_tables: ["Sales"] },
   ]) {
     const { result, sent } = await setup(t, { handle, pages: [[row(7, "other")]] });

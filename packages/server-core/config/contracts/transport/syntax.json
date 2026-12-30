@@ -1,7 +1,5 @@
 {
-  "query_serialization": ["repeat", "comma"],
   "metadata_header": "x-ms-meta",
-  "segments": "segments",
   "filename": {
     "suffix_prefix": "."
   }

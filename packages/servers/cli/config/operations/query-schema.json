@@ -1,0 +1,12 @@
+{
+  "approved_shapes": {
+    "tables": "2dcbd3f61833bc57f25f21a59d84023d216ba152b782e139571b0679b4fc1de7",
+    "columns": "7227cd6698817375ca6ae47b47cf95a6f3735695ceb691d39293f47b32235d7e",
+    "measures": "b3208522995a8cc0dbbcd49b50badfdbff5faa6dd55c5d2064eb344c2175cfa5",
+    "relationships": "9d8d25606d5e1b5747cfdc8021030c33b5bf082ed2f9a11da58734963a5d8d9c"
+  },
+  "root": [
+    "shape",
+    "include_nulls"
+  ]
+}

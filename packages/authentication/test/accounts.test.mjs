@@ -11,8 +11,8 @@ const selection = Object.freeze({
   username: "synthetic@example.invalid",
 });
 
-function accountFor(value = selection) {
-  return { homeAccountId: value.homeAccountId, tenantId: value.tenantId, username: value.username };
+function accountFor() {
+  return { homeAccountId: selection.homeAccountId, tenantId: selection.tenantId, username: selection.username };
 }
 
 function runtimeWith(lookup) {

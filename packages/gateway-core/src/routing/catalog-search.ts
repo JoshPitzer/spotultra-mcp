@@ -8,8 +8,10 @@ import { validateArguments } from "./argument-validation.js";
 import { contentOf, failed, structuredOf, textOf } from "./result.js";
 
 const shared = contractsConfig.errors.codes;
+const { members: replyMembers } = contractsConfig.replies;
 const names = routingConfig.requests.arguments;
-const { catalog_search_kind: kind, read_only_annotation: readOnly, codes, messages } = routingConfig.gateway;
+const { catalog_search_kind: kind, read_only_annotation: readOnly, codes, members, messages } = routingConfig.gateway;
+export const catalogSearchMembers = members;
 
 interface CatalogSearchInput {
   readonly upstream: UpstreamProvider;
@@ -25,7 +27,7 @@ interface CatalogSearchInput {
 }
 
 function failure(tool: string, code: string, message: string, details?: JsonValue): JsonObject {
-  return { tool, error: { code, message, automatic_retry: false, ...(details === undefined ? {} : { details }) } };
+  return { [replyMembers.tool]: tool, [members.error]: { [members.code]: code, [members.message]: message, [members.automatic_retry]: false, ...(details === undefined ? {} : { details }) } };
 }
 
 function refusal(tool: string, error: unknown): JsonObject {
@@ -83,5 +85,5 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
     const error = fitted(input, failure(name, codes.catalog_search_failed, messages.catalog_search_failed, answer), failure(name, codes.catalog_search_failed, messages.catalog_search_failed));
     return redacted(error) as JsonObject;
   }
-  return fitted(input, { tool: name, result: answer });
+  return fitted(input, { [replyMembers.tool]: name, [members.result]: answer });
 }

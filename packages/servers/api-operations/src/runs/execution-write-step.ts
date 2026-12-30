@@ -55,10 +55,7 @@ export class RunWriteStep {
         throw this.review.changedReview(goal.key, item);
       }
       if (approved !== undefined || sealed !== undefined) {
-        if (this.invoker.uncertain(composed, this.context)) {
-          this.invoker.release(composed);
-          throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision(composed, this.context));
-        }
+        this.refuseUncertain(composed);
         if (this.signal.aborted) {
           this.invoker.release(composed);
           throw executionInterrupted(this.signal);
@@ -105,10 +102,7 @@ export class RunWriteStep {
     }
     const composed = awaited.length === 0 ? await this.compose(goal, values, item) : await this.sealable(goal, values, item);
     if (composed === undefined) return TraversalOutcome.Stall;
-    if (this.invoker.uncertain(composed, this.context)) {
-      this.invoker.release(composed);
-      throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision(composed, this.context));
-    }
+    this.refuseUncertain(composed);
     const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(awaited.length ? { pending_values: awaited, shown: sealedDisplay(composed.display, this.catalog.path(goal.operation), awaited) } : {}), ...(waitsOn.length ? { after: waitsOn } : {}), ...(this.catalog.preparedForm(goal.operation)?.accepted_only === true && this.trackedReads.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
     if (stage === undefined) pending.push(write);
     else {
@@ -120,6 +114,12 @@ export class RunWriteStep {
     }
     item.steps.set(goal.key, { outcome: outcomes.awaiting_confirmation });
     return TraversalOutcome.Continue;
+  }
+
+  private refuseUncertain(composed: ComposedInvocation): void {
+    if (!this.invoker.uncertain(composed, this.context)) return;
+    this.invoker.release(composed);
+    throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.invoker.uncertainDecision(composed, this.context));
   }
 
   private compose(goal: PlanStep, values: Record<string, unknown>, item: ProgressItem): Promise<ComposedInvocation> {

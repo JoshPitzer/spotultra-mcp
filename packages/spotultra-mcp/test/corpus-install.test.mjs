@@ -22,7 +22,7 @@ async function place(t, options) {
   const data = await temporary(t, "spotultra-data-");
   const installed = join(data, directory);
   const setup = (extra = {}) => setupCorpus({ data_root: data, directory, update: false, program, settings, inspector: corpusInspector, ...extra });
-  const maintenance = (extra = {}) => ({ configuration: { settings: { corpus: settings }, corpus_root: installed, corpus_source: "installed", data_home: data, ...extra }, program, inspector: corpusInspector });
+  const maintenance = (extra = {}) => ({ configuration: { settings: runtime, corpus_root: installed, corpus_source: "installed", data_home: data, ...extra }, program, inspector: corpusInspector });
   return { registry, data, installed, setup, maintenance };
 }
 

@@ -5,6 +5,15 @@ import { expandedForm } from "./form-replies.mjs";
 
 const forms = new Map();
 
+export const sampledSlot = (slot) => sample(slot.descriptor, slot.name);
+export const identifiedSlot = (slot) => /Id$/u.test(slot.name) ? guid(5) : sampledSlot(slot);
+
+export function requiredInput(form, valueOf, needed = () => true) {
+  const input = {};
+  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && needed(slot)) input[slot.key] = valueOf(slot);
+  return input;
+}
+
 async function formOf(api, id) {
   if (!forms.has(id)) forms.set(id, expandedForm(await operationHandlers.operation_form(api, { id })));
   return forms.get(id);
@@ -94,4 +103,11 @@ export async function answered(api, operations, { set = true, preset = {}, files
     catch (error) { return { goal, answers, plan, refusal: error, setRef }; }
   }
   return { goal, answers, plan, setRef };
+}
+
+export async function planned(api, entry, answer) {
+  try {
+    const made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: answer } });
+    return made.refusal !== undefined || !made.plan.runnable ? undefined : made;
+  } catch { return undefined; }
 }

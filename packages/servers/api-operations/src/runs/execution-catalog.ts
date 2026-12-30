@@ -35,8 +35,8 @@ export class RunCatalog {
     return isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input.member) : undefined;
   }
 
-  selectSource(input: PlanInput, step: string): IdentitySource | undefined {
-    const declared = this.memberDocument(input)?.[KEYS.source];
+  selectSource(input: PlanInput | undefined, step: string): IdentitySource | undefined {
+    const declared = input === undefined ? undefined : this.memberDocument(input)?.[KEYS.source];
     return planStep(this.run, step)?.source ?? (isIdentitySource(declared) ? declared : undefined);
   }
 

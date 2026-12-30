@@ -2,16 +2,13 @@ import { constants, createReadStream } from "node:fs";
 import { mkdir, open, readFile, rename, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import type { DownloadedFile, DownloadRequest, OperationDownloadWriter } from "../ports/index.js";
-import { shared } from "../shared/config.js";
 import { randomHex, runningDigest } from "../shared/digest.js";
-import { ApiOperationsError } from "../shared/errors.js";
-import { pattern } from "../shared/pattern.js";
+import { ApiOperationsError, refuse } from "../shared/errors.js";
 import { storageConfig } from "./config.js";
-import { fittedName, safeFilename } from "./filename.js";
-import { exists, refuse } from "./files.js";
+import { fittedName, isSafeSegment, safeFilename } from "./filename.js";
+import { exists } from "./files.js";
 
 const { downloads, errors } = storageConfig;
-const segmentName = pattern(shared.patterns.safe_filename);
 const exclusive = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
 
 function fail(): never {
@@ -19,7 +16,7 @@ function fail(): never {
 }
 
 function segment(value: string): string {
-  if (!segmentName.test(value) || value === shared.paths.current_segment || value === shared.paths.parent_segment) fail();
+  if (!isSafeSegment(value)) fail();
   return value;
 }
 

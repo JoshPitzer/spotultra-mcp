@@ -1,7 +1,7 @@
 const listing = { columns: ["Ordinal", "Kind", "Name", "Id", "PrettyName"], types: ["long", "string", "string", "string", "string"] };
 
-export function kustoTable(columns, types, rows, name = "Table_0") {
-  return { TableName: name, Columns: columns.map((ColumnName, index) => ({ ColumnName, DataType: "Any", ColumnType: types[index] })), Rows: rows };
+export function kustoTable(columns, types, rows) {
+  return { TableName: "Table_0", Columns: columns.map((ColumnName, index) => ({ ColumnName, DataType: "Any", ColumnType: types[index] })), Rows: rows };
 }
 
 export function kustoReply(...tables) {

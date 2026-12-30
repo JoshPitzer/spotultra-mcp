@@ -25,6 +25,9 @@ const refusal = {
   correction: "Leave body:definition.format out of the request.",
   evidence: "evidence.md, Service behaviour",
 };
+const { http_status: _answered, ...unanswered } = refusal;
+const failing = { ...unanswered, accepted_then_failed: true, error_code: "InvalidRequest" };
+const texts = sourcesConfig.errors.service_refusal;
 
 async function fixture(t, refusals) {
   const root = await mkdtemp(join(tmpdir(), "refusals-corpus-"));
@@ -96,6 +99,26 @@ test("an update without a format is sent, and the explicit refused format is ref
   const entry = runtime.catalog.entry("fabric/679");
   const invoked = await runtime.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: update(refused) });
   assert.equal(invoked.error?.code, "value_refused_by_service");
+  assert.deepEqual(sent, []);
+});
+
+test("a value whose accepted work then fails is refused before anything is sent, without a status or a claim of a rejection", async (t) => {
+  const { call, form, sent } = await fixture(t, [failing]);
+  assert.deepEqual((await form("fabric/679")).value_sources.service_refusals, [failing]);
+  const reply = await call("fabric/679", update(refused));
+  const { values: _values, accepted_then_failed: _stated, ...observed } = failing;
+  assert.equal(reply.error.code, "value_refused_by_service", JSON.stringify(reply));
+  assert.equal(reply.error.message, texts.accepted.message);
+  assert.deepEqual(reply.refusals, [{ ...observed, value: refused, basis: texts.accepted.basis }]);
+  assert.doesNotMatch(JSON.stringify([reply.error.message, reply.refusals]), /http_status|reject/u);
+  assert.deepEqual(sent, []);
+});
+
+test("a request that meets both kinds states each with its own basis under the message that is true for both", async (t) => {
+  const { call, sent } = await fixture(t, [refusal, { ...failing, member: "body:definition.parts[].path", values: ["report.rdl"] }]);
+  const reply = await call("fabric/679", update(refused));
+  assert.equal(reply.error.message, texts.accepted.message);
+  assert.deepEqual(reply.refusals.map(({ value, basis, http_status }) => [value, basis, http_status]), [[refused, texts.basis, refusal.http_status], ["report.rdl", texts.accepted.basis, undefined]]);
   assert.deepEqual(sent, []);
 });
 

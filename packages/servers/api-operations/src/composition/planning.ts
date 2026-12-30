@@ -1,4 +1,4 @@
-import { acceptedValues, isObject, requestAddress, enumChoices, executionConfig, executorSettings, readCorpusEnum, readItemDefinition, shared, type CorpusEnum, type EnumChoices, type ItemDefinition, type ItemDefinitionFailure, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type OperationInvoker, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { acceptedValues, isObject, requestAddress, enumChoices, executionConfig, executorSettings, loadCorpusEnum, readItemDefinition, type CorpusEnum, type EnumChoices, type ItemDefinition, type ItemDefinitionFailure, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type OperationInvoker, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm, type RehearsalEntry, type RehearsalRefusal } from "../planning/index.js";
 import { compilePlanningForm } from "./planning-form.js";
 import { planningConfig } from "../planning/config.js";
@@ -20,12 +20,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     if (contract !== undefined) resultIndex.register(id, contract);
     return compilePlanningForm(document, contract, bindings);
   }
-  async function readEnum(ref: number): Promise<CorpusEnum | undefined> {
-    const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);
-    return readCorpusEnum(JSON.parse(await catalog.readText(path, executorSettings.limits.enum_max_bytes)), ref);
-  }
   function enumDocument(ref: number): Promise<CorpusEnum | undefined> {
-    if (!enums.has(ref)) enums.set(ref, readEnum(ref));
+    if (!enums.has(ref)) enums.set(ref, loadCorpusEnum(catalog.readText, ref, executorSettings.limits.enum_max_bytes));
     return enums.get(ref)!;
   }
   const definitions = new Map<number, Promise<ItemDefinition | ItemDefinitionFailure>>();
@@ -69,6 +65,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
         ...(entry.long_running && catalog.longRunning ? { lifecycle_sha256: catalog.longRunning.sha256 } : {}),
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
         ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated.message }),
+        ...(entry.note === undefined ? {} : { note: entry.note }),
       };
     },
     valueSource: (id: string) => layer.operation(id),

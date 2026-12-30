@@ -30,7 +30,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
     const records = [];
     const receiver = { respond: undefined };
     const server = createServer((request, response) => {
-      const record = { method: request.method, path: request.url, headers: request.headers, bytes: 0, largest: 0, hash: createHash("sha256"), aborted: false, held: undefined };
+      const record = { method: request.method, path: request.url, headers: request.headers, bytes: 0, hash: createHash("sha256"), aborted: false, held: undefined };
       records.push(record);
       request.once("aborted", () => { record.aborted = true; });
       request.once("close", () => { if (!request.complete) record.aborted = true; });
@@ -39,7 +39,6 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       request.on("data", (chunk) => {
         if (record.held === undefined) record.held = filesUnder(spoolAt);
         record.bytes += chunk.length;
-        record.largest = Math.max(record.largest, chunk.length);
         record.hash.update(chunk);
       });
       request.once("end", () => {
@@ -69,9 +68,9 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       }
       if (!providerOrigins.has(url.origin)) throw new Error(`the test sends nothing beyond this machine: ${url.origin}`);
       const { dispatcher: _dispatcher, ...rest } = init;
-      const sent = { largest: 0, pieces: 0 };
+      const sent = { largest: 0 };
       handed.push(sent);
-      const body = rest.body instanceof ReadableStream ? rest.body.pipeThrough(new TransformStream({ transform(chunk, controller) { sent.largest = Math.max(sent.largest, chunk.byteLength); sent.pieces += 1; controller.enqueue(chunk); } })) : rest.body;
+      const body = rest.body instanceof ReadableStream ? rest.body.pipeThrough(new TransformStream({ transform(chunk, controller) { sent.largest = Math.max(sent.largest, chunk.byteLength); controller.enqueue(chunk); } })) : rest.body;
       return original(`${receiverUrl}${url.pathname}${url.search}`, { ...rest, body, duplex: "half" });
     };
     t.after(() => { globalThis.fetch = original; });
@@ -152,7 +151,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
       return { reached, open };
     }
     await succeeded("operation_form", { id: operation });
-    const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, succeeded, send, write, stdin, answersTo, holdPrivate};
+    const h = { files, spoolAt, records, receiver, handed, written, gateway, called, succeeded, send, write, stdin, answersTo, holdPrivate};
     return h;
   };
 }

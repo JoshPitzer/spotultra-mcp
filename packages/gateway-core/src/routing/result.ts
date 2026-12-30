@@ -1,6 +1,7 @@
 import { contractsConfig } from "../contracts/config.js";
-import { canonicalJson, isObject, parsed } from "../contracts/json.js";
+import { canonicalJson, compactJson, isObject, parsed } from "../contracts/json.js";
 import type { CallReply, JsonObject, JsonValue } from "../contracts/types.js";
+import { withTables } from "./tables.js";
 const { result_members: members, text_type: textType } = contractsConfig.replies;
 
 export function textOf(item: JsonValue | undefined): string | undefined {
@@ -36,9 +37,14 @@ function restates(content: readonly JsonValue[], structured: JsonObject): boolea
   });
 }
 
-export function callReply(result: JsonObject): CallReply {
+function compacted(item: JsonValue, tables: readonly string[]): JsonValue {
+  const text = textOf(item);
+  return text === undefined ? item : { ...item as JsonObject, ...textBlock(withTables(compactJson(text), tables)) };
+}
+
+export function callReply(result: JsonObject, tables: readonly string[]): CallReply {
   const content = contentOf(result);
   const structured = structuredOf(result);
   const rendered = structured !== undefined && !restates(content, structured) ? [textBlock(JSON.stringify(structured))] : [];
-  return { isError: failed(result), content: [...content, ...rendered] };
+  return { isError: failed(result), content: [...content, ...rendered].map((item) => compacted(item, tables)) };
 }

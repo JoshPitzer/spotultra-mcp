@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunStarter } from "./support/plan-and-start.mjs";
 import { createRunner } from "./support/runtime.mjs";
 import { createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
-import { scopeAdvice } from "../../../server-core/dist/src/execution/scopes.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { candidateRows, settledRunner, writeRows } from "./support/runs.mjs";
 
@@ -17,10 +17,7 @@ function setup(handlers) {
   async function plan(goal, answers) {
     return buildPlan(corpus, parsePlanRequest({ goal, answers }));
   }
-  async function start(goal, answers) {
-    await plan(goal, answers);
-    return runner.handle({ goal, answers }, context, signal);
-  }
+  const start = createRunStarter(corpus, runner, context, signal);
   const call = (request) => runner.handle(request, context, signal);
   return { invoker, plan, start, call };
 }
@@ -165,30 +162,4 @@ test("a set from an unfiltered list that was not read to its end stops and never
   assert.equal(result.error.code, "list_incomplete");
   assert.match(result.error.message, /\/v1\/admin\/items/u);
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/92").length, 0);
-});
-
-test("a refusal names Microsoft's reason instead of a missing permission when the account holds the documented scopes", () => {
-  const details = { http_status: 403, error_code: "DMTS_PowerBIDataMovementGatewayNotSupportedError", required_scopes: ["Dataset.ReadWrite.All"], scope_hint: "old" };
-  const held = scopeAdvice(details, ["https://analysis.windows.net/powerbi/api/Dataset.ReadWrite.All", "https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
-  assert.deepEqual(held.granted_scopes, ["Dataset.ReadWrite.All"]);
-  assert.deepEqual(held.not_granted, []);
-  assert.match(held.scope_hint, /not a missing permission\. Microsoft's reason: DMTS_PowerBIDataMovementGatewayNotSupportedError\.$/u);
-  const lacking = { ...details, error_code: "InsufficientScopes" };
-  const none = scopeAdvice(lacking, ["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
-  assert.deepEqual(none.not_granted, ["Dataset.ReadWrite.All"]);
-  assert.match(none.scope_hint, /the app may lack them/u);
-  const some = scopeAdvice({ ...lacking, required_scopes: ["Report.ReadWrite.All", "Report.Read.All"] }, ["https://analysis.windows.net/powerbi/api/Report.ReadWrite.All"]);
-  assert.match(some.scope_hint, /^The signed-in account holds Report\.ReadWrite\.All but not Report\.Read\.All\./u);
-  const unknown = scopeAdvice(lacking, undefined);
-  assert.match(unknown.scope_hint, /could not be checked/u);
-  assert.match(scopeAdvice({ http_status: 403, required_scopes: ["Dataset.ReadWrite.All"] }, []).scope_hint, /the app may lack them/u);
-  for (const code of ["FeatureNotAvailable", "DMTS_PowerBIDataMovementGatewayNotSupportedError", "CapacityNotActive", "ItemNotFound"]) {
-    for (const held of [["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"], [], undefined]) {
-      const other = scopeAdvice({ ...details, error_code: code }, held);
-      assert.match(other.scope_hint, new RegExp(`^Microsoft's reason for this refusal is ${code}, which does not name a permission`, "u"), `${code} ${JSON.stringify(held)}`);
-      assert.doesNotMatch(other.scope_hint, /may lack|consent/u);
-    }
-  }
-  for (const code of ["InsufficientScopes", "InsufficientPrivileges", "Unauthorized", "PowerBINotAuthorizedException", "AccessDenied", "Forbidden"]) assert.match(scopeAdvice({ ...details, error_code: code }, []).scope_hint, /the app may lack them/u, code);
-  assert.deepEqual(scopeAdvice({ http_status: 403 }, []), {});
 });

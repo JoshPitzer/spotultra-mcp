@@ -1,9 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
-import statements from "../../config/storage/results.json" with { type: "json" };
 import { executionConfig } from "../execution/config.js";
 import type { SavedResultStore } from "../execution/state.js";
-import { createTicketStore, issueToken, ownerKey, tokenPattern } from "../execution/tickets.js";
-import type { OperationExecutorLimits } from "../ports/index.js";
+import { issueToken, ownerKey, tokenPattern } from "../execution/tickets.js";
+import { storageConfig } from "./config.js";
+
+const statements = storageConfig.results;
 
 function openIndex() {
   const database = new DatabaseSync("");
@@ -16,10 +17,7 @@ function openIndex() {
   }
 }
 
-export function createSavedResultStore<T>(limits: Pick<OperationExecutorLimits, "max_results" | "result_ttl_ms">, now?: () => number): SavedResultStore<T> {
-  if (limits.max_results !== undefined || limits.result_ttl_ms !== undefined) {
-    return createTicketStore<T>({ max_entries: limits.max_results, ttl_ms: limits.result_ttl_ms, ...(now ? { now } : {}) });
-  }
+export function createSavedResultStore<T>(): SavedResultStore<T> {
   let index: ReturnType<typeof openIndex> | undefined;
   let closed = false;
   return {

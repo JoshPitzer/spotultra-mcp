@@ -1,11 +1,11 @@
-import { KEYS, isIdentitySource, isLoaded, pattern, requestAddress, sourcesConfig, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
+import { KEYS, isIdentitySource, isLoaded, pattern, requestAddress, shared, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
 import { effects, readerKinds, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ParentReader, ReaderKind } from "./types.js";
 
 const settings = planningConfig.readers;
 const parameter = pattern(settings.parameter_segment);
-const prefix = settings.path_section + sourcesConfig.addresses.separator;
+const prefix = settings.path_section + shared.addresses.location_separator;
 
 interface ReaderOperation {
   readonly id: string;
@@ -35,7 +35,7 @@ function rank(kind: ReaderKind): number {
 export function parentReaders(operations: readonly ReaderOperation[], valueSource: (id: string) => LoadedValueSource | ValueSourceFailure | undefined): ParentReaders {
   const index = new Map<string, ParentReader[]>();
   for (const operation of operations) {
-    if (operation.effect !== effects.read || operation.retired !== undefined && operation.retired !== false || operation.deprecated !== undefined) continue;
+    if (operation.effect !== effects.read || operation.retired !== undefined || operation.deprecated !== undefined) continue;
     const loaded = valueSource(operation.id);
     if (!isLoaded(loaded)) continue;
     const own = segments(operation.path);
@@ -77,7 +77,7 @@ export function pathParameter(member: string): boolean {
 
 export function parentPathParameter(path: string, member: string): boolean {
   const address = requestAddress(member);
-  if (address === undefined || member.slice(0, member.indexOf(sourcesConfig.addresses.separator)) !== settings.path_section) return false;
+  if (address === undefined || !pathParameter(member)) return false;
   const segments = path.split(settings.path_separator);
   const at = segments.indexOf(settings.placeholder_open + address.path + settings.placeholder_close);
   const parameter = pattern(settings.parameter_segment);

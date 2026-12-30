@@ -85,7 +85,6 @@ test("a run's read goal for one record returns only the members select names, fo
   const reads = liveOperations.filter((id) => { const contract = contractOf(id); const variant = contract.response.variants.find((entry) => entry.status === 200); return contract.method === "GET" && (valueSourceOf(id).lists ?? []).length === 0 && variant?.root?.type === "object" && (variant.members ?? []).filter((member) => member.type === "string" && member.always_present === true && !member.name.includes(".")).length >= 1; });
   let checked = 0;
   for (const id of reads) {
-    if (checked >= 40) break;
     const member = contractOf(id).response.variants.find((entry) => entry.status === 200).members.find((candidate) => candidate.type === "string" && candidate.always_present === true && !candidate.name.includes("."));
     let made;
     try { made = await answered(api, [id], { set: false }); } catch { continue; }

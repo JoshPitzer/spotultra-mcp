@@ -52,6 +52,7 @@
     "pagings": "pagings",
     "contexts": "contexts",
     "meaning_lists": "meaning_lists",
+    "reasons": "reasons",
     "keyed_min_uses": 2
   },
   "describe": {

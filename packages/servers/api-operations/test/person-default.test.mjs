@@ -1,27 +1,18 @@
-import { copyServiceDiagnostics } from "../../../../test/support/diagnostics-fixture.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { writeCorpusFile as write, writePermissions } from "./support/synthetic-corpus.mjs";
+import { writeSyntheticCorpus } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "./support/runtime.mjs";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { interleave, sourcesConfig } from "@spotultra/server-core";
+import { interleave } from "@spotultra/server-core";
 import { defaultedRows, runQuestions, settledRun } from "./support/runs.mjs";
 import { formOf, planOf, rowsOf, stepEntries } from "./support/plan-groups.mjs";
 
-const shape = sourcesConfig.shape;
 const runsTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 const planningErrors = JSON.parse(await readFile(new URL("../config/planning/errors.json", import.meta.url), "utf8"));
 const tenant = "11111111-2222-4333-8444-555555555555";
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const signal = new AbortController().signal;
-const lines = ["rule"];
-const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded", if_omitted: "if_omitted",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
-};
 const text = (name, extra = {}) => ({ name, type: "string", ...extra });
 const returned = (members) => members.map((member) => ({ ...member, always_present: false }));
 const listed = (members) => ({ variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: false, items: { type: "object", members: returned(members) } }] }] });
@@ -120,31 +111,14 @@ const held = [
 ];
 
 async function setup(t, granted = ["User.Read.All"]) {
-  const root = await mkdtemp(join(tmpdir(), "person-default-corpus-"));
-  const downloads = await mkdtemp(join(tmpdir(), "person-default-downloads-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
-  const ids = {};
-  for (const [key, document] of Object.entries(contracts)) {
-    const [plane, id] = key.split("/");
-    (ids[plane] ??= {})[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
-    await write(root, `${key}/operation-contract/operation-contract.json`, document);
-    await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...valueSources[key] });
-    await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
-    await write(root, `${key}/what-it-does.md`, `---\ncapability: links/defaults/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
-    await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
-  }
-  await writePermissions(root, contracts, { "microsoft-graph/1": ["User.Read.All"] });
-  await write(root, "index.json", { ids });
-  await copyServiceDiagnostics(root);
-  await write(root, sourcesConfig.layout.rules_file, rules);
-  const state = { reads: [], sent: [] };
+  const { root, downloads } = await writeSyntheticCorpus(t, { name: "person-default", capability: "links/defaults", contracts, valueSources, scopes: { "microsoft-graph/1": ["User.Read.All"] } });
+  const state = { sent: [] };
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
   const runtime = await createApiOperationsRuntime({
     corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),
     credentials: { acquire: async () => "test-token", optional: async () => granted },
     fetch: async (address, init) => {
       const path = new URL(String(address)).pathname;
-      if (init.method === "GET") state.reads.push(path);
       if (path === "/v1.0/users") return json({ value: [{ id: "u1", displayName: "Kelly" }] });
       if (path.endsWith("/tables")) return json({ value: [{ name: "customer" }, { name: "orders" }] });
       if (path.endsWith("/folders")) return json({ value: held });
@@ -163,7 +137,7 @@ async function setup(t, granted = ["User.Read.All"]) {
     await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
     return state.sent.at(-1);
   };
-  return { state, plan, internal, run, start, confirmed };
+  return { plan, internal, run, start, confirmed };
 }
 
 const row = (made, name) => made.inputs.find((entry) => entry.member === name);

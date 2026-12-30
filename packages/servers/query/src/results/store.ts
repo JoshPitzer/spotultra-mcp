@@ -22,7 +22,7 @@ export interface ResultStore {
 
 export function createResultStore(root: string): ResultStore {
   const downloads = createDownloadWriter(root);
-  const handles = createSavedResultStore<readonly SavedTable[]>({});
+  const handles = createSavedResultStore<readonly SavedTable[]>();
   async function saved(language: string, table: Table, index: number, signal: AbortSignal): Promise<SavedTable> {
     const { columns, types, rows, may_be_cut } = table;
     const header = { columns, ...(types === undefined ? {} : { types }) };
@@ -42,7 +42,7 @@ export function createResultStore(root: string): ResultStore {
     async scan(table: SavedTable, visit: (rows: readonly (readonly JsonValue[])[]) => void, signal: AbortSignal) {
       const collection = { members: [resultsConfig.rows_member], prefix: "" };
       let body: unknown;
-      try { body = await scanCollection({ input: { downloads, limits: {} } }, table.file, collection, (_body, rows) => visit(rows as readonly (readonly JsonValue[])[]), signal); }
+      try { body = await scanCollection({ input: { downloads } }, table.file, collection, (_body, rows) => visit(rows as readonly (readonly JsonValue[])[]), signal); }
       catch (error) { if (signal.aborted) throw error; }
       if (body === undefined) refuse(errors.result_unread, resultsConfig.file_unread);
     },

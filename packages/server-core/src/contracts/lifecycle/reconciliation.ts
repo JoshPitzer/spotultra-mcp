@@ -1,8 +1,8 @@
 import type { ContractValidationContext } from "../validation/options.js";
-import { loadBindings, readIdentityReference, slotPath } from "../controls/bindings.js";
+import { loadBindings, readIdentityReference } from "../controls/bindings.js";
 import { requireSafeControlPath } from "../controls/paths.js";
 import type { JsonScalar, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, TerminalContinuation } from "../model/types.js";
-import { LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
+import { LOCATIONS, RESPONSE_HEADER_PREFIX, slotPath } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
 import { lifecycleConfig } from "./config.js";
@@ -86,9 +86,11 @@ export function loadReconciliationCompletion(context: ContractValidationContext,
   const pendingValues = loadScalarSet(context, readOwnDataValue(value, KEYS.pending_values).value, true);
   const succeededValues = loadScalarSet(context, readOwnDataValue(value, KEYS.succeeded_values).value);
   const failedValues = loadScalarSet(context, readOwnDataValue(value, KEYS.failed_values).value, true);
-  const all = [...pendingValues, ...succeededValues, ...failedValues].map((entry) => JSON.stringify(entry));
+  const ended = readOwnDataValue(value, KEYS.ended_values);
+  const endedValues = ended.present ? loadScalarSet(context, ended.value) : [];
+  const all = [...pendingValues, ...succeededValues, ...failedValues, ...endedValues].map((entry) => JSON.stringify(entry));
   if (new Set(all).size !== all.length) {fail();}
-  return Object.freeze({ path, pendingValues, succeededValues, failedValues });
+  return Object.freeze({ path, pendingValues, succeededValues, failedValues, endedValues });
 }
 
 export function canonicalControlJson(value: unknown): string {

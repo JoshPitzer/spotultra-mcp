@@ -1,5 +1,4 @@
 {
-  "identity_required": { "code": "application_auth_configuration_required", "message": "Configure an application identity before using this operation." },
   "configuration_required": { "code": "application_auth_configuration_required", "message": "This operation requires a configured application identity; a selected user identity cannot substitute for it." },
   "configuration_invalid": { "code": "application_auth_configuration_invalid", "message": "Configure a tenant, application identifier, and one application credential reference." },
   "resource_unknown": { "code": "application_auth_resource_unknown", "message": "The requested application authentication resource is not configured." },

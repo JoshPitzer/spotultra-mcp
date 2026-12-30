@@ -1,5 +1,6 @@
 {
   "more": "This reply holds {returned} of {total} items. Call operation_result with this result handle to read the rest (offset, max_items), choose fields (select), or find items (where, search).",
+  "more_lines": "This text has {total} lines and is too large for a first reply, or larger than the max_bytes sent, so it is not in this reply. The whole text is in the file at download.path. To read it here, call operation_result with this result handle: search finds the lines that hold a text and gives each line's offset, and offset with max_items reads the lines from there.",
   "undeclared_body": "The operation contract declares no response body for HTTP {status}, but the service sent one ({media_type}, {bytes} bytes). It was set aside unread, as members the contract does not declare are, and saved as the file in download. The outcome is not affected.",
   "placeholders": {
     "returned": "{returned}",
