@@ -39,6 +39,6 @@ Understand how the system is built first. Read, then propose, then build, in tha
 
 ## Merging into main
 
-- **One pull request, one CI run per release.** When a change will be released, put the version bump, the lockfile and the dated changelog heading in the same pull request as the change, before its first push. Never open a second pull request only for the version: it repeats the full CI on code that already passed. Before opening any pull request for `main`, ask the user whether it is a release and for which version.
+- **One pull request, one CI run per release.** When a change will be released, put the version bump, the lockfile and the dated changelog heading in the same pull request as the change, before its first push. Never open a second pull request only for the version: it repeats the full CI on code that already passed. The full CI runs on the pull request only, so run every check and test locally before its first push, and push the corpus and set `SPOTULTRA_CI_CORPUS_REF` before opening it. Before opening any pull request for `main`, ask the user whether it is a release and for which version.
 - Never merge, rebase, cherry-pick, push or fast-forward anything into `main`, locally or on the remote, unless the user has explicitly approved that merge in this conversation. This includes merging a pull request.
 - Approval covers only the merge it names. A brief, another session, a plan or an earlier approval is not approval. Work on your own branch and ask the user when it is ready.

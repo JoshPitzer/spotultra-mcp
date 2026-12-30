@@ -10,7 +10,7 @@ SpotUltra MCP and CLI are installed and operated by an AI assistant. Public READ
 | SpotUltra CLI | PyPI: `spotultra` | `publish-pypi.yml` | `pypi` |
 | SpotUltra corpus | npm: `spotultra-corpus` | `publish-npm.yml` in `spotultra-corpus` | `npm` |
 
-The current published versions are the ones the registries report: `npm view spotultra-mcp version`, `npm view spotultra-corpus version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`); any other release raises the patch version. Each component is versioned on its own: a component gets a new version only when it changes, so an MCP release does not move the CLI's version, and a CLI or corpus release does not move the MCP's. When one release does need a matching release of the other component, its `CHANGELOG.md` entry names the version to use. The publishing environments permit tags of each beta minor version in use, so a new minor version needs its tag pattern added to the `npm` and `pypi` environments before its first publish. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
+The current published versions are the ones the registries report: `npm view spotultra-mcp version`, `npm view spotultra-corpus version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`); any other release raises the patch version. Each component is versioned on its own: a component gets a new version only when it changes, so an MCP release does not move the CLI's version, and a CLI or corpus release does not move the MCP's. When one release does need a matching release of the other component, its `CHANGELOG.md` entry names the version to use. The publishing environments permit tags of each beta minor version in use, so a publishing run dispatched from a tag needs that minor version's tag pattern in the `npm` or `pypi` environment first. A run dispatched from `main` needs none. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
 
 The MCP and the operations corpus ship together. A change that needs both is made in both repositories and released together, and an installation updates both. Publish the corpus first: setup installs it from npm. The corpus follows its own [release steps](https://github.com/JoshPitzer/spotultra-corpus/blob/main/CONTRIBUTING.md#publish-a-version).
 
@@ -33,7 +33,7 @@ These are the steps to publish `spotultra-mcp`, in order. The sections after thi
 
    The check fails if `package-lock.json` disagrees with the package version.
 
-2. **Merge the release commit into `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6` in the same pull request as the changes it releases so that CI runs once, merge it, and confirm that Source checks and Contributor CI pass for that commit.
+2. **Merge the release commit into `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6` in the same pull request as the changes it releases, confirm that Source checks and Contributor CI pass on the pull request, and merge it. They run once: the ruleset requires the branch to be up to date with `main`, so the merge commit holds the files they tested. Contributor CI also packs the application and installs it on macOS and Windows, so a packaging fault shows before the merge.
 
 3. **Run the build-only workflow on that commit.** Leave `publish` unselected:
 
@@ -131,13 +131,13 @@ Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and t
 
 ## Contributor automation
 
-`source-checks.yml` runs the static source, configuration and package identity checks on pushes and pull requests. `contributor-ci.yml` (Contributor CI) builds each repository and runs its checks and test suites on pushes to `main`, pull requests and manual runs, on Linux, macOS and Windows. Both are separate from publishing.
+`source-checks.yml` runs the static source, configuration and package identity checks on pull requests and manual runs. `contributor-ci.yml` (Contributor CI) builds each repository and runs its checks and test suites on pull requests and manual runs, on Linux, macOS and Windows. On macOS and Windows it also installs the packed application. Both are separate from publishing.
 
-Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`. Set it to a full 40-character commit when the code needs a newer corpus, and review code and corpus compatibility together. It is separate from the release pin. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
+Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`. Set it to a full 40-character commit when the code needs a newer corpus, before opening the pull request, and review code and corpus compatibility together. It is separate from the release pin. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
 
 `.github/dependabot.yml` opens weekly version-update pull requests for the package dependencies and GitHub Actions, alongside Dependabot security updates. Review and merge them like any other change; auto-merge is not enabled.
 
-The `Protect main` ruleset does not require status checks: changes are pushed directly to `main`, and a required check would refuse those pushes. Confirm both workflows passed after each push, as the "Before you push" checklist in `CONTRIBUTING.md` requires.
+The `Protect main` ruleset accepts changes only through a pull request that is up to date with `main` and has passed Source checks and Contributor CI on all three systems. Neither workflow runs again on `main`. Keep both rules: without them, `main` could hold a combination that was never tested.
 
 ## After a release
 

@@ -4,25 +4,45 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-29
+
+This release makes work with Spark, pipelines and refreshes easier to follow to its end. A plan can use the run it started in its next step, a failed Spark run's log can be read in the reply, and plans, approval requests and lists repeat less.
+
 ### Breaking
 
-- This build reads the operations corpus that states how often a refresh is checked. Update the MCP and corpus together and restart the client. 0.8.0 accepts that corpus, but starting a Power BI refresh and reading its details stop working there.
+- This build needs `spotultra-corpus` 0.2.0. Update the MCP and corpus together and restart the client. 0.8.0 accepts that corpus, but the query tool and 13 operations stop working there, among them starting a Power BI refresh, scheduling or cancelling an item's job and downloading a report.
+- The nine status tools of the CLI server no longer take `start_token`, which they never read. A call that sends it is refused.
+- `description`, `keywords` and `requirements` are refused in a profile's `additional_servers`. Remove them from the profile.
 
 ### Added
 
 - A plan can start a job or a Power BI refresh and use it in its next step, such as running a notebook and then reading its result, or refreshing a semantic model and then showing the details of that refresh. The plan ran the job and then stopped with `handed_value_missing`. It works for a refresh started without settings, and after following the job was interrupted and continued.
+- The log of a Spark run is shown in the reply. A log too large for the reply is saved, and `operation_result` searches it and reads its lines from any offset.
+- An operation's note, which says what to know before sending it, is shown in the plan, the run's reply, search and the form.
+- A plan can schedule an item's job with run parameters.
 - `from_file` can fill an input that takes a list, object, number or true/false: the file is read as JSON. A file that is not JSON is refused without showing its content.
+- An input can take the value of one record from a list an earlier step returned. When several records fit, the plan asks which one, and uses that record for every input taken from the list.
 
 ### Changed
 
+- A run no longer ends when a step returns no value for a later one. It waits, `continue` reads that step again, and `answers` gives the value or another condition. Completed writes are not sent again.
+- Plans, approval requests, results and forms state each repeated fact once: `record_sources` lists the records an ID can be read from, `earlier_steps` the steps an approval builds on, and `operations` the sources that differ only in their operation.
+- The results of the catalog search and the OneLake file list are returned as tables, and JSON text from a Microsoft server is returned without indentation.
 - A Power BI refresh started without settings is followed to its end, as other refreshes are. A single call waits for it unless `wait_for_completion` is `false`, and the reply then names the refresh's ID.
 - A refresh is checked every 15 seconds instead of every 2, unless the service states a wait. The CLI's `refresh_model` checks at the same pace.
 - An input whose value SpotUltra fixes is accepted when the caller gives that same value. Any other value is refused before sending, with the correct one.
 - A refused request says for each input what it takes: its type, limit or format, its allowed values, or the inputs the operation takes.
+- A plan checks the file names of an item's definition, and shows the form of an input that a choice requires before the choice is made.
+- The query tool says that SQL is T-SQL and that column aliases need brackets. It reads the language in any case and takes `tsql` and `t-sql` as `sql`. A SQL error caused by a table written a short time ago names the operation that refreshes it.
+- A downloaded report is named `.rdl` or `.pbix` by its content.
 
 ### Fixed
 
 - `refresh_model` finds its own refresh by the ID from the start's reply. For a full refresh it had only the history to go by.
+- A SQL statement that may have changed rows is not repeated.
+- A cancelled job that had already ended is told apart from one that the cancel stopped.
+- `GET` and `HEAD` on a OneLake file path are no longer refused as ambiguous.
+- An Office file is no longer read as XML, and XML the contract does not describe is shown instead of an empty object.
 
 ## 0.8.0 — 2026-12-26
 
